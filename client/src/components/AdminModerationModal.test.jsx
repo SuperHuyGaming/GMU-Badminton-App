@@ -21,7 +21,7 @@ describe('AdminModerationModal Component', () => {
 
 		render(<AdminModerationModal open={true} onClose={vi.fn()} />);
 
-		expect(await screen.findByText(/Community is Safe & Clean!/i)).toBeInTheDocument();
+		expect(await screen.findByText('No flagged posts')).toBeInTheDocument();
 	});
 
 	it('renders reported posts and allows approving a post', async () => {

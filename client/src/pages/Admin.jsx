@@ -2,10 +2,11 @@
 import { useState, useEffect } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import {
-	Container,
 	Typography,
 	Box,
+	Card,
 	Paper,
+	Stack,
 	Table,
 	TableBody,
 	TableCell,
@@ -19,26 +20,57 @@ import {
 	DialogContent,
 	DialogActions as MuiDialogActions,
 } from "@mui/material";
+import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
+import ReportOutlinedIcon from "@mui/icons-material/ReportOutlined";
+import FlagOutlinedIcon from "@mui/icons-material/FlagOutlined";
+import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
+import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
+import ArticleOutlinedIcon from "@mui/icons-material/ArticleOutlined";
+import DeleteOutlineOutlinedIcon from "@mui/icons-material/DeleteOutlineOutlined";
 
+import PageHeader from "../components/layout/PageHeader";
+import EmptyState from "../components/EmptyState";
 import apiFetch from "../utils/api";
 import FeedbackManager from "../components/admin/FeedbackManager";
 
-// Sleek Trash Icon
-const TrashIcon = () => (
-	<svg
-		width="20"
-		height="20"
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		strokeWidth="2"
-		strokeLinecap="round"
-		strokeLinejoin="round"
-	>
-		<polyline points="3 6 5 6 21 6"></polyline>
-		<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-	</svg>
-);
+function SectionCard({ icon, title, description, action, children, flush = false }) {
+	return (
+		<Card sx={{ overflow: "hidden" }}>
+			<Box
+				sx={{
+					p: 2,
+					borderBottom: children ? 1 : 0,
+					borderColor: "divider",
+					display: "flex",
+					flexWrap: "wrap",
+					alignItems: "center",
+					justifyContent: "space-between",
+					gap: 1.5,
+				}}
+			>
+				<Box sx={{ minWidth: 0, flex: "1 1 240px" }}>
+					<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+						{icon}
+						<Typography variant="h6" color="text.primary">
+							{title}
+						</Typography>
+					</Box>
+					{description && (
+						<Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+							{description}
+						</Typography>
+					)}
+				</Box>
+				{action && (
+					<Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+						{action}
+					</Box>
+				)}
+			</Box>
+			{children && <Box sx={flush ? undefined : { p: 2 }}>{children}</Box>}
+		</Card>
+	);
+}
 
 export default function Admin() {
 	const [users, setUsers] = useState([]);
@@ -47,7 +79,6 @@ export default function Admin() {
 	const [flaggedMessages, setFlaggedMessages] = useState([]);
 	const [allMessages, setAllMessages] = useState([]);
 
-	// NEW: Centralized Sleek Delete Confirmation State
 	const [deleteConfirm, setDeleteConfirm] = useState({
 		open: false,
 		type: "",
@@ -82,8 +113,8 @@ export default function Admin() {
 		try {
 			const res = await apiFetch(`/api/admin/flagged/${id}/approve`, { method: "PUT" });
 			const { post } = await res.json();
-			setFlaggedPosts(flaggedPosts.filter((p) => p._id !== id));
-			setPosts([post, ...posts]);
+			setFlaggedPosts((prev) => prev.filter((p) => p._id !== id));
+			setPosts((prev) => [post, ...prev]);
 		} catch (err) {
 			console.error(err);
 		}
@@ -92,13 +123,12 @@ export default function Admin() {
 	const handleApproveMessage = async (id) => {
 		try {
 			await apiFetch(`/api/admin/messages/${id}/dismiss`, { method: "PUT" });
-			setFlaggedMessages(flaggedMessages.filter((m) => m._id !== id));
+			setFlaggedMessages((prev) => prev.filter((m) => m._id !== id));
 		} catch (err) {
 			console.error(err);
 		}
 	};
 
-	// NEW: Execution function that runs from the Modal
 	const executeDelete = async () => {
 		const { type, id } = deleteConfirm;
 		if (!id) return;
@@ -106,17 +136,17 @@ export default function Admin() {
 		try {
 			if (type === "user") {
 				await apiFetch(`/api/admin/users/${id}`, { method: "DELETE" });
-				setUsers(users.filter((u) => u._id !== id));
+				setUsers((prev) => prev.filter((u) => u._id !== id));
 			} else if (type === "post") {
 				await apiFetch(`/api/admin/posts/${id}`, { method: "DELETE" });
-				setPosts(posts.filter((p) => p._id !== id));
+				setPosts((prev) => prev.filter((p) => p._id !== id));
 			} else if (type === "spam") {
 				await apiFetch(`/api/admin/posts/${id}`, { method: "DELETE" });
-				setFlaggedPosts(flaggedPosts.filter((p) => p._id !== id));
+				setFlaggedPosts((prev) => prev.filter((p) => p._id !== id));
 			} else if (type === "message") {
 				await apiFetch(`/api/admin/messages/${id}`, { method: "DELETE" });
-				setFlaggedMessages(flaggedMessages.filter((m) => m._id !== id));
-				setAllMessages(allMessages.filter((m) => m._id !== id));
+				setFlaggedMessages((prev) => prev.filter((m) => m._id !== id));
+				setAllMessages((prev) => prev.filter((m) => m._id !== id));
 			} else if (type === "feedback") {
 				await apiFetch(`/api/feedback/admin/${id}`, { method: "DELETE" });
 			}
@@ -124,594 +154,469 @@ export default function Admin() {
 			console.error(err);
 		}
 
-		setDeleteConfirm({ open: false, type: "", id: null }); // Close modal
+		setDeleteConfirm({ open: false, type: "", id: null });
 	};
 
-	const promptDelete = (type, id) =>
-		setDeleteConfirm({ open: true, type, id });
+	const promptDelete = (type, id) => setDeleteConfirm({ open: true, type, id });
 
 	return (
-		<Container
-			maxWidth="lg"
-			sx={{ mt: { xs: 2, md: 5 }, pb: 10, px: { xs: 1, sm: 2, md: 3 } }}
-		>
-			<Box sx={{ mb: { xs: 3, md: 5 }, textAlign: "center" }}>
-				<Typography
-					variant="h3"
-					color="error.main"
-					fontWeight="900"
-					gutterBottom
-					sx={{ fontSize: { xs: "2.2rem", md: "3rem" } }}
-				>
-					Admin Tab
-				</Typography>
-				<Typography variant="h6" color="text.primary">
-					Platform Administration Hub
-				</Typography>
-			</Box>
+		<Box>
+			<PageHeader
+				title="Admin"
+				subtitle="Moderation, feedback and tournament review."
+			/>
 
-			{/* TOURNAMENT APPROVALS BANNER */}
-			<Paper
-				elevation={0}
-				sx={{
-					p: 3,
-					mb: 4,
-					borderRadius: 3,
-					border: "1px solid",
-					borderColor: "divider",
-					bgcolor: "background.paper",
-					display: "flex",
-					justifyContent: "space-between",
-					alignItems: "center",
-					flexWrap: "wrap",
-					gap: 2,
-				}}
-			>
-				<Box>
-					<Typography variant="h6" fontWeight="bold" color="text.primary">
-						🏸 Tournament Approvals & Scraper Review Queue
-					</Typography>
-					<Typography variant="body2" color="text.secondary">
-						Review, verify, and approve AI-extracted tournament proposals from web scraping before publishing.
-					</Typography>
-				</Box>
-				<Button
-					variant="contained"
-					color="secondary"
-					component={RouterLink}
-					to="/admin/tournaments"
-					sx={{
-						textTransform: "none",
-						fontWeight: "bold",
-						backgroundColor: "#FFCC33",
-						color: "#1a202c",
-						"&:hover": { backgroundColor: "#e6b800" },
-					}}
-				>
-					Open Tournament Approvals
-				</Button>
-			</Paper>
-
-			{/* USER FEEDBACK & ERROR REPORTS */}
-			<FeedbackManager promptDelete={promptDelete} />
-
-			{/* MODERATION QUEUE */}
-			<Typography
-				variant="h5"
-				color="error.main"
-				fontWeight="900"
-				sx={{ mb: 2, ml: 1 }}
-			>
-				🚨 Moderation Queue (Spam)
-			</Typography>
-
-			{flaggedPosts.length === 0 ? (
-				<Paper
-					elevation={0}
-					sx={{
-						p: 4,
-						mb: 6,
-						textAlign: "center",
-						borderRadius: 3,
-						border: "1px solid", borderColor: "divider",
-					}}
-				>
-					<Typography variant="h6" color="text.primary">
-						No spam detected! The forum is clean.
-					</Typography>
-				</Paper>
-			) : (
-				<Box sx={{ mb: 6 }}>
-					{flaggedPosts.map((post) => (
-						<Paper
-							key={post._id}
-							elevation={0}
-							sx={{
-								p: 3,
-								mb: 2,
-								borderRadius: 3,
-								border: "2px solid",
-								borderColor: (theme) => theme.palette.mode === "dark" ? "rgba(239, 83, 80, 0.5)" : "#ffcccc",
-								backgroundColor: (theme) => theme.palette.mode === "dark" ? "rgba(239, 83, 80, 0.08)" : "#fff5f5",
-							}}
+			<Stack spacing={3}>
+				{/* Tournament Approvals */}
+				<SectionCard
+					icon={<EmojiEventsOutlinedIcon fontSize="small" color="action" />}
+					title="Tournament Approvals"
+					description="Review, verify, and approve scraped tournament proposals before publishing."
+					action={
+						<Button
+							variant="outlined"
+							component={RouterLink}
+							to="/admin/tournaments"
+							sx={{ minHeight: 40 }}
 						>
-							<Box
-								sx={{
-									display: "flex",
-									justifyContent: "space-between",
-									mb: 1,
-								}}
-							>
-								<Typography
-									variant="subtitle1"
-									fontWeight="bold"
-								>
-									{post.authorName}
-								</Typography>
-								<Typography
-									variant="caption"
-									color="error.main"
-									fontWeight="bold"
-								>
-									Flagged on{" "}
-									{new Date(post.timestamp).toLocaleString()}
-								</Typography>
-							</Box>
-							<Box sx={{ mb: 2 }}>
-								<Chip 
-									label={`Toxicity Score: ${post.toxicityScore || 0}`} 
-									color={post.toxicityScore < -4 ? "error" : "warning"} 
-									size="small" 
-									sx={{ fontWeight: "bold" }} 
-								/>
-							</Box>
-							<Typography
-								variant="h6"
-								fontWeight="bold"
-								sx={{ mb: 1 }}
-							>
-								{post.title}
-							</Typography>
-							<Typography
-								variant="body2"
-								sx={{
-									mb: 3,
-									whiteSpace: "pre-wrap",
-									p: 2,
-									backgroundColor: "background.paper",
-									borderRadius: 2,
-									border: "1px dashed",
-									borderColor: (theme) => theme.palette.mode === "dark" ? "rgba(239, 83, 80, 0.4)" : "#ffcccc",
-								}}
-							>
-								{post.content}
-							</Typography>
-							<Box sx={{ display: "flex", gap: 2 }}>
-								<Button
-									variant="contained"
-									color="error"
-									onClick={() =>
-										promptDelete("spam", post._id)
-									}
+							Open Tournament Approvals
+						</Button>
+					}
+				/>
+
+				{/* User Feedback & Error Reports */}
+				<FeedbackManager promptDelete={promptDelete} />
+
+				{/* Moderation Queue (Spam) */}
+				<SectionCard
+					icon={<ReportOutlinedIcon fontSize="small" color={flaggedPosts.length > 0 ? "error" : "action"} />}
+					title="Moderation Queue (Spam)"
+					description="Community posts automatically flagged for review."
+					action={
+						<Chip
+							size="small"
+							label={`${flaggedPosts.length} flagged`}
+							color={flaggedPosts.length > 0 ? "error" : "default"}
+							variant="outlined"
+						/>
+					}
+				>
+					{flaggedPosts.length === 0 ? (
+						<EmptyState
+							compact
+							bordered={false}
+							type="no-posts"
+							title="No spam detected"
+							description="The forum moderation queue is clear."
+						/>
+					) : (
+						<Stack spacing={2}>
+							{flaggedPosts.map((post) => (
+								<Paper
+									key={post._id}
+									variant="outlined"
 									sx={{
-										fontWeight: "bold",
-										textTransform: "none",
+										p: 2,
+										borderLeftWidth: 3,
+										borderLeftColor: "error.main",
 									}}
 								>
-									Delete Spam
-								</Button>
-								<Button
-									variant="outlined"
-									color="success"
-									onClick={() => handleApprovePost(post._id)}
-									sx={{
-										fontWeight: "bold",
-										bgcolor: "background.paper",
-										textTransform: "none",
-									}}
-								>
-									Approve (Not Spam)
-								</Button>
-							</Box>
-						</Paper>
-					))}
-				</Box>
-			)}
-
-			{/* FLAGGED MESSAGES QUEUE */}
-			<Typography
-				variant="h5"
-				color="error.main"
-				fontWeight="900"
-				sx={{ mb: 2, ml: 1 }}
-			>
-				🕵️ Reported Private Messages
-			</Typography>
-
-			{flaggedMessages.length === 0 ? (
-				<Paper
-					elevation={0}
-					sx={{
-						p: 4,
-						mb: 6,
-						textAlign: "center",
-						borderRadius: 3,
-						border: "1px solid", borderColor: "divider",
-					}}
-				>
-					<Typography variant="h6" color="text.primary">
-						No reported messages! Chats are safe.
-					</Typography>
-				</Paper>
-			) : (
-				<Box sx={{ mb: 6 }}>
-					{flaggedMessages.map((msg) => (
-						<Paper
-							key={msg._id}
-							elevation={0}
-							sx={{
-								p: 3,
-								mb: 2,
-								borderRadius: 3,
-								border: "2px solid",
-								borderColor: (theme) => theme.palette.mode === "dark" ? "rgba(239, 83, 80, 0.5)" : "#ff9999",
-								backgroundColor: (theme) => theme.palette.mode === "dark" ? "rgba(239, 83, 80, 0.08)" : "#fff0f0",
-							}}
-						>
-							<Box
-								sx={{
-									display: "flex",
-									justifyContent: "space-between",
-									mb: 1,
-								}}
-							>
-								<Typography variant="subtitle1" fontWeight="bold">
-									{msg.sender?.name} → {msg.receiver?.name}
-								</Typography>
-								<Typography variant="caption" color="error.main" fontWeight="bold">
-									{msg.flagReason}
-								</Typography>
-							</Box>
-							<Box sx={{ mb: 2 }}>
-								<Chip 
-									label={`Toxicity Score: ${msg.toxicityScore || 0}`} 
-									color={msg.toxicityScore < -4 ? "error" : "warning"} 
-									size="small" 
-									sx={{ fontWeight: "bold" }} 
-								/>
-							</Box>
-							<Typography
-								variant="body2"
-								sx={{
-									mb: 3,
-									whiteSpace: "pre-wrap",
-									p: 2,
-									backgroundColor: "background.paper",
-									borderRadius: 2,
-									border: "1px dashed",
-									borderColor: (theme) => theme.palette.mode === "dark" ? "rgba(239, 83, 80, 0.4)" : "#ff9999",
-								}}
-							>
-								{msg.content}
-							</Typography>
-							<Box sx={{ display: "flex", gap: 2 }}>
-								<Button
-									variant="contained"
-									color="error"
-									onClick={() => promptDelete("message", msg._id)}
-									sx={{ fontWeight: "bold", textTransform: "none" }}
-								>
-									Censor Message
-								</Button>
-								<Button
-									variant="outlined"
-									color="success"
-									onClick={() => handleApproveMessage(msg._id)}
-									sx={{ fontWeight: "bold", bgcolor: "background.paper", textTransform: "none" }}
-								>
-									Dismiss Flag
-								</Button>
-							</Box>
-						</Paper>
-					))}
-				</Box>
-			)}
-
-			{/* GLOBAL CHAT LOGS */}
-			<Typography
-				variant="h5"
-				color="primary"
-				fontWeight="bold"
-				sx={{ mb: 2, ml: 1 }}
-			>
-				🌐 Global Chat Logs ({allMessages.length})
-			</Typography>
-			<TableContainer
-				component={Paper}
-				elevation={0}
-				sx={{
-					mb: 6,
-					border: "1px solid", borderColor: "divider",
-					borderRadius: 3,
-					width: "100%",
-					overflowX: "auto",
-					maxHeight: 400,
-				}}
-			>
-				<Table stickyHeader sx={{ minWidth: 600 }}>
-					<TableHead>
-						<TableRow>
-							<TableCell sx={{ fontWeight: "bold", bgcolor: "background.default" }}>Date</TableCell>
-							<TableCell sx={{ fontWeight: "bold", bgcolor: "background.default" }}>Sender</TableCell>
-							<TableCell sx={{ fontWeight: "bold", bgcolor: "background.default" }}>Receiver</TableCell>
-							<TableCell sx={{ fontWeight: "bold", bgcolor: "background.default" }}>Message</TableCell>
-							<TableCell align="right" sx={{ fontWeight: "bold", bgcolor: "background.default" }}>Actions</TableCell>
-						</TableRow>
-					</TableHead>
-					<TableBody>
-						{allMessages.map((msg) => (
-							<TableRow key={msg._id} hover>
-								<TableCell sx={{ whiteSpace: "nowrap" }}>
-									{new Date(msg.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-								</TableCell>
-								<TableCell sx={{ whiteSpace: "nowrap" }}>{msg.sender?.name}</TableCell>
-								<TableCell sx={{ whiteSpace: "nowrap" }}>{msg.receiver?.name}</TableCell>
-								<TableCell sx={{ maxWidth: 250, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-									{msg.isDeletedByAdmin ? (
-										<Typography variant="body2" sx={{ fontStyle: 'italic', color: 'error.main' }}>[Censored]</Typography>
-									) : (
-										msg.content
-									)}
-								</TableCell>
-								<TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-									<Button
-										variant="outlined"
-										color="error"
-										size="small"
-										onClick={() => promptDelete("message", msg._id)}
-										disabled={msg.isDeletedByAdmin}
-										sx={{ textTransform: "none", fontWeight: "bold" }}
-									>
-										Censor
-									</Button>
-								</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</TableContainer>
-
-			{/* USERS TABLE */}
-			<Typography
-				variant="h5"
-				color="primary"
-				fontWeight="bold"
-				sx={{ mb: 2, ml: 1 }}
-			>
-				Manage Users ({users.length})
-			</Typography>
-			<TableContainer
-				component={Paper}
-				elevation={0}
-				sx={{
-					mb: 6,
-					border: "1px solid", borderColor: "divider",
-					borderRadius: 3,
-					width: "100%",
-					overflowX: "auto",
-				}}
-			>
-				<Table sx={{ minWidth: 500 }}>
-					<TableHead sx={{ bgcolor: "background.default" }}>
-						<TableRow>
-							<TableCell
-								sx={{
-									fontWeight: "bold",
-									whiteSpace: "nowrap",
-								}}
-							>
-								Name
-							</TableCell>
-							<TableCell
-								sx={{
-									fontWeight: "bold",
-									whiteSpace: "nowrap",
-								}}
-							>
-								Email
-							</TableCell>
-							<TableCell
-								sx={{
-									fontWeight: "bold",
-									whiteSpace: "nowrap",
-								}}
-							>
-								Role
-							</TableCell>
-							<TableCell
-								align="right"
-								sx={{
-									fontWeight: "bold",
-									whiteSpace: "nowrap",
-								}}
-							>
-								Actions
-							</TableCell>
-						</TableRow>
-					</TableHead>
-					<TableBody>
-						{users.map((u) => (
-							<TableRow key={u._id}>
-								<TableCell sx={{ whiteSpace: "nowrap" }}>
-									{u.name}
-								</TableCell>
-								<TableCell sx={{ whiteSpace: "nowrap" }}>
-									{u.email}
-								</TableCell>
-								<TableCell sx={{ whiteSpace: "nowrap" }}>
-									<Chip
-										label={u.role.toUpperCase()}
-										color={
-											u.role === "admin"
-												? "error"
-												: "default"
-										}
-										size="small"
-										sx={{ fontWeight: "bold" }}
-									/>
-								</TableCell>
-								<TableCell
-									align="right"
-									sx={{ whiteSpace: "nowrap" }}
-								>
-									<Button
-										variant="outlined"
-										color="error"
-										size="small"
-										onClick={() =>
-											promptDelete("user", u._id)
-										}
-										disabled={u.role === "admin"}
+									<Box
 										sx={{
-											textTransform: "none",
-											fontWeight: "bold",
+											display: "flex",
+											justifyContent: "space-between",
+											alignItems: "center",
+											flexWrap: "wrap",
+											gap: 1,
+											mb: 1,
 										}}
 									>
-										Delete
-									</Button>
-								</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</TableContainer>
-
-			{/* POSTS TABLE */}
-			<Typography
-				variant="h5"
-				color="primary"
-				fontWeight="bold"
-				sx={{ mb: 2, ml: 1 }}
-			>
-				Manage Posts ({posts.length})
-			</Typography>
-			<TableContainer
-				component={Paper}
-				elevation={0}
-				sx={{
-					border: "1px solid", borderColor: "divider",
-					borderRadius: 3,
-					width: "100%",
-					overflowX: "auto",
-				}}
-			>
-				<Table sx={{ minWidth: 600 }}>
-					<TableHead sx={{ bgcolor: "background.default" }}>
-						<TableRow>
-							<TableCell
-								sx={{
-									fontWeight: "bold",
-									whiteSpace: "nowrap",
-								}}
-							>
-								Title
-							</TableCell>
-							<TableCell
-								sx={{
-									fontWeight: "bold",
-									whiteSpace: "nowrap",
-								}}
-							>
-								Author
-							</TableCell>
-							<TableCell
-								sx={{
-									fontWeight: "bold",
-									whiteSpace: "nowrap",
-								}}
-							>
-								Date Target
-							</TableCell>
-							<TableCell
-								align="right"
-								sx={{
-									fontWeight: "bold",
-									whiteSpace: "nowrap",
-								}}
-							>
-								Actions
-							</TableCell>
-						</TableRow>
-					</TableHead>
-					<TableBody>
-						{posts.map((p) => (
-							<TableRow key={p._id}>
-								<TableCell
-									sx={{
-										maxWidth: { xs: 150, sm: 250 },
-										whiteSpace: "nowrap",
-										overflow: "hidden",
-										textOverflow: "ellipsis",
-									}}
-								>
-									{p.title}
-								</TableCell>
-								<TableCell sx={{ whiteSpace: "nowrap" }}>
-									{p.authorName}
-								</TableCell>
-								<TableCell sx={{ whiteSpace: "nowrap" }}>
-									{p.targetDate}
-								</TableCell>
-								<TableCell
-									align="right"
-									sx={{ whiteSpace: "nowrap" }}
-								>
-									<Button
-										variant="outlined"
-										color="error"
-										size="small"
-										onClick={() =>
-											promptDelete("post", p._id)
-										}
+										<Typography variant="subtitle2" color="text.primary">
+											{post.authorName}
+										</Typography>
+										<Typography variant="caption" color="text.secondary">
+											Flagged on {new Date(post.timestamp).toLocaleString()}
+										</Typography>
+									</Box>
+									<Box sx={{ mb: 1.5 }}>
+										<Chip
+											label={`Toxicity Score: ${post.toxicityScore || 0}`}
+											color={post.toxicityScore < -4 ? "error" : "warning"}
+											size="small"
+											variant="outlined"
+										/>
+									</Box>
+									<Typography variant="subtitle1" sx={{ mb: 1 }}>
+										{post.title}
+									</Typography>
+									<Typography
+										variant="body2"
 										sx={{
-											textTransform: "none",
-											fontWeight: "bold",
+											mb: 2,
+											whiteSpace: "pre-wrap",
+											p: 1.5,
+											bgcolor: "background.default",
+											borderRadius: 1,
+											border: 1,
+											borderColor: "divider",
 										}}
 									>
-										Delete
-									</Button>
-								</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</TableContainer>
+										{post.content}
+									</Typography>
+									<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+										<Button
+											variant="contained"
+											color="primary"
+											onClick={() => handleApprovePost(post._id)}
+											sx={{ minHeight: 40 }}
+										>
+											Approve (Not Spam)
+										</Button>
+										<Button
+											variant="outlined"
+											color="error"
+											onClick={() => promptDelete("spam", post._id)}
+											sx={{ minHeight: 40 }}
+										>
+											Delete Spam
+										</Button>
+									</Box>
+								</Paper>
+							))}
+						</Stack>
+					)}
+				</SectionCard>
 
-			{/* SLEEK DELETE CONFIRMATION DIALOG */}
+				{/* Reported Private Messages */}
+				<SectionCard
+					icon={<FlagOutlinedIcon fontSize="small" color={flaggedMessages.length > 0 ? "error" : "action"} />}
+					title="Reported Private Messages"
+					description="Private messages flagged for policy review."
+					action={
+						<Chip
+							size="small"
+							label={`${flaggedMessages.length} reported`}
+							color={flaggedMessages.length > 0 ? "error" : "default"}
+							variant="outlined"
+						/>
+					}
+				>
+					{flaggedMessages.length === 0 ? (
+						<EmptyState
+							compact
+							bordered={false}
+							type="no-messages"
+							title="No reported messages"
+							description="All private chats are clear."
+						/>
+					) : (
+						<Stack spacing={2}>
+							{flaggedMessages.map((msg) => (
+								<Paper
+									key={msg._id}
+									variant="outlined"
+									sx={{
+										p: 2,
+										borderLeftWidth: 3,
+										borderLeftColor: "error.main",
+									}}
+								>
+									<Box
+										sx={{
+											display: "flex",
+											justifyContent: "space-between",
+											alignItems: "center",
+											flexWrap: "wrap",
+											gap: 1,
+											mb: 1,
+										}}
+									>
+										<Typography variant="subtitle2" color="text.primary">
+											{msg.sender?.name} → {msg.receiver?.name}
+										</Typography>
+										<Typography variant="caption" color="error.main" sx={{ fontWeight: 600 }}>
+											{msg.flagReason}
+										</Typography>
+									</Box>
+									<Box sx={{ mb: 1.5 }}>
+										<Chip
+											label={`Toxicity Score: ${msg.toxicityScore || 0}`}
+											color={msg.toxicityScore < -4 ? "error" : "warning"}
+											size="small"
+											variant="outlined"
+										/>
+									</Box>
+									<Typography
+										variant="body2"
+										sx={{
+											mb: 2,
+											whiteSpace: "pre-wrap",
+											p: 1.5,
+											bgcolor: "background.default",
+											borderRadius: 1,
+											border: 1,
+											borderColor: "divider",
+										}}
+									>
+										{msg.content}
+									</Typography>
+									<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+										<Button
+											variant="contained"
+											color="primary"
+											onClick={() => handleApproveMessage(msg._id)}
+											sx={{ minHeight: 40 }}
+										>
+											Dismiss Flag
+										</Button>
+										<Button
+											variant="outlined"
+											color="error"
+											onClick={() => promptDelete("message", msg._id)}
+											sx={{ minHeight: 40 }}
+										>
+											Censor Message
+										</Button>
+									</Box>
+								</Paper>
+							))}
+						</Stack>
+					)}
+				</SectionCard>
+
+				{/* Global Chat Logs */}
+				<SectionCard
+					icon={<ForumOutlinedIcon fontSize="small" color="action" />}
+					title="Global Chat Logs"
+					description="Recent private messages across the platform."
+					action={<Chip size="small" label={allMessages.length} variant="outlined" />}
+					flush
+				>
+					{allMessages.length === 0 ? (
+						<EmptyState
+							compact
+							bordered={false}
+							type="no-messages"
+							title="No chat logs"
+							description="Direct message logs will appear here."
+						/>
+					) : (
+						<TableContainer sx={{ width: "100%", overflowX: "auto", maxHeight: 400 }}>
+							<Table size="small" stickyHeader sx={{ minWidth: 600 }}>
+								<TableHead>
+									<TableRow>
+										<TableCell>Date</TableCell>
+										<TableCell>Sender</TableCell>
+										<TableCell>Receiver</TableCell>
+										<TableCell>Message</TableCell>
+										<TableCell align="right">Actions</TableCell>
+									</TableRow>
+								</TableHead>
+								<TableBody>
+									{allMessages.map((msg) => (
+										<TableRow key={msg._id} hover>
+											<TableCell sx={{ whiteSpace: "nowrap" }}>
+												{new Date(msg.timestamp).toLocaleString([], {
+													month: "short",
+													day: "numeric",
+													hour: "2-digit",
+													minute: "2-digit",
+												})}
+											</TableCell>
+											<TableCell sx={{ whiteSpace: "nowrap" }}>
+												{msg.sender?.name}
+											</TableCell>
+											<TableCell sx={{ whiteSpace: "nowrap" }}>
+												{msg.receiver?.name}
+											</TableCell>
+											<TableCell
+												sx={{
+													maxWidth: 260,
+													overflow: "hidden",
+													textOverflow: "ellipsis",
+													whiteSpace: "nowrap",
+												}}
+											>
+												{msg.isDeletedByAdmin ? (
+													<Typography
+														variant="body2"
+														color="error.main"
+														sx={{ fontStyle: "italic" }}
+													>
+														[Censored]
+													</Typography>
+												) : (
+													msg.content
+												)}
+											</TableCell>
+											<TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+												<Button
+													variant="outlined"
+													color="error"
+													size="small"
+													onClick={() => promptDelete("message", msg._id)}
+													disabled={msg.isDeletedByAdmin}
+													sx={{ minHeight: 40 }}
+												>
+													Censor
+												</Button>
+											</TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
+						</TableContainer>
+					)}
+				</SectionCard>
+
+				{/* Manage Users */}
+				<SectionCard
+					icon={<GroupOutlinedIcon fontSize="small" color="action" />}
+					title="Manage Users"
+					description="Registered club members and admin accounts."
+					action={<Chip size="small" label={users.length} variant="outlined" />}
+					flush
+				>
+					{users.length === 0 ? (
+						<EmptyState
+							compact
+							bordered={false}
+							type="no-players"
+							title="No users found"
+							description="Registered accounts will appear here."
+						/>
+					) : (
+						<TableContainer sx={{ width: "100%", overflowX: "auto" }}>
+							<Table size="small" sx={{ minWidth: 520 }}>
+								<TableHead>
+									<TableRow>
+										<TableCell>Name</TableCell>
+										<TableCell>Email</TableCell>
+										<TableCell>Role</TableCell>
+										<TableCell align="right">Actions</TableCell>
+									</TableRow>
+								</TableHead>
+								<TableBody>
+									{users.map((u) => (
+										<TableRow key={u._id} hover>
+											<TableCell sx={{ whiteSpace: "nowrap" }}>{u.name}</TableCell>
+											<TableCell sx={{ whiteSpace: "nowrap" }}>{u.email}</TableCell>
+											<TableCell sx={{ whiteSpace: "nowrap" }}>
+												<Chip
+													label={u.role.toUpperCase()}
+													color={u.role === "admin" ? "error" : "default"}
+													variant="outlined"
+													size="small"
+												/>
+											</TableCell>
+											<TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+												<Button
+													variant="outlined"
+													color="error"
+													size="small"
+													onClick={() => promptDelete("user", u._id)}
+													disabled={u.role === "admin"}
+													sx={{ minHeight: 40 }}
+												>
+													Delete
+												</Button>
+											</TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
+						</TableContainer>
+					)}
+				</SectionCard>
+
+				{/* Manage Posts */}
+				<SectionCard
+					icon={<ArticleOutlinedIcon fontSize="small" color="action" />}
+					title="Manage Posts"
+					description="Published community posts across the forum."
+					action={<Chip size="small" label={posts.length} variant="outlined" />}
+					flush
+				>
+					{posts.length === 0 ? (
+						<EmptyState
+							compact
+							bordered={false}
+							type="no-posts"
+							title="No posts found"
+							description="Published posts will appear here."
+						/>
+					) : (
+						<TableContainer sx={{ width: "100%", overflowX: "auto" }}>
+							<Table size="small" sx={{ minWidth: 560 }}>
+								<TableHead>
+									<TableRow>
+										<TableCell>Title</TableCell>
+										<TableCell>Author</TableCell>
+										<TableCell>Date Target</TableCell>
+										<TableCell align="right">Actions</TableCell>
+									</TableRow>
+								</TableHead>
+								<TableBody>
+									{posts.map((p) => (
+										<TableRow key={p._id} hover>
+											<TableCell
+												sx={{
+													maxWidth: { xs: 160, sm: 260 },
+													whiteSpace: "nowrap",
+													overflow: "hidden",
+													textOverflow: "ellipsis",
+												}}
+											>
+												{p.title}
+											</TableCell>
+											<TableCell sx={{ whiteSpace: "nowrap" }}>
+												{p.authorName}
+											</TableCell>
+											<TableCell sx={{ whiteSpace: "nowrap" }}>
+												{p.targetDate}
+											</TableCell>
+											<TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+												<Button
+													variant="outlined"
+													color="error"
+													size="small"
+													onClick={() => promptDelete("post", p._id)}
+													sx={{ minHeight: 40 }}
+												>
+													Delete
+												</Button>
+											</TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
+						</TableContainer>
+					)}
+				</SectionCard>
+			</Stack>
+
+			{/* Delete Confirmation Dialog */}
 			<Dialog
 				open={deleteConfirm.open}
-				onClose={() =>
-					setDeleteConfirm({ open: false, type: "", id: null })
-				}
+				onClose={() => setDeleteConfirm({ open: false, type: "", id: null })}
 				disableRestoreFocus
 				aria-labelledby="admin-delete-title"
 				aria-describedby="admin-delete-desc"
-				PaperProps={{ sx: { borderRadius: 3, p: 1 } }}
 			>
 				<DialogTitle
 					id="admin-delete-title"
 					sx={{
-						fontWeight: "bold",
 						display: "flex",
 						alignItems: "center",
 						gap: 1,
 						color: "error.main",
 					}}
 				>
-					<TrashIcon /> Confirm Deletion
+					<DeleteOutlineOutlinedIcon fontSize="small" />
+					Confirm Deletion
 				</DialogTitle>
 				<DialogContent>
-					<Typography id="admin-delete-desc">
+					<Typography id="admin-delete-desc" variant="body2" color="text.secondary">
 						Are you sure you want to permanently delete this{" "}
 						{deleteConfirm.type === "user"
 							? "user"
@@ -720,22 +625,16 @@ export default function Admin() {
 								: deleteConfirm.type === "feedback"
 									? "feedback report"
 									: deleteConfirm.type === "message"
-									? "private message"
-									: "post"}
+										? "private message"
+										: "post"}
 						? This action cannot be undone.
 					</Typography>
 				</DialogContent>
-				<MuiDialogActions sx={{ px: 3, pb: 2 }}>
+				<MuiDialogActions>
 					<Button
-						onClick={() =>
-							setDeleteConfirm({
-								open: false,
-								type: "",
-								id: null,
-							})
-						}
+						onClick={() => setDeleteConfirm({ open: false, type: "", id: null })}
 						color="inherit"
-						sx={{ fontWeight: "bold", textTransform: "none" }}
+						sx={{ minHeight: 40 }}
 					>
 						Cancel
 					</Button>
@@ -743,16 +642,12 @@ export default function Admin() {
 						onClick={executeDelete}
 						variant="contained"
 						color="error"
-						sx={{
-							fontWeight: "bold",
-							textTransform: "none",
-							borderRadius: 2,
-						}}
+						sx={{ minHeight: 40 }}
 					>
 						Delete
 					</Button>
 				</MuiDialogActions>
 			</Dialog>
-		</Container>
+		</Box>
 	);
 }

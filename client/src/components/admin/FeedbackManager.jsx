@@ -1,9 +1,11 @@
 // client/src/components/admin/FeedbackManager.jsx
 import { useState, useEffect, useCallback } from "react";
 import {
+	Card,
 	Paper,
 	Typography,
 	Box,
+	Divider,
 	Table,
 	TableBody,
 	TableCell,
@@ -23,45 +25,50 @@ import {
 	InputLabel,
 	Stack,
 	IconButton,
-	CircularProgress,
+	Skeleton,
 	Tooltip,
 } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
-import BugReportIcon from "@mui/icons-material/BugReport";
-import LightbulbIcon from "@mui/icons-material/Lightbulb";
-import FeedbackIcon from "@mui/icons-material/Feedback";
-import DeleteIcon from "@mui/icons-material/Delete";
-import VisibilityIcon from "@mui/icons-material/Visibility";
-import RefreshIcon from "@mui/icons-material/Refresh";
-import PhotoCameraIcon from "@mui/icons-material/PhotoCamera";
+import CloseOutlinedIcon from "@mui/icons-material/CloseOutlined";
+import FeedbackOutlinedIcon from "@mui/icons-material/FeedbackOutlined";
+import DeleteOutlineOutlinedIcon from "@mui/icons-material/DeleteOutlineOutlined";
+import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
+import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
+import PhotoCameraOutlinedIcon from "@mui/icons-material/PhotoCameraOutlined";
 import toast from "react-hot-toast";
+import EmptyState from "../EmptyState";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
 import MediaLightbox from "../MediaLightbox";
 
 const TYPE_CONFIG = {
-	bug: { label: "Bug", color: "error", icon: BugReportIcon },
-	feature: { label: "Feature", color: "warning", icon: LightbulbIcon },
-	feedback: { label: "Feedback", color: "info", icon: FeedbackIcon },
+	bug: { label: "Bug", color: "error" },
+	feature: { label: "Feature", color: "warning" },
+	feedback: { label: "Feedback", color: "info" },
 };
 
 const SEVERITY_COLORS = {
-	low: "#38a169",
-	medium: "#3182ce",
-	high: "#dd6b20",
-	critical: "#e53e3e",
+	low: "success",
+	medium: "info",
+	high: "warning",
+	critical: "error",
 };
 
 const STATUS_CONFIG = {
-	pending: { label: "Pending", color: "warning" },
-	in_progress: { label: "In Progress", color: "info" },
-	resolved: { label: "Resolved", color: "success" },
-	dismissed: { label: "Dismissed", color: "default" },
+	pending: { label: "Pending", color: "warning", countKey: "pending" },
+	in_progress: { label: "In Progress", color: "info", countKey: "inProgress" },
+	resolved: { label: "Resolved", color: "success", countKey: "resolved" },
+	dismissed: { label: "Dismissed", color: "default", countKey: "dismissed" },
 };
 
 export default function FeedbackManager({ promptDelete }) {
 	const [feedbackList, setFeedbackList] = useState([]);
-	const [counts, setCounts] = useState({ total: 0, pending: 0, inProgress: 0, resolved: 0, dismissed: 0 });
+	const [counts, setCounts] = useState({
+		total: 0,
+		pending: 0,
+		inProgress: 0,
+		resolved: 0,
+		dismissed: 0,
+	});
 	const [loading, setLoading] = useState(false);
 	const [statusFilter, setStatusFilter] = useState("all");
 	const [typeFilter, setTypeFilter] = useState("all");
@@ -75,10 +82,17 @@ export default function FeedbackManager({ promptDelete }) {
 	const [lightboxOpen, setLightboxOpen] = useState(false);
 	const [lightboxIndex, setLightboxIndex] = useState(0);
 
+	const hasActiveFilters = typeFilter !== "all" || statusFilter !== "all";
+
+	const resetFilters = () => {
+		setTypeFilter("all");
+		setStatusFilter("all");
+	};
+
 	const fetchFeedback = useCallback(async () => {
 		setLoading(true);
 		try {
-			let url = `/api/feedback/admin?status=${statusFilter}&type=${typeFilter}`;
+			const url = `/api/feedback/admin?status=${statusFilter}&type=${typeFilter}`;
 			const res = await apiFetch(url);
 			if (res.ok) {
 				const data = await res.json();
@@ -109,13 +123,11 @@ export default function FeedbackManager({ promptDelete }) {
 				total: prev.total + 1,
 				pending: prev.pending + 1,
 			}));
-			toast("🔔 New user feedback/bug reported!", { icon: "💬" });
+			toast("New user feedback or bug report submitted.");
 		};
 
 		const handleUpdated = (item) => {
-			setFeedbackList((prev) =>
-				prev.map((f) => (f._id === item._id ? item : f))
-			);
+			setFeedbackList((prev) => prev.map((f) => (f._id === item._id ? item : f)));
 			if (selectedReport && selectedReport._id === item._id) {
 				setSelectedReport(item);
 			}
@@ -191,140 +203,110 @@ export default function FeedbackManager({ promptDelete }) {
 	};
 
 	return (
-		<Paper
-			elevation={0}
-			sx={{
-				p: { xs: 2, sm: 3 },
-				mb: 6,
-				borderRadius: 3,
-				border: "1px solid",
-				borderColor: "divider",
-				bgcolor: "background.paper",
-			}}
-		>
-			{/* Header & KPI Summary */}
+		<Card sx={{ overflow: "hidden" }}>
+			{/* Section Header */}
 			<Box
 				sx={{
+					p: 2,
+					borderBottom: 1,
+					borderColor: "divider",
 					display: "flex",
+					flexWrap: "wrap",
 					justifyContent: "space-between",
 					alignItems: "center",
-					flexWrap: "wrap",
-					gap: 2,
-					mb: 3,
+					gap: 1.5,
 				}}
 			>
-				<Box>
-					<Typography variant="h5" fontWeight="900" color="text.primary" sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-						💬 User Feedback & Error Reports
-					</Typography>
-					<Typography variant="body2" color="text.secondary">
-						Review suggestions, bug reports, and UX feedback submitted by players and visitors.
+				<Box sx={{ minWidth: 0, flex: "1 1 240px" }}>
+					<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+						<FeedbackOutlinedIcon fontSize="small" color="action" />
+						<Typography variant="h6" color="text.primary">
+							User Feedback & Error Reports
+						</Typography>
+					</Box>
+					<Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+						Review suggestions, bug reports, and UX feedback submitted by players.
 					</Typography>
 				</Box>
 
-				<Stack direction="row" spacing={1} alignItems="center">
-					<Chip
-						label={`Pending: ${counts.pending}`}
-						color={counts.pending > 0 ? "warning" : "default"}
-						variant={statusFilter === "pending" ? "filled" : "outlined"}
-						onClick={() => setStatusFilter(statusFilter === "pending" ? "all" : "pending")}
-						sx={{ 
-							fontWeight: counts.pending > 0 ? "bold" : "normal",
-							color: counts.pending > 0 ? undefined : "text.secondary",
-							borderColor: counts.pending > 0 ? undefined : "divider",
-							opacity: counts.pending > 0 ? 1 : 0.65,
-						}}
-					/>
-					<Chip
-						label={`In Progress: ${counts.inProgress}`}
-						color={counts.inProgress > 0 ? "info" : "default"}
-						variant={statusFilter === "in_progress" ? "filled" : "outlined"}
-						onClick={() => setStatusFilter(statusFilter === "in_progress" ? "all" : "in_progress")}
-						sx={{ 
-							fontWeight: counts.inProgress > 0 ? "bold" : "normal",
-							color: counts.inProgress > 0 ? undefined : "text.secondary",
-							borderColor: counts.inProgress > 0 ? undefined : "divider",
-							opacity: counts.inProgress > 0 ? 1 : 0.65,
-						}}
-					/>
-					<Chip
-						label={`Resolved: ${counts.resolved}`}
-						color={counts.resolved > 0 ? "success" : "default"}
-						variant={statusFilter === "resolved" ? "filled" : "outlined"}
-						onClick={() => setStatusFilter(statusFilter === "resolved" ? "all" : "resolved")}
-						sx={{ 
-							fontWeight: counts.resolved > 0 ? "bold" : "normal",
-							color: counts.resolved > 0 ? undefined : "text.secondary",
-							borderColor: counts.resolved > 0 ? undefined : "divider",
-							opacity: counts.resolved > 0 ? 1 : 0.65,
-						}}
-					/>
+				<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+					<Chip size="small" label={`${counts.total} total`} variant="outlined" />
 					<Tooltip title="Refresh submissions">
-						<IconButton onClick={fetchFeedback} size="small" disabled={loading}>
-							<RefreshIcon fontSize="small" />
-						</IconButton>
+						<span>
+							<IconButton
+								onClick={fetchFeedback}
+								disabled={loading}
+								aria-label="Refresh submissions"
+							>
+								<RefreshOutlinedIcon fontSize="small" />
+							</IconButton>
+						</span>
 					</Tooltip>
-				</Stack>
+				</Box>
 			</Box>
 
-			{/* Filters */}
+			{/* Filter Chips & Status Counters in One Wrapping Row */}
 			<Box
 				sx={{
+					px: 2,
+					py: 1.5,
+					borderBottom: 1,
+					borderColor: "divider",
 					display: "flex",
-					gap: 2,
 					flexWrap: "wrap",
 					alignItems: "center",
-					mb: 3,
-					p: 1.5,
-					borderRadius: 2,
-					bgcolor: (theme) => (theme.palette.mode === "dark" ? "rgba(255, 255, 255, 0.03)" : "rgba(0, 0, 0, 0.02)"),
+					gap: 1,
 				}}
 			>
-				<Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
-					<Typography variant="caption" fontWeight="bold" color="text.secondary" sx={{ textTransform: "uppercase" }}>
-						Type:
-					</Typography>
-					{["all", "bug", "feature", "feedback"].map((t) => (
-						<Chip
-							key={t}
-							label={t === "all" ? "All Types" : TYPE_CONFIG[t]?.label || t}
-							size="small"
-							clickable
-							onClick={() => setTypeFilter(t)}
-							color={typeFilter === t ? "primary" : "default"}
-							variant={typeFilter === t ? "filled" : "outlined"}
-							sx={{ fontWeight: typeFilter === t ? 700 : 500 }}
-						/>
-					))}
-				</Box>
+				{["all", "bug", "feature", "feedback"].map((t) => (
+					<Chip
+						key={t}
+						label={t === "all" ? "All Types" : TYPE_CONFIG[t]?.label || t}
+						size="small"
+						clickable
+						onClick={() => setTypeFilter(t)}
+						color={typeFilter === t ? "primary" : "default"}
+						variant={typeFilter === t ? "filled" : "outlined"}
+					/>
+				))}
 
-				<Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center", ml: { sm: "auto" } }}>
-					<Typography variant="caption" fontWeight="bold" color="text.secondary" sx={{ textTransform: "uppercase" }}>
-						Status:
-					</Typography>
-					{["all", "pending", "in_progress", "resolved", "dismissed"].map((s) => (
+				<Divider
+					orientation="vertical"
+					flexItem
+					sx={{ mx: 0.5, display: { xs: "none", sm: "block" } }}
+				/>
+
+				<Chip
+					label="All Status"
+					size="small"
+					clickable
+					onClick={() => setStatusFilter("all")}
+					color={statusFilter === "all" ? "primary" : "default"}
+					variant={statusFilter === "all" ? "filled" : "outlined"}
+				/>
+				{["pending", "in_progress", "resolved", "dismissed"].map((s) => {
+					const cfg = STATUS_CONFIG[s];
+					const count = counts[cfg.countKey] ?? 0;
+					const isSelected = statusFilter === s;
+					return (
 						<Chip
 							key={s}
-							label={s === "all" ? "All Status" : STATUS_CONFIG[s]?.label || s}
+							label={`${cfg.label} (${count})`}
 							size="small"
 							clickable
-							onClick={() => setStatusFilter(s)}
-							color={statusFilter === s ? "primary" : "default"}
-							variant={statusFilter === s ? "filled" : "outlined"}
-							sx={{ fontWeight: statusFilter === s ? 700 : 500 }}
+							onClick={() => setStatusFilter(isSelected ? "all" : s)}
+							color={isSelected ? "primary" : count > 0 ? cfg.color : "default"}
+							variant={isSelected ? "filled" : "outlined"}
 						/>
-					))}
-				</Box>
+					);
+				})}
 
-				{(typeFilter !== "all" || statusFilter !== "all") && (
+				{hasActiveFilters && (
 					<Button
 						size="small"
-						color="secondary"
-						onClick={() => {
-							setTypeFilter("all");
-							setStatusFilter("all");
-						}}
-						sx={{ textTransform: "none", fontWeight: 600, whiteSpace: "nowrap" }}
+						variant="text"
+						onClick={resetFilters}
+						sx={{ ml: { sm: "auto" }, minHeight: 40, whiteSpace: "nowrap" }}
 					>
 						Reset Filters
 					</Button>
@@ -333,85 +315,131 @@ export default function FeedbackManager({ promptDelete }) {
 
 			{/* Submissions Table */}
 			{loading && feedbackList.length === 0 ? (
-				<Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
-					<CircularProgress size={32} />
-				</Box>
-			) : feedbackList.length === 0 ? (
-				<Box sx={{ textAlign: "center", py: 6 }}>
-					<Typography variant="body1" color="text.secondary">
-						No feedback or bug reports found matching the selected filters.
-					</Typography>
-				</Box>
-			) : (
-				<TableContainer sx={{ borderRadius: 2, border: "1px solid", borderColor: "divider" }}>
-					<Table size="small">
-						<TableHead sx={{ bgcolor: (theme) => (theme.palette.mode === "dark" ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 0, 0, 0.04)") }}>
+				<TableContainer sx={{ width: "100%", overflowX: "auto" }}>
+					<Table size="small" sx={{ minWidth: 680 }}>
+						<TableHead>
 							<TableRow>
-								<TableCell sx={{ fontWeight: "bold" }}>Type</TableCell>
-								<TableCell sx={{ fontWeight: "bold" }}>Title</TableCell>
-								<TableCell sx={{ fontWeight: "bold" }}>Reporter</TableCell>
-								<TableCell sx={{ fontWeight: "bold" }}>Page Location</TableCell>
-								<TableCell sx={{ fontWeight: "bold" }}>Status</TableCell>
-								<TableCell sx={{ fontWeight: "bold" }}>Date</TableCell>
-								<TableCell align="right" sx={{ fontWeight: "bold" }}>Actions</TableCell>
+								<TableCell>Type</TableCell>
+								<TableCell>Title</TableCell>
+								<TableCell>Reporter</TableCell>
+								<TableCell>Page Location</TableCell>
+								<TableCell>Status</TableCell>
+								<TableCell>Date</TableCell>
+								<TableCell align="right">Actions</TableCell>
+							</TableRow>
+						</TableHead>
+						<TableBody>
+							{Array.from({ length: 4 }).map((_, idx) => (
+								<TableRow key={idx}>
+									<TableCell>
+										<Skeleton variant="rounded" width={64} height={24} />
+									</TableCell>
+									<TableCell>
+										<Skeleton variant="text" width="70%" />
+									</TableCell>
+									<TableCell>
+										<Skeleton variant="text" width="60%" />
+									</TableCell>
+									<TableCell>
+										<Skeleton variant="text" width={60} />
+									</TableCell>
+									<TableCell>
+										<Skeleton variant="text" width={72} />
+									</TableCell>
+									<TableCell>
+										<Skeleton variant="text" width={64} />
+									</TableCell>
+									<TableCell align="right">
+										<Skeleton variant="rounded" width={64} height={24} sx={{ ml: "auto" }} />
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</TableContainer>
+			) : feedbackList.length === 0 ? (
+				<EmptyState
+					compact
+					bordered={false}
+					type="no-results"
+					title="No feedback reports"
+					description="No feedback or bug reports match the selected filters."
+					actionLabel={hasActiveFilters ? "Reset Filters" : undefined}
+					onAction={hasActiveFilters ? resetFilters : undefined}
+				/>
+			) : (
+				<TableContainer sx={{ width: "100%", overflowX: "auto" }}>
+					<Table size="small" sx={{ minWidth: 680 }}>
+						<TableHead>
+							<TableRow>
+								<TableCell>Type</TableCell>
+								<TableCell>Title</TableCell>
+								<TableCell>Reporter</TableCell>
+								<TableCell>Page Location</TableCell>
+								<TableCell>Status</TableCell>
+								<TableCell>Date</TableCell>
+								<TableCell align="right">Actions</TableCell>
 							</TableRow>
 						</TableHead>
 						<TableBody>
 							{feedbackList.map((item) => {
 								const typeCfg = TYPE_CONFIG[item.type] || TYPE_CONFIG.bug;
 								const statusCfg = STATUS_CONFIG[item.status] || STATUS_CONFIG.pending;
-								const sevColor = SEVERITY_COLORS[item.severity] || SEVERITY_COLORS.medium;
+								const severityColor = SEVERITY_COLORS[item.severity] || "info";
+								const statusTextColor =
+									statusCfg.color === "default"
+										? "text.secondary"
+										: `${statusCfg.color}.main`;
 
 								return (
 									<TableRow key={item._id} hover>
-										<TableCell>
-											<Stack direction="row" spacing={0.5} alignItems="center">
+										<TableCell sx={{ whiteSpace: "nowrap" }}>
+											<Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
 												<Chip
 													size="small"
 													label={typeCfg.label}
 													color={typeCfg.color}
-													variant="filled"
-													sx={{ fontWeight: "bold", fontSize: "0.75rem" }}
+													variant="outlined"
 												/>
-												{item.type === "bug" && (
+												{item.type === "bug" && item.severity && (
 													<Chip
 														size="small"
 														label={item.severity}
-														sx={{
-															bgcolor: sevColor,
-															color: "#ffffff",
-															fontWeight: "bold",
-															fontSize: "0.7rem",
-															height: 20,
-														}}
+														color={severityColor}
+														variant="filled"
 													/>
 												)}
 											</Stack>
 										</TableCell>
 										<TableCell sx={{ maxWidth: 260 }}>
-											<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-												<Typography variant="body2" fontWeight="bold" noWrap color="text.primary">
+											<Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
+												<Typography variant="body2" fontWeight={600} noWrap color="text.primary">
 													{item.title}
 												</Typography>
 												{item.images && item.images.length > 0 && (
 													<Tooltip title={`${item.images.length} picture(s) attached`}>
 														<Chip
 															size="small"
-															icon={<PhotoCameraIcon sx={{ fontSize: "12px !important" }} />}
+															icon={<PhotoCameraOutlinedIcon fontSize="small" />}
 															label={item.images.length}
 															variant="outlined"
 															color="primary"
 															onClick={() => openDetails(item)}
-															sx={{ height: 18, fontSize: "0.65rem", fontWeight: "bold", cursor: "pointer" }}
+															sx={{ flexShrink: 0 }}
 														/>
 													</Tooltip>
 												)}
 											</Box>
-											<Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
+											<Typography
+												variant="caption"
+												color="text.secondary"
+												noWrap
+												sx={{ display: "block" }}
+											>
 												{item.description}
 											</Typography>
 										</TableCell>
-										<TableCell>
+										<TableCell sx={{ whiteSpace: "nowrap" }}>
 											<Typography variant="body2" color="text.primary">
 												{item.userName || "Anonymous"}
 											</Typography>
@@ -421,21 +449,30 @@ export default function FeedbackManager({ promptDelete }) {
 												</Typography>
 											)}
 										</TableCell>
-										<TableCell>
-											<Typography variant="caption" sx={{ fontFamily: "monospace", bgcolor: "action.hover", px: 0.8, py: 0.3, borderRadius: 1 }}>
+										<TableCell sx={{ whiteSpace: "nowrap" }}>
+											<Typography
+												variant="caption"
+												sx={{
+													fontFamily: "monospace",
+													bgcolor: "action.hover",
+													px: 0.75,
+													py: 0.25,
+													borderRadius: 1,
+												}}
+											>
 												{item.pageUrl || "/"}
 											</Typography>
 										</TableCell>
-										<TableCell>
+										<TableCell sx={{ whiteSpace: "nowrap" }}>
 											<FormControl size="small" variant="standard">
 												<Select
 													value={item.status}
 													onChange={(e) => handleStatusChange(item._id, e.target.value)}
 													disableUnderline
 													sx={{
-														fontSize: "0.8rem",
-														fontWeight: "bold",
-														color: `${statusCfg.color}.main`,
+														fontSize: "0.8125rem",
+														fontWeight: 600,
+														color: statusTextColor,
 													}}
 												>
 													<MenuItem value="pending">Pending</MenuItem>
@@ -445,26 +482,37 @@ export default function FeedbackManager({ promptDelete }) {
 												</Select>
 											</FormControl>
 										</TableCell>
-										<TableCell>
-											<Typography variant="caption" color="text.secondary">
+										<TableCell sx={{ whiteSpace: "nowrap" }}>
+											<Typography
+												variant="caption"
+												color="text.secondary"
+												sx={{ fontVariantNumeric: "tabular-nums" }}
+											>
 												{new Date(item.createdAt).toLocaleDateString()}
 											</Typography>
 										</TableCell>
-										<TableCell align="right">
-											<Stack direction="row" spacing={1} justifyContent="flex-end">
+										<TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+											<Stack direction="row" spacing={0.5} sx={{ justifyContent: "flex-end" }}>
 												<Tooltip title="View full details & notes">
-													<IconButton size="small" color="primary" onClick={() => openDetails(item)} aria-label="View report details">
-														<VisibilityIcon fontSize="small" />
+													<IconButton
+														color="primary"
+														onClick={() => openDetails(item)}
+														aria-label="View report details"
+													>
+														<VisibilityOutlinedIcon fontSize="small" />
 													</IconButton>
 												</Tooltip>
 												<Tooltip title="Delete report">
 													<IconButton
-														size="small"
 														color="error"
-														onClick={() => (promptDelete ? promptDelete("feedback", item._id) : handleStatusChange(item._id, "dismissed"))}
+														onClick={() =>
+															promptDelete
+																? promptDelete("feedback", item._id)
+																: handleStatusChange(item._id, "dismissed")
+														}
 														aria-label="Delete report"
 													>
-														<DeleteIcon fontSize="small" />
+														<DeleteOutlineOutlinedIcon fontSize="small" />
 													</IconButton>
 												</Tooltip>
 											</Stack>
@@ -483,28 +531,30 @@ export default function FeedbackManager({ promptDelete }) {
 				onClose={() => setSelectedReport(null)}
 				maxWidth="sm"
 				fullWidth
-				slotProps={{ paper: { sx: { borderRadius: 3, p: 1 } } }}
 			>
 				{selectedReport && (
 					<>
-						<DialogTitle sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", pb: 1 }}>
-							<Box>
-								<Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
+						<DialogTitle
+							sx={{
+								display: "flex",
+								justifyContent: "space-between",
+								alignItems: "flex-start",
+								gap: 1,
+							}}
+						>
+							<Box sx={{ minWidth: 0 }}>
+								<Stack direction="row" spacing={1} useFlexGap sx={{ mb: 1, alignItems: "center", flexWrap: "wrap" }}>
 									<Chip
 										size="small"
 										label={TYPE_CONFIG[selectedReport.type]?.label || selectedReport.type}
 										color={TYPE_CONFIG[selectedReport.type]?.color || "default"}
-										sx={{ fontWeight: "bold" }}
+										variant="outlined"
 									/>
-									{selectedReport.type === "bug" && (
+									{selectedReport.type === "bug" && selectedReport.severity && (
 										<Chip
 											size="small"
 											label={`Severity: ${selectedReport.severity}`}
-											sx={{
-												bgcolor: SEVERITY_COLORS[selectedReport.severity] || SEVERITY_COLORS.medium,
-												color: "#ffffff",
-												fontWeight: "bold",
-											}}
+											color={SEVERITY_COLORS[selectedReport.severity] || "info"}
 										/>
 									)}
 									<Chip
@@ -512,32 +562,36 @@ export default function FeedbackManager({ promptDelete }) {
 										label={STATUS_CONFIG[selectedReport.status]?.label || selectedReport.status}
 										color={STATUS_CONFIG[selectedReport.status]?.color || "default"}
 										variant="outlined"
-										sx={{ fontWeight: "bold" }}
 									/>
 								</Stack>
-								<Typography variant="h6" fontWeight="bold" color="text.primary">
+								<Typography variant="h6" color="text.primary">
 									{selectedReport.title}
 								</Typography>
 							</Box>
-							<IconButton size="small" onClick={() => setSelectedReport(null)} aria-label="Close details">
-								<CloseIcon fontSize="small" />
+							<IconButton
+								onClick={() => setSelectedReport(null)}
+								aria-label="Close details"
+							>
+								<CloseOutlinedIcon fontSize="small" />
 							</IconButton>
 						</DialogTitle>
 
-						<DialogContent dividers sx={{ py: 2 }}>
+						<DialogContent dividers>
 							{/* Description */}
-							<Typography variant="caption" fontWeight="bold" color="text.secondary" sx={{ textTransform: "uppercase" }}>
+							<Typography
+								variant="overline"
+								color="text.secondary"
+								sx={{ display: "block" }}
+							>
 								Detailed Report
 							</Typography>
 							<Paper
-								elevation={0}
+								variant="outlined"
 								sx={{
 									p: 2,
-									my: 1,
-									borderRadius: 2,
-									bgcolor: (theme) => (theme.palette.mode === "dark" ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 0, 0, 0.03)"),
-									border: "1px solid",
-									borderColor: "divider",
+									mt: 0.5,
+									mb: 2,
+									bgcolor: "background.default",
 								}}
 							>
 								<Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: "text.primary" }}>
@@ -548,13 +602,18 @@ export default function FeedbackManager({ promptDelete }) {
 							{/* Attached Pictures & Screenshots */}
 							{selectedReport.images && selectedReport.images.length > 0 && (
 								<Box sx={{ my: 2 }}>
-									<Typography variant="caption" fontWeight="bold" color="text.secondary" sx={{ textTransform: "uppercase", display: "block", mb: 1 }}>
-										📷 Attached Pictures ({selectedReport.images.length}) — Click to enlarge
-									</Typography>
-									<Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
+									<Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 1 }}>
+										<PhotoCameraOutlinedIcon fontSize="small" color="action" />
+										<Typography variant="overline" color="text.secondary">
+											Attached Pictures ({selectedReport.images.length}) — Click to enlarge
+										</Typography>
+									</Box>
+									<Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: "wrap" }}>
 										{selectedReport.images.map((imgUrl, idx) => (
 											<Box
 												key={idx}
+												component="button"
+												type="button"
 												onClick={() => {
 													setLightboxIndex(idx);
 													setLightboxOpen(true);
@@ -562,16 +621,15 @@ export default function FeedbackManager({ promptDelete }) {
 												sx={{
 													width: 80,
 													height: 80,
-													borderRadius: 2,
+													p: 0,
+													borderRadius: 1.5,
 													overflow: "hidden",
-													border: "2px solid",
+													border: 1,
 													borderColor: "divider",
+													bgcolor: "background.default",
 													cursor: "pointer",
-													transition: "all 0.2s ease-in-out",
 													"&:hover": {
 														borderColor: "primary.main",
-														transform: "scale(1.06)",
-														boxShadow: 2,
 													},
 												}}
 											>
@@ -579,7 +637,7 @@ export default function FeedbackManager({ promptDelete }) {
 													component="img"
 													src={imgUrl}
 													alt={`Screenshot ${idx + 1}`}
-													sx={{ width: "100%", height: "100%", objectFit: "cover" }}
+													sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
 												/>
 											</Box>
 										))}
@@ -589,15 +647,16 @@ export default function FeedbackManager({ promptDelete }) {
 
 							{/* Metadata */}
 							<Stack spacing={1} sx={{ mt: 2, mb: 3 }}>
-								<Box sx={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem" }}>
+								<Box sx={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
 									<Typography variant="body2" color="text.secondary">
 										Reporter:
 									</Typography>
-									<Typography variant="body2" fontWeight="bold" color="text.primary">
-										{selectedReport.userName} {selectedReport.userEmail ? `(${selectedReport.userEmail})` : "(Guest)"}
+									<Typography variant="body2" fontWeight={600} color="text.primary">
+										{selectedReport.userName}{" "}
+										{selectedReport.userEmail ? `(${selectedReport.userEmail})` : "(Guest)"}
 									</Typography>
 								</Box>
-								<Box sx={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem" }}>
+								<Box sx={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
 									<Typography variant="body2" color="text.secondary">
 										Page Location:
 									</Typography>
@@ -605,7 +664,7 @@ export default function FeedbackManager({ promptDelete }) {
 										{selectedReport.pageUrl || "/"}
 									</Typography>
 								</Box>
-								<Box sx={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem" }}>
+								<Box sx={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
 									<Typography variant="body2" color="text.secondary">
 										Submitted:
 									</Typography>
@@ -616,7 +675,11 @@ export default function FeedbackManager({ promptDelete }) {
 							</Stack>
 
 							{/* Admin Internal Notes */}
-							<Typography variant="caption" fontWeight="bold" color="text.secondary" sx={{ textTransform: "uppercase", display: "block", mb: 1 }}>
+							<Typography
+								variant="overline"
+								color="text.secondary"
+								sx={{ display: "block", mb: 0.5 }}
+							>
 								Admin Internal Notes
 							</Typography>
 							<TextField
@@ -635,13 +698,13 @@ export default function FeedbackManager({ promptDelete }) {
 								variant="outlined"
 								onClick={handleSaveNotes}
 								disabled={savingNotes}
-								sx={{ mt: 1, textTransform: "none", fontWeight: "bold" }}
+								sx={{ mt: 1, minHeight: 40 }}
 							>
 								{savingNotes ? "Saving..." : "Save Admin Notes"}
 							</Button>
 						</DialogContent>
 
-						<DialogActions sx={{ px: 3, py: 2, justifyContent: "space-between" }}>
+						<DialogActions sx={{ justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
 							<FormControl size="small" sx={{ minWidth: 150 }}>
 								<InputLabel id="dialog-status-label">Update Status</InputLabel>
 								<Select
@@ -657,7 +720,12 @@ export default function FeedbackManager({ promptDelete }) {
 								</Select>
 							</FormControl>
 
-							<Button onClick={() => setSelectedReport(null)} color="primary" variant="contained" sx={{ fontWeight: "bold" }}>
+							<Button
+								onClick={() => setSelectedReport(null)}
+								color="primary"
+								variant="contained"
+								sx={{ minHeight: 40 }}
+							>
 								Done
 							</Button>
 						</DialogActions>
@@ -676,6 +744,6 @@ export default function FeedbackManager({ promptDelete }) {
 					authorName={selectedReport.userName}
 				/>
 			)}
-		</Paper>
+		</Card>
 	);
 }

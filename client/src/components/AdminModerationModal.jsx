@@ -12,11 +12,12 @@ import {
 	CircularProgress,
 	Avatar,
 } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import BlockIcon from "@mui/icons-material/Block";
-import DeleteIcon from "@mui/icons-material/Delete";
-import ShieldIcon from "@mui/icons-material/Shield";
+import CloseOutlinedIcon from "@mui/icons-material/CloseOutlined";
+import CheckCircleOutlinedIcon from "@mui/icons-material/CheckCircleOutlined";
+import BlockOutlinedIcon from "@mui/icons-material/BlockOutlined";
+import DeleteOutlineOutlinedIcon from "@mui/icons-material/DeleteOutlineOutlined";
+import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
+import EmptyState from "./EmptyState";
 import apiFetch from "../utils/api";
 import { toast } from "react-hot-toast";
 
@@ -78,50 +79,38 @@ export default function AdminModerationModal({ open, onClose, onPostResolved }) 
 			maxWidth="md"
 			fullWidth
 			aria-labelledby="moderation-queue-dialog-title"
-			slotProps={{
-				paper: {
-					sx: {
-						borderRadius: 3.5,
-						p: 1,
-						backgroundImage: "none",
-					},
-				},
-			}}
 		>
-			<DialogTitle id="moderation-queue-dialog-title" sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", pb: 1 }}>
-				<Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-					<ShieldIcon color="error" sx={{ fontSize: 28 }} />
-					<Box>
-						<Typography variant="h6" fontWeight="bold">
-							Community Moderation Queue
-						</Typography>
-						<Typography variant="caption" color="text.secondary">
+			<DialogTitle
+				id="moderation-queue-dialog-title"
+				sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}
+			>
+				<Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
+					<ShieldOutlinedIcon color="error" />
+					<Box sx={{ minWidth: 0 }}>
+						<Typography variant="h6">Community Moderation Queue</Typography>
+						<Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
 							Review flagged content and community violation reports
 						</Typography>
 					</Box>
 				</Box>
-				<IconButton onClick={onClose} size="small" aria-label="Close moderation modal">
-					<CloseIcon />
+				<IconButton onClick={onClose} aria-label="Close moderation modal">
+					<CloseOutlinedIcon fontSize="small" />
 				</IconButton>
 			</DialogTitle>
 
-			<DialogContent dividers sx={{ minHeight: 300, py: 2 }}>
+			<DialogContent dividers sx={{ minHeight: 280 }}>
 				{loading ? (
-					<Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 250 }}>
-						<CircularProgress color="error" />
+					<Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 240 }}>
+						<CircularProgress color="primary" />
 					</Box>
 				) : reports.length === 0 ? (
-					<Box sx={{ textAlign: "center", py: 8 }}>
-						<Typography variant="h4" sx={{ mb: 1.5 }}>
-							🛡️
-						</Typography>
-						<Typography variant="h6" fontWeight="bold" color="text.primary">
-							Community is Safe & Clean!
-						</Typography>
-						<Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 420, mx: "auto" }}>
-							There are currently no flagged posts or community violation reports requiring administrative review.
-						</Typography>
-					</Box>
+					<EmptyState
+						compact
+						bordered={false}
+						icon={<ShieldOutlinedIcon fontSize="small" />}
+						title="No flagged posts"
+						description="There are currently no flagged posts or community violation reports requiring review."
+					/>
 				) : (
 					<Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
 						{reports.map((post) => (
@@ -129,27 +118,33 @@ export default function AdminModerationModal({ open, onClose, onPostResolved }) 
 								key={post._id}
 								variant="outlined"
 								sx={{
-									p: 2.5,
-									borderRadius: 2.5,
+									p: 2,
 									borderColor: post.status === "quarantined" ? "error.main" : "divider",
-									backgroundColor: (theme) =>
-										theme.palette.mode === "dark"
-											? post.status === "quarantined"
-												? "rgba(239, 83, 80, 0.08)"
-												: "background.paper"
-											: post.status === "quarantined"
-											? "#fff5f5"
-											: "background.paper",
+									borderLeftWidth: post.status === "quarantined" ? 3 : 1,
+									bgcolor: "background.paper",
 								}}
 							>
 								{/* Card Header: Author info & status chip */}
-								<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", mb: 1.5 }}>
-									<Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-										<Avatar src={post.authorPic || ""} alt={post.authorName || "Author"} sx={{ width: 40, height: 40 }}>
+								<Box
+									sx={{
+										display: "flex",
+										justifyContent: "space-between",
+										alignItems: "flex-start",
+										flexWrap: "wrap",
+										gap: 1.5,
+										mb: 1.5,
+									}}
+								>
+									<Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
+										<Avatar
+											src={post.authorPic || ""}
+											alt={post.authorName || "Author"}
+											sx={{ width: 32, height: 32, fontSize: "0.875rem" }}
+										>
 											{(post.authorName || "U")[0]}
 										</Avatar>
-										<Box>
-											<Typography variant="subtitle2" fontWeight="bold">
+										<Box sx={{ minWidth: 0 }}>
+											<Typography variant="subtitle2" noWrap>
 												{post.authorName || "Unknown Author"}
 											</Typography>
 											<Typography variant="caption" color="text.secondary">
@@ -157,27 +152,31 @@ export default function AdminModerationModal({ open, onClose, onPostResolved }) 
 											</Typography>
 										</Box>
 									</Box>
-									<Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+									<Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
 										{post.reports?.length > 0 && (
 											<Chip
 												label={`${post.reports.length} report${post.reports.length > 1 ? "s" : ""}`}
 												color="error"
 												size="small"
-												sx={{ fontWeight: "bold" }}
 											/>
 										)}
 										<Chip
-											label={post.status === "quarantined" ? "Quarantined" : post.isFlagged ? "Flagged" : "Active"}
+											label={
+												post.status === "quarantined"
+													? "Quarantined"
+													: post.isFlagged
+														? "Flagged"
+														: "Active"
+											}
 											color={post.status === "quarantined" ? "error" : "warning"}
 											variant="outlined"
 											size="small"
-											sx={{ fontWeight: "bold" }}
 										/>
 									</Box>
 								</Box>
 
 								{/* Post Content preview */}
-								<Typography variant="subtitle1" fontWeight="bold" sx={{ mb: 0.5 }}>
+								<Typography variant="subtitle1" sx={{ mb: 0.5 }}>
 									{post.title}
 								</Typography>
 								<Typography variant="body2" color="text.secondary" sx={{ mb: 2, whiteSpace: "pre-line" }}>
@@ -186,17 +185,22 @@ export default function AdminModerationModal({ open, onClose, onPostResolved }) 
 
 								{/* Reports summary */}
 								{post.reports?.length > 0 && (
-									<Box sx={{ mb: 2, p: 1.5, borderRadius: 2, backgroundColor: "action.hover" }}>
-										<Typography variant="caption" fontWeight="bold" color="text.primary" sx={{ display: "block", mb: 0.5 }}>
+									<Box sx={{ mb: 2, p: 1.5, borderRadius: 1, bgcolor: "action.hover" }}>
+										<Typography
+											variant="caption"
+											fontWeight={600}
+											color="text.primary"
+											sx={{ display: "block", mb: 0.5 }}
+										>
 											Report Reasons:
 										</Typography>
-										<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.8 }}>
+										<Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
 											{post.reports.map((r, idx) => (
 												<Chip
 													key={idx}
 													label={`${r.reportedBy?.name || "Player"}: "${r.reason || "Spam/Inappropriate"}"`}
 													size="small"
-													sx={{ fontSize: "0.75rem" }}
+													variant="outlined"
 												/>
 											))}
 										</Box>
@@ -204,15 +208,15 @@ export default function AdminModerationModal({ open, onClose, onPostResolved }) 
 								)}
 
 								{/* Action buttons */}
-								<Box sx={{ display: "flex", gap: 1.5, justifyContent: "flex-end", flexWrap: "wrap" }}>
+								<Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end", flexWrap: "wrap" }}>
 									<Button
 										size="small"
 										variant="contained"
-										color="success"
-										startIcon={<CheckCircleIcon />}
+										color="primary"
+										startIcon={<CheckCircleOutlinedIcon />}
 										disabled={resolvingId === post._id}
 										onClick={() => handleResolve(post._id, "approve")}
-										sx={{ textTransform: "none", fontWeight: "bold", borderRadius: 2 }}
+										sx={{ minHeight: 40 }}
 									>
 										Approve & Clear
 									</Button>
@@ -221,10 +225,10 @@ export default function AdminModerationModal({ open, onClose, onPostResolved }) 
 											size="small"
 											variant="outlined"
 											color="warning"
-											startIcon={<BlockIcon />}
+											startIcon={<BlockOutlinedIcon />}
 											disabled={resolvingId === post._id}
 											onClick={() => handleResolve(post._id, "quarantine")}
-											sx={{ textTransform: "none", fontWeight: "bold", borderRadius: 2 }}
+											sx={{ minHeight: 40 }}
 										>
 											Quarantine
 										</Button>
@@ -233,10 +237,10 @@ export default function AdminModerationModal({ open, onClose, onPostResolved }) 
 										size="small"
 										variant="outlined"
 										color="error"
-										startIcon={<DeleteIcon />}
+										startIcon={<DeleteOutlineOutlinedIcon />}
 										disabled={resolvingId === post._id}
 										onClick={() => handleResolve(post._id, "delete")}
-										sx={{ textTransform: "none", fontWeight: "bold", borderRadius: 2 }}
+										sx={{ minHeight: 40 }}
 									>
 										Delete
 									</Button>

@@ -94,7 +94,7 @@ describe('Leaderboard Page Component', () => {
         renderWithProviders();
 
         await waitFor(() => {
-            expect(screen.getByText('No players found.')).toBeInTheDocument();
+            expect(screen.getByText('No players found')).toBeInTheDocument();
         });
     });
 });
