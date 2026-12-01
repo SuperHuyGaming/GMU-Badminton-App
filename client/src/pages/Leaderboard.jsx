@@ -438,8 +438,7 @@ const Leaderboard = () => {
 													fontVariantNumeric: "tabular-nums",
 												}}
 											>
-												±{Math.round(rd)}
-												{rd > 110 ? " · Provisional" : ""}
+												{`±${Math.round(rd)}${rd > 110 ? " (Provisional)" : ""}`}
 											</Typography>
 										)}
 									</TableCell>
