@@ -276,7 +276,7 @@ describe('Adversarial Challenge Suite — Milestone 4 (challenger_2_m4_10)', () 
             // Await rollback
             await waitFor(() => {
                 expect(onStatusChange).toHaveBeenLastCalledWith('none', 'target_player_err_400');
-                expect(btn).toHaveTextContent('Add Friend');
+                expect(btn).toHaveTextContent('Add friend');
                 expect(btn).not.toBeDisabled();
                 expect(toast.error).toHaveBeenCalledWith('Cannot friend yourself or invalid user ID');
             });
@@ -307,7 +307,7 @@ describe('Adversarial Challenge Suite — Milestone 4 (challenger_2_m4_10)', () 
 
             await waitFor(() => {
                 expect(onStatusChange).toHaveBeenLastCalledWith('none', 'target_player_err_409');
-                expect(btn).toHaveTextContent('Add Friend');
+                expect(btn).toHaveTextContent('Add friend');
                 expect(btn).not.toBeDisabled();
                 expect(toast.error).toHaveBeenCalledWith('Friend request already exists');
             });

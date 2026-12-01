@@ -91,7 +91,10 @@ describe('CommunityDirectory Page Component', () => {
     it('renders header, search input, and filter chips', async () => {
         renderCommunityDirectory();
 
-        expect(screen.getByText('Community Directory')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1, name: 'Players' })).toBeInTheDocument();
+        expect(
+            screen.getByText('Find people to play with and add them as friends.')
+        ).toBeInTheDocument();
         expect(screen.getByPlaceholderText('Search by name or university...')).toBeInTheDocument();
         expect(screen.getByText('Filter Skill:')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
@@ -102,6 +105,34 @@ describe('CommunityDirectory Page Component', () => {
         await waitFor(() => {
             expect(screen.getByText('People You May Know')).toBeInTheDocument();
         });
+    });
+
+    it('hides default filler bio and displays real bios with Message actions', async () => {
+        apiFetch.mockImplementation(async (url) => {
+            if (url.includes('/discover')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        matches: [
+                            { ...mockUsers[0], bio: "I'm ready to play!" },
+                            mockUsers[1],
+                        ],
+                        recommended: [],
+                    }),
+                };
+            }
+            return { ok: true, json: async () => ({}) };
+        });
+
+        renderCommunityDirectory();
+
+        await waitFor(() => {
+            expect(screen.getByText('Alice Johnson')).toBeInTheDocument();
+            expect(screen.getByText('Competitive doubles player')).toBeInTheDocument();
+        });
+
+        expect(screen.queryByText(/ready to play/i)).not.toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: 'Message' }).length).toBeGreaterThan(0);
     });
 
     it('fetches and displays recommendations and presence', async () => {

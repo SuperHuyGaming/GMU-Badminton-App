@@ -34,7 +34,7 @@ describe('FriendActionButton Component', () => {
     vi.clearAllMocks();
   });
 
-  it('renders "Add Friend" button by default when initialStatus is "none"', () => {
+  it('renders "Add friend" button by default when initialStatus is "none"', () => {
     renderWithAuth(
       <FriendActionButton targetUserId="target_user_456" targetUserName="Bob" />
     );
@@ -42,7 +42,7 @@ describe('FriendActionButton Component', () => {
     const button = screen.getByRole('button', { name: /add friend for bob/i });
     expect(button).toBeInTheDocument();
     expect(button).not.toBeDisabled();
-    expect(button).toHaveTextContent('Add Friend');
+    expect(button).toHaveTextContent('Add friend');
   });
 
   it('renders "Request Sent" and is disabled when initialStatus is "pending"', () => {
@@ -166,7 +166,7 @@ describe('FriendActionButton Component', () => {
     await waitFor(() => {
       // Rolled back
       expect(onStatusChange).toHaveBeenCalledWith('pending', 'target_user_456');
-      expect(screen.getByRole('button')).toHaveTextContent('Add Friend');
+      expect(screen.getByRole('button')).toHaveTextContent('Add friend');
       expect(screen.getByRole('button')).not.toBeDisabled();
       expect(toast.error).toHaveBeenCalledWith('Server error occurred');
     });

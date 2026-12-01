@@ -187,7 +187,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       );
 
       const button = screen.getByRole('button', { name: /add friend for dave/i });
-      expect(button).toHaveTextContent('Add Friend');
+      expect(button).toHaveTextContent('Add friend');
       expect(button).not.toBeDisabled();
 
       // Trigger click
@@ -319,7 +319,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       // Await rollback
       await waitFor(() => {
         expect(onStatusChange).toHaveBeenLastCalledWith('none', 'target_player_999');
-        expect(button).toHaveTextContent('Add Friend');
+        expect(button).toHaveTextContent('Add friend');
         expect(button).not.toBeDisabled();
         expect(toast.error).toHaveBeenCalledWith('Internal Server Error: database connection lost');
       });
@@ -343,7 +343,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
 
       await waitFor(() => {
         expect(onStatusChange).toHaveBeenLastCalledWith('none', 'target_player_999');
-        expect(button).toHaveTextContent('Add Friend');
+        expect(button).toHaveTextContent('Add friend');
         expect(button).not.toBeDisabled();
         expect(toast.error).toHaveBeenCalledWith('Failed to fetch');
       });
@@ -388,7 +388,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        expect(button).toHaveTextContent('Add Friend');
+        expect(button).toHaveTextContent('Add friend');
         expect(button).not.toBeDisabled();
         expect(toast.error).toHaveBeenCalledWith('Friend request already exists');
       });
@@ -409,7 +409,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        expect(button).toHaveTextContent('Add Friend');
+        expect(button).toHaveTextContent('Add friend');
         expect(button).not.toBeDisabled();
         expect(toast.error).toHaveBeenCalledWith('Failed to send friend request');
       });
@@ -499,7 +499,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
         />
       );
 
-      expect(screen.getByRole('button')).toHaveTextContent('Add Friend');
+      expect(screen.getByRole('button')).toHaveTextContent('Add friend');
 
       // Parent updates prop to 'pending' (e.g., via socket event)
       rerender(

@@ -188,10 +188,10 @@ export default function FriendActionButton({
     }
   };
 
-  let label = 'Add Friend';
+  let label = 'Add friend';
   let buttonVariant = variant || 'contained';
   let buttonColor = 'primary';
-  let buttonIcon = <PersonAddIcon />;
+  let buttonIcon = <PersonAddIcon fontSize="small" />;
   let isDisabled = disabled || isLoading;
 
   if (status === 'pending') {
@@ -199,29 +199,29 @@ export default function FriendActionButton({
     buttonVariant = variant || 'outlined';
     buttonColor = 'inherit';
     buttonIcon = isLoading ? (
-      <CircularProgress size={16} sx={{ mr: 1 }} color="inherit" />
+      <CircularProgress size={16} color="inherit" />
     ) : (
-      <CheckIcon />
+      <CheckIcon fontSize="small" />
     );
     isDisabled = true;
   } else if (status === 'friends') {
     label = 'Friends';
     buttonVariant = variant || 'outlined';
     buttonColor = 'success';
-    buttonIcon = <HowToRegIcon />;
+    buttonIcon = <HowToRegIcon fontSize="small" />;
     isDisabled = true;
   } else if (status === 'request_received') {
     label = 'Accept Request';
     buttonVariant = variant || 'contained';
     buttonColor = 'primary';
     buttonIcon = isLoading ? (
-      <CircularProgress size={16} sx={{ mr: 1 }} color="inherit" />
+      <CircularProgress size={16} color="inherit" />
     ) : (
-      <PersonAddIcon />
+      <PersonAddIcon fontSize="small" />
     );
     isDisabled = disabled || isLoading;
   } else if (isLoading) {
-    buttonIcon = <CircularProgress size={16} sx={{ mr: 1 }} color="inherit" />;
+    buttonIcon = <CircularProgress size={16} color="inherit" />;
   }
 
   return (
@@ -237,15 +237,10 @@ export default function FriendActionButton({
       startIcon={buttonIcon}
       aria-label={`${label} for ${targetUserName}`}
       sx={{
-        borderRadius: 2,
-        fontWeight: 'bold',
-        textTransform: 'none',
-        transition: 'all 0.2s ease-in-out',
+        whiteSpace: 'nowrap',
+        minHeight: { xs: 40, sm: undefined },
         ...(status === 'pending' && {
-          bgcolor: (theme) =>
-            theme.palette.mode === 'dark'
-              ? 'rgba(255,255,255,0.08)'
-              : 'rgba(0,0,0,0.08)',
+          bgcolor: 'action.hover',
           color: 'text.secondary',
         }),
         ...sx,

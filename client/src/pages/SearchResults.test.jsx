@@ -54,7 +54,8 @@ describe('SearchResults Page Component', () => {
         });
 
         renderSearchResults('Alice');
-        expect(screen.getByText('Search Results for "Alice"')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1, name: 'Search results' })).toBeInTheDocument();
+        expect(screen.getByText('for "Alice"')).toBeInTheDocument();
         expect(screen.getByText('Filters')).toBeInTheDocument();
         expect(screen.getByLabelText('Players')).toBeInTheDocument();
         expect(screen.getByLabelText('Posts')).toBeInTheDocument();
@@ -178,7 +179,8 @@ describe('SearchResults Page Component', () => {
 
         // Verify primary h1 heading for screen readers
         const heading = screen.getByRole('heading', { level: 1 });
-        expect(heading).toHaveTextContent('Search Results for "Badminton"');
+        expect(heading).toHaveTextContent('Search results');
+        expect(screen.getByText('for "Badminton"')).toBeInTheDocument();
 
         // Verify aside landmark for filters
         expect(screen.getByRole('complementary', { name: 'Search filters' })).toBeInTheDocument();
@@ -422,5 +424,40 @@ describe('SearchResults Page Component', () => {
         // Beginner checkbox should now be unchecked and buttons disappear
         expect(beginnerCheckbox).not.toBeChecked();
         expect(screen.queryByText('Reset All Filters')).not.toBeInTheDocument();
+    });
+
+    it('shows a Filters button that opens a bottom drawer on small screens', async () => {
+        const originalMatchMedia = window.matchMedia;
+        window.matchMedia = vi.fn().mockImplementation((query) => ({
+            matches: true,
+            media: query,
+            onchange: null,
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+        }));
+
+        apiFetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({ results: [] }),
+        });
+
+        try {
+            renderSearchResults('Alice');
+
+            // Desktop sidebar is not rendered on mobile; Filters button opens drawer
+            expect(screen.queryByRole('complementary', { name: 'Search filters' })).not.toBeInTheDocument();
+            const filtersButton = screen.getByRole('button', { name: 'Filters' });
+            fireEvent.click(filtersButton);
+
+            await waitFor(() => {
+                expect(screen.getByLabelText('Beginner')).toBeInTheDocument();
+                expect(screen.getByLabelText('Posts')).toBeInTheDocument();
+            });
+        } finally {
+            window.matchMedia = originalMatchMedia;
+        }
     });
 });

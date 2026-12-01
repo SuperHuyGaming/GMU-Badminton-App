@@ -65,6 +65,14 @@ function withoutUndefined(obj) {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
 }
 
+const DEFAULT_BIOS = new Set(["i'm ready to play!", 'ready to play!']);
+
+function getDisplayBio(rawBio) {
+  const trimmed = typeof rawBio === 'string' ? rawBio.trim() : '';
+  if (!trimmed || DEFAULT_BIOS.has(trimmed.toLowerCase())) return '';
+  return trimmed;
+}
+
 export default function MemberHoverCard({
   userId,
   user: initialUser = null,
@@ -185,7 +193,7 @@ export default function MemberHoverCard({
   const skillLabel = userData?.skillLevel || 'Intermediate';
   const singlesElo = userData?.singlesElo || 1200;
   const doublesElo = userData?.doublesElo || 1200;
-  const bio = userData?.bio || 'Ready to play!';
+  const bio = getDisplayBio(userData?.bio);
   const courtCheckIn = isActiveCheckIn(userData?.currentCourtCheckIn)
     ? userData.currentCourtCheckIn
     : null;
@@ -228,17 +236,16 @@ export default function MemberHoverCard({
             onMouseLeave: handlePopoverMouseLeave,
             sx: {
               pointerEvents: 'auto',
-              p: 2.25,
-              width: 310,
+              p: 2,
+              width: 300,
               maxWidth: '90vw',
-              borderRadius: 3,
-              border: '1px solid',
+              borderRadius: 1.5,
+              border: 1,
               borderColor: 'divider',
-              boxShadow: '0 12px 28px rgba(0,0,0,0.12)',
+              boxShadow: 4,
               bgcolor: 'background.paper',
               mt: placement === 'top' ? 0 : 1,
               mb: placement === 'top' ? 1 : 0,
-              transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
             },
           },
         }}
@@ -259,8 +266,9 @@ export default function MemberHoverCard({
                 color={isOnline ? 'success' : 'default'}
                 sx={{
                   '& .MuiBadge-badge': {
-                    bgcolor: isOnline ? '#44b700' : 'text.disabled',
-                    boxShadow: '0 0 0 2px #fff',
+                    bgcolor: isOnline ? 'success.main' : 'text.disabled',
+                    border: '2px solid',
+                    borderColor: 'background.paper',
                     width: 10,
                     height: 10,
                     borderRadius: '50%',
@@ -270,13 +278,7 @@ export default function MemberHoverCard({
                 <Avatar
                   src={userData?.profilePic}
                   alt={displayName}
-                  sx={{
-                    width: 48,
-                    height: 48,
-                    bgcolor: 'primary.main',
-                    fontWeight: 'bold',
-                    fontSize: '1.1rem',
-                  }}
+                  sx={{ width: 48, height: 48 }}
                 >
                   {displayName.charAt(0).toUpperCase()}
                 </Avatar>
@@ -285,24 +287,22 @@ export default function MemberHoverCard({
               <Box sx={{ minWidth: 0, flexGrow: 1 }}>
                 <Typography
                   variant="subtitle1"
-                  fontWeight="bold"
                   noWrap
-                  sx={{ lineHeight: 1.25, fontSize: '0.98rem' }}
+                  sx={{ color: 'text.primary' }}
                 >
                   {displayName}
                 </Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.5 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.5, flexWrap: 'wrap' }}>
                   <Chip
                     label={skillLabel}
                     size="small"
                     color="primary"
                     variant="outlined"
-                    sx={{ height: 20, fontSize: '0.68rem', fontWeight: 600 }}
                   />
                   <Chip
                     label={roleLabel}
                     size="small"
-                    sx={{ height: 20, fontSize: '0.68rem', bgcolor: 'action.hover' }}
+                    sx={{ bgcolor: 'action.hover' }}
                   />
                 </Box>
               </Box>
@@ -313,14 +313,10 @@ export default function MemberHoverCard({
               <Typography
                 variant="body2"
                 color="text.secondary"
-                sx={{
-                  fontSize: '0.82rem',
-                  mb: 1.5,
-                  lineHeight: 1.4,
-                  fontStyle: 'italic',
-                }}
+                noWrap
+                sx={{ mb: 1.5 }}
               >
-                &ldquo;{bio}&rdquo;
+                {bio}
               </Typography>
             )}
 
@@ -332,14 +328,15 @@ export default function MemberHoverCard({
                   alignItems: 'center',
                   gap: 0.75,
                   mb: 1.5,
-                  p: 0.75,
-                  borderRadius: 2,
-                  bgcolor: 'success.light',
-                  color: 'success.contrastText',
+                  px: 1,
+                  py: 0.75,
+                  borderRadius: 1,
+                  bgcolor: 'action.selected',
+                  color: 'primary.main',
                 }}
               >
                 <LocationOnIcon sx={{ fontSize: 16 }} />
-                <Typography variant="caption" fontWeight="bold">
+                <Typography variant="caption" sx={{ fontWeight: 600 }}>
                   Checked in at RAC Court {courtCheckIn.courtNumber}
                 </Typography>
               </Box>
@@ -351,32 +348,32 @@ export default function MemberHoverCard({
                 display: 'grid',
                 gridTemplateColumns: '1fr 1fr',
                 gap: 1,
-                p: 1.25,
-                borderRadius: 2,
+                p: 1.5,
+                borderRadius: 1,
                 bgcolor: 'action.hover',
-                mb: 1.75,
+                mb: 2,
               }}
             >
               <Box>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.7rem' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                   Singles Elo
                 </Typography>
-                <Typography variant="body2" fontWeight="bold">
+                <Typography variant="subtitle2" sx={{ color: 'text.primary' }}>
                   {singlesElo}
                 </Typography>
               </Box>
               <Box>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.7rem' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                   Doubles Elo
                 </Typography>
-                <Typography variant="body2" fontWeight="bold">
+                <Typography variant="subtitle2" sx={{ color: 'text.primary' }}>
                   {doublesElo}
                 </Typography>
               </Box>
               {userData?.stats?.winStreak !== undefined && userData.stats.winStreak > 0 && (
-                <Box sx={{ gridColumn: 'span 2', display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
+                <Box sx={{ gridColumn: 'span 2', display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
                   <WhatshotIcon sx={{ fontSize: 16, color: 'error.main' }} />
-                  <Typography variant="caption" fontWeight="bold" color="error.main">
+                  <Typography variant="caption" sx={{ fontWeight: 600, color: 'error.main' }}>
                     {userData.stats.winStreak} Match Win Streak!
                   </Typography>
                 </Box>
@@ -402,15 +399,10 @@ export default function MemberHoverCard({
                   variant="outlined"
                   size="small"
                   fullWidth
-                  startIcon={<ChatBubbleOutlinedIcon sx={{ fontSize: 16 }} />}
+                  startIcon={<ChatBubbleOutlinedIcon fontSize="small" />}
                   onClick={handleOpenChat}
                   aria-label={`Message ${displayName}`}
-                  sx={{
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    fontWeight: 600,
-                    fontSize: '0.78rem',
-                  }}
+                  sx={{ minHeight: { xs: 40, sm: undefined } }}
                 >
                   Message
                 </Button>
@@ -419,15 +411,10 @@ export default function MemberHoverCard({
                   color="warning"
                   size="small"
                   fullWidth
-                  startIcon={<SportsScoreIcon sx={{ fontSize: 16 }} />}
+                  startIcon={<SportsScoreIcon fontSize="small" />}
                   onClick={handleChallenge}
                   aria-label={`Challenge ${displayName}`}
-                  sx={{
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    fontWeight: 600,
-                    fontSize: '0.78rem',
-                  }}
+                  sx={{ minHeight: { xs: 40, sm: undefined } }}
                 >
                   Challenge
                 </Button>

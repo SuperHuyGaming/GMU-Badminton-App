@@ -281,4 +281,23 @@ describe('MemberHoverCard Component', () => {
       expect(popover.querySelector('.MuiBadge-colorSuccess')).toBeNull();
     });
   });
+
+  it('hides default filler bio when bio is unset or default', () => {
+    render(
+      <MemberHoverCard
+        userId="user_default_bio"
+        user={{ ...mockUser, _id: 'user_default_bio', bio: "I'm ready to play!" }}
+      >
+        <span>User</span>
+      </MemberHoverCard>
+    );
+
+    act(() => {
+      fireEvent.mouseEnter(screen.getByTestId('member-hover-card-trigger'));
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(screen.getByText('Sarah Connor')).toBeInTheDocument();
+    expect(screen.queryByText(/ready to play/i)).not.toBeInTheDocument();
+  });
 });
