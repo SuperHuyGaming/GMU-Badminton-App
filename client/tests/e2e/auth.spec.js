@@ -26,7 +26,7 @@ test.describe('Authentication & Core Flow', () => {
     // Signed-in users see the Dashboard at "/", not the Landing page.
     await expect(page.getByRole('heading', { name: 'Mason Badminton Connect' })).toHaveCount(0);
 
-    await page.getByRole('navigation', { name: 'Main navigation' })
+    await page.getByRole('navigation', { name: 'Primary' }).first()
       .getByRole('link', { name: 'Community' })
       .click();
 

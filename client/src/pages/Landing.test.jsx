@@ -37,9 +37,9 @@ describe('Landing Page Component', () => {
         expect(button).toBeInTheDocument();
     });
 
-    it('renders the dynamic badminton jump smash vector hero illustration', () => {
+    it('renders the app name as the page heading and offers the public tournaments page', () => {
         renderWithProviders();
-        const heroSvg = screen.getByRole('img', { name: /Mason Badminton Connect Dynamic Hero Illustration/i });
-        expect(heroSvg).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1, name: 'Mason Badminton Connect' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /browse tournaments/i })).toBeInTheDocument();
     });
 });

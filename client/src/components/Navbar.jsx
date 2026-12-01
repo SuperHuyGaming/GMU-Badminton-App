@@ -405,7 +405,7 @@ export default function Navbar() {
 					</Box>
 
 					<Box sx={{ flex: 1, display: { xs: "none", md: "flex" }, justifyContent: "flex-start" }}>
-						<GlobalSearch />
+						{user && <GlobalSearch />}
 					</Box>
 					<Box sx={{ flex: 1, display: { xs: "block", md: "none" } }} />
 
@@ -612,9 +612,9 @@ export default function Navbar() {
 				ModalProps={{ disableRestoreFocus: true }}
 				sx={{ display: { xs: "block", md: "none" }, "& .MuiDrawer-paper": { boxSizing: "border-box", width: 280, px: 1.5, py: 2 } }}
 			>
-				<Box sx={{ px: 1, pb: 2 }}>
+				{user && (<Box sx={{ px: 1, pb: 2 }}>
 					<GlobalSearch onCloseMobile={handleDrawerToggle} />
-				</Box>
+				</Box>)}
 				<NavList onNavigate={handleDrawerToggle} badges={{ "/messages": unreadMessages }} />
 				<Divider sx={{ my: 2 }} />
 				<ListItemButton

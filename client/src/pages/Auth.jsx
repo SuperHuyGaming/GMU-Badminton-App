@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-	Container, Paper, Typography, TextField, Button, Box,
+	Paper, Typography, TextField, Button, Box,
 	Alert, Tabs, Tab, Stepper, Step, StepLabel, Grid, Card, CardContent,
 	CircularProgress
 } from "@mui/material";
-import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../context/AuthContext";
 
 export default function Auth() {
@@ -117,33 +116,33 @@ export default function Auth() {
 		switch (activeStep) {
 			case 0:
 				return (
-					<motion.div key="step1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.3 }}>
-						<Typography variant="subtitle1" sx={{ mb: 2, textAlign: 'left', color: 'text.primary', fontWeight: 'bold' }}>
-							Let's start with the basics.
+					<Box key="step1">
+						<Typography variant="subtitle2" sx={{ mb: 1 }}>
+							Email and password
 						</Typography>
 						<TextField fullWidth label="Email Address" type="email" name="email" value={formData.email} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="email" />
 						<TextField fullWidth label="Password" type="password" name="password" value={formData.password} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="new-password" />
-					</motion.div>
+					</Box>
 				);
 			case 1:
 				return (
-					<motion.div key="step2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.3 }}>
-						<Typography variant="subtitle1" sx={{ mb: 2, textAlign: 'left', color: 'text.primary', fontWeight: 'bold' }}>
-							What should we call you on the court?
+					<Box key="step2">
+						<Typography variant="subtitle2" sx={{ mb: 1 }}>
+							Your name
 						</Typography>
 						<Box sx={{ display: 'flex', gap: 2 }}>
 							<TextField fullWidth label="First Name" name="firstName" value={formData.firstName} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required />
 							<TextField fullWidth label="Last Name" name="lastName" value={formData.lastName} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required />
 						</Box>
-					</motion.div>
+					</Box>
 				);
 			case 2:
 				return (
-					<motion.div key="step3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.3 }}>
-						<Typography variant="subtitle1" sx={{ mb: 2, textAlign: 'left', color: 'text.primary', fontWeight: 'bold' }}>
-							Select your badminton skill level.
+					<Box key="step3">
+						<Typography variant="subtitle2" sx={{ mb: 1 }}>
+							Skill level
 						</Typography>
-						<Grid container spacing={{ xs: 2, sm: 3, md: 4 }}>
+						<Grid container spacing={1.5}>
 							{[
 								{ level: 'D Level', title: 'Beginner', desc: 'Just starting out or playing casually.' },
 								{ level: 'C Level', title: 'Intermediate', desc: 'Plays regularly, knows basic positioning.' },
@@ -164,26 +163,17 @@ export default function Auth() {
 										}}
 										sx={{ 
 											cursor: 'pointer', 
-											border: formData.skillLevel === item.level ? '2px solid' : '2px solid transparent',
+											boxShadow: 'none',
 											borderColor: formData.skillLevel === item.level ? 'primary.main' : 'divider',
-											bgcolor: formData.skillLevel === item.level ? 'rgba(0, 92, 46, 0.08)' : 'background.paper',
-											transition: 'all 0.2s',
-											boxShadow: formData.skillLevel === item.level ? '0 4px 12px rgba(0, 92, 46, 0.15)' : 'none',
-                                            '&:hover': {
-                                                boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
-                                            },
-                                            '&:focus-visible': {
-                                                outline: '2px solid',
-                                                outlineColor: 'primary.main',
-                                                outlineOffset: '2px'
-                                            }
+											bgcolor: formData.skillLevel === item.level ? 'action.selected' : 'background.paper',
+											'&:hover': { borderColor: 'primary.main' },
 										}}
 									>
 										<CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, textAlign: 'left' }}>
-											<Typography variant="h6" fontWeight="bold" color={formData.skillLevel === item.level ? 'primary.main' : 'text.primary'}>
-												{item.level} <Typography component="span" variant="subtitle1" color="text.primary">({item.title})</Typography>
+											<Typography variant="subtitle1" color={formData.skillLevel === item.level ? 'primary.main' : 'text.primary'}>
+												{item.level} <Typography component="span" variant="body2" color="text.secondary">({item.title})</Typography>
 											</Typography>
-											<Typography variant="body2" color="text.primary">
+											<Typography variant="body2" color="text.secondary">
 												{item.desc}
 											</Typography>
 										</CardContent>
@@ -191,7 +181,7 @@ export default function Auth() {
 								</Grid>
 							))}
 						</Grid>
-					</motion.div>
+					</Box>
 				);
 			default:
 				return null;
@@ -199,16 +189,16 @@ export default function Auth() {
 	};
 
 	return (
-		<Container maxWidth="sm" sx={{ mt: { xs: 4, md: 8 }, px: { xs: 2, sm: 3 } }}>
-			<Paper elevation={3} sx={{ p: { xs: 3, md: 5 }, borderRadius: 4, textAlign: "center", overflow: 'hidden' }}>
-				<Typography variant="h4" color="primary" sx={{ fontWeight: "900", mb: 1, fontSize: { xs: "1.75rem", sm: "2.125rem" } }}>
-					{isLogin ? "Welcome Back" : "Join the Community"}
+		<Box sx={{ maxWidth: 440, mx: "auto", mt: { xs: 1, md: 6 } }}>
+			<Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 }, overflow: 'hidden' }}>
+				<Typography variant="h1" sx={{ mb: 0.5 }}>
+					{isLogin ? "Welcome Back" : "Create your account"}
 				</Typography>
-				<Typography variant="body1" color="text.primary" sx={{ mb: 3 }}>
-					{isLogin ? "Log in to view the schedule and forum." : "Create an account to start playing."}
+				<Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+					{isLogin ? "Log in to see court times, the community feed and your matches." : "It takes about a minute. You can change everything later."}
 				</Typography>
 
-				<Box sx={{ borderBottom: 1, borderColor: "divider", mb: 4 }}>
+				<Box sx={{ borderBottom: 1, borderColor: "divider", mb: 2 }}>
 					<Tabs
 						value={isLogin ? 0 : 1}
 						onChange={(e, newValue) => {
@@ -221,55 +211,49 @@ export default function Auth() {
 						indicatorColor="primary"
 						aria-label="Authentication mode"
 					>
-						<Tab label="Login" sx={{ fontWeight: "bold", fontSize: "1rem" }} />
-						<Tab label="Sign Up" sx={{ fontWeight: "bold", fontSize: "1rem" }} />
+						<Tab label="Login" />
+						<Tab label="Sign Up" />
 					</Tabs>
 				</Box>
 
-				<Box sx={{ minHeight: '40px' }}>
-					{error && (
-						<Alert severity="error" sx={{ mb: 3, textAlign: 'left' }}>
-							{error}
-						</Alert>
-					)}
-				</Box>
+				{error && (
+					<Alert severity="error" sx={{ mb: 2 }}>
+						{error}
+					</Alert>
+				)}
 
 				{isLogin ? (
 					<form onSubmit={handleSubmit}>
 						<TextField fullWidth label="Email Address" type="email" name="email" value={formData.email} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="email" />
 						<TextField fullWidth label="Password" type="password" name="password" value={formData.password} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="current-password" />
-						<Button type="submit" fullWidth variant="contained" color="primary" size="large" disabled={isSubmitting} sx={{ mt: 4, mb: 2, fontWeight: "bold", py: 1.5, borderRadius: 2 }}>
+						<Button type="submit" fullWidth variant="contained" color="primary" size="large" disabled={isSubmitting} sx={{ mt: 3 }}>
 							{isSubmitting ? <CircularProgress size={24} color="inherit" /> : "Login"}
 						</Button>
 					</form>
 				) : (
 					<Box sx={{ width: '100%' }}>
-						<Stepper activeStep={activeStep} alternativeLabel sx={{ mb: 4 }}>
+						<Stepper activeStep={activeStep} alternativeLabel sx={{ mb: 3 }}>
 							{steps.map((label) => (
 								<Step key={label}>
-									<StepLabel slotProps={{ stepIcon: { sx: { '&.Mui-active': { color: 'secondary.main' } } } }}>
-                                        <Typography fontWeight={600}>{label}</Typography>
-                                    </StepLabel>
+									<StepLabel>{label}</StepLabel>
 								</Step>
 							))}
 						</Stepper>
-						
-						<Box sx={{ minHeight: 250, mb: 4, overflow: 'hidden', px: 1 }}>
-							<AnimatePresence mode="wait">
-								{renderSignupStep()}
-							</AnimatePresence>
+
+						<Box sx={{ minHeight: 220, mb: 3 }}>
+							{renderSignupStep()}
 						</Box>
 
 						<Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-							<Button disabled={activeStep === 0 || isSubmitting} onClick={handleBack} sx={{ fontWeight: 'bold' }}>
+							<Button disabled={activeStep === 0 || isSubmitting} onClick={handleBack} color="inherit">
 								Back
 							</Button>
 							{activeStep === steps.length - 1 ? (
-								<Button variant="contained" onClick={handleSubmit} disabled={isSubmitting} sx={{ fontWeight: 'bold', px: 4, py: 1, borderRadius: 2 }}>
+								<Button variant="contained" onClick={handleSubmit} disabled={isSubmitting}>
 									{isSubmitting ? <CircularProgress size={24} color="inherit" /> : "Complete Setup"}
 								</Button>
 							) : (
-								<Button variant="contained" onClick={handleNext} sx={{ fontWeight: 'bold', px: 4, py: 1, borderRadius: 2 }}>
+								<Button variant="contained" onClick={handleNext}>
 									Next
 								</Button>
 							)}
@@ -277,6 +261,6 @@ export default function Auth() {
 					</Box>
 				)}
 			</Paper>
-		</Container>
+		</Box>
 	);
 }

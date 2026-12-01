@@ -26,34 +26,26 @@ describe('NotFound Page Component', () => {
         );
     };
 
-    it('renders 404 header and fault chip', () => {
+    it('renders a plain 404 heading', () => {
         renderNotFound();
-        expect(screen.getByText('FAULT • 404 NOT FOUND')).toBeInTheDocument();
-        expect(screen.getByRole('heading', { level: 1, name: '404' })).toBeInTheDocument();
-        expect(screen.getByText('Shuttlecock Out of Bounds!')).toBeInTheDocument();
+        expect(screen.getByText('Error 404')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
     });
 
-    it('renders authentic isometric badminton court illustration with accessible role', () => {
-        renderNotFound();
-        const svg = screen.getByRole('img', { name: /isometric badminton court showing a shuttlecock landing out of bounds/i });
-        expect(svg).toBeInTheDocument();
-        expect(screen.getByText('OUT')).toBeInTheDocument();
-        expect(screen.getByText('+ 16 mm')).toBeInTheDocument();
+    it('uses no decorative illustration', () => {
+        const { container } = renderNotFound();
+        expect(container.querySelector('svg[role="img"]')).toBeNull();
     });
 
-    it('navigates to home when Return to Court button is clicked', () => {
+    it('navigates to home when Go to home is clicked', () => {
         renderNotFound();
-        const homeBtn = screen.getByRole('button', { name: /return to court/i });
-        expect(homeBtn).toBeInTheDocument();
-        fireEvent.click(homeBtn);
+        fireEvent.click(screen.getByRole('button', { name: /go to home/i }));
         expect(mockNavigate).toHaveBeenCalledWith('/');
     });
 
-    it('navigates to community when Community Feed button is clicked', () => {
+    it('navigates to community when Open community feed is clicked', () => {
         renderNotFound();
-        const communityBtn = screen.getByRole('button', { name: /community feed/i });
-        expect(communityBtn).toBeInTheDocument();
-        fireEvent.click(communityBtn);
+        fireEvent.click(screen.getByRole('button', { name: /community feed/i }));
         expect(mockNavigate).toHaveBeenCalledWith('/community');
     });
 });
