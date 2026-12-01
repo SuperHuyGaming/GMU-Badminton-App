@@ -488,7 +488,7 @@ describe('Milestone 2 Adversarial Stress Suite (challenger_2_m2_14)', () => {
 			const moreBtn = screen.getByRole('button', { name: /more options/i });
 			fireEvent.click(moreBtn);
 
-			const pinMenuItem = screen.getByRole('menuitem', { name: /📌 Pin Megathread/i });
+			const pinMenuItem = screen.getByRole('menuitem', { name: /Pin Megathread/i });
 			expect(pinMenuItem).toBeInTheDocument();
 			fireEvent.click(pinMenuItem);
 
@@ -510,8 +510,8 @@ describe('Milestone 2 Adversarial Stress Suite (challenger_2_m2_14)', () => {
 			// Pin Megathread option must NOT exist for regular user
 			expect(screen.queryByRole('menuitem', { name: /Pin Megathread/i })).not.toBeInTheDocument();
 			// But Report Post and Share Post should exist
-			expect(screen.getByRole('menuitem', { name: /🔗 Share Post/i })).toBeInTheDocument();
-			expect(screen.getByRole('menuitem', { name: /🚩 Report Post/i })).toBeInTheDocument();
+			expect(screen.getByRole('menuitem', { name: /Share Post/i })).toBeInTheDocument();
+			expect(screen.getByRole('menuitem', { name: /Report Post/i })).toBeInTheDocument();
 		});
 
 		it('strictly hides 3-dots menu for unauthenticated visitors', () => {

@@ -126,7 +126,7 @@ describe('Community Hub Phase 10: Accessibility (WCAG 2.1 AA) & Keyboard Navigat
 		renderWithProviders();
 		await waitFor(() => expect(screen.getByText('Community Hub')).toBeInTheDocument());
 
-		const generalFilter = screen.getByText('💬 General');
+		const generalFilter = screen.getByText('General');
 		expect(generalFilter).toBeInTheDocument();
 
 		fireEvent.click(generalFilter);

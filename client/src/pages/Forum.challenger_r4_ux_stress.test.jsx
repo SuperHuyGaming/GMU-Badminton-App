@@ -217,8 +217,8 @@ describe('Challenger 2 Empirical Stress Test: Mobile UX & R4 Feed Pagination Inv
             renderForum();
             await waitFor(() => expect(screen.getByText('Need Doubles Partner')).toBeInTheDocument());
 
-            // Switch to "🤝 Find Players"
-            const findPlayersChip = screen.getByText('🤝 Find Players');
+            // Switch to "Find Players"
+            const findPlayersChip = screen.getByText('Looking for partners');
             fireEvent.click(findPlayersChip);
 
             await waitFor(() => {

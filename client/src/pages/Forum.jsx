@@ -12,7 +12,8 @@ import {
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import BookmarkBorderIcon from "@mui/icons-material/BookmarkBorder";
-import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
+import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import PeopleAltIcon from "@mui/icons-material/PeopleAlt";
 import DynamicFeedIcon from "@mui/icons-material/DynamicFeed";
 import CloseIcon from "@mui/icons-material/Close";
@@ -40,13 +41,13 @@ const isTournamentUpcoming = (t, now = new Date()) => {
 };
 
 // Same fallback look for the signed-in user's avatar everywhere on this page.
-const CURRENT_USER_AVATAR_FALLBACK_SX = { bgcolor: 'secondary.main', color: 'secondary.contrastText', fontWeight: 'bold' };
+const CURRENT_USER_AVATAR_FALLBACK_SX = {};
 
 const CATEGORY_FILTERS = [
 	{ id: "all", label: "All" },
-	{ id: "general", label: "💬 General" },
-	{ id: "find_partner", label: "🤝 Find Players" },
-	{ id: "gear_exchange", label: "🎒 Gear & Equipment" }
+	{ id: "general", label: "General" },
+	{ id: "find_partner", label: "Looking for partners" },
+	{ id: "gear_exchange", label: "Gear & Equipment" }
 ];
 
 const DEFAULT_TRENDING_TAGS = [
@@ -469,7 +470,7 @@ export default function Forum() {
 					const parsed = JSON.parse(saved);
 					if (parsed && (parsed.title || parsed.content)) {
 						setNewPost(prev => ({ ...prev, ...parsed }));
-						toast("Draft restored from previous session", { icon: "📝" });
+						toast("Draft restored from previous session");
 					}
 				}
 			} catch (err) {
@@ -924,7 +925,7 @@ export default function Forum() {
 			<style>
 				{`
 					@keyframes highlightPostFlash {
-						0% { border-color: #006633; box-shadow: 0 0 24px rgba(0, 102, 51, 0.5); transform: scale(1.02); }
+						0% { box-shadow: 0 0 0 2px currentColor; }
 						100% { border-color: inherit; box-shadow: inherit; transform: scale(1); }
 					}
 										@keyframes spinSlow {
@@ -1114,7 +1115,7 @@ export default function Forum() {
 						</Button>
 						<Button
 							fullWidth
-							startIcon={<EmojiEventsIcon sx={{ color: '#f59e0b' }} />}
+							startIcon={<EmojiEventsOutlinedIcon />}
 							onClick={() => navigate('/tournaments')}
 							sx={{
 								justifyContent: 'flex-start',
@@ -1186,7 +1187,7 @@ export default function Forum() {
 							bgcolor: 'action.hover',
 							border: '1px solid',
 							borderColor: 'divider',
-							boxShadow: '0 1px 4px rgba(0,0,0,0.04)'
+							boxShadow: 1
 						}}
 					>
 						<Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -1271,12 +1272,12 @@ export default function Forum() {
 							alignItems: 'center',
 							gap: 1.5,
 							cursor: 'pointer',
-							boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+							boxShadow: 1,
 							transition: 'transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease',
 							'&:hover': {
 								transform: 'translateY(-2px)',
 								borderColor: 'primary.light',
-								boxShadow: (theme) => theme.palette.mode === 'dark' ? '0 4px 14px rgba(0, 0, 0, 0.4)' : '0 4px 14px rgba(0, 102, 51, 0.08)'
+								boxShadow: 2
 							}
 						}}
 					>
@@ -1316,7 +1317,7 @@ export default function Forum() {
 									: "What's on your mind?"}
 							</span>
 							<Typography variant="body2" sx={{ opacity: 0.7, fontSize: '1rem', display: { xs: 'none', sm: 'inline' } }}>
-								✍️
+								<EditOutlinedIcon fontSize="small" aria-hidden="true" />
 							</Typography>
 						</Box>
 					</Paper>
@@ -1335,6 +1336,17 @@ export default function Forum() {
 					<Typography variant="body2" sx={{ fontWeight: 'bold', color: 'text.secondary', whiteSpace: 'nowrap', mr: 0.5 }}>
 						Filter:
 					</Typography>
+					<Chip
+						icon={<BookmarkBorderIcon />}
+						label="Saved"
+						size="small"
+						variant={tab === 'saved' ? "filled" : "outlined"}
+						color={tab === 'saved' ? "primary" : "default"}
+						aria-pressed={tab === 'saved'}
+						onClick={() => handleTabChange(tab === 'saved' ? 'latest' : 'saved')}
+						clickable
+						sx={{ display: { xs: 'inline-flex', xl: 'none' }, fontWeight: 500, height: { xs: 32, sm: 28 }, flexShrink: 0 }}
+					/>
 					{CATEGORY_FILTERS.map((cat) => {
 						// "All" means no category AND no #tag; it only looks selected when nothing is filtering.
 						const isAll = cat.id === "all";
@@ -1357,15 +1369,7 @@ export default function Forum() {
 									resetFeedAndPagination();
 								}}
 								clickable
-								sx={{
-									fontWeight: 'bold',
-									borderRadius: 2,
-									cursor: 'pointer',
-									fontSize: '0.8rem',
-									height: { xs: 32, sm: 24 },
-									flexShrink: 0,
-									transition: 'all 0.2s ease-in-out'
-								}}
+								sx={{ fontWeight: 500, height: { xs: 32, sm: 28 }, flexShrink: 0 }}
 							/>
 						);
 					})}
@@ -1382,15 +1386,7 @@ export default function Forum() {
 								resetFeedAndPagination();
 							}}
 							clickable
-							sx={{
-								fontWeight: 'bold',
-								borderRadius: 2,
-								cursor: 'pointer',
-								fontSize: '0.75rem',
-								height: { xs: 32, sm: 24 },
-								flexShrink: 0,
-								transition: 'all 0.2s ease-in-out'
-							}}
+							sx={{ fontWeight: 500, height: { xs: 32, sm: 28 }, flexShrink: 0 }}
 						/>
 					))}
 				</Box>
@@ -1484,7 +1480,7 @@ export default function Forum() {
 									gap: 1
 								}}
 							>
-								<Typography sx={{ fontSize: '3.5rem', mb: 0.5 }}>🔖</Typography>
+								<BookmarkBorderIcon sx={{ fontSize: 40, color: 'text.disabled', mb: 1 }} aria-hidden="true" />
 								<Typography variant="h6" fontWeight="bold" color="text.primary">
 									No Saved Posts
 								</Typography>
@@ -1556,18 +1552,18 @@ export default function Forum() {
 										sx={{
 											p: 0, borderRadius: 4, overflow: 'hidden', border: "1px solid", borderColor: "divider",
 											display: 'flex', flexDirection: 'column',
-											background: 'linear-gradient(135deg, rgba(0, 102, 51, 0.05) 0%, rgba(255, 204, 51, 0.05) 100%)',
+											bgcolor: 'background.paper',
 											transition: 'transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease',
 											'&:hover': {
 												transform: 'translateY(-4px)',
-												boxShadow: (theme) => theme.palette.mode === 'dark' ? '0 12px 28px rgba(0,0,0,0.45)' : '0 12px 30px rgba(0,102,51,0.15)',
+												boxShadow: 1,
 												borderColor: 'primary.main'
 											}
 										}}
 									>
 										{/* HEADER BAR */}
 										<Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, px: { xs: 2, sm: 3 }, py: 1.5, background: 'rgba(0,0,0,0.03)', borderBottom: '1px solid rgba(0,0,0,0.05)', alignItems: 'center' }}>
-											<Chip label="🏆 Official Match" size="small" sx={{ fontWeight: 'bold', background: 'linear-gradient(45deg, #FFD700 0%, #FFA500 100%)', color: 'black', flexShrink: 0 }} />
+											<Chip label="Official Match" size="small" sx={{ fontWeight: 'bold', background: 'linear-gradient(45deg, #FFD700 0%, #FFA500 100%)', color: 'black', flexShrink: 0 }} />
 											<Typography variant="caption" fontWeight="bold" color="text.primary" sx={{ ml: 'auto', whiteSpace: 'nowrap' }}>{formatTime(item.createdAt)}</Typography>
 										</Box>
 
@@ -1690,7 +1686,7 @@ export default function Forum() {
 				)}
                 {!isFetchingMore && !feedError && !hasMore && feed.length > 0 && (
                     <Typography variant="body2" color="text.primary" sx={{ fontWeight: 'bold' }}>
-                        You're all caught up! 🏸
+                        You're all caught up
                     </Typography>
                 )}
 					</Box>
@@ -1721,7 +1717,7 @@ export default function Forum() {
 					>
 						<Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
 							<Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-								<EmojiEventsIcon sx={{ color: '#f59e0b', fontSize: 20 }} />
+								<EmojiEventsOutlinedIcon color="primary" sx={{ fontSize: 20 }} />
 								<Typography variant="subtitle2" fontWeight="bold">
 									Upcoming Tournaments
 								</Typography>
@@ -1762,7 +1758,7 @@ export default function Forum() {
 										transition: 'transform 0.25s ease, box-shadow 0.25s ease',
 										'&:hover': { 
 											transform: 'translateY(-2px)', 
-											boxShadow: (theme) => theme.palette.mode === 'dark' ? '0 4px 14px rgba(0,0,0,0.4)' : '0 4px 14px rgba(0,0,0,0.08)',
+											boxShadow: 1,
 											'& .sidebar-item-title': { color: 'primary.main' }
 										}
 									}}
@@ -1803,7 +1799,7 @@ export default function Forum() {
 								color="text.secondary"
 								sx={{ fontSize: '0.82rem', py: 1, textAlign: 'center' }}
 							>
-								Play some matches to get buddy recommendations!
+								Play a few matches to see players you could pair with.
 							</Typography>
 						) : (
 						<Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -1885,7 +1881,7 @@ export default function Forum() {
 							p: 0,
 							overflow: "hidden",
 							// Opaque surface: the theme's translucent glass paper let the backdrop wash out the title text.
-							bgcolor: (t) => (t.palette.mode === 'dark' ? '#0b2416' : '#ffffff')
+							bgcolor: 'background.paper'
 						}
 					}
 				}}
@@ -1949,7 +1945,7 @@ export default function Forum() {
 						flexDirection: "column", 
 						gap: 2, 
 						p: { xs: 2, sm: 2.5 },
-						border: isDragging ? '2px dashed #006633' : 'none',
+						border: isDragging ? 2 : 0, borderStyle: 'dashed', borderColor: 'primary.main',
 						bgcolor: isDragging ? 'action.hover' : 'background.paper',
 						transition: 'all 0.2s ease-in-out'
 					}}
@@ -1993,15 +1989,15 @@ export default function Forum() {
 											"& .MuiSelect-select": { py: 0.4, px: 1.2 }
 										}}
 									>
-										<MenuItem value="general">💬 General Discussion</MenuItem>
-										<MenuItem value="find_partner">🤝 Find Players</MenuItem>
-										<MenuItem value="meetup_rally">🏸 Meetup / Rally</MenuItem>
-										<MenuItem value="challenge_match">⚔️ Challenge Match</MenuItem>
-										<MenuItem value="match_result">🏆 Match Result</MenuItem>
-										<MenuItem value="gear_exchange">🎒 Gear Exchange</MenuItem>
+										<MenuItem value="general">General discussion</MenuItem>
+										<MenuItem value="find_partner">Find players</MenuItem>
+										<MenuItem value="meetup_rally">Meetup / rally</MenuItem>
+										<MenuItem value="challenge_match">Challenge match</MenuItem>
+										<MenuItem value="match_result">Match result</MenuItem>
+										<MenuItem value="gear_exchange">Gear exchange</MenuItem>
 										<MenuItem value="gear_review">⭐ Gear Review</MenuItem>
-										<MenuItem value="training">🎯 Training & Drills</MenuItem>
-										<MenuItem value="qa_forum">❓ Questions & Advice</MenuItem>
+										<MenuItem value="training">Training & drills</MenuItem>
+										<MenuItem value="qa_forum">Questions & advice</MenuItem>
 									</Select>
 								</Box>
 
@@ -2021,9 +2017,9 @@ export default function Forum() {
 											"& .MuiSelect-select": { py: 0.4, px: 1.2 }
 										}}
 									>
-										<MenuItem value="PUBLIC">🌎 Public (Everyone)</MenuItem>
-										<MenuItem value="FRIENDS_ONLY">👥 Friends Only</MenuItem>
-										<MenuItem value="ONLY_ME">🔒 Only Me</MenuItem>
+										<MenuItem value="PUBLIC">Public (everyone)</MenuItem>
+										<MenuItem value="FRIENDS_ONLY">Friends only</MenuItem>
+										<MenuItem value="ONLY_ME">Only me</MenuItem>
 									</Select>
 								</Box>
 							</Box>
@@ -2157,7 +2153,7 @@ export default function Forum() {
 									borderRadius: 2.5,
 									border: '1px solid',
 									borderColor: 'divider',
-									boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+									boxShadow: 6,
 									bgcolor: 'background.paper'
 								}}
 							>
@@ -2272,7 +2268,7 @@ export default function Forum() {
 						>
 							<Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
 								<Typography variant="body2" sx={{ fontWeight: 'bold', color: 'primary.main' }}>
-									🤝 Include RSVP Match Details?
+									Include RSVP match details
 								</Typography>
 								<Button
 									size="small"
@@ -2376,7 +2372,7 @@ export default function Forum() {
 								borderRadius: 2,
 								bgcolor: showGearDetails ? 'action.hover' : 'background.paper',
 								border: '1px solid',
-								borderColor: showGearDetails ? '#d84315' : 'divider',
+								borderColor: showGearDetails ? 'primary.main' : 'divider',
 								display: 'flex',
 								flexDirection: 'column',
 								gap: 1.5,
@@ -2384,8 +2380,8 @@ export default function Forum() {
 							}}
 						>
 							<Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-								<Typography variant="body2" sx={{ fontWeight: 'bold', color: '#d84315' }}>
-									🎒 Include Gear Specs & Price?
+								<Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+									Include gear specs and price
 								</Typography>
 								<Button
 									size="small"
@@ -2510,7 +2506,7 @@ export default function Forum() {
 								size="small"
 							/>
 							<Typography component="label" htmlFor="pin-megathread-checkbox" variant="caption" fontWeight="bold" sx={{ cursor: 'pointer' }}>
-								📌 Pin as Megathread (Sticks to top of Feed)
+								Pin to the top of the feed
 							</Typography>
 						</Box>
 					)}
@@ -2610,7 +2606,7 @@ export default function Forum() {
 										overflow: 'hidden',
 										border: '1px solid',
 										borderColor: 'divider',
-										boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
+										boxShadow: 2,
 										bgcolor: 'action.hover',
 										display: 'flex',
 										flexDirection: 'column',
@@ -2633,7 +2629,7 @@ export default function Forum() {
 												right: 2,
 												p: 0.3,
 												bgcolor: 'rgba(0, 0, 0, 0.65)',
-												color: '#ffffff',
+												color: 'common.white',
 												'&:hover': { bgcolor: 'rgba(0, 0, 0, 0.85)' }
 											}}
 										>
@@ -2735,7 +2731,7 @@ export default function Forum() {
 						zIndex: 1100,
 						bgcolor: 'primary.main',
 						color: 'primary.contrastText',
-						boxShadow: '0 6px 20px rgba(0, 102, 51, 0.4)',
+						boxShadow: 4,
 						'&:hover': { bgcolor: 'primary.dark', transform: 'translateY(-3px)' },
 						transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
 					}}

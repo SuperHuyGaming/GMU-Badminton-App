@@ -339,7 +339,7 @@ describe('🤖 Comprehensive Community User Bots Simulation Sprint', () => {
 			const moreBtn = screen.getByRole('button', { name: /more options/i });
 			fireEvent.click(moreBtn);
 
-			const pinItem = screen.getByRole('menuitem', { name: /📌 Pin Megathread/i });
+			const pinItem = screen.getByRole('menuitem', { name: /Pin Megathread/i });
 			expect(pinItem).toBeInTheDocument();
 			fireEvent.click(pinItem);
 
@@ -379,7 +379,7 @@ describe('🤖 Comprehensive Community User Bots Simulation Sprint', () => {
 			await waitFor(() => expect(screen.getByTestId('trending-tags-strip')).toBeInTheDocument());
 
 			apiFetch.mockClear();
-			const findPartnerChip = screen.getByText('🤝 Find Players');
+			const findPartnerChip = screen.getByText('Looking for partners');
 			fireEvent.click(findPartnerChip);
 
 			await waitFor(() => {

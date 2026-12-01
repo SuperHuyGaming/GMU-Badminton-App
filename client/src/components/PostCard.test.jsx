@@ -70,7 +70,7 @@ describe('PostCard Component QA Tests', () => {
     it('renders pinned megathread badge when post.isPinned is true', () => {
         const pinnedPost = { ...mockPost, isPinned: true };
         renderWithContext(pinnedPost, mockUser);
-        expect(screen.getByText('📌 Pinned Megathread')).toBeInTheDocument();
+        expect(screen.getByText('Pinned')).toBeInTheDocument();
     });
 
     it('renders Facebook-style reaction emoji cluster and total count', () => {
@@ -136,7 +136,7 @@ describe('PostCard Component QA Tests', () => {
             },
         };
         renderWithContext(postWithScorecard, mockUser);
-        expect(screen.getByText('🏸 Match Scorecard')).toBeInTheDocument();
+        expect(screen.getByText('Match Scorecard')).toBeInTheDocument();
         expect(screen.getByText('21-19, 18-21, 22-20')).toBeInTheDocument();
         expect(screen.getByText('Court: RAC Court 1')).toBeInTheDocument();
         expect(screen.getByText('Winner: Team Us')).toBeInTheDocument();
@@ -200,7 +200,7 @@ describe('PostCard Component QA Tests', () => {
             },
         };
         renderWithContext(postWithWinnerOnly, mockUser);
-        expect(screen.getByText('🏸 Match Scorecard')).toBeInTheDocument();
+        expect(screen.getByText('Match Scorecard')).toBeInTheDocument();
         expect(screen.getByText('Winner: Challenger Duo')).toBeInTheDocument();
     });
 
@@ -250,9 +250,9 @@ describe('PostCard Component QA Tests', () => {
         });
 
         renderWithContext(matchmakingPost, otherPlayer);
-        expect(screen.getByText('🤝 Player Matchmaking')).toBeInTheDocument();
+        expect(screen.getAllByText('Player Matchmaking').length).toBeGreaterThan(0);
         expect(screen.getByText('RAC Courts 1-3')).toBeInTheDocument();
-        expect(screen.getByText('🟢 Need 2 more')).toBeInTheDocument();
+        expect(screen.getByText('Need 2 more')).toBeInTheDocument();
 
         const joinBtn = screen.getByRole('button', { name: /\+ Join Rally \(RSVP\)/i });
         fireEvent.click(joinBtn);
@@ -277,7 +277,7 @@ describe('PostCard Component QA Tests', () => {
             }
         };
         renderWithContext(matchmakingPost, mockUser);
-        expect(screen.getByText('👑 Host')).toBeInTheDocument();
+        expect(screen.getByText('Host')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /\+ Join Rally/i })).not.toBeInTheDocument();
     });
 
@@ -308,11 +308,11 @@ describe('PostCard Component QA Tests', () => {
         });
 
         renderWithContext(challengePost, mockUser);
-        expect(screen.getByText('⚔️ Match Challenge')).toBeInTheDocument();
+        expect(screen.getAllByText('Match Challenge').length).toBeGreaterThan(0);
         expect(screen.getByText('Ranked Ladder Challenge')).toBeInTheDocument();
         expect(screen.getByText('Open Challenge')).toBeInTheDocument();
 
-        const acceptBtn = screen.getByRole('button', { name: /⚔️ Accept Challenge/i });
+        const acceptBtn = screen.getByRole('button', { name: /Accept Challenge/i });
         fireEvent.click(acceptBtn);
 
         await waitFor(() => {
@@ -331,9 +331,9 @@ describe('PostCard Component QA Tests', () => {
         };
 
         renderWithContext(qaPost, mockUser);
-        expect(screen.getByText('💡 Badminton Q&A')).toBeInTheDocument();
+        expect(screen.getAllByText('Badminton Q&A').length).toBeGreaterThan(0);
         expect(screen.getByText('Rackets & Strings')).toBeInTheDocument();
-        expect(screen.getByText('✅ Solution Accepted')).toBeInTheDocument();
+        expect(screen.getByText('Solution Accepted')).toBeInTheDocument();
     });
 
     it('renders Gear Exchange banner with gear specs and price chip', () => {
@@ -354,7 +354,7 @@ describe('PostCard Component QA Tests', () => {
         };
 
         renderWithContext(gearPost, mockUser);
-        expect(screen.getByText(/🏸 Racket • Yonex Astrox 100ZZ/i)).toBeInTheDocument();
+        expect(screen.getByText(/Racket • Yonex Astrox 100ZZ/i)).toBeInTheDocument();
         expect(screen.getByText('$180')).toBeInTheDocument();
         expect(screen.getByText('Condition: Mint')).toBeInTheDocument();
         expect(screen.getByText('String: BG80 @ 27 lbs')).toBeInTheDocument();
@@ -409,7 +409,7 @@ describe('PostCard Component QA Tests', () => {
         fireEvent.click(moreBtn);
 
         // Click Report Post in menu
-        const reportOption = screen.getByRole('menuitem', { name: /🚩 Report Post/i });
+        const reportOption = screen.getByRole('menuitem', { name: /Report Post/i });
         fireEvent.click(reportOption);
 
         // Dialog should be open
@@ -685,7 +685,7 @@ describe('PostCard Component QA Tests', () => {
         const moreBtn = screen.getByRole('button', { name: /more options/i });
         fireEvent.click(moreBtn);
 
-        const pinOption = screen.getByRole('menuitem', { name: /📌 Pin Megathread/i });
+        const pinOption = screen.getByRole('menuitem', { name: /Pin Megathread/i });
         expect(pinOption).toBeInTheDocument();
         fireEvent.click(pinOption);
 
@@ -875,7 +875,7 @@ describe('PostCard Component QA Tests', () => {
         renderWithContext(scheduledPost, mockUser);
         const badge = screen.getByTestId('scheduled-match-badge');
         expect(badge).toBeInTheDocument();
-        expect(badge).toHaveTextContent('🏸 Scheduled Match');
+        expect(badge).toHaveTextContent('Scheduled Match');
 
         const matchLink = screen.getByTestId('linked-match-link');
         expect(matchLink).toBeInTheDocument();

@@ -199,9 +199,9 @@ describe('Forum Page Component (Community Hub)', () => {
 
         expect(screen.queryByTestId('feed-reload-btn')).not.toBeInTheDocument();
         expect(screen.queryByTestId('feed-density-toggle')).not.toBeInTheDocument();
-        expect(screen.getByText('💬 General')).toBeInTheDocument();
-        expect(screen.getByText('🤝 Find Players')).toBeInTheDocument();
-        expect(screen.getByText('🎒 Gear & Equipment')).toBeInTheDocument();
+        expect(screen.getByText('General')).toBeInTheDocument();
+        expect(screen.getByText('Looking for partners')).toBeInTheDocument();
+        expect(screen.getByText('Gear & Equipment')).toBeInTheDocument();
     });
 
     it('focuses global search input on pressing "/" keyboard shortcut', async () => {
@@ -230,7 +230,7 @@ describe('Forum Page Component (Community Hub)', () => {
 
         renderWithProviders();
 
-        const findPlayersChip = screen.getByText('🤝 Find Players');
+        const findPlayersChip = screen.getByText('Looking for partners');
         fireEvent.click(findPlayersChip);
 
         await waitFor(() => {
@@ -304,7 +304,7 @@ describe('Forum Page Component (Community Hub)', () => {
 
         renderWithProviders();
 
-        const findPlayersChip = screen.getByText('🤝 Find Players');
+        const findPlayersChip = screen.getByText('Looking for partners');
         fireEvent.click(findPlayersChip);
 
         await waitFor(() => {
@@ -384,7 +384,7 @@ describe('Forum Page Component (Community Hub)', () => {
         renderWithProviders('/community?search=Minh');
 
         await waitFor(() => {
-            expect(screen.getByText('🏆 Official Match')).toBeInTheDocument();
+            expect(screen.getByText('Official Match')).toBeInTheDocument();
         });
     });
 
@@ -451,7 +451,7 @@ describe('Forum Page Component (Community Hub)', () => {
         });
 
         // Click Finding Players chip
-        const findPlayersChip = screen.getByText('🤝 Find Players');
+        const findPlayersChip = screen.getByText('Looking for partners');
         fireEvent.click(findPlayersChip);
 
         await waitFor(() => {
@@ -479,7 +479,7 @@ describe('Forum Page Component (Community Hub)', () => {
         await waitFor(() => {
             expect(screen.getByText('Community Hub')).toBeInTheDocument();
         });
-        const qaChip = screen.getByText('🎒 Gear & Equipment');
+        const qaChip = screen.getByText('Gear & Equipment');
         fireEvent.click(qaChip);
 
         await waitFor(() => {

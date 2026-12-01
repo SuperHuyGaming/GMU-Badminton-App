@@ -126,7 +126,7 @@ describe('Forum 3-Column Facebook Layout & Ecosystem Tests', () => {
         renderForum();
 
         expect(await screen.findByTestId('buddies-empty-state')).toHaveTextContent(
-            'Play some matches to get buddy recommendations!'
+            'Play a few matches to see players you could pair with.'
         );
         expect(screen.queryByText('Dummy Tester')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /^chat with/i })).not.toBeInTheDocument();

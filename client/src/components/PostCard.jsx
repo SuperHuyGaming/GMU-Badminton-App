@@ -29,7 +29,15 @@ import {
 	DialogActions,
 	FormControl,
 	Select,
+	useTheme,
+	ListItemIcon,
 } from "@mui/material";
+import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
+import BookmarkBorderIcon from "@mui/icons-material/BookmarkBorder";
+import ShareOutlinedIcon from "@mui/icons-material/ShareOutlined";
+import OutlinedFlagIcon from "@mui/icons-material/OutlinedFlag";
 
 // Facebook Reactions & Legacy Compatibility
 import {
@@ -39,15 +47,15 @@ import {
 } from "../constants/reactions";
 
 const CATEGORY_CONFIG = {
-	general: { label: "General", bg: "rgba(0, 0, 0, 0.05)", color: "text.secondary", border: "rgba(0, 0, 0, 0.12)" },
-	match_result: { label: "Match Result", bg: "rgba(33, 150, 243, 0.12)", color: "#1976d2", border: "rgba(33, 150, 243, 0.3)" },
-	gear_review: { label: "Gear Review", bg: "rgba(156, 39, 176, 0.12)", color: "#7b1fa2", border: "rgba(156, 39, 176, 0.3)" },
-	meetup_rally: { label: "Meetup Rally", bg: "rgba(76, 175, 80, 0.12)", color: "#2e7d32", border: "rgba(76, 175, 80, 0.3)" },
-	training: { label: "Training", bg: "rgba(255, 152, 0, 0.12)", color: "#e65100", border: "rgba(255, 152, 0, 0.3)" },
-	find_partner: { label: "Find Players", bg: "rgba(0, 150, 136, 0.12)", color: "#00796b", border: "rgba(0, 150, 136, 0.3)" },
-	challenge_match: { label: "Match Challenge", bg: "rgba(233, 30, 99, 0.12)", color: "#c2185b", border: "rgba(233, 30, 99, 0.3)" },
-	qa_forum: { label: "Badminton Q&A", bg: "rgba(103, 58, 183, 0.12)", color: "#512da8", border: "rgba(103, 58, 183, 0.3)" },
-	gear_exchange: { label: "Gear & Equipment", bg: "rgba(255, 87, 34, 0.12)", color: "#d84315", border: "rgba(255, 87, 34, 0.3)" },
+	general: { label: "General" },
+	match_result: { label: "Match Result" },
+	gear_review: { label: "Gear Review" },
+	meetup_rally: { label: "Meetup Rally" },
+	training: { label: "Training" },
+	find_partner: { label: "Find Players" },
+	challenge_match: { label: "Match Challenge" },
+	qa_forum: { label: "Badminton Q&A" },
+	gear_exchange: { label: "Gear & Equipment" },
 };
 
 // Separated Sub-Components
@@ -154,6 +162,7 @@ const renderPrivacyIcon = (visibility) => {
 
 export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelete, currentUser: propUser, compact = false, isAuthorOnline = false }) {
 	const navigate = useNavigate();
+	const theme = useTheme();
 	const currentUser = propUser || (typeof window !== "undefined" && localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : null);
 	const currentUserId = currentUser?.id || currentUser?._id;
     const controls = useAnimation();
@@ -794,10 +803,11 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 		minHeight: 44,
 		flex: 1,
 		minWidth: 0,
-		borderRadius: 2,
-		transition: "all 0.1s ease",
-		"&:hover": { backgroundColor: "rgba(0,0,0,0.04)" },
-		"&:active": { transform: "scale(0.95)" },
+		borderRadius: 1,
+		whiteSpace: "nowrap",
+		px: 1,
+		"& .MuiButton-startIcon": { mr: { xs: 0.5, sm: 1 } },
+		"&:hover": { bgcolor: "action.hover" },
 	};
 	const images = localPost.imageUrls?.length > 0
 		? localPost.imageUrls
@@ -822,9 +832,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 		<>
 			<style>
 				{`
-					@keyframes highlightFlash { 0% { background-color: rgba(0, 204, 102, 0.4); transform: scale(1.02); } 100% { background-color: transparent; transform: scale(1); } }
+					@keyframes highlightFlash { 0% { background-color: ${theme.palette.action.selected}; } 100% { background-color: transparent; } }
 					.highlight-active { animation: highlightFlash 3s ease-out; border-radius: 8px; }
-					@keyframes highlightPostFlash { 0% { border-color: #006633; box-shadow: 0 0 20px rgba(0, 102, 51, 0.4); transform: scale(1.02); } 100% { border-color: #e0e0e0; box-shadow: 0 4px 15px rgba(0,0,0,0.05); transform: scale(1); } }
+					@keyframes highlightPostFlash { 0% { box-shadow: 0 0 0 2px ${theme.palette.primary.main}; } 100% { box-shadow: 0 0 0 0 transparent; } }
 					.highlight-post-active { animation: highlightPostFlash 3s ease-out; }
 					@keyframes popAndFade { 
 						0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; } 
@@ -858,49 +868,21 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 					boxSizing: "border-box",
 					// Inherited by every text node in the card: long words/URLs wrap instead of widening the page.
 					overflowWrap: "anywhere",
-					p: compact ? { xs: 1.5, sm: 2 } : { xs: 2, sm: 2.75 },
-					border: localPost.isPinned ? "2px solid" : "1px solid",
-					borderColor: localPost.isPinned ? "warning.main" : "divider",
-					borderRadius: compact ? { xs: 2, sm: 3 } : { xs: 2.5, sm: 3.5 },
+					p: compact ? 1.5 : 2,
+					pb: compact ? 1 : 1,
+					border: 1,
+					borderColor: "divider",
+					borderRadius: 1.5,
+					boxShadow: 1,
 					userSelect: "none",
 					bgcolor: 'background.paper',
-					backgroundImage: localPost.isPinned 
-						? 'linear-gradient(to bottom right, rgba(255, 179, 0, 0.08), rgba(0, 102, 51, 0.04))' 
-						: 'linear-gradient(to bottom right, rgba(255,255,255,0.05), rgba(0,0,0,0.01))',
-					backdropFilter: 'blur(10px)',
-					transition: "transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease",
-					"& img": {
-						transition: "transform 0.35s ease",
-					},
-					"&:hover": {
-						borderColor: localPost.isPinned ? "warning.dark" : "primary.light",
-						boxShadow: localPost.isPinned 
-							? "0 16px 36px rgba(255, 165, 0, 0.25)" 
-							: (theme) => theme.palette.mode === 'dark' ? '0 12px 28px rgba(0,0,0,0.45)' : '0 12px 28px rgba(0, 102, 51, 0.12)',
-						transform: "translateY(-4px)",
-						"& .post-title": {
-							color: "primary.main",
-						},
-						"& img": {
-							transform: "scale(1.04)",
-						},
-					},
 				}}
 			>
-				{/* PINNED MEGATHREAD BADGE */}
+				{/* PINNED POST LABEL */}
 				{localPost.isPinned && (
-					<Box sx={{ mb: 1.5, display: "flex", alignItems: "center", gap: 1 }}>
-						<Chip
-							label="📌 Pinned Megathread"
-							size="small"
-							sx={{
-								fontWeight: "900",
-								background: "linear-gradient(45deg, #FFB300 0%, #FFA000 100%)",
-								color: "#000",
-								fontSize: "0.75rem",
-								boxShadow: "0 2px 8px rgba(255, 179, 0, 0.3)",
-							}}
-						/>
+					<Box sx={{ mb: 1, display: "flex", alignItems: "center", gap: 0.5, color: "text.secondary" }}>
+						<PushPinOutlinedIcon sx={{ fontSize: 16 }} aria-hidden="true" />
+						<Typography variant="caption" fontWeight={600}>Pinned</Typography>
 					</Box>
 				)}
 
@@ -922,24 +904,8 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 						data-testid={isAuthorOnline ? "author-online-indicator" : undefined}
 						sx={{
 							'& .MuiBadge-badge': {
-								backgroundColor: '#44b700',
-								color: '#44b700',
-								boxShadow: '0 0 0 2px #fff',
-								'&::after': {
-									position: 'absolute',
-									top: 0,
-									left: 0,
-									width: '100%',
-									height: '100%',
-									borderRadius: '50%',
-									animation: 'onlineRipple 1.4s infinite ease-in-out',
-									border: '1px solid currentColor',
-									content: '""',
-								},
-							},
-							'@keyframes onlineRipple': {
-								'0%': { transform: 'scale(.8)', opacity: 1 },
-								'100%': { transform: 'scale(2.4)', opacity: 0 },
+								bgcolor: 'success.main',
+								boxShadow: (t) => `0 0 0 2px ${t.palette.background.paper}`,
 							},
 						}}
 					>
@@ -959,13 +925,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 								}
 							}}
 							sx={{
-								width: compact ? 34 : 42,
-								height: compact ? 34 : 42,
-								bgcolor: "secondary.main",
-								color: "primary.main",
-								fontWeight: "bold",
+								width: compact ? 32 : 40,
+								height: compact ? 32 : 40,
 								cursor: "pointer",
-								"&:active": { transform: "scale(0.95)" },
 							}}
 						>
 							{!localPost.authorPic &&
@@ -981,22 +943,13 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 								<Chip
 									label={CATEGORY_CONFIG[localPost.category]?.label || localPost.category}
 									size="small"
-									sx={{
-										fontWeight: "bold",
-										fontSize: "0.68rem",
-										height: 20,
-										borderRadius: 1,
-										bgcolor: CATEGORY_CONFIG[localPost.category]?.bg || "rgba(0, 0, 0, 0.05)",
-										color: CATEGORY_CONFIG[localPost.category]?.color || "text.secondary",
-										border: "1px solid",
-										borderColor: CATEGORY_CONFIG[localPost.category]?.border || "divider",
-									}}
+									variant="outlined"
+									sx={{ fontWeight: 600, fontSize: "0.6875rem", height: 20, borderRadius: 0.75, color: "text.secondary", borderColor: "divider" }}
 								/>
 							)}
 							<Typography
-								variant={compact ? "subtitle1" : "h6"}
+								variant={compact ? "subtitle2" : "subtitle1"}
 								component="h3"
-								fontWeight="bold"
 								color="text.primary"
 								className="post-title"
 								sx={{
@@ -1183,12 +1136,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 											openEditor();
 											setAnchorEl(null);
 										}}
-										sx={{
-											fontWeight: "bold",
-											fontSize: "0.9rem",
-										}}
+										
 									>
-										✎ Edit Post
+										<ListItemIcon><EditOutlinedIcon fontSize="small" /></ListItemIcon>Edit Post
 									</MenuItem>
 								)}
 								{currentUser?.role === "admin" && (
@@ -1197,13 +1147,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 											handleTogglePin();
 											setAnchorEl(null);
 										}}
-										sx={{
-											fontWeight: "bold",
-											fontSize: "0.9rem",
-											color: localPost.isPinned ? "warning.main" : "primary.main",
-										}}
+										
 									>
-										{localPost.isPinned ? "📍 Unpin Megathread" : "📌 Pin Megathread"}
+										<ListItemIcon><PushPinOutlinedIcon fontSize="small" /></ListItemIcon>{localPost.isPinned ? "Unpin Megathread" : "Pin Megathread"}
 									</MenuItem>
 								)}
 								{(String(currentUserId) === String(localPost.authorId) || currentUser?.role === "admin") && (
@@ -1214,11 +1160,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 										}}
 										sx={{
 											color: "error.main",
-											fontWeight: "bold",
-											fontSize: "0.9rem",
 										}}
 									>
-										🗑 Delete Post
+										<ListItemIcon><DeleteOutlineIcon fontSize="small" /></ListItemIcon>Delete Post
 									</MenuItem>
 								)}
 								{currentUserId && (
@@ -1227,9 +1171,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 											toggleBookmark();
 											setAnchorEl(null);
 										}}
-										sx={{ fontWeight: "bold", fontSize: "0.9rem" }}
+										
 									>
-										{isBookmarked ? "🔖 Unsave Post" : "🔖 Save Post"}
+										<ListItemIcon><BookmarkBorderIcon fontSize="small" /></ListItemIcon>{isBookmarked ? "Unsave Post" : "Save Post"}
 									</MenuItem>
 								)}
 								<MenuItem
@@ -1237,9 +1181,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 										handleShare(e);
 										setAnchorEl(null);
 									}}
-									sx={{ fontWeight: "bold", fontSize: "0.9rem" }}
+									
 								>
-									🔗 Share Post
+									<ListItemIcon><ShareOutlinedIcon fontSize="small" /></ListItemIcon>Share Post
 								</MenuItem>
 								{String(currentUserId) !== String(localPost.authorId) && (
 									<MenuItem
@@ -1248,12 +1192,10 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 											setAnchorEl(null);
 										}}
 										sx={{
-											fontWeight: "bold",
-											fontSize: "0.9rem",
 											color: "error.main",
 										}}
 									>
-										🚩 Report Post
+										<ListItemIcon><OutlinedFlagIcon fontSize="small" /></ListItemIcon>Report Post
 									</MenuItem>
 								)}
 								</Menu>
@@ -1303,9 +1245,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 								sx={{ fontSize: "0.8rem", borderRadius: 2 }}
 								inputProps={{ "aria-label": "Edit audience privacy" }}
 							>
-								<MenuItem value="PUBLIC">🌍 Public</MenuItem>
-								<MenuItem value="FRIENDS_ONLY">👥 Friends Only</MenuItem>
-								<MenuItem value="ONLY_ME">🔒 Only Me</MenuItem>
+								<MenuItem value="PUBLIC">Public</MenuItem>
+								<MenuItem value="FRIENDS_ONLY">Friends Only</MenuItem>
+								<MenuItem value="ONLY_ME">Only Me</MenuItem>
 							</Select>
 						</Box>
 						<Box sx={{ display: "flex", gap: 1 }}>
@@ -1361,17 +1303,17 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 									mb: 2,
 									p: 2,
 									borderRadius: 2.5,
-									background: "linear-gradient(135deg, rgba(0, 150, 136, 0.05) 0%, rgba(76, 175, 80, 0.08) 100%)",
+									bgcolor: "action.hover",
 									border: "1px solid",
-									borderColor: "rgba(0, 150, 136, 0.3)",
-									boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+									borderColor: "divider",
+									boxShadow: "none",
 									pointerEvents: "auto",
 								}}
 							>
 								<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1, flexWrap: "wrap", gap: 1 }}>
 									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-										<Typography variant="subtitle2" sx={{ fontWeight: 900, color: "#00796b", display: "flex", alignItems: "center", gap: 0.5 }}>
-											🤝 Player Matchmaking
+										<Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.primary", display: "flex", alignItems: "center", gap: 0.5 }}>
+											Player Matchmaking
 										</Typography>
 										{localPost.playerMatchmaking?.format && (
 											<Chip label={localPost.playerMatchmaking.format} size="small" sx={{ fontSize: "0.7rem", height: 20, fontWeight: "bold" }} />
@@ -1381,7 +1323,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 										)}
 									</Box>
 									<Chip
-										label={localPost.playerMatchmaking?.isFilled ? "🔴 Rally Full" : `🟢 Need ${Math.max(0, (localPost.playerMatchmaking?.slotsNeeded || 1) - (localPost.playerMatchmaking?.rsvpList?.filter(r => r.status === 'confirmed').length || 0))} more`}
+										label={localPost.playerMatchmaking?.isFilled ? "Rally full" : `Need ${Math.max(0, (localPost.playerMatchmaking?.slotsNeeded || 1) - (localPost.playerMatchmaking?.rsvpList?.filter(r => r.status === 'confirmed').length || 0))} more`}
 										size="small"
 										color={localPost.playerMatchmaking?.isFilled ? "default" : "success"}
 										sx={{ fontWeight: "bold", fontSize: "0.72rem", height: 22 }}
@@ -1465,7 +1407,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 															sx={{ borderRadius: 2, fontWeight: "bold", textTransform: "none", fontSize: "0.8rem", px: 2 }}
 														>
 															{isUserConfirmed
-																? "✓ You're In (Leave)"
+																? "You're in (leave)"
 																: isUserWaitlisted
 																? "Leave Waitlist"
 																: confirmedAttendees.length >= slots
@@ -1487,7 +1429,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 													)}
 													{isAuthor && !isUserConfirmed && (
 														<Chip
-															label="👑 Host"
+															label="Host"
 															size="small"
 															color="primary"
 															variant="outlined"
@@ -1510,17 +1452,17 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 									mb: 2,
 									p: 2,
 									borderRadius: 2.5,
-									background: "linear-gradient(135deg, rgba(233, 30, 99, 0.05) 0%, rgba(156, 39, 176, 0.07) 100%)",
+									bgcolor: "action.hover",
 									border: "1px solid",
-									borderColor: "rgba(233, 30, 99, 0.25)",
-									boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+									borderColor: "divider",
+									boxShadow: "none",
 									pointerEvents: "auto",
 								}}
 							>
 								<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1, flexWrap: "wrap", gap: 1 }}>
 									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-										<Typography variant="subtitle2" sx={{ fontWeight: 900, color: "#c2185b", display: "flex", alignItems: "center", gap: 0.5 }}>
-											⚔️ Match Challenge
+										<Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.primary", display: "flex", alignItems: "center", gap: 0.5 }}>
+											Match Challenge
 										</Typography>
 										{localPost.challengeMatch?.matchType && (
 											<Chip label={localPost.challengeMatch.matchType} size="small" sx={{ fontSize: "0.7rem", height: 20, fontWeight: "bold" }} />
@@ -1533,7 +1475,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 										{localPost.challengeMatch?.matchStatus === 'accepted' ? (
 											<Chip
 												data-testid="scheduled-match-badge"
-												label="🏸 Scheduled Match"
+												label="Scheduled Match"
 												color="primary"
 												size="small"
 												clickable={canViewScheduledMatch}
@@ -1593,7 +1535,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 											disabled={isAcceptingChallenge}
 											sx={{ borderRadius: 2, fontWeight: "bold", textTransform: "none", fontSize: "0.8rem", px: 2 }}
 										>
-											⚔️ Accept Challenge
+											Accept Challenge
 										</Button>
 									)}
 								</Box>
@@ -1608,17 +1550,17 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 									mb: 2,
 									p: 2,
 									borderRadius: 2.5,
-									background: "linear-gradient(135deg, rgba(103, 58, 183, 0.05) 0%, rgba(33, 150, 243, 0.06) 100%)",
+									bgcolor: "action.hover",
 									border: "1px solid",
-									borderColor: localPost.qaDetails?.isResolved ? "success.main" : "rgba(103, 58, 183, 0.25)",
-									boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+									borderColor: localPost.qaDetails?.isResolved ? "success.main" : "divider",
+									boxShadow: "none",
 									pointerEvents: "auto",
 								}}
 							>
 								<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
 									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-										<Typography variant="subtitle2" sx={{ fontWeight: 900, color: "#512da8", display: "flex", alignItems: "center", gap: 0.5 }}>
-											💡 Badminton Q&A
+										<Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.primary", display: "flex", alignItems: "center", gap: 0.5 }}>
+											Badminton Q&A
 										</Typography>
 										{localPost.qaDetails?.subtopic && (
 											<Chip label={localPost.qaDetails.subtopic} size="small" variant="outlined" sx={{ fontSize: "0.7rem", height: 20 }} />
@@ -1626,14 +1568,14 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 									</Box>
 									{localPost.qaDetails?.isResolved ? (
 										<Chip
-											label="✅ Solution Accepted"
+											label="Solution Accepted"
 											size="small"
 											color="success"
 											sx={{ fontWeight: "bold", fontSize: "0.72rem", height: 22 }}
 										/>
 									) : (
 										<Chip
-											label="❓ Needs Answer"
+											label="Needs Answer"
 											size="small"
 											sx={{ fontWeight: "bold", fontSize: "0.72rem", height: 22, bgcolor: "action.hover" }}
 										/>
@@ -1650,17 +1592,17 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 									mb: 2,
 									p: 2,
 									borderRadius: 2.5,
-									background: "linear-gradient(135deg, rgba(255, 87, 34, 0.05) 0%, rgba(255, 193, 7, 0.08) 100%)",
+									bgcolor: "action.hover",
 									border: "1px solid",
-									borderColor: "rgba(255, 87, 34, 0.25)",
-									boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+									borderColor: "divider",
+									boxShadow: "none",
 									pointerEvents: "auto",
 								}}
 							>
 								<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1, flexWrap: "wrap", gap: 1 }}>
 									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-										<Typography variant="subtitle2" sx={{ fontWeight: 900, color: "#d84315", display: "flex", alignItems: "center", gap: 0.5 }}>
-											🏸 {localPost.gearDetails.gearType}{localPost.gearDetails.brand ? ` • ${localPost.gearDetails.brand}` : ""}
+										<Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.primary", display: "flex", alignItems: "center", gap: 0.5 }}>
+											{localPost.gearDetails.gearType}{localPost.gearDetails.brand ? ` • ${localPost.gearDetails.brand}` : ""}
 										</Typography>
 										{localPost.gearDetails.condition && (
 											<Chip label={`Condition: ${localPost.gearDetails.condition}`} size="small" variant="outlined" sx={{ fontSize: "0.7rem", height: 20 }} />
@@ -1695,17 +1637,17 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 									mb: 2,
 									p: 2,
 									borderRadius: 2.5,
-									background: "linear-gradient(135deg, rgba(0, 102, 51, 0.04) 0%, rgba(255, 204, 51, 0.08) 100%)",
+									bgcolor: "action.hover",
 									border: "1px solid",
-									borderColor: "rgba(0, 102, 51, 0.2)",
-									boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+									borderColor: "divider",
+									boxShadow: "none",
 									pointerEvents: "auto",
 								}}
 							>
 								<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1, flexWrap: "wrap", gap: 1 }}>
 									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
 										<Typography variant="subtitle2" sx={{ fontWeight: "900", color: "primary.main", display: "flex", alignItems: "center", gap: 0.5 }}>
-											🏸 Match Scorecard
+											Match Scorecard
 										</Typography>
 										{localPost.matchDetails.court && (
 											<Chip label={`Court: ${localPost.matchDetails.court}`} size="small" variant="outlined" sx={{ fontSize: "0.7rem", height: 20 }} />
@@ -1877,7 +1819,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
                                             fontSize: '0.7rem', 
                                             fontWeight: 'bold', 
                                             color: 'primary.main', 
-                                            bgcolor: 'rgba(0, 102, 51, 0.1)' 
+                                            bgcolor: 'action.selected' 
                                         }} 
                                     />
                                 ))}
@@ -2089,7 +2031,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 												<Box 
 													sx={{ 
 														position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, 
-														bgcolor: 'rgba(0, 0, 0, 0.65)', backdropFilter: 'blur(3px)',
+														bgcolor: 'rgba(0, 0, 0, 0.6)',
 														display: 'flex', alignItems: 'center', justifyContent: 'center',
 														color: 'white', fontWeight: 900, fontSize: '1.4rem' 
 													}}
@@ -2230,13 +2172,12 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 													justifyContent: "center",
 													position: "relative",
 													borderRadius: "50%",
-													border: (theme) => `2px solid ${theme.palette.mode === "dark" ? "#061a14" : "#ffffff"}`,
+													border: 2, borderColor: "background.paper",
 													ml: index > 0 ? "-6px" : 0,
 													zIndex: 3 - index,
-													boxShadow: "0 1px 2px rgba(0,0,0,0.25)",
-													transition: "transform 0.15s ease",
+																										transition: "transform 0.15s ease",
 													"&:hover": {
-														transform: "scale(1.25)",
+														transform: "translateY(-2px)",
 														zIndex: 10,
 													},
 												}}
@@ -2361,10 +2302,10 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 											borderRadius: "24px",
 											bgcolor: (theme) =>
 												theme.palette.mode === "dark"
-													? "rgba(36, 37, 38, 0.98)"
-													: "rgba(255, 255, 255, 0.98)",
-											backdropFilter: "blur(6px)",
-											boxShadow: "0 4px 16px rgba(0,0,0,0.18), 0 1px 3px rgba(0,0,0,0.08)",
+													? theme.palette.grey[850]
+													: theme.palette.background.paper,
+											
+											boxShadow: 4, border: 1, borderColor: "divider",
 										}}
 									/>
 								</motion.div>
@@ -2384,7 +2325,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 							sx={{
 								...actionBtnStyle,
 								...(currentUserReaction
-									? { color: getReactionMeta(currentUserReaction)?.color || "#1877F2" }
+									? { color: "primary.main" }
 									: { color: "text.secondary" }),
 							}}
 						>
@@ -2392,7 +2333,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 								{currentUserReaction ? (
 									currentUserReaction === "👍" ? (
 										<>
-											<ThumbUpFilled style={{ width: 19, height: 19, color: "#1877F2" }} />
+											<ThumbUpFilled style={{ width: 19, height: 19, color: theme.palette.primary.main }} />
 											<span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0,0,0,0)", opacity: 0 }}>👍</span>
 										</>
 									) : (
@@ -2505,7 +2446,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 				slotProps={{ paper: { sx: { borderRadius: 3, p: 1 } } }}
 			>
 				<DialogTitle sx={{ fontWeight: "bold", pb: 1, display: "flex", alignItems: "center", gap: 1 }}>
-					<span style={{ fontSize: "1.2rem" }}>🚩</span> Report Community Post
+					Report Community Post
 				</DialogTitle>
 				<DialogContent>
 					<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
