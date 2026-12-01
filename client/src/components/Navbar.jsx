@@ -1,6 +1,18 @@
 import { useState, useContext, useEffect, useMemo, useRef } from 'react';
 import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
-import { AppBar, Toolbar, Typography, Button, Box, Divider, Avatar, Menu, MenuItem, IconButton, Drawer, List, ListItemButton, ListItemText, Badge, useTheme, Autocomplete, TextField, InputAdornment, CircularProgress, ClickAwayListener, Tabs, Tab } from '@mui/material';
+import { AppBar, Toolbar, Typography, Button, Box, Divider, Avatar, Menu, MenuItem, IconButton, Drawer, ListItemButton, ListItemIcon, ListItemText, Badge, useTheme, Autocomplete, TextField, InputAdornment, CircularProgress, ClickAwayListener, Tabs, Tab, Tooltip } from '@mui/material';
+import MenuIcon from '@mui/icons-material/Menu';
+import SportsTennisIcon from '@mui/icons-material/SportsTennis';
+import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
+import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
+import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlineOutlined';
+import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined';
+import PersonOutlineIcon from '@mui/icons-material/PersonOutlined';
+import FeedbackOutlinedIcon from '@mui/icons-material/FeedbackOutlined';
+import LogoutIcon from '@mui/icons-material/Logout';
+import BottomNav from './layout/BottomNav';
+import { NavList } from './layout/SideNav';
+import { layout } from '../theme';
 import SearchIcon from '@mui/icons-material/Search';
 import CloseIcon from '@mui/icons-material/Close';
 import HistoryIcon from '@mui/icons-material/History';
@@ -11,33 +23,8 @@ import { getOptimizedAvatar } from "../utils/image";
 import { formatNotificationTime } from "../utils/dateUtils";
 import { ColorModeContext } from '../App';
 import LanguageSwitcher from './LanguageSwitcher';
-import { motion } from 'framer-motion';
 import apiFetch from '../utils/api';
 import { useFeedback } from '../context/FeedbackContext';
-
-const HamburgerIcon = () => (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <line x1="3" y1="12" x2="21" y2="12"></line>
-        <line x1="3" y1="6" x2="21" y2="6"></line>
-        <line x1="3" y1="18" x2="21" y2="18"></line>
-    </svg>
-);
-
-const BellIcon = () => (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-    </svg>
-);
-
-const MoonIcon = () => (
-	<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-);
-
-const SunIcon = () => (
-	<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
-);
-
 
 const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
     const inputRef = useRef(null);
@@ -139,35 +126,17 @@ const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
 
     return (
         <ClickAwayListener onClickAway={() => setOpen(false)}>
-            <Box sx={{ position: 'relative', width: '100%', maxWidth: 400 }}>
+            <Box sx={{ position: 'relative', width: '100%', maxWidth: 480 }}>
                 <Autocomplete
                     id="global-search"
                     freeSolo
                     sx={{
                         '& .MuiOutlinedInput-root': {
-                            borderRadius: '20px',
-                            backgroundColor: 'rgba(0, 0, 0, 0.25)',
-                            padding: '2px 14px',
-                            color: '#ffffff',
-                            border: '1px solid rgba(255, 255, 255, 0.35)',
-                            transition: 'all 0.2s',
-                            '&:hover': {
-                                backgroundColor: 'rgba(0, 0, 0, 0.35)',
-                                borderColor: 'rgba(255, 255, 255, 0.6)',
-                            },
-                            '&.Mui-focused': {
-                                backgroundColor: 'rgba(0, 0, 0, 0.4)',
-                                boxShadow: '0 0 0 2px #FFCC33',
-                                borderColor: '#FFCC33',
-                            },
-                            '& fieldset': { border: 'none' },
-                        },
-                        '& .MuiInputBase-input': {
-                            color: '#ffffff',
-                            '&::placeholder': {
-                                color: '#ffffff',
-                                opacity: 0.9,
-                            },
+                            bgcolor: 'action.hover',
+                            py: '1px',
+                            '& fieldset': { borderColor: 'transparent' },
+                            '&:hover fieldset': { borderColor: 'divider' },
+                            '&.Mui-focused': { bgcolor: 'background.paper' },
                         },
                     }}
                     open={open && (inputValue.trim().length > 0 || recentSearches.length > 0)}
@@ -233,7 +202,7 @@ const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
                                         ...inputSlot,
                                         startAdornment: (
                                             <InputAdornment position="start">
-                                                <SearchIcon sx={{ color: '#ffffff' }} aria-hidden="true" />
+                                                <SearchIcon sx={{ color: 'text.secondary' }} fontSize="small" aria-hidden="true" />
                                             </InputAdornment>
                                         ),
                                         endAdornment: (
@@ -244,15 +213,15 @@ const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
                                                         component="kbd"
                                                         aria-label="Press forward slash to focus search"
                                                         sx={{
-                                                            px: 0.8,
-                                                            py: 0.2,
-                                                            bgcolor: 'rgba(255, 255, 255, 0.15)',
-                                                            borderRadius: 1,
-                                                            color: 'rgba(255, 255, 255, 0.85)',
-                                                            fontSize: '0.72rem',
-                                                            fontFamily: 'monospace',
-                                                            fontWeight: 'bold',
-                                                            border: '1px solid rgba(255, 255, 255, 0.25)',
+                                                            px: 0.75,
+                                                            minWidth: 20,
+                                                            justifyContent: 'center',
+                                                            border: 1,
+                                                            borderColor: 'divider',
+                                                            borderRadius: 0.5,
+                                                            color: 'text.secondary',
+                                                            fontSize: '0.75rem',
+                                                            fontFamily: 'inherit',
                                                             display: { xs: 'none', md: 'inline-flex' },
                                                             userSelect: 'none',
                                                             pointerEvents: 'none'
@@ -284,9 +253,7 @@ const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
                                     p: 1.5, 
                                     borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
                                     cursor: 'pointer',
-                                    '&:hover': {
-                                        backgroundColor: (theme) => theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 92, 46, 0.08)',
-                                    }
+                                    '&:hover': { bgcolor: 'action.hover' }
                                 }}
                             >
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -298,19 +265,16 @@ const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
                                         <Avatar 
                                             src={option.profilePic ? getOptimizedAvatar(option.profilePic, 32) : undefined} 
                                             alt={option.name || "Player avatar"}
-                                            sx={{ width: 32, height: 32, bgcolor: 'secondary.main', color: '#002f17', fontWeight: 'bold' }}
+                                            sx={{ width: 32, height: 32 }}
                                         >
                                             {!option.profilePic && option.name?.charAt(0)}
                                         </Avatar>
                                     )}
                                     <Box>
-                                        <Typography variant="body2" fontWeight="bold" color="text.primary">{option.name}</Typography>
+                                        <Typography variant="body2" fontWeight={600} color="text.primary">{option.name}</Typography>
                                         <Typography 
                                             variant="caption" 
-                                            sx={{ 
-                                                color: (theme) => theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.8)' : '#404040',
-                                                fontWeight: 500,
-                                            }}
+                                            color="text.secondary"
                                         >
                                             {isRecent ? 'Recent Search' : 'Player'}
                                         </Typography>
@@ -390,745 +354,280 @@ export default function Navbar() {
         logout();
     };
 
+    const iconButtonSx = { color: "text.secondary", "&:hover": { color: "text.primary", bgcolor: "action.hover" } };
+
     return (
         <>
-				<AppBar
-					position="sticky"
-					elevation={0}
-					sx={{ 
-						borderBottom: "1px solid rgba(0,0,0,0.1)",
-					}}
-				>
-					<Toolbar sx={{ justifyContent: "space-between", px: { xs: 1, sm: 2, md: 3 } }}>
-						<>
-								{/* Left Section: Brand Logo + Persistent Facebook-style Search */}
-								<Box
-									sx={{
-										display: "flex",
-										alignItems: "center",
-										gap: { xs: 1, md: 1.5 },
-									}}
-								>
-									<IconButton
-										color="inherit"
-										edge="start"
-										onClick={handleDrawerToggle}
-										sx={{ display: { md: "none" } }}
-										aria-label="Open navigation menu"
-										aria-expanded={mobileOpen}
-										aria-controls="mobile-menu"
-									>
-										<HamburgerIcon />
-									</IconButton>
+			<AppBar position="sticky" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
+				<Toolbar sx={{ gap: { xs: 1, md: 2 }, px: { xs: 1, sm: 2 } }}>
+					<IconButton
+						edge="start"
+						onClick={handleDrawerToggle}
+						sx={{ ...iconButtonSx, display: { md: "none" } }}
+						aria-label="Open navigation menu"
+						aria-expanded={mobileOpen}
+						aria-controls="mobile-menu"
+					>
+						<MenuIcon />
+					</IconButton>
 
-									<Typography
-										variant="h6"
-										component={RouterLink}
-										to="/"
-										sx={{
-											textDecoration: "none",
-											color: "#FFF275",
-											fontWeight: 900,
-											fontSize: { xs: "1rem", sm: "1.1rem" },
-											letterSpacing: "-0.5px",
-											whiteSpace: "nowrap",
-											"&:focus-visible": {
-												outline: "2px solid #ffffff",
-												outlineOffset: "2px",
-												borderRadius: "2px",
-											},
-										}}
-									>
-										GMU Badminton
-									</Typography>
+					<Box
+						component={RouterLink}
+						to="/"
+						sx={{
+							display: "flex",
+							alignItems: "center",
+							gap: 1,
+							textDecoration: "none",
+							color: "text.primary",
+							borderRadius: 1,
+							width: { md: layout.sideNavWidth - 16 },
+							flexShrink: 0,
+						}}
+					>
+						<Box
+							aria-hidden="true"
+							sx={{
+								width: 32,
+								height: 32,
+								borderRadius: 1,
+								bgcolor: "primary.main",
+								color: "primary.contrastText",
+								display: "grid",
+								placeItems: "center",
+							}}
+						>
+							<SportsTennisIcon sx={{ fontSize: 20 }} />
+						</Box>
+						<Typography component="span" sx={{ fontWeight: 700, fontSize: "1rem", whiteSpace: "nowrap", letterSpacing: "-0.01em" }}>
+							GMU Badminton
+						</Typography>
+					</Box>
 
-									{/* Facebook-style Left Search next to brand logo */}
-									<Box
-										sx={{
-											display: { xs: "none", md: "flex" },
-											width: { md: 220, lg: 280 },
-											ml: { md: 0.5, lg: 1 },
-										}}
-									>
-										<GlobalSearch />
-									</Box>
-								</Box>
+					<Box sx={{ flex: 1, display: { xs: "none", md: "flex" }, justifyContent: "flex-start" }}>
+						<GlobalSearch />
+					</Box>
+					<Box sx={{ flex: 1, display: { xs: "block", md: "none" } }} />
 
-								{/* Center Navigation Tabs */}
-								<Box
-									component="nav"
-									aria-label="Main navigation"
-									sx={{
-										display: { xs: "none", md: "flex" },
-										alignItems: "center",
-										justifyContent: "center",
-										gap: 1,
-										flex: 1,
-										mx: { md: 1, lg: 2 },
-									}}
-								>
-								{[
-									{ label: "Dashboard", path: "/" },
-									{ label: "Community", path: "/community" },
-									{ label: "Players", path: "/matchmaking" },
-									{ label: "Tournaments", path: "/tournaments" },
-								].map((item) => {
-									const isActive = location.pathname === item.path;
-									return (
-										<Button
-											key={item.path}
-											component={RouterLink}
-											to={item.path}
-											aria-current={isActive ? "page" : undefined}
-											sx={{
-												textTransform: "none",
-												fontWeight: isActive ? 700 : 600,
-												color: "#ffffff",
-												backgroundColor: isActive ? "rgba(255, 255, 255, 0.18)" : "transparent",
-												borderBottom: isActive ? "2px solid #FFCC33" : "2px solid transparent",
-												borderRadius: "4px 4px 0 0",
-												px: 1.5,
-												"&:hover": {
-													backgroundColor: "rgba(255, 255, 255, 0.22)",
-												},
-												"&:focus-visible": {
-													outline: "2px solid #FFCC33",
-													outlineOffset: "2px",
-												},
-											}}
-										>
-											{item.label}
-										</Button>
-									);
-								})}
-								{user && user.role === "admin" && (
-									<>
-										<Button
-											variant="contained"
-											component={RouterLink}
-											to="/admin"
-											aria-current={location.pathname === "/admin" ? "page" : undefined}
-											sx={{
-												textTransform: "none",
-												fontWeight: "bold",
-												ml: 2,
-												backgroundColor: "#FFCC33",
-												color: "#1a202c",
-												boxShadow: "none",
-												"&:hover": {
-													backgroundColor: "#e6b800",
-													boxShadow: "none",
-												},
-												"&:focus-visible": {
-													outline: "2px solid #ffffff",
-													outlineOffset: "2px",
-												},
-											}}
-										>
-											Admin Panel
-										</Button>
-										<Button
-											variant="outlined"
-											component={RouterLink}
-											to="/admin/tournaments"
-											aria-current={location.pathname === "/admin/tournaments" ? "page" : undefined}
-											sx={{
-												textTransform: "none",
-												fontWeight: "bold",
-												ml: 1,
-												borderColor: "#FFCC33",
-												color: "#FFCC33",
-												boxShadow: "none",
-												"&:hover": {
-													borderColor: "#e6b800",
-													backgroundColor: "rgba(255, 204, 51, 0.08)",
-													boxShadow: "none",
-												},
-												"&:focus-visible": {
-													outline: "2px solid #ffffff",
-													outlineOffset: "2px",
-												},
-											}}
-										>
-											Tournament Approvals
-										</Button>
-									</>
-								)}
-								</Box>
+					<Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0.5, sm: 1 } }}>
+						<LanguageSwitcher />
 
-								{/* Right Utility Icons */}
-								<Box
-									sx={{
-										display: "flex",
-										alignItems: "center",
-										gap: { xs: 0.5, sm: 1, md: 2 },
-									}}
-								>
-									
-
-							<LanguageSwitcher />
-
-							<IconButton 
-								onClick={colorMode.toggleColorMode} 
-								color="inherit"
-								aria-label="Toggle dark mode"
-								sx={{
-									transition: "all 0.2s",
-									"&:hover": { color: "#FFF275", transform: "rotate(15deg)" },
-									"&:focus-visible": {
-										outline: "2px solid #FFCC33",
-										outlineOffset: "2px",
-									},
-								}}
-							>
-								{theme.palette.mode === 'dark' ? <SunIcon /> : <MoonIcon />}
+						<Tooltip title={theme.palette.mode === "dark" ? "Light mode" : "Dark mode"}>
+							<IconButton onClick={colorMode.toggleColorMode} aria-label="Toggle dark mode" sx={iconButtonSx}>
+								{theme.palette.mode === "dark" ? <LightModeOutlinedIcon /> : <DarkModeOutlinedIcon />}
 							</IconButton>
-							{user ? (
-								<>
-									<IconButton
-										color="inherit"
-										component={RouterLink}
-										to="/messages"
-										aria-label="View messages"
-										sx={{
-											transition: "all 0.2s",
-											"&:hover": { color: "#FFF275" },
-											"&:focus-visible": {
-												outline: "2px solid #FFCC33",
-												outlineOffset: "2px",
-											},
-										}}
-									>
+						</Tooltip>
+						{user ? (
+							<>
+								<Tooltip title="Messages">
+									<IconButton component={RouterLink} to="/messages" aria-label="View messages" sx={{ ...iconButtonSx, display: { xs: "none", md: "inline-flex" } }}>
 										<Badge badgeContent={unreadMessages} color="error">
-											<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
+											<ChatBubbleOutlineIcon />
 										</Badge>
 									</IconButton>
+								</Tooltip>
 
+								<Tooltip title="Notifications">
 									<IconButton
-										color="inherit"
 										onClick={handleNotifClick}
 										aria-label="View notifications"
 										aria-haspopup="true"
 										aria-expanded={notifOpen}
 										aria-controls={notifOpen ? "notifications-menu" : undefined}
-										sx={{
-											transition: "all 0.2s",
-											"&:hover": {
-												color: "#FFF275",
-											},
-											"&:focus-visible": {
-												outline: "2px solid #FFCC33",
-												outlineOffset: "2px",
-											},
-										}}
+										sx={iconButtonSx}
 									>
-										<Badge
-											badgeContent={notifOpen ? 0 : unreadCount}
-											color="error"
-										>
-											<BellIcon />
+										<Badge badgeContent={notifOpen ? 0 : unreadCount} color="error">
+											<NotificationsNoneOutlinedIcon />
 										</Badge>
 									</IconButton>
+								</Tooltip>
 
-									<Menu
-										id="notifications-menu"
-										aria-label="Notifications"
-										anchorEl={notifAnchorEl}
-										open={notifOpen}
-										onClose={handleNotifClose}
-										disableRestoreFocus
-										transformOrigin={{
-											horizontal: "right",
-											vertical: "top",
-										}}
-										anchorOrigin={{
-											horizontal: "right",
-											vertical: "bottom",
-										}}
-										slotProps={{
-											paper: {
-												elevation: 4,
-												sx: {
-													mt: 1.5,
-													width: { xs: 300, sm: 340 },
-													maxWidth: "90vw",
-													borderRadius: 3,
-													maxHeight: 400,
-													border: (theme) => `1px solid ${theme.palette.divider}`,
-												},
-											},
-										}}
-									>
-										<Box
-											sx={{
-												px: 2,
-												py: 1.5,
-												display: "flex",
-												justifyContent: "space-between",
-												alignItems: "center",
-												borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
-											}}
-										>
-											<Typography fontWeight="bold" color="text.primary">
-												Notifications
-											</Typography>
-											<Box sx={{ display: 'flex', gap: 1 }}>
-												<Button
-													size="small"
-													variant="text"
-													onClick={markAsRead}
-													disabled={notifications.length === 0}
-													aria-label="Mark all as read"
-													sx={{
-														minWidth: 'auto',
-														p: 0.5,
-														fontSize: '0.75rem',
-														fontWeight: 'bold',
-														textTransform: 'none',
-														color: (theme) => theme.palette.mode === 'dark' ? '#80e27e' : '#005c2e',
-														'&:hover': { textDecoration: 'underline', backgroundColor: 'transparent' },
-														'&.Mui-disabled': { opacity: 0.4 },
-													}}
-												>
-													Mark all as read
-												</Button>
-												<Button
-													size="small"
-													variant="text"
-													onClick={clearNotifications}
-													disabled={notifications.length === 0}
-													aria-label="Clear All"
-													sx={{
-														minWidth: 'auto',
-														p: 0.5,
-														fontSize: '0.75rem',
-														fontWeight: 'bold',
-														textTransform: 'none',
-														color: (theme) => theme.palette.mode === 'dark' ? '#ff8a80' : '#b91c1c',
-														'&:hover': { textDecoration: 'underline', backgroundColor: 'transparent' },
-														'&.Mui-disabled': { opacity: 0.4 },
-													}}
-												>
-													Clear All
-												</Button>
-											</Box>
-										</Box>
-
-										<Box sx={{ borderBottom: (theme) => `1px solid ${theme.palette.divider}` }}>
-											<Tabs
-												value={notifFilter}
-												onChange={(_, val) => setNotifFilter(val)}
-												variant="fullWidth"
-												textColor="primary"
-												indicatorColor="primary"
-												aria-label="Notification filters"
-												sx={{
-													minHeight: 38,
-													'& .MuiTab-root': {
-														minHeight: 38,
-														py: 0.5,
-														textTransform: 'none',
-														fontWeight: 'bold',
-														fontSize: '0.85rem',
-													}
-												}}
-											>
-												<Tab
-													data-testid="notif-tab-all"
-													value="all"
-													label={`All (${notifications.length})`}
-													aria-label="All"
-												/>
-												<Tab
-													data-testid="notif-tab-unread"
-													value="unread"
-													label={`Unread (${unreadCount})`}
-													aria-label="Unread"
-												/>
-											</Tabs>
-										</Box>
-
-										{filteredNotifications.length === 0 ? (
-											<MenuItem
-												sx={{
-													py: 3,
-													px: 2,
-													justifyContent: "center",
-													textAlign: "center",
-													display: "flex",
-													flexDirection: "column",
-													alignItems: "center",
-													color: "text.secondary",
-												}}
-												disableRipple
-											>
-												<Typography variant="body2" color="text.secondary" fontWeight="medium">
-													{notifFilter === "unread" ? "All caught up! 🎉" : "No notifications"}
-												</Typography>
-											</MenuItem>
-										) : (
-											filteredNotifications.map((notif, index) => (
-												<motion.div
-													key={notif._id || notif.id || index}
-													initial={{ opacity: 0, x: 20 }}
-													animate={{ opacity: 1, x: 0 }}
-													transition={{ delay: index * 0.05 }}
-												>
-													<MenuItem
-														onClick={() => handleNotifItemClick(notif)}
-														aria-label={`${notif.read ? "Read" : "Unread"}: ${notif.message}`}
-														sx={{
-															whiteSpace: "normal",
-															py: 1.5,
-															px: 2,
-															display: "flex",
-															alignItems: "flex-start",
-															gap: 1.5,
-															backgroundColor: notif.read 
-																? "transparent" 
-																: (theme) => theme.palette.mode === 'dark' ? 'rgba(128, 226, 126, 0.12)' : 'rgba(0, 92, 46, 0.08)',
-															borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
-															"&:hover": {
-																backgroundColor: notif.read 
-																	? (theme) => theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)'
-																	: (theme) => theme.palette.mode === 'dark' ? 'rgba(128, 226, 126, 0.18)' : 'rgba(0, 92, 46, 0.14)',
-															},
-															"&:focus-visible": {
-																outline: '2px solid #FFCC33',
-																outlineOffset: '-2px',
-															}
-														}}
-													>
-														{!notif.read && (
-															<Box
-																component="span"
-																data-testid="unread-pip"
-																aria-hidden="true"
-																sx={{
-																	width: 8,
-																	height: 8,
-																	borderRadius: "50%",
-																	backgroundColor: (theme) => theme.palette.mode === 'dark' ? '#80e27e' : '#005c2e',
-																	flexShrink: 0,
-																	mt: 0.8,
-																	boxShadow: (theme) => `0 0 4px ${theme.palette.mode === 'dark' ? '#80e27e' : '#005c2e'}`,
-																}}
-															/>
-														)}
-														<Box sx={{ flex: 1, minWidth: 0 }}>
-															<Typography
-																variant="body2"
-																sx={{
-																	lineHeight: 1.3,
-																	fontWeight: notif.read ? "normal" : "bold",
-																	color: "text.primary",
-																}}
-															>
-																{notif.message}
-															</Typography>
-															<Typography
-																variant="caption"
-																color="text.secondary"
-																sx={{
-																	mt: 0.5,
-																	display: "block",
-																}}
-															>
-																{formatNotificationTime(notif.time)}
-															</Typography>
-														</Box>
-													</MenuItem>
-												</motion.div>
-											))
-										)}
-									</Menu>
-
-									<Avatar
-										src={getOptimizedAvatar(user.profilePic, 40)}
-										alt="User Avatar"
-										onClick={handleAvatarClick}
-										role="button"
-										tabIndex={0}
-										aria-label="User account menu"
-										aria-haspopup="true"
-										aria-expanded={open}
-										aria-controls={open ? "user-menu" : undefined}
-										onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleAvatarClick(e); }}
-										sx={{
-											width: 40,
-											height: 40,
-											bgcolor: "secondary.main",
-											color: "#002f17",
-											fontWeight: "bold",
-											border: "2px solid #FFCC33",
-											cursor: "pointer",
-											transition: "transform 0.2s ease-in-out",
-											"&:hover": { transform: "scale(1.08)" },
-											"&:focus-visible": {
-												outline: "2px solid #ffffff",
-												outlineOffset: "2px",
-											}
-										}}
-									>
-										{!user.profilePic &&
-											user.name?.charAt(0).toUpperCase()}
-									</Avatar>
-
-									<Menu
-										id="user-menu"
-										aria-label="User account menu"
-										anchorEl={anchorEl}
-										open={open}
-										onClose={handleMenuClose}
-										disableRestoreFocus
-										transformOrigin={{
-											horizontal: "right",
-											vertical: "top",
-										}}
-										anchorOrigin={{
-											horizontal: "right",
-											vertical: "bottom",
-										}}
-										slotProps={{
-											paper: {
-												elevation: 4,
-												sx: {
-													mt: 1.5,
-													minWidth: 160,
-													borderRadius: 2,
-													border: (theme) => `1px solid ${theme.palette.divider}`,
-												},
-											},
-										}}
-									>
-										<MenuItem
-											component={RouterLink}
-											to={`/profile/${user.id}`}
-											onClick={(e) => {
-												if (e.currentTarget)
-													e.currentTarget.blur();
-												handleMenuClose();
-											}}
-											sx={{ 
-												fontWeight: "bold",
-												color: "text.primary",
-												"&:focus-visible": {
-													outline: '2px solid #FFCC33',
-													outlineOffset: '-2px',
-												}
-											}}
-										>
-											View Profile
-										</MenuItem>
-										<MenuItem
-											onClick={() => {
-												handleMenuClose();
-												openFeedbackModal({ type: "feedback" });
-											}}
-											sx={{ 
-												fontWeight: "bold",
-												color: "text.primary",
-												"&:focus-visible": {
-													outline: '2px solid #FFCC33',
-													outlineOffset: '-2px',
-												}
-											}}
-										>
-											Feedback & Report Bug
-										</MenuItem>
-										<Divider />
-										<MenuItem
-											onClick={(e) => {
-												if (e.currentTarget)
-													e.currentTarget.blur();
-												handleLogout();
-											}}
-											sx={{
-												color: (theme) => theme.palette.mode === 'dark' ? '#ff8a80' : '#b91c1c',
-												fontWeight: "bold",
-												"&:focus-visible": {
-													outline: '2px solid #b91c1c',
-													outlineOffset: '-2px',
-												}
-											}}
-										>
-											Log Out
-										</MenuItem>
-									</Menu>
-								</>
-							) : (
-								<Button
-									color="inherit"
-									variant="outlined"
-									component={RouterLink}
-									to="/auth"
-									sx={{
-										color: "#ffffff",
-										borderColor: "rgba(255,255,255,0.7)",
-										textTransform: "none",
-										fontWeight: "bold",
-										"&:hover": {
-											borderColor: "#ffffff",
-											backgroundColor: "rgba(255,255,255,0.1)",
-										},
-										"&:focus-visible": {
-											outline: "2px solid #FFCC33",
-											outlineOffset: "2px",
-										}
-									}}
+								<Menu
+									id="notifications-menu"
+									aria-label="Notifications"
+									anchorEl={notifAnchorEl}
+									open={notifOpen}
+									onClose={handleNotifClose}
+									disableRestoreFocus
+									transformOrigin={{ horizontal: "right", vertical: "top" }}
+									anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
+									slotProps={{ paper: { sx: { mt: 1, width: { xs: 320, sm: 360 }, maxWidth: "calc(100vw - 16px)", maxHeight: 440 } }, list: { sx: { py: 0 } } }}
 								>
+									<Box sx={{ px: 2, py: 1.5, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
+										<Typography variant="subtitle1" component="h2">Notifications</Typography>
+										<Box sx={{ display: "flex", gap: 0.5 }}>
+											<Button size="small" onClick={markAsRead} disabled={notifications.length === 0} aria-label="Mark all as read">
+												Mark all as read
+											</Button>
+											<Button size="small" color="inherit" onClick={clearNotifications} disabled={notifications.length === 0} aria-label="Clear All" sx={{ color: "text.secondary" }}>
+												Clear all
+											</Button>
+										</Box>
+									</Box>
+
+									<Tabs
+										value={notifFilter}
+										onChange={(_, val) => setNotifFilter(val)}
+										variant="fullWidth"
+										aria-label="Notification filters"
+										sx={{ borderBottom: 1, borderColor: "divider", minHeight: 40, "& .MuiTab-root": { minHeight: 40, py: 0.5 } }}
+									>
+										<Tab data-testid="notif-tab-all" value="all" label={`All (${notifications.length})`} aria-label="All" />
+										<Tab data-testid="notif-tab-unread" value="unread" label={`Unread (${unreadCount})`} aria-label="Unread" />
+									</Tabs>
+
+									{filteredNotifications.length === 0 ? (
+										<MenuItem disableRipple sx={{ py: 4, flexDirection: "column", gap: 1, cursor: "default", "&:hover": { bgcolor: "transparent" } }}>
+											<NotificationsNoneOutlinedIcon sx={{ color: "text.disabled" }} aria-hidden="true" />
+											<Typography variant="body2" color="text.secondary">
+												{notifFilter === "unread" ? "All caught up" : "No notifications"}
+											</Typography>
+										</MenuItem>
+									) : (
+										filteredNotifications.map((notif, index) => (
+											<MenuItem
+												key={notif._id || notif.id || index}
+												onClick={() => handleNotifItemClick(notif)}
+												aria-label={`${notif.read ? "Read" : "Unread"}: ${notif.message}`}
+												sx={{
+													whiteSpace: "normal",
+													py: 1.25,
+													px: 2,
+													m: 0,
+													borderRadius: 0,
+													alignItems: "flex-start",
+													gap: 1.5,
+													bgcolor: notif.read ? "transparent" : "action.selected",
+												}}
+											>
+												<Box
+													component="span"
+													data-testid={notif.read ? undefined : "unread-pip"}
+													aria-hidden="true"
+													sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: notif.read ? "transparent" : "primary.main", flexShrink: 0, mt: 0.75 }}
+												/>
+												<Box sx={{ flex: 1, minWidth: 0 }}>
+													<Typography variant="body2" sx={{ fontWeight: notif.read ? 400 : 600, color: "text.primary" }}>
+														{notif.message}
+													</Typography>
+													<Typography variant="caption" color="text.secondary" sx={{ mt: 0.25, display: "block" }}>
+														{formatNotificationTime(notif.time)}
+													</Typography>
+												</Box>
+											</MenuItem>
+										))
+									)}
+								</Menu>
+
+								<IconButton
+									onClick={handleAvatarClick}
+									aria-label="User account menu"
+									aria-haspopup="true"
+									aria-expanded={open}
+									aria-controls={open ? "user-menu" : undefined}
+									sx={{ p: 0.5 }}
+								>
+									<Avatar src={getOptimizedAvatar(user.profilePic, 40)} alt="User Avatar" sx={{ width: 32, height: 32, fontSize: "0.875rem" }}>
+										{!user.profilePic && user.name?.charAt(0).toUpperCase()}
+									</Avatar>
+								</IconButton>
+
+								<Menu
+									id="user-menu"
+									aria-label="User account menu"
+									anchorEl={anchorEl}
+									open={open}
+									onClose={handleMenuClose}
+									disableRestoreFocus
+									transformOrigin={{ horizontal: "right", vertical: "top" }}
+									anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
+									slotProps={{ paper: { sx: { mt: 1, minWidth: 220 } } }}
+								>
+									<Box sx={{ px: 2, py: 1.25 }}>
+										<Typography variant="subtitle2" noWrap>{user.name}</Typography>
+										{user.email && <Typography variant="caption" color="text.secondary" noWrap component="div">{user.email}</Typography>}
+									</Box>
+									<Divider />
+									<MenuItem
+										component={RouterLink}
+										to={`/profile/${user.id}`}
+										onClick={(e) => {
+											if (e.currentTarget) e.currentTarget.blur();
+											handleMenuClose();
+										}}
+									>
+										<ListItemIcon><PersonOutlineIcon fontSize="small" /></ListItemIcon>
+										View Profile
+									</MenuItem>
+									<MenuItem
+										onClick={() => {
+											handleMenuClose();
+											openFeedbackModal({ type: "feedback" });
+										}}
+									>
+										<ListItemIcon><FeedbackOutlinedIcon fontSize="small" /></ListItemIcon>
+										Feedback & Report Bug
+									</MenuItem>
+									<Divider />
+									<MenuItem
+										onClick={(e) => {
+											if (e.currentTarget) e.currentTarget.blur();
+											handleLogout();
+										}}
+										sx={{ color: "error.main" }}
+									>
+										<ListItemIcon><LogoutIcon fontSize="small" /></ListItemIcon>
+										Log Out
+									</MenuItem>
+								</Menu>
+							</>
+						) : (
+							<>
+								<Button
+									component={RouterLink}
+									to="/tournaments"
+									color="inherit"
+									aria-current={location.pathname === "/tournaments" ? "page" : undefined}
+									sx={{ display: { xs: "none", sm: "inline-flex" }, color: location.pathname === "/tournaments" ? "primary.main" : "text.secondary" }}
+								>
+									Tournaments
+								</Button>
+								<Button variant="contained" component={RouterLink} to="/auth">
 									Login
 								</Button>
-							)}
-								</Box>
 							</>
-					</Toolbar>
-				</AppBar>
-
-				<Drawer
-					id="mobile-menu"
-					aria-label="Mobile navigation drawer"
-					anchor="left"
-					open={mobileOpen}
-					onClose={handleDrawerToggle}
-					ModalProps={{ disableRestoreFocus: true }}
-					sx={{
-						display: { xs: "block", md: "none" },
-						"& .MuiDrawer-paper": {
-							boxSizing: "border-box",
-							width: 270,
-							backgroundColor: (theme) => theme.palette.mode === 'dark' ? '#041d10' : '#004d26',
-							color: "#ffffff",
-						},
-					}}
-				>
-					<Box sx={{ textAlign: "center", py: 3 }}>
-						<Typography
-							variant="h6"
-							component="div"
-							sx={{ fontWeight: 900, color: "#FFF275" }}
-						>
-							GMU Badminton
-						</Typography>
-						<Divider
-							sx={{ my: 2, borderColor: "rgba(255,255,255,0.2)" }}
-						/>
-						<List component="nav" aria-label="Mobile navigation links">
-							{[
-
-								{ label: "Dashboard", path: "/" },
-								{ label: "Community", path: "/community" },
-								{ label: "Players", path: "/matchmaking" },
-								{ label: "Tournaments", path: "/tournaments" },
-							].map((item) => {
-								const isActive = location.pathname === item.path;
-								return (
-									<ListItemButton
-										key={item.path}
-										component={RouterLink}
-										to={item.path}
-										onClick={handleDrawerToggle}
-										aria-current={isActive ? "page" : undefined}
-										sx={{
-											textAlign: "center",
-											color: "#ffffff",
-											backgroundColor: isActive ? "rgba(255, 255, 255, 0.18)" : "transparent",
-											borderLeft: isActive ? "4px solid #FFCC33" : "4px solid transparent",
-											"&:focus-visible": {
-												outline: "2px solid #FFCC33",
-												outlineOffset: "-2px",
-											},
-										}}
-									>
-										<ListItemText
-											slotProps={{ primary: { sx: {
-												fontWeight: "bold",
-												color: "#ffffff",
-											} } }}
-											primary={item.label}
-										/>
-									</ListItemButton>
-								);
-							})}
-							<ListItemButton
-								onClick={() => {
-									handleDrawerToggle();
-									openFeedbackModal({ type: "bug" });
-								}}
-								sx={{
-									textAlign: "center",
-									color: "#FFCC33",
-									backgroundColor: "transparent",
-									borderLeft: "4px solid transparent",
-									"&:focus-visible": {
-										outline: "2px solid #FFCC33",
-										outlineOffset: "-2px",
-									},
-								}}
-							>
-								<ListItemText
-									slotProps={{ primary: { sx: {
-										fontWeight: "bold",
-										color: "#FFCC33",
-									} } }}
-									primary="Feedback & Report Bug"
-								/>
-							</ListItemButton>
-							{user && user.role === "admin" && (
-								<>
-									<ListItemButton
-										component={RouterLink}
-										to="/admin"
-										onClick={handleDrawerToggle}
-										aria-current={location.pathname === "/admin" ? "page" : undefined}
-										sx={{
-											textAlign: "center",
-											backgroundColor: location.pathname === "/admin" ? "rgba(255, 255, 255, 0.2)" : "rgba(255, 204, 51, 0.12)",
-											borderLeft: "4px solid #FFCC33",
-											"&:focus-visible": {
-												outline: "2px solid #FFCC33",
-												outlineOffset: "-2px",
-											},
-										}}
-									>
-										<ListItemText
-											slotProps={{ primary: { sx: {
-												fontWeight: "bold",
-												color: "#ffffff",
-											} } }}
-											primary="Admin Panel"
-										/>
-									</ListItemButton>
-									<ListItemButton
-										component={RouterLink}
-										to="/admin/tournaments"
-										onClick={handleDrawerToggle}
-										aria-current={location.pathname === "/admin/tournaments" ? "page" : undefined}
-										sx={{
-											textAlign: "center",
-											mt: 0.5,
-											backgroundColor: location.pathname === "/admin/tournaments" ? "rgba(255, 255, 255, 0.2)" : "rgba(255, 204, 51, 0.12)",
-											borderLeft: "4px solid #FFCC33",
-											"&:focus-visible": {
-												outline: "2px solid #FFCC33",
-												outlineOffset: "-2px",
-											},
-										}}
-									>
-										<ListItemText
-											slotProps={{ primary: { sx: {
-												fontWeight: "bold",
-												color: "#ffffff",
-											} } }}
-											primary="Tournament Approvals"
-										/>
-									</ListItemButton>
-								</>
-							)}
-						</List>
+						)}
 					</Box>
-				</Drawer>
+				</Toolbar>
+			</AppBar>
+
+			<BottomNav badges={{ "/messages": unreadMessages }} />
+
+			<Drawer
+				id="mobile-menu"
+				aria-label="Mobile navigation drawer"
+				anchor="left"
+				open={mobileOpen}
+				onClose={handleDrawerToggle}
+				ModalProps={{ disableRestoreFocus: true }}
+				sx={{ display: { xs: "block", md: "none" }, "& .MuiDrawer-paper": { boxSizing: "border-box", width: 280, px: 1.5, py: 2 } }}
+			>
+				<Box sx={{ px: 1, pb: 2 }}>
+					<GlobalSearch onCloseMobile={handleDrawerToggle} />
+				</Box>
+				<NavList onNavigate={handleDrawerToggle} badges={{ "/messages": unreadMessages }} />
+				<Divider sx={{ my: 2 }} />
+				<ListItemButton
+					onClick={() => {
+						handleDrawerToggle();
+						openFeedbackModal({ type: "bug" });
+					}}
+					sx={{ minHeight: 44, px: 1.5 }}
+				>
+					<ListItemIcon sx={{ color: "text.secondary" }}><FeedbackOutlinedIcon fontSize="small" /></ListItemIcon>
+					<ListItemText primary="Feedback & Report Bug" slotProps={{ primary: { variant: "body2", fontWeight: 500 } }} />
+				</ListItemButton>
+			</Drawer>
 		</>
 	);
 }
-

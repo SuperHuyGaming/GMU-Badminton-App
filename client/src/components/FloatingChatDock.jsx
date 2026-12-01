@@ -551,7 +551,7 @@ export default function FloatingChatDock() {
                 sx={{
                     position: 'fixed',
                     right: { xs: 16, sm: 20 },
-                    bottom: { xs: 20, sm: 24 },
+                    bottom: { xs: 72, md: 24 },
                     zIndex: 1260,
                     display: 'flex',
                     flexDirection: 'column-reverse',
@@ -587,14 +587,9 @@ export default function FloatingChatDock() {
                                     width: { xs: 48, sm: 56 },
                                     height: { xs: 48, sm: 56 },
                                     bgcolor: 'primary.main',
-                                    color: '#ffffff',
-                                    boxShadow: '0 6px 20px rgba(0, 80, 40, 0.35)',
-                                    transition: 'all 0.25s ease-in-out',
-                                    '&:hover': {
-                                        bgcolor: 'primary.dark',
-                                        transform: 'scale(1.06)',
-                                        boxShadow: '0 8px 25px rgba(0, 80, 40, 0.45)'
-                                    }
+                                    color: 'primary.contrastText',
+                                    boxShadow: 4,
+                                    '&:hover': { bgcolor: 'primary.dark', boxShadow: 5 }
                                 }}
                             >
                                 <Badge

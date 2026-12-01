@@ -42,20 +42,19 @@ import {
 	Navigate,
 	useLocation,
 } from "react-router-dom";
+import { createAppTheme, layout } from "./theme";
+import SideNav from "./components/layout/SideNav";
 import {
 	ThemeProvider,
-	createTheme,
 	CssBaseline,
-	Container,
 	// eslint-disable-next-line no-unused-vars
 	Snackbar,
 	// eslint-disable-next-line no-unused-vars
 	Alert,
-	GlobalStyles,
 	CircularProgress,
 	Box,
 } from "@mui/material";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const ColorModeContext = createContext({ toggleColorMode: () => {} });
@@ -121,10 +120,10 @@ const AnimatedRoutes = () => {
     }, [location]);
 
 	return (
-		<AnimatePresence mode="wait">
+		<>
 			<Suspense fallback={
-				<Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', width: '100vw' }}>
-					<CircularProgress color="primary" />
+				<Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}>
+					<CircularProgress size={28} aria-label="Loading page" />
 				</Box>
 			}>
 				{/* Onboarding Wizard for new users */}
@@ -142,7 +141,7 @@ const AnimatedRoutes = () => {
 						path="/leaderboard"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Leaderboard />
 								</motion.div>
 							) : (
@@ -154,11 +153,11 @@ const AnimatedRoutes = () => {
 						path="/"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Dashboard />
 								</motion.div>
 							) : (
-								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Landing />
 								</motion.div>
 							)
@@ -172,7 +171,7 @@ const AnimatedRoutes = () => {
 
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Forum />
 								</motion.div>
 							) : (
@@ -184,7 +183,7 @@ const AnimatedRoutes = () => {
 						path="/post/:postId"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Forum />
 								</motion.div>
 							) : (
@@ -196,7 +195,7 @@ const AnimatedRoutes = () => {
 						path="/profile/:id?"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.02 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Profile />
 								</motion.div>
 							) : (
@@ -208,7 +207,7 @@ const AnimatedRoutes = () => {
 						path="/messages"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Messages />
 								</motion.div>
 							) : (
@@ -220,7 +219,7 @@ const AnimatedRoutes = () => {
 						path="/admin"
 						element={
 							<AdminRoute>
-								<motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Admin />
 								</motion.div>
 							</AdminRoute>
@@ -230,7 +229,7 @@ const AnimatedRoutes = () => {
 						path="/admin/tournaments"
 						element={
 							<AdminRoute>
-								<motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<TournamentApprovals />
 								</motion.div>
 							</AdminRoute>
@@ -242,7 +241,7 @@ const AnimatedRoutes = () => {
 						path="/matchmaking"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<CommunityDirectory />
 								</motion.div>
 							) : (
@@ -253,7 +252,7 @@ const AnimatedRoutes = () => {
 					<Route
 						path="/tournaments"
 						element={
-							<motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.2 }}>
+							<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 								<Tournaments />
 							</motion.div>
 						}
@@ -262,7 +261,7 @@ const AnimatedRoutes = () => {
 						path="/search"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<SearchResults />
 								</motion.div>
 							) : (
@@ -272,206 +271,17 @@ const AnimatedRoutes = () => {
 					/>
 					{/* Catch all */}
 					<Route path="*" element={
-                        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.05 }} transition={{ duration: 0.2 }}>
+                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
                             <NotFound />
                         </motion.div>
                     } />
 				</Routes>
 			</Suspense>
-		</AnimatePresence>
+		</>
 	);
 };
 // eslint-disable-next-line react-refresh/only-export-components
-export const createAppTheme = (mode) => createTheme({
-		palette: {
-			mode,
-			primary: mode === "light"
-				? { main: "#004d26", dark: "#003319", light: "#156536", contrastText: "#ffffff" }
-				: { main: "#80e27e", dark: "#005c2e", light: "#a5d6a7", contrastText: "#02120a" },
-			secondary: { main: "#FFCC33", contrastText: "#002f17" },
-			error: mode === "light"
-				? { main: "#B00020", contrastText: "#ffffff" }
-				: { main: "#ef5350", contrastText: "#000000" },
-			warning: mode === "light"
-				? { main: "#c43c00", contrastText: "#ffffff" }
-				: { main: "#ff9800", contrastText: "#000000" },
-			info: mode === "light"
-				? { main: "#01579B", contrastText: "#ffffff" }
-				: { main: "#29b6f6", contrastText: "#000000" },
-			success: mode === "light"
-				? { main: "#1B5E20", contrastText: "#ffffff" }
-				: { main: "#66bb6a", contrastText: "#000000" },
-			divider: mode === "light" ? "rgba(0, 0, 0, 0.08)" : "rgba(255, 255, 255, 0.08)",
-			text: {
-				primary: mode === "light" ? "#1a202c" : "#f8fafc",
-				secondary: mode === "light" ? "#404040" : "rgba(248, 250, 252, 0.75)",
-			},
-			background: { 
-				default: mode === "light" ? "#f4f6f8" : "#02120a", // Ultra deep forest green
-				paper: mode === "light" ? "rgba(255, 255, 255, 0.75)" : "rgba(13, 38, 25, 0.85)", // Elevated translucent for glassmorphism
-			},
-		},
-		shape: { borderRadius: 4 }, // Reset to standard 4px multiplier to prevent 48px jellybean shapes
-		typography: {
-			fontFamily: '"Inter", "Helvetica Neue", Arial, sans-serif',
-			h3: { fontWeight: 800, letterSpacing: "-0.03em" },
-			h5: { fontWeight: 600 },
-		},
-		transitions: {
-			easing: {
-				// Highly satisfying custom cubic-bezier curves for micro-interactions
-				easeInOut: 'cubic-bezier(0.65, 0, 0.35, 1)',
-				easeOut: 'cubic-bezier(0.16, 1, 0.3, 1)', // Snappy out (spring-like)
-				easeIn: 'cubic-bezier(0.87, 0, 0.13, 1)',
-				sharp: 'cubic-bezier(0.4, 0, 0.6, 1)',
-				bouncy: 'cubic-bezier(0.68, -0.6, 0.32, 1.6)', // Playful over-shoot
-			}
-		},
-		components: {
-			MuiCssBaseline: {
-				styleOverrides: {
-					'*:focus-visible': {
-						outline: mode === 'dark' ? '2px solid #38bdf8 !important' : '2px solid #004d26 !important',
-						outlineOffset: '2px !important',
-					},
-					'button:focus-visible, a:focus-visible, [role="button"]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible': {
-						outline: mode === 'dark' ? '2px solid #38bdf8 !important' : '2px solid #004d26 !important',
-						outlineOffset: '2px !important',
-					}
-				}
-			},
-			MuiButtonBase: {
-				defaultProps: {
-					disableRipple: false,
-				},
-				styleOverrides: {
-					root: {
-						'&.Mui-focusVisible': {
-							outline: mode === 'dark' ? '2px solid #38bdf8 !important' : '2px solid #004d26 !important',
-							outlineOffset: '2px !important',
-						}
-					}
-				}
-			},
-
-			MuiInputBase: {
-				styleOverrides: {
-					input: {
-						'&:-webkit-autofill': {
-							WebkitBoxShadow: mode === 'dark' ? '0 0 0 100px #121212 inset !important' : '0 0 0 100px #ffffff inset !important',
-							WebkitTextFillColor: mode === 'dark' ? '#ffffff !important' : '#000000 !important',
-							caretColor: mode === 'dark' ? '#ffffff' : '#000000',
-							borderRadius: 'inherit'
-						}
-					}
-				}
-			},
-			MuiOutlinedInput: {
-				styleOverrides: {
-					root: {
-						'&:-webkit-autofill': {
-							borderRadius: 'inherit'
-						}
-					}
-				}
-			},
-			MuiPaper: {
-				styleOverrides: {
-					root: {
-						backgroundImage: "none",
-						backdropFilter: "blur(20px)",
-						WebkitBackdropFilter: "blur(20px)",
-						boxShadow: mode === "light" 
-							? "0 8px 32px 0 rgba(0, 102, 51, 0.05)" 
-							: "0 8px 32px 0 rgba(0, 0, 0, 0.4)",
-						border: `1px solid ${mode === "light" ? "rgba(255, 255, 255, 0.4)" : "rgba(255, 255, 255, 0.08)"}`,
-					}
-				}
-			},
-			MuiAppBar: {
-				styleOverrides: {
-					root: {
-						backdropFilter: "blur(20px)",
-						WebkitBackdropFilter: "blur(20px)",
-						// Light mode: deeper, more opaque brand green so the yellow "GMU Badminton" logo keeps ~6:1 contrast
-						// even when light page content scrolls under the blurred bar (0.85 alpha dropped it to ~4.5:1).
-						backgroundColor: mode === "light" ? "rgba(0, 92, 46, 0.94)" : "rgba(2, 18, 10, 0.85)",
-						backgroundImage: "none",
-					}
-				}
-			},
-			MuiButton: {
-				styleOverrides: {
-					root: {
-						transition: 'all 250ms cubic-bezier(0.16, 1, 0.3, 1)',
-						'&:active': {
-							transform: 'scale(0.95)',
-						}
-					}
-				}
-			},
-			MuiCard: {
-				styleOverrides: {
-					root: {
-						transition: 'transform 300ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1)',
-						'&:hover': {
-							transform: 'translateY(-4px)',
-							boxShadow: mode === "light" 
-								? "0 12px 40px 0 rgba(0, 102, 51, 0.12)" 
-								: "0 12px 40px 0 rgba(0, 0, 0, 0.6)",
-						}
-					}
-				}
-			},
-			MuiDialog: {
-				styleOverrides: {
-					paper: {
-						animation: 'dialogPop 350ms cubic-bezier(0.16, 1, 0.3, 1)',
-					}
-				}
-			},
-			MuiIconButton: {
-				styleOverrides: {
-					root: {
-						transition: 'all 200ms cubic-bezier(0.16, 1, 0.3, 1)',
-						'&:hover': {
-							transform: 'scale(1.1)',
-						},
-						'&:active': {
-							transform: 'scale(0.9)',
-						}
-					}
-				}
-			},
-			MuiChip: {
-				styleOverrides: {
-					root: {
-						transition: 'all 200ms cubic-bezier(0.16, 1, 0.3, 1)',
-						'&:hover': {
-							transform: 'translateY(-2px)',
-							boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-						},
-						'&:active': {
-							transform: 'scale(0.95)',
-						}
-					}
-				}
-			},
-			MuiFab: {
-				styleOverrides: {
-					root: {
-						transition: 'all 300ms cubic-bezier(0.68, -0.6, 0.32, 1.6)',
-						'&:hover': {
-							transform: 'scale(1.1) rotate(5deg)',
-						},
-						'&:active': {
-							transform: 'scale(0.95)',
-						}
-					}
-				}
-			},
-		}
-	});
+export { createAppTheme };
 
 function App() {
 	// eslint-disable-next-line no-unused-vars
@@ -520,16 +330,7 @@ function App() {
 		<ColorModeContext.Provider value={colorMode}>
 			<ThemeProvider theme={theme}>
 				<CssBaseline />
-				<GlobalStyles styles={{
-					'@keyframes dialogPop': {
-						'0%': { opacity: 0, transform: 'scale(0.9) translateY(20px)' },
-						'100%': { opacity: 1, transform: 'scale(1) translateY(0)' }
-					},
-					body: {
-						backgroundColor: mode === 'light' ? '#f4f6f8' : '#02120a',
-						minHeight: '100vh',
-					}
-				}} />
+				
 			<ServerWarmup>
 				<BrowserRouter>
 					<FeedbackProvider>
@@ -552,25 +353,31 @@ function App() {
 						}}
 					/>
 
-					{/* The page's single <main> landmark; pages render inside it. */}
-					<Container
-						component="main"
-						id="main-content"
-						maxWidth="lg"
-						sx={{ 
-							mt: { xs: 2, sm: 3, md: 4 }, 
-							mb: { xs: 4, sm: 6, md: 8 },
-							px: { xs: 2, sm: 3, md: 4 }
-						}}
-					>
-                        {user && <PendingMatchesPrompt />}
-						<ErrorBoundary>
-							<AnimatedRoutes />
-						</ErrorBoundary>
-						{user && <PushNotificationPrompt />}
-						<PWAInstallPrompt />
-						<RouteAwareChatDock />
-					</Container>
+					<Box sx={{ display: 'flex', flex: 1, alignItems: 'stretch', minWidth: 0 }}>
+						{user && <SideNav />}
+						{/* The page's single <main> landmark; pages render inside it. */}
+						<Box
+							component="main"
+							id="main-content"
+							sx={{
+								flex: 1,
+								minWidth: 0,
+								px: { xs: 2, sm: 3 },
+								pt: { xs: 2, md: 3 },
+								pb: { xs: user ? `${layout.bottomNavHeight + 24}px` : 3, md: 6 },
+							}}
+						>
+							<Box sx={{ maxWidth: layout.pageWidth, mx: 'auto', width: '100%' }}>
+								{user && <PendingMatchesPrompt />}
+								<ErrorBoundary>
+									<AnimatedRoutes />
+								</ErrorBoundary>
+							</Box>
+							{user && <PushNotificationPrompt />}
+							<PWAInstallPrompt />
+							<RouteAwareChatDock />
+						</Box>
+					</Box>
 					</FeedbackProvider>
 				</BrowserRouter>
 			</ServerWarmup>

@@ -958,25 +958,22 @@ export default function Forum() {
 			<Box 
 				sx={{ 
 					width: '100%', 
-					maxWidth: { xs: '100%', lg: '1440px', xl: '1680px' }, 
 					mx: 'auto', 
 					display: 'flex', 
 					justifyContent: 'center', 
 					alignItems: 'flex-start', 
-					gap: { lg: 3, xl: 4 }, 
-					px: { xs: 1, sm: 2, md: 3, lg: 4, xl: 5 }, 
-					pt: { xs: 1, sm: 1.5, md: 2 }
+					gap: 3
 				}}
 			>
 				{/* 1. LEFT NAVIGATION RAIL (lg+ screens, width 280-320px, sticky) */}
 				<Box 
 					data-testid="facebook-left-rail"
 					sx={{ 
-						width: { lg: 280, xl: 320 }, 
+						width: 260, 
 						flexShrink: 0, 
-						display: { xs: 'none', lg: 'block' }, 
+						display: { xs: 'none', xl: 'block' }, 
 						position: 'sticky', 
-						top: 84,
+						top: 80,
 						alignSelf: 'flex-start'
 					}}
 				>
@@ -1136,7 +1133,7 @@ export default function Forum() {
 				</Box>
 
 				{/* 2. CENTER FEED COLUMN (width 100%, maxWidth 680px) */}
-				<Box sx={{ flex: 1, width: '100%', maxWidth: { xs: '100%', sm: 680, md: 700, lg: 720, xl: 760 }, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+				<Box sx={{ flex: 1, width: '100%', maxWidth: 680, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
 					{/* INLINE COMPOSER & FEED FILTERS WITH MOBILE PULL-TO-REFRESH */}
 					<Box 
 						onTouchStart={handleTouchStart}
@@ -1703,11 +1700,11 @@ export default function Forum() {
 				<Box 
 					data-testid="facebook-right-rail"
 					sx={{ 
-						width: { lg: 300, xl: 340 }, 
+						width: 300, 
 						flexShrink: 0, 
 						display: { xs: 'none', lg: 'block' }, 
 						position: 'sticky', 
-						top: 84,
+						top: 80,
 						alignSelf: 'flex-start'
 					}}
 				>

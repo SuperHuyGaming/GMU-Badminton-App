@@ -177,7 +177,7 @@ describe('Navbar Milestone M3 Empirical Challenger Stress Suite', () => {
 
 			expect(screen.getByText('First unread')).toBeInTheDocument();
 			expect(screen.getByText('Second unread')).toBeInTheDocument();
-			expect(screen.queryByText('All caught up! 🎉')).not.toBeInTheDocument();
+			expect(screen.queryByText('All caught up')).not.toBeInTheDocument();
 
 			// Simulate user or socket marking all as read mid-view
 			mockNotificationState = {
@@ -204,7 +204,7 @@ describe('Navbar Milestone M3 Empirical Challenger Stress Suite', () => {
 			);
 
 			// Now in Unread tab, it should cleanly display the contextual empty state
-			expect(screen.getByText('All caught up! 🎉')).toBeInTheDocument();
+			expect(screen.getByText('All caught up')).toBeInTheDocument();
 			expect(screen.queryByText('First unread')).not.toBeInTheDocument();
 
 			// Switch back to "All" tab: both notifications are visible as read (no unread-pip)
@@ -282,7 +282,7 @@ describe('Navbar Milestone M3 Empirical Challenger Stress Suite', () => {
 			// 30 rapid switches on empty list
 			for (let i = 0; i < 30; i++) {
 				fireEvent.click(unreadTab);
-				expect(screen.getByText('All caught up! 🎉')).toBeInTheDocument();
+				expect(screen.getByText('All caught up')).toBeInTheDocument();
 				fireEvent.click(allTab);
 				expect(screen.getByText('No notifications')).toBeInTheDocument();
 			}

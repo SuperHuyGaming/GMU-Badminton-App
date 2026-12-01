@@ -106,13 +106,11 @@ const PushNotificationPrompt = () => {
                     alignItems: 'center',
                     gap: 1.5,
                     p: 2,
-                    borderRadius: 3,
+                    borderRadius: 1.5,
                     bgcolor: 'background.paper',
-                    backgroundImage: 'linear-gradient(rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0))',
-                    border: '1px solid',
+                    border: 1,
                     borderColor: 'divider',
-                    boxShadow: '0 12px 32px rgba(0, 0, 0, 0.32)',
-                    backdropFilter: 'blur(16px)',
+                    boxShadow: 6,
                     width: '100%',
                     boxSizing: 'border-box'
                 }}
@@ -125,8 +123,8 @@ const PushNotificationPrompt = () => {
                         width: 40,
                         height: 40,
                         borderRadius: 2,
-                        bgcolor: 'rgba(16, 185, 129, 0.12)',
-                        color: '#10b981',
+                        bgcolor: 'action.selected',
+                        color: 'primary.main',
                         flexShrink: 0
                     }}
                 >

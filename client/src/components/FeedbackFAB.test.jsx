@@ -108,7 +108,7 @@ describe("FeedbackFAB Component", () => {
 		expect(css).toMatch(new RegExp(`@media\\(min-width:900px\\)\\{\\.${cls}\\{display:block;`));
 	});
 
-	it("anchors the FAB in the bottom-right corner horizontally adjacent to Messenger launcher", () => {
+	it("anchors the FAB bottom-right next to the Messenger launcher, above the phone bottom nav", () => {
 		const contextValue = { isOpen: false, isMinimized: false, draft: null, openFeedbackModal: vi.fn() };
 		render(
 			<FeedbackContext.Provider value={contextValue}>
@@ -119,10 +119,10 @@ describe("FeedbackFAB Component", () => {
 		const cls = [...container.classList].find((c) => c.startsWith("css-"));
 		const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n").replace(/\s+/g, "");
 		expect(css).toContain(`position:fixed;`);
-		expect(css).toMatch(new RegExp(`\\.${cls}\\{[^}]*right:76px`));
-		expect(css).toMatch(new RegExp(`\\.${cls}\\{[^}]*bottom:20px`));
-		expect(css).toMatch(new RegExp(`@media\\(min-width:600px\\)\\{\\.${cls}\\{[^}]*bottom:24px;`));
-		expect(css).toMatch(new RegExp(`@media\\(min-width:600px\\)\\{\\.${cls}\\{[^}]*right:84px;`));
+		expect(css).toMatch(new RegExp(`\\.${cls}\\{[^}]*right:72px`));
+		expect(css).toMatch(new RegExp(`\\.${cls}\\{[^}]*bottom:80px`));
+		expect(css).toMatch(new RegExp(`@media\\(min-width:600px\\)\\{\\.${cls}\\{[^}]*right:80px;`));
+		expect(css).toMatch(new RegExp(`@media\\(min-width:900px\\)\\{\\.${cls}\\{[^}]*bottom:24px;`));
 		expect(css).not.toContain(`left:16px`);
 		expect(css).not.toContain(`left:28px`);
 	});

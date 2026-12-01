@@ -429,13 +429,13 @@ describe('Navbar Component & Global Search UI', () => {
         expect(screen.queryByText(/marketplace/i)).not.toBeInTheDocument();
     });
 
-    it('renders the 4 primary core navigation destinations (Dashboard, Community, Players, Tournaments)', () => {
+    // Primary destinations live in the shared side/bottom navigation (layout/SideNav.test.jsx);
+    // the app bar keeps brand, search and account actions.
+    it('renders the bottom navigation destinations for a signed-in user', () => {
         renderNavbar();
-
-        expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Community' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Players' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Tournaments' })).toBeInTheDocument();
+        for (const name of ['Home', 'Community', 'Players', 'Tournaments', 'Messages']) {
+            expect(screen.getByRole('link', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+        }
     });
 
     describe('Milestone M3: Notification Bell, Dropdown UX & Filtering', () => {
@@ -670,10 +670,10 @@ describe('Navbar Component & Global Search UI', () => {
             fireEvent.click(unreadTab);
 
             // In "Unread" tab when unread is empty
-            expect(screen.getByText('All caught up! 🎉')).toBeInTheDocument();
+            expect(screen.getByText('All caught up')).toBeInTheDocument();
         });
 
-        it('renders "All caught up! 🎉" in Unread tab when all existing notifications are already read', () => {
+        it('renders "All caught up" in Unread tab when all existing notifications are already read', () => {
             mockNotificationState = {
                 notifications: [
                     { _id: 'n1', message: 'Old read message', read: true, time: new Date().toISOString() },
@@ -697,7 +697,7 @@ describe('Navbar Component & Global Search UI', () => {
 
             // Read item is hidden, empty state is displayed
             expect(screen.queryByText('Old read message')).not.toBeInTheDocument();
-            expect(screen.getByText('All caught up! 🎉')).toBeInTheDocument();
+            expect(screen.getByText('All caught up')).toBeInTheDocument();
         });
     });
 });
