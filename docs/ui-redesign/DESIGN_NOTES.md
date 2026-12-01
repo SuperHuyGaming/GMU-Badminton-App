@@ -1,6 +1,21 @@
 # UI Redesign Sprint — Design Notes
 
-> Final report goes here at the end of the sprint.
+## Final report (session stopped early: usage limit reached ~18:45)
+
+**Where:** every change is on `develop` (pushed after each verified step). Milestone "UI Redesign Sprint" (#6): 14 of 16 issues closed.
+
+**What changed per screen**
+- Theme + shell: one MUI theme (`client/src/theme`), white app bar, desktop side nav, phone bottom nav, PageHeader, plain EmptyState, skip link.
+- Community, Dashboard ("Home"), Tournaments, Players, Profile, Messages, Leaderboard, Search, Admin + Tournament approvals, Landing, Auth, 404: all on the theme, PageHeader, no emoji icons, no gradients/glass, checked in Chrome at 1440 and 390.
+- Last commit: dialogs/prompts (onboarding, report match, feedback, share, likes, confirm delete, install/pending prompts) and shared states (error boundary, skeletons, server warm-up, comments, reactions, lightbox, link preview).
+
+**Checks:** client Vitest 70 files / 856 tests pass, lint and a11y lint clean, build passes, no horizontal overflow at 390 on 11 routes.
+
+**Not finished / needs your call**
+- #231 (states) and #232/#233 (mobile, a11y) are mostly done but left open: the last commit (dialogs + states) was not checked in Chrome, and the two-bot harness was not re-run after its selectors were fixed. Run: `cd test-automation/two-bots && npm run twobots`.
+- `CourtQueueViewer.jsx` and `UmpireDigitalPad.jsx` were not restyled (old Grid `item` props, colour literals).
+- CI is red for a backend date-dependent test (see "Things that need your call" below), not the UI work.
+- After GIFs, code-review and simplify were not run.
 
 ## Setup
 
@@ -75,3 +90,30 @@ See GitHub milestone "UI Redesign Sprint". Order: theme → shell/navigation →
 ## Progress log
 
 - Sprint set up: before GIFs recorded, problems listed, milestone #6 with issues #218–#233 created (theme #218, shell #219, nav #220, Community #221, Dashboard #222, Tournaments #223, Players #224, Profile #225, Messages #226, Leaderboard #227, Search #228, Auth/Landing/404 #229, Admin #230, states #231, mobile #232, a11y #233).
+- 17:30 `2e1049d` theme + shell + nav (#218, #220 closed). `65b14f8` PageHeader + EmptyState.
+- 17:55 `c4580e2` Community (#221). agy lane: Leaderboard + Admin `4db3c8a`, `9f05c7b` (#227, #230).
+- 18:00 agy lane: Tournaments `0641abf` (#223). Dashboard `63fa40f` (#222). Profile `64ac472` (#225).
+- 18:07 agy lanes: Players + Search `c505b06` (#224, #228), Messages `657b9d6` (#226). #219 closed.
+- 18:25 Landing / Auth / 404 `c1342ff` (#229).
+
+## More decisions made along the way
+
+| Decision | Why |
+|---|---|
+| Split work with agy in disjoint-file lanes (Tournaments; Leaderboard+Admin; Players+Search; Messages; dialogs; shared states), each in its own scratch worktree; I copied their files in, reviewed the diff and ran the full suite before each commit | Parallel lanes without two agents editing one file. |
+| Reviewed every agy diff with a "lost handler / API call / data-testid / aria-label" check against HEAD | agy's report is a claim; this caught nothing lost, but caught a changed label format a cross-cutting test relied on (fixed in `9f05c7b`). |
+| Community's own left rail now only shows at ≥1536px; a "Saved" chip in the filter row replaces its one unique entry | The app side nav already covers the rail's links; Saved posts must stay reachable. |
+| "Find Players" post filter renamed "Looking for partners" | It filters posts of that type; the old label duplicated the Players nav link. |
+| Category tags on posts are one neutral style (was 9 colours) | Colour carried no meaning and made the feed noisy. |
+| Like/reaction colour is the brand green, not Facebook blue `#1877F2` | Brief: don't copy reference colours. |
+| Dashboard title is "Home"; the greeting moved into the subtitle as name · level · university | No "Welcome back, X!" filler; still personal. |
+| Dashboard layout uses CSS grid instead of `<Grid xs md>` | MUI 9 ignores those Grid props, which is why the old page sat at ~60% width. |
+| Achievements are labelled chips; the glossy SVG shields were removed | Gradient art badges were the most "AI-made" element on Profile. |
+| Disabled "Coming soon" video/voice call buttons removed from chat | Dead UI that looked unfinished. |
+| Global search hidden for signed-out visitors | `/search` requires an account; the box only led to the login page. |
+| Did not run the Playwright e2e suite | Its config starts the real API with `server/.env`, which may point at a live database; the brief says not to touch the database. Selectors I changed were updated in the specs. The two-bot harness (in-memory DB) was run instead. |
+
+## Things that need your call
+
+- **CI is red on `develop`, but not because of the UI work.** `server/tests/challenger_m6_link_stress.test.js` › "3.3 Pre-flight socket hangup (ECONNRESET) preserves tournament candidate" (expected 1, got 0) started failing between `784ff83` (green) and this sprint's first, docs-only push `20574ba`. No server file was changed in this sprint. It looks like another date-dependent fixture (like the one PR #208 pinned). Needs a backend fix.
+- **`develop` has a "required status check: test" rule that this account bypasses on direct pushes.** You asked for direct pushes to develop, so I used them; GitHub logged each as a bypass.

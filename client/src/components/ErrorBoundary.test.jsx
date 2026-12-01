@@ -50,10 +50,10 @@ describe('ErrorBoundary Component', () => {
         );
 
         expect(screen.getByText(/Something went wrong/i)).toBeInTheDocument();
-        expect(screen.getByText(/An unexpected issue occurred while rendering this page/i)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+        expect(screen.getByText(/This section ran into an unexpected problem/i)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /reload page/i })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /go home/i })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /report issue/i })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /return home/i })).toBeInTheDocument();
     });
 
     it('supports custom fallback node when provided', () => {
@@ -66,7 +66,7 @@ describe('ErrorBoundary Component', () => {
         expect(screen.getByText('Custom Error Fallback')).toBeInTheDocument();
     });
 
-    it('calls onReset when Try Again button is clicked', () => {
+    it('calls onReset when Reload page button is clicked', () => {
         const onResetMock = vi.fn();
         render(
             <ErrorBoundary onReset={onResetMock}>
@@ -74,13 +74,13 @@ describe('ErrorBoundary Component', () => {
             </ErrorBoundary>
         );
 
-        const tryAgainBtn = screen.getByRole('button', { name: /try again/i });
-        fireEvent.click(tryAgainBtn);
+        const reloadBtn = screen.getByRole('button', { name: /reload page/i });
+        fireEvent.click(reloadBtn);
 
         expect(onResetMock).toHaveBeenCalledTimes(1);
     });
 
-    it('opens feedback modal with prefilled error details when Report Issue is clicked', () => {
+    it('opens feedback modal with prefilled error details when Report issue is clicked', () => {
         render(
             <ErrorBoundary>
                 <BrokenComponent />

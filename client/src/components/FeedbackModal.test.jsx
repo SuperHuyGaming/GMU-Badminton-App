@@ -214,7 +214,7 @@ describe("FeedbackModal Component", () => {
 
 		// The floating pill should be visible with draft title and attachment badge
 		expect(screen.getByText("Scores not updating on Court 4")).toBeInTheDocument();
-		expect(screen.getByText(/📷 1 pic • Click to resume/i)).toBeInTheDocument();
+		expect(screen.getByText(/1 pic · Click to resume/i)).toBeInTheDocument();
 
 		// Clicking expand triggers maximizeFeedbackModal
 		const expandBtn = screen.getByLabelText("Expand form");

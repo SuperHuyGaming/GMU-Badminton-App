@@ -16,6 +16,8 @@ import {
 	Stack,
 	Paper,
 	Tooltip,
+	useMediaQuery,
+	useTheme,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import RemoveIcon from "@mui/icons-material/Remove";
@@ -27,25 +29,28 @@ import SendIcon from "@mui/icons-material/Send";
 import AddPhotoAlternateIcon from "@mui/icons-material/AddPhotoAlternate";
 import LinkIcon from "@mui/icons-material/Link";
 import CameraAltIcon from "@mui/icons-material/CameraAlt";
+import LocationOnOutlinedIcon from "@mui/icons-material/LocationOnOutlined";
 import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
 import { useFeedback } from "../context/FeedbackContext";
 import apiFetch from "../utils/api";
 
 const CATEGORIES = [
-	{ id: "bug", label: "Bug Report", icon: BugReportIcon, color: "#e53e3e" },
-	{ id: "feature", label: "Feature Request", icon: LightbulbIcon, color: "#d69e2e" },
-	{ id: "feedback", label: "General Feedback", icon: FeedbackIcon, color: "#3182ce" },
+	{ id: "bug", label: "Bug Report", icon: BugReportIcon, colorKey: "error" },
+	{ id: "feature", label: "Feature Request", icon: LightbulbIcon, colorKey: "warning" },
+	{ id: "feedback", label: "General Feedback", icon: FeedbackIcon, colorKey: "info" },
 ];
 
 const SEVERITIES = [
-	{ id: "low", label: "Low", color: "#38a169", desc: "Cosmetic or minor" },
-	{ id: "medium", label: "Medium", color: "#3182ce", desc: "Normal usability" },
-	{ id: "high", label: "High", color: "#dd6b20", desc: "Feature impaired" },
-	{ id: "critical", label: "Critical", color: "#e53e3e", desc: "App broken / crash" },
+	{ id: "low", label: "Low", color: "success", desc: "Cosmetic or minor" },
+	{ id: "medium", label: "Medium", color: "info", desc: "Normal usability" },
+	{ id: "high", label: "High", color: "warning", desc: "Feature impaired" },
+	{ id: "critical", label: "Critical", color: "error", desc: "App broken / crash" },
 ];
 
 export default function FeedbackModal() {
+	const theme = useTheme();
+	const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
 	const {
 		isOpen,
 		isMinimized,
@@ -73,6 +78,7 @@ export default function FeedbackModal() {
 	const [urlInput, setUrlInput] = useState("");
 	const [submitting, setSubmitting] = useState(false);
 	const [errorMessage, setErrorMessage] = useState("");
+	const [fieldErrors, setFieldErrors] = useState({});
 	const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
 	const hasInitializedRef = useRef(false);
 
@@ -108,6 +114,7 @@ export default function FeedbackModal() {
 			setShowUrlInput(false);
 			setUrlInput("");
 			setErrorMessage("");
+			setFieldErrors({});
 		} else {
 			hasInitializedRef.current = false;
 		}
@@ -141,15 +148,6 @@ export default function FeedbackModal() {
 
 	const handleFileUpload = useCallback(async (files) => {
 		if (!files || files.length === 0) return;
-
-		setImages((currentImages) => {
-			const remainingSlots = 4 - currentImages.length;
-			if (remainingSlots <= 0) {
-				setErrorMessage("You can attach a maximum of 4 pictures.");
-				return currentImages;
-			}
-			return currentImages;
-		});
 
 		const remainingSlots = 4 - images.length;
 		if (remainingSlots <= 0) {
@@ -217,7 +215,7 @@ export default function FeedbackModal() {
 		}
 
 		if (typeof navigator === "undefined" || !navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-			toast.error("Screen capture is not supported in this browser. Please upload or paste a screenshot instead.");
+			toast.error("Screen capture is not supported in this browser. Upload or paste a screenshot instead.");
 			return;
 		}
 
@@ -267,7 +265,7 @@ export default function FeedbackModal() {
 			const dataUrl = canvas.toDataURL("image/jpeg", 0.7);
 			if (dataUrl && dataUrl !== "data:,") {
 				setImages((prev) => [...prev, dataUrl].slice(0, 4));
-				toast.success("📷 Screen captured successfully!");
+				toast.success("Screen captured.");
 			}
 		} catch (err) {
 			if (err.name !== "NotAllowedError" && err.name !== "AbortError") {
@@ -304,8 +302,8 @@ export default function FeedbackModal() {
 				handleFileUpload(imageFiles);
 				toast.success(
 					isMinimized
-						? "Screenshot attached to minimized draft!"
-						: "Pasted screenshot attached!"
+						? "Screenshot attached to minimized draft."
+						: "Pasted screenshot attached."
 				);
 			}
 		};
@@ -334,6 +332,8 @@ export default function FeedbackModal() {
 		setTitle("");
 		setDescription("");
 		setImages([]);
+		setFieldErrors({});
+		setErrorMessage("");
 		setHasRestoredDraft(false);
 		toast.success("Draft cleared.");
 	};
@@ -342,24 +342,28 @@ export default function FeedbackModal() {
 		if (e) e.preventDefault();
 		setErrorMessage("");
 
+		const nextErrors = {};
 		if (!title.trim() || title.trim().length < 3) {
-			setErrorMessage("Please enter a title (at least 3 characters).");
-			return;
+			nextErrors.title = "Please enter a title (at least 3 characters).";
 		}
 
 		if (!description.trim() || description.trim().length < 5) {
-			setErrorMessage("Please enter a description (at least 5 characters).");
-			return;
+			nextErrors.description = "Please enter a description (at least 5 characters).";
 		}
 
 		if (!user && guestEmail.trim()) {
 			const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 			if (!emailRegex.test(guestEmail.trim())) {
-				setErrorMessage("Please enter a valid email address.");
-				return;
+				nextErrors.guestEmail = "Please enter a valid email address.";
 			}
 		}
 
+		if (Object.keys(nextErrors).length > 0) {
+			setFieldErrors(nextErrors);
+			return;
+		}
+
+		setFieldErrors({});
 		setSubmitting(true);
 		try {
 			const payload = {
@@ -385,7 +389,7 @@ export default function FeedbackModal() {
 				throw new Error(data.message || "Failed to submit feedback.");
 			}
 
-			toast.success("Thank you! Your feedback has been sent to our admin team.");
+			toast.success("Feedback submitted.");
 			clearDraft();
 			closeFeedbackModal();
 		} catch (err) {
@@ -404,7 +408,6 @@ export default function FeedbackModal() {
 	if (isMinimized) {
 		return (
 			<Paper
-				elevation={8}
 				onClick={maximizeFeedbackModal}
 				role="button"
 				aria-label="Expand bug report draft"
@@ -417,8 +420,8 @@ export default function FeedbackModal() {
 				}}
 				sx={{
 					position: "fixed",
-					bottom: { xs: 20, sm: 24 },
-					right: { xs: 76, sm: 84 },
+					bottom: { xs: 72 + 8, md: 24 },
+					right: { xs: 16, md: 24 },
 					zIndex: 1350,
 					cursor: "pointer",
 					display: "flex",
@@ -426,43 +429,28 @@ export default function FeedbackModal() {
 					gap: 1.5,
 					py: 1,
 					px: 2,
-					borderRadius: 9999,
 					bgcolor: "background.paper",
-					border: "2px solid",
-					borderColor: activeCat.color,
-					boxShadow: "0 8px 24px rgba(0,0,0,0.22)",
-					transition: "transform 0.2s ease, box-shadow 0.2s ease",
+					border: 1,
+					borderColor: "divider",
+					boxShadow: 6,
+					maxWidth: { xs: "calc(100vw - 32px)", sm: 340 },
 					"&:hover": {
-						transform: "translateY(-3px)",
-						boxShadow: "0 12px 28px rgba(0,0,0,0.3)",
-					},
-					"&:focus-visible": {
-						outline: "3px solid #FFCC33",
-						outlineOffset: "2px",
+						bgcolor: "action.hover",
 					},
 				}}
 			>
-				<ActiveCatIcon style={{ color: activeCat.color, fontSize: 20 }} />
-				<Box sx={{ maxWidth: { xs: 160, sm: 240 }, overflow: "hidden" }}>
-					<Typography
-						variant="body2"
-						sx={{
-							fontWeight: 700,
-							fontSize: "0.85rem",
-							overflow: "hidden",
-							textOverflow: "ellipsis",
-							whiteSpace: "nowrap",
-						}}
-					>
+				<ActiveCatIcon fontSize="small" sx={{ color: `${activeCat.colorKey}.main`, flexShrink: 0 }} />
+				<Box sx={{ minWidth: 0, flex: 1 }}>
+					<Typography variant="subtitle2" noWrap>
 						{title.trim() ? title.trim() : `${activeCat.label} (Draft)`}
 					</Typography>
-					<Typography variant="caption" sx={{ color: "text.secondary", display: "block" }}>
+					<Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
 						{images.length > 0
-							? `📷 ${images.length} pic${images.length > 1 ? "s" : ""} • Click to resume`
+							? `${images.length} pic${images.length > 1 ? "s" : ""} · Click to resume`
 							: "Click to resume draft"}
 					</Typography>
 				</Box>
-				<Tooltip title="Expand form" arrow>
+				<Tooltip title="Expand form">
 					<IconButton
 						size="small"
 						aria-label="Expand form"
@@ -470,12 +458,12 @@ export default function FeedbackModal() {
 							e.stopPropagation();
 							maximizeFeedbackModal();
 						}}
-						sx={{ p: 0.5, color: "text.secondary" }}
+						sx={{ color: "text.secondary", minWidth: 40, minHeight: 40 }}
 					>
-						<OpenInFullIcon sx={{ fontSize: 16 }} />
+						<OpenInFullIcon fontSize="small" />
 					</IconButton>
 				</Tooltip>
-				<Tooltip title="Close draft" arrow>
+				<Tooltip title="Close draft">
 					<IconButton
 						size="small"
 						aria-label="Close draft"
@@ -483,92 +471,81 @@ export default function FeedbackModal() {
 							e.stopPropagation();
 							closeFeedbackModal();
 						}}
-						sx={{ p: 0.5, color: "text.secondary", "&:hover": { color: "error.main" } }}
+						sx={{ color: "text.secondary", minWidth: 40, minHeight: 40, "&:hover": { color: "error.main" } }}
 					>
-						<CloseIcon sx={{ fontSize: 16 }} />
+						<CloseIcon fontSize="small" />
 					</IconButton>
 				</Tooltip>
 			</Paper>
 		);
 	}
 
-	// Expanded Docked Card / Dialog Mode (Non-blocking backdrop)
+	// Expanded Dialog Mode (fullScreen on phones; non-blocking docked dialog on desktop)
 	return (
 		<Dialog
 			open={isOpen}
 			onClose={closeFeedbackModal}
-			hideBackdrop={true}
-			disableScrollLock={true}
-			disableEnforceFocus={true}
+			fullScreen={fullScreen}
+			hideBackdrop={!fullScreen}
+			disableScrollLock={!fullScreen}
+			disableEnforceFocus={!fullScreen}
 			maxWidth="sm"
 			fullWidth
 			aria-labelledby="feedback-dialog-title"
-			slotProps={{
-				paper: {
-					sx: {
-						position: "fixed",
-						bottom: { xs: 8, sm: 24 },
-						right: { xs: 8, sm: 24 },
-						m: 0,
-						width: { xs: "calc(100vw - 16px)", sm: 540 },
-						maxHeight: { xs: "90vh", sm: "82vh" },
-						boxShadow: "0 24px 48px rgba(0, 0, 0, 0.28)",
-						border: "1px solid",
-						borderColor: "divider",
-						borderRadius: 3,
-						p: { xs: 1, sm: 2 },
-						bgcolor: "background.paper",
-						backgroundImage: "none",
-						zIndex: 1400,
-						overflowY: "auto",
-					},
-				},
-			}}
+			slotProps={
+				fullScreen
+					? undefined
+					: {
+						paper: {
+							sx: {
+								position: "fixed",
+								bottom: 24,
+								right: 24,
+								m: 0,
+								width: 540,
+								maxHeight: "82vh",
+								border: 1,
+								borderColor: "divider",
+							},
+						},
+					}
+			}
 		>
 			<DialogTitle
 				id="feedback-dialog-title"
 				sx={{
 					display: "flex",
 					justifyContent: "space-between",
-					alignItems: "flex-start",
-					pb: 1,
+					alignItems: "center",
+					gap: 1,
 				}}
 			>
-				<Box>
-					<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-						<Typography variant="h6" fontWeight="bold" color="text.primary">
-							Feedback & Issue Reporting
-						</Typography>
-						{hasRestoredDraft && (
-							<Chip
-								size="small"
-								label="Draft Restored"
-								color="warning"
-								variant="outlined"
-								sx={{ height: 20, fontSize: "0.7rem", fontWeight: "bold" }}
-							/>
-						)}
-					</Box>
-					<Typography variant="body2" color="text.secondary">
-						Help us improve the GMU Badminton platform. We review every submission!
-					</Typography>
+				<Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0, flexWrap: "wrap" }}>
+					<span>Feedback &amp; Issue Reporting</span>
+					{hasRestoredDraft && (
+						<Chip
+							size="small"
+							label="Draft Restored"
+							color="warning"
+							variant="outlined"
+						/>
+					)}
 				</Box>
-				<Stack direction="row" spacing={0.5}>
-					<Tooltip title="Minimize to floating pill (lets you inspect screen & take screenshots)" arrow>
+				<Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
+					<Tooltip title="Minimize to floating bar">
 						<IconButton
 							onClick={minimizeFeedbackModal}
-							size="small"
 							aria-label="Minimize report form"
 							sx={{ color: "text.secondary" }}
 						>
 							<RemoveIcon fontSize="small" />
 						</IconButton>
 					</Tooltip>
-					<Tooltip title="Close dialog" arrow>
+					<Tooltip title="Close dialog">
 						<IconButton
 							onClick={closeFeedbackModal}
-							size="small"
 							aria-label="Close feedback dialog"
+							edge="end"
 							sx={{ color: "text.secondary" }}
 						>
 							<CloseIcon fontSize="small" />
@@ -577,132 +554,123 @@ export default function FeedbackModal() {
 				</Stack>
 			</DialogTitle>
 
-			<DialogContent dividers sx={{ pt: 2, pb: 2 }}>
-				{/* Non-blocking UX Tip */}
-				<Box
-					sx={{
-						mb: 2,
-						p: 1.25,
-						bgcolor: (theme) => (theme.palette.mode === "dark" ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 102, 51, 0.06)"),
-						border: "1px solid",
-						borderColor: "divider",
-						borderRadius: 2,
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "space-between",
-						gap: 1,
-					}}
-				>
-					<Typography variant="caption" color="text.secondary">
-						💡 <strong>Non-blocking helper:</strong> Click <strong>Minimize (—)</strong> to navigate or inspect errors. Press <strong>Ctrl+V</strong> anywhere to attach screenshots!
+			<DialogContent dividers>
+				<Stack spacing={2}>
+					<Typography variant="body2" color="text.secondary">
+						Report a bug, request a feature, or share feedback with the club team.
 					</Typography>
-					{(title || description || images.length > 0) && (
-						<Button
-							size="small"
-							color="inherit"
-							onClick={handleClearDraft}
-							sx={{ fontSize: "0.7rem", textTransform: "none", py: 0, px: 0.8, minWidth: "auto" }}
-						>
-							Clear draft
-						</Button>
-					)}
-				</Box>
 
-				{errorMessage && (
-					<Alert severity="error" sx={{ mb: 2.5, borderRadius: 2 }}>
-						{errorMessage}
-					</Alert>
-				)}
-
-				{/* Category Selector */}
-				<Box sx={{ mb: 3 }}>
-					<Typography variant="caption" fontWeight="bold" color="text.secondary" sx={{ textTransform: "uppercase", display: "block", mb: 1 }}>
-						Submission Category
-					</Typography>
-					<Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-						{CATEGORIES.map((cat) => {
-							const Icon = cat.icon;
-							const isSelected = type === cat.id;
-							return (
-								<Chip
-									key={cat.id}
-									icon={<Icon style={{ color: isSelected ? "#ffffff" : cat.color }} />}
-									label={cat.label}
-									clickable
-									onClick={() => setType(cat.id)}
-									variant={isSelected ? "filled" : "outlined"}
-									sx={{
-										fontWeight: isSelected ? 700 : 500,
-										borderColor: isSelected ? "transparent" : "divider",
-										bgcolor: isSelected ? "primary.main" : "transparent",
-										color: isSelected ? "#ffffff" : "text.primary",
-										"&:hover": {
-											bgcolor: isSelected ? "primary.dark" : "action.hover",
-										},
-									}}
-								/>
-							);
-						})}
-					</Stack>
-				</Box>
-
-				{/* Severity Selector (Shown for Bug Reports) */}
-				{type === "bug" && (
-					<Box sx={{ mb: 3 }}>
-						<Typography variant="caption" fontWeight="bold" color="text.secondary" sx={{ textTransform: "uppercase", display: "block", mb: 1 }}>
-							Severity Level
+					{/* Non-blocking UX Tip */}
+					<Box
+						sx={{
+							p: 1.5,
+							bgcolor: "action.hover",
+							border: 1,
+							borderColor: "divider",
+							borderRadius: 1,
+							display: "flex",
+							alignItems: "center",
+							justifyContent: "space-between",
+							gap: 1,
+						}}
+					>
+						<Typography variant="caption" color="text.secondary">
+							Minimize to inspect the page, or press <strong>Ctrl+V</strong> anywhere to attach a screenshot.
 						</Typography>
-						<Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-							{SEVERITIES.map((sev) => {
-								const isSelected = severity === sev.id;
+						{(title || description || images.length > 0) && (
+							<Button
+								size="small"
+								color="inherit"
+								onClick={handleClearDraft}
+								sx={{ flexShrink: 0 }}
+							>
+								Clear draft
+							</Button>
+						)}
+					</Box>
+
+					{errorMessage && (
+						<Alert severity="error">
+							{errorMessage}
+						</Alert>
+					)}
+
+					{/* Category Selector */}
+					<Box>
+						<Typography variant="overline" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
+							Submission Category
+						</Typography>
+						<Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+							{CATEGORIES.map((cat) => {
+								const Icon = cat.icon;
+								const isSelected = type === cat.id;
 								return (
 									<Chip
-										key={sev.id}
-										label={`${sev.label} (${sev.desc})`}
+										key={cat.id}
+										icon={<Icon fontSize="small" />}
+										label={cat.label}
 										clickable
-										onClick={() => setSeverity(sev.id)}
-										size="small"
+										onClick={() => setType(cat.id)}
+										color={isSelected ? "primary" : "default"}
 										variant={isSelected ? "filled" : "outlined"}
-										sx={{
-											fontWeight: isSelected ? 700 : 500,
-											borderColor: isSelected ? sev.color : "divider",
-											bgcolor: isSelected ? sev.color : "transparent",
-											color: isSelected ? "#ffffff" : "text.secondary",
-											"&:hover": {
-												bgcolor: isSelected ? sev.color : "action.hover",
-											},
-										}}
 									/>
 								);
 							})}
 						</Stack>
 					</Box>
-				)}
 
-				{/* Title / Subject Input */}
-				<Box sx={{ mb: 2.5 }}>
+					{/* Severity Selector (Shown for Bug Reports) */}
+					{type === "bug" && (
+						<Box>
+							<Typography variant="overline" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
+								Severity Level
+							</Typography>
+							<Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+								{SEVERITIES.map((sev) => {
+									const isSelected = severity === sev.id;
+									return (
+										<Chip
+											key={sev.id}
+											label={`${sev.label} (${sev.desc})`}
+											clickable
+											onClick={() => setSeverity(sev.id)}
+											size="small"
+											color={isSelected ? sev.color : "default"}
+											variant={isSelected ? "filled" : "outlined"}
+										/>
+									);
+								})}
+							</Stack>
+						</Box>
+					)}
+
+					{/* Title / Subject Input */}
 					<TextField
 						fullWidth
+						size="small"
 						required
 						label="Subject / Title"
 						placeholder={
 							type === "bug"
 								? "e.g., Tournament registration button gives a 404 error"
 								: type === "feature"
-								? "e.g., Add doubles round-robin bracket view"
-								: "e.g., Suggestion for court queue clarity"
+									? "e.g., Add doubles round-robin bracket view"
+									: "e.g., Suggestion for court queue clarity"
 						}
 						value={title}
-						onChange={(e) => setTitle(e.target.value)}
+						onChange={(e) => {
+							setTitle(e.target.value);
+							if (fieldErrors.title) setFieldErrors((prev) => ({ ...prev, title: "" }));
+						}}
+						error={Boolean(fieldErrors.title)}
 						slotProps={{ htmlInput: { maxLength: 150 } }}
-						helperText={`${title.length}/150 characters`}
+						helperText={fieldErrors.title || `${title.length}/150 characters`}
 					/>
-				</Box>
 
-				{/* Description Input */}
-				<Box sx={{ mb: 2.5 }}>
+					{/* Description Input */}
 					<TextField
 						fullWidth
+						size="small"
 						required
 						multiline
 						rows={4}
@@ -713,203 +681,222 @@ export default function FeedbackModal() {
 								: "Describe the suggestion, idea, or feedback in detail..."
 						}
 						value={description}
-						onChange={(e) => setDescription(e.target.value)}
+						onChange={(e) => {
+							setDescription(e.target.value);
+							if (fieldErrors.description) setFieldErrors((prev) => ({ ...prev, description: "" }));
+						}}
+						error={Boolean(fieldErrors.description)}
 						slotProps={{ htmlInput: { maxLength: 3000 } }}
-						helperText={`${description.length}/3000 characters`}
+						helperText={fieldErrors.description || `${description.length}/3000 characters`}
 					/>
-				</Box>
 
-				{/* Attach Pictures / Screenshots */}
-				<Box sx={{ mb: 2.5 }}>
-					<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1 }}>
-						<Typography variant="caption" fontWeight="bold" color="text.secondary" sx={{ textTransform: "uppercase" }}>
-							📷 Pictures & Screenshots ({images.length}/4)
-						</Typography>
-						<Typography variant="caption" color="text.secondary">
-							Tip: Paste screenshot with Ctrl+V
+					{/* Attach Pictures / Screenshots */}
+					<Box>
+						<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 1 }}>
+							<Typography variant="overline" color="text.secondary">
+								Pictures &amp; Screenshots ({images.length}/4)
+							</Typography>
+							<Typography variant="caption" color="text.secondary">
+								Paste screenshot with Ctrl+V
+							</Typography>
+						</Box>
+
+						<Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
+							<input
+								type="file"
+								accept="image/*"
+								multiple
+								id="feedback-image-upload"
+								style={{ display: "none" }}
+								onChange={(e) => {
+									handleFileUpload(e.target.files);
+									e.target.value = "";
+								}}
+							/>
+							<label htmlFor="feedback-image-upload">
+								<Button
+									variant="outlined"
+									component="span"
+									size="small"
+									disabled={uploadingImage || capturingScreen || images.length >= 4}
+									startIcon={uploadingImage ? <CircularProgress size={16} /> : <AddPhotoAlternateIcon />}
+									sx={{ minHeight: 40 }}
+								>
+									{uploadingImage ? "Uploading..." : "Upload Picture"}
+								</Button>
+							</label>
+
+							<Button
+								variant="outlined"
+								size="small"
+								disabled={capturingScreen || uploadingImage || images.length >= 4}
+								startIcon={capturingScreen ? <CircularProgress size={16} /> : <CameraAltIcon />}
+								onClick={handleCaptureScreen}
+								sx={{ minHeight: 40 }}
+							>
+								{capturingScreen ? "Capturing..." : "Capture Screen"}
+							</Button>
+
+							<Button
+								variant="text"
+								size="small"
+								color="inherit"
+								onClick={() => setShowUrlInput(!showUrlInput)}
+								disabled={images.length >= 4}
+								startIcon={<LinkIcon />}
+								sx={{ minHeight: 40 }}
+							>
+								Add via URL
+							</Button>
+						</Stack>
+
+						{showUrlInput && (
+							<Box sx={{ display: "flex", gap: 1, mt: 1.5, alignItems: "flex-start" }}>
+								<TextField
+									size="small"
+									fullWidth
+									label="Image URL"
+									placeholder="https://example.com/screenshot.png"
+									value={urlInput}
+									onChange={(e) => setUrlInput(e.target.value)}
+									onKeyDown={(e) => {
+										if (e.key === "Enter") {
+											e.preventDefault();
+											handleAddImageUrl();
+										}
+									}}
+								/>
+								<Button variant="contained" size="small" onClick={handleAddImageUrl} sx={{ minHeight: 40 }}>
+									Add
+								</Button>
+							</Box>
+						)}
+
+						{images.length > 0 && (
+							<Stack direction="row" spacing={1.5} useFlexGap sx={{ mt: 1.5, flexWrap: "wrap" }}>
+								{images.map((imgUrl, idx) => (
+									<Box
+										key={idx}
+										sx={{
+											position: "relative",
+											width: 76,
+											height: 76,
+											borderRadius: 1,
+											overflow: "hidden",
+											border: 1,
+											borderColor: "divider",
+											bgcolor: "background.default",
+										}}
+									>
+										<Box
+											component="img"
+											src={imgUrl}
+											alt={`Attachment ${idx + 1}`}
+											sx={{ width: "100%", height: "100%", objectFit: "cover" }}
+										/>
+										<IconButton
+											size="small"
+											onClick={() => handleRemoveImage(idx)}
+											aria-label={`Remove picture ${idx + 1}`}
+											sx={{
+												position: "absolute",
+												top: 2,
+												right: 2,
+												bgcolor: "background.paper",
+												color: "text.primary",
+												border: 1,
+												borderColor: "divider",
+												p: 0.25,
+												"&:hover": {
+													bgcolor: "error.main",
+													color: "error.contrastText",
+													borderColor: "error.main",
+												},
+											}}
+										>
+											<CloseIcon sx={{ fontSize: 14 }} />
+										</IconButton>
+									</Box>
+								))}
+							</Stack>
+						)}
+					</Box>
+
+					{/* Auto-Captured Page Context */}
+					<Box
+						sx={{
+							p: 1.5,
+							borderRadius: 1,
+							bgcolor: "action.hover",
+							border: 1,
+							borderColor: "divider",
+							display: "flex",
+							alignItems: "center",
+							gap: 1,
+						}}
+					>
+						<LocationOnOutlinedIcon fontSize="small" sx={{ color: "text.secondary", flexShrink: 0 }} aria-hidden="true" />
+						<Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1, overflowWrap: "anywhere" }}>
+							<strong>Detected Location:</strong> {pageUrl || "/"}
 						</Typography>
 					</Box>
 
-					<Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap" }} useFlexGap>
-						<input
-							type="file"
-							accept="image/*"
-							multiple
-							id="feedback-image-upload"
-							style={{ display: "none" }}
-							onChange={(e) => {
-								handleFileUpload(e.target.files);
-								e.target.value = "";
-							}}
-						/>
-						<label htmlFor="feedback-image-upload">
-							<Button
-								variant="outlined"
-								component="span"
-								size="small"
-								disabled={uploadingImage || capturingScreen || images.length >= 4}
-								startIcon={uploadingImage ? <CircularProgress size={16} /> : <AddPhotoAlternateIcon />}
-								sx={{ textTransform: "none", fontWeight: "bold" }}
-							>
-								{uploadingImage ? "Uploading..." : "Upload Picture"}
-							</Button>
-						</label>
-
-						<Button
-							variant="outlined"
-							size="small"
-							disabled={capturingScreen || uploadingImage || images.length >= 4}
-							startIcon={capturingScreen ? <CircularProgress size={16} /> : <CameraAltIcon />}
-							onClick={handleCaptureScreen}
-							sx={{ textTransform: "none", fontWeight: "bold" }}
-						>
-							{capturingScreen ? "Capturing..." : "📷 Capture Screen"}
-						</Button>
-
-						<Button
-							variant="text"
-							size="small"
-							onClick={() => setShowUrlInput(!showUrlInput)}
-							disabled={images.length >= 4}
-							startIcon={<LinkIcon />}
-							sx={{ textTransform: "none", fontWeight: "bold" }}
-						>
-							Add via URL
-						</Button>
-					</Stack>
-
-					{showUrlInput && (
-						<Box sx={{ display: "flex", gap: 1, mt: 1.5 }}>
-							<TextField
-								size="small"
-								fullWidth
-								placeholder="https://example.com/screenshot.png"
-								value={urlInput}
-								onChange={(e) => setUrlInput(e.target.value)}
-								onKeyDown={(e) => {
-									if (e.key === "Enter") {
-										e.preventDefault();
-										handleAddImageUrl();
-									}
+					{/* Submitter Info */}
+					<Box>
+						{user ? (
+							<Box
+								sx={{
+									p: 1.5,
+									borderRadius: 1,
+									border: 1,
+									borderColor: "divider",
+									display: "flex",
+									alignItems: "center",
+									justifyContent: "space-between",
+									gap: 1,
+									flexWrap: "wrap",
 								}}
-							/>
-							<Button variant="contained" size="small" onClick={handleAddImageUrl} sx={{ textTransform: "none" }}>
-								Add
-							</Button>
-						</Box>
-					)}
-
-					{images.length > 0 && (
-						<Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap sx={{ mt: 1.5 }}>
-							{images.map((imgUrl, idx) => (
-								<Box
-									key={idx}
-									sx={{
-										position: "relative",
-										width: 76,
-										height: 76,
-										borderRadius: 2,
-										overflow: "hidden",
-										border: "2px solid",
-										borderColor: "divider",
-										bgcolor: "background.default",
-									}}
-								>
-									<Box
-										component="img"
-										src={imgUrl}
-										alt={`Attachment ${idx + 1}`}
-										sx={{ width: "100%", height: "100%", objectFit: "cover" }}
-									/>
-									<IconButton
+							>
+								<Typography variant="body2" color="text.secondary">
+									Submitting as: <strong>{user.username || user.name || "Member"}</strong> ({user.email})
+								</Typography>
+								<Chip size="small" label="Authenticated" color="success" variant="outlined" />
+							</Box>
+						) : (
+							<Stack spacing={1.5}>
+								<Typography variant="overline" color="text.secondary">
+									Your Contact Details (Optional)
+								</Typography>
+								<Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+									<TextField
+										fullWidth
 										size="small"
-										onClick={() => handleRemoveImage(idx)}
-										aria-label={`Remove picture ${idx + 1}`}
-										sx={{
-											position: "absolute",
-											top: 2,
-											right: 2,
-											bgcolor: "rgba(0,0,0,0.65)",
-											color: "#ffffff",
-											p: 0.3,
-											"&:hover": { bgcolor: "rgba(229, 62, 62, 0.9)" },
+										label="Your Name (Optional)"
+										placeholder="e.g. Patriot Shuttler"
+										value={guestName}
+										onChange={(e) => setGuestName(e.target.value)}
+									/>
+									<TextField
+										fullWidth
+										size="small"
+										label="Email (Optional, for reply)"
+										placeholder="e.g. you@gmu.edu"
+										value={guestEmail}
+										onChange={(e) => {
+											setGuestEmail(e.target.value);
+											if (fieldErrors.guestEmail) setFieldErrors((prev) => ({ ...prev, guestEmail: "" }));
 										}}
-									>
-										<CloseIcon sx={{ fontSize: 14 }} />
-									</IconButton>
-								</Box>
-							))}
-						</Stack>
-					)}
-				</Box>
-
-				{/* Auto-Captured Page Context */}
-				<Box
-					sx={{
-						mb: 2.5,
-						p: 1.5,
-						borderRadius: 2,
-						bgcolor: (theme) => (theme.palette.mode === "dark" ? "rgba(255, 255, 255, 0.04)" : "rgba(0, 0, 0, 0.03)"),
-						border: "1px solid",
-						borderColor: "divider",
-						display: "flex",
-						alignItems: "center",
-						gap: 1.5,
-					}}
-				>
-					<Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>
-						📍 <strong>Detected Location:</strong> {pageUrl || "/"} (auto-attached to help our devs quickly diagnose)
-					</Typography>
-				</Box>
-
-				{/* Submitter Info */}
-				<Box>
-					{user ? (
-						<Box
-							sx={{
-								p: 1.5,
-								borderRadius: 2,
-								border: "1px solid",
-								borderColor: "divider",
-								display: "flex",
-								alignItems: "center",
-								justifyContent: "space-between",
-							}}
-						>
-							<Typography variant="body2" color="text.secondary">
-								Submitting as: <strong>{user.username || user.name || "Member"}</strong> ({user.email})
-							</Typography>
-							<Chip size="small" label="Authenticated" color="success" variant="outlined" />
-						</Box>
-					) : (
-						<Stack spacing={1.5}>
-							<Typography variant="caption" fontWeight="bold" color="text.secondary" sx={{ textTransform: "uppercase" }}>
-								Your Contact Details (Optional)
-							</Typography>
-							<Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-								<TextField
-									fullWidth
-									size="small"
-									label="Your Name (Optional)"
-									placeholder="e.g. Patriot Shuttler"
-									value={guestName}
-									onChange={(e) => setGuestName(e.target.value)}
-								/>
-								<TextField
-									fullWidth
-									size="small"
-									label="Email (Optional, for reply)"
-									placeholder="e.g. you@gmu.edu"
-									value={guestEmail}
-									onChange={(e) => setGuestEmail(e.target.value)}
-								/>
+										error={Boolean(fieldErrors.guestEmail)}
+										helperText={fieldErrors.guestEmail || ""}
+									/>
+								</Stack>
 							</Stack>
-						</Stack>
-					)}
-				</Box>
+						)}
+					</Box>
+				</Stack>
 			</DialogContent>
 
-			<DialogActions sx={{ px: 3, py: 2 }}>
+			<DialogActions>
 				<Button onClick={closeFeedbackModal} color="inherit" disabled={submitting}>
 					Cancel
 				</Button>
@@ -918,8 +905,7 @@ export default function FeedbackModal() {
 					variant="contained"
 					color="primary"
 					disabled={submitting}
-					startIcon={submitting ? <CircularProgress size={18} color="inherit" /> : <SendIcon />}
-					sx={{ fontWeight: "bold", textTransform: "none", px: 3 }}
+					startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : <SendIcon fontSize="small" />}
 				>
 					{submitting ? "Sending..." : "Submit Report"}
 				</Button>

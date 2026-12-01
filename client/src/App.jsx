@@ -44,6 +44,7 @@ import {
 } from "react-router-dom";
 import { createAppTheme, layout } from "./theme";
 import SideNav from "./components/layout/SideNav";
+import SkipLink from "./components/layout/SkipLink";
 import {
 	ThemeProvider,
 	CssBaseline,
@@ -334,6 +335,7 @@ function App() {
 			<ServerWarmup>
 				<BrowserRouter>
 					<FeedbackProvider>
+						<SkipLink />
 						<FeedbackModal />
 						<RouteAwareFeedbackFAB />
 					<Navbar />

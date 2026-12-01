@@ -1,5 +1,5 @@
 // client/src/components/LikesModal.jsx
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from "react";
 import {
 	Dialog,
 	DialogTitle,
@@ -13,8 +13,8 @@ import {
 	Tabs,
 	Tab,
 } from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
 import { useNavigate } from "react-router-dom";
-import { CloseIcon } from "./Icons";
 import { FacebookReactionIcon } from "./FacebookReactionTokens";
 import { normalizeReactionType, normalizeReactionEmoji } from "../constants/reactions";
 
@@ -135,45 +135,34 @@ export default function LikesModal({
 			aria-labelledby="likes-modal-title"
 			maxWidth="xs"
 			fullWidth
-			slotProps={{
-				paper: {
-					sx: { borderRadius: 3, overflow: "hidden" },
-				},
-			}}
 			data-testid="likes-modal"
 		>
 			<DialogTitle
 				id="likes-modal-title"
 				sx={{
-					fontWeight: "bold",
-					borderBottom: "1px solid",
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "space-between",
+					gap: 1,
+					borderBottom: hasSpecificReactions ? 0 : 1,
 					borderColor: "divider",
-					textAlign: "center",
-					py: 2,
-					position: "relative",
-					fontSize: "1.1rem",
 				}}
 			>
-				{title}
+				<span>{title}</span>
 				<IconButton
 					aria-label="Close"
 					onClick={onClose}
 					data-testid="likes-modal-close-btn"
-					sx={{
-						position: "absolute",
-						right: 8,
-						top: 8,
-						transition: "all 0.2s",
-						"&:active": { transform: "scale(0.9)" },
-					}}
+					edge="end"
+					sx={{ color: "text.secondary" }}
 				>
-					<CloseIcon />
+					<CloseIcon fontSize="small" />
 				</IconButton>
 			</DialogTitle>
 
-			{/* FACEBOOK REACTION TABS (All, Like, Love, Haha, Wow, Sad, Angry) */}
+			{/* Reaction filter tabs */}
 			{hasSpecificReactions && (
-				<Box sx={{ borderBottom: 1, borderColor: "divider", bgcolor: "background.default" }}>
+				<Box sx={{ borderBottom: 1, borderColor: "divider", px: 2 }}>
 					<Tabs
 						value={activeTab}
 						onChange={(e, val) => setActiveTab(val)}
@@ -182,7 +171,6 @@ export default function LikesModal({
 						textColor="primary"
 						indicatorColor="primary"
 						aria-label="Reaction filter tabs"
-						sx={{ minHeight: 44, '& .MuiTab-root': { minHeight: 44, py: 1, textTransform: "none", fontWeight: "bold", fontSize: "0.85rem" } }}
 					>
 						<Tab
 							label={`All (${counts.all})`}
@@ -246,42 +234,40 @@ export default function LikesModal({
 							}}
 							sx={{
 								py: 1.5,
-								px: 2.5,
-								borderBottom: "1px solid",
+								px: 3,
+								borderRadius: 0,
+								borderBottom: 1,
 								borderColor: "divider",
+								"&:last-of-type": { borderBottom: 0 },
 								display: "flex",
 								justifyContent: "space-between",
 								alignItems: "center",
-								"&:hover": { bgcolor: "action.hover" },
+								gap: 1.5,
 							}}
 						>
-							<Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+							<Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
 								<Avatar
 									src={u.profilePic}
 									alt={u.name || "User Avatar"}
-									sx={{
-										width: 40,
-										height: 40,
-										bgcolor: "primary.main",
-										color: "white",
-										fontWeight: "bold",
-									}}
+									sx={{ width: 40, height: 40, flexShrink: 0 }}
 								>
 									{!u.profilePic && u.name?.charAt(0).toUpperCase()}
 								</Avatar>
-								<Typography fontWeight="bold" fontSize="0.95rem">
+								<Typography variant="subtitle2" noWrap>
 									{u.name}
 								</Typography>
 							</Box>
-							<Box sx={{ display: "inline-flex", alignItems: "center" }}>
+							<Box sx={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}>
 								<FacebookReactionIcon emoji={u.emoji} size={22} />
 							</Box>
 						</ListItemButton>
 					))}
 
 					{filteredList.length === 0 && (
-						<Box sx={{ p: 4, textAlign: "center", color: "text.secondary" }}>
-							<Typography variant="body2">No reactions in this category.</Typography>
+						<Box sx={{ p: 4, textAlign: "center" }}>
+							<Typography variant="body2" color="text.secondary">
+								No reactions in this category.
+							</Typography>
 						</Box>
 					)}
 				</List>

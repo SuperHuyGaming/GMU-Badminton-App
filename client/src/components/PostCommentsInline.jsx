@@ -1,20 +1,13 @@
 // client/src/components/PostCommentsInline.jsx
-// eslint-disable-next-line no-unused-vars
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
+import PropTypes from "prop-types";
 import {
-	// eslint-disable-next-line no-unused-vars
-	Dialog,
-	// eslint-disable-next-line no-unused-vars
-	DialogTitle,
-	// eslint-disable-next-line no-unused-vars
-	DialogContent,
 	Box,
 	Typography,
 	Button,
-	TextField,
+	OutlinedInput,
+	IconButton,
 	Avatar,
-	useTheme,
-	useMediaQuery,
 	Select,
 	MenuItem,
 	Paper,
@@ -23,6 +16,8 @@ import {
 	Chip,
 	CircularProgress,
 } from "@mui/material";
+import SendIcon from "@mui/icons-material/Send";
+import ChatBubbleOutlineOutlinedIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import CommentThread from "./CommentThread";
@@ -42,9 +37,6 @@ export default function PostCommentsInline({
 	onRetry,
 }) {
 	const navigate = useNavigate();
-	const theme = useTheme();
-	// eslint-disable-next-line no-unused-vars
-	const fullScreen = useMediaQuery(theme.breakpoints.down("md"));
 
 	const [newReplyText, setNewReplyText] = useState("");
 	const [loadingItems, setLoadingItems] = useState({});
@@ -55,8 +47,7 @@ export default function PostCommentsInline({
 
 	const clickableStyle = {
 		cursor: "pointer",
-		"&:hover": { textDecoration: "underline", opacity: 0.8 },
-		"&:active": { transform: "scale(0.95)" },
+		"&:hover": { textDecoration: "underline" },
 	};
 
 	useEffect(() => {
@@ -90,14 +81,13 @@ export default function PostCommentsInline({
 	useEffect(() => {
 		if (highlightId) {
 			setTimeout(() => {
-				const targetElement = document.getElementById(
-					`comment-${highlightId}`,
-				);
-				if (targetElement)
+				const targetElement = document.getElementById(`comment-${highlightId}`);
+				if (targetElement) {
 					targetElement.scrollIntoView({
 						behavior: "smooth",
 						block: "center",
 					});
+				}
 			}, 300);
 		}
 	}, [highlightId]);
@@ -134,15 +124,16 @@ export default function PostCommentsInline({
 			}
 		});
 
-		const matched = candidates.filter((c) =>
-			c.name.toLowerCase().includes(q),
-		);
-		return matched.slice(0, 5);
+		return candidates
+			.filter((c) => c.name.toLowerCase().includes(q))
+			.slice(0, 5);
 	}, [mentionQuery, localPost]);
 
 	// Sorted comments
 	const sortedComments = useMemo(() => {
-		const list = [...(localPost.comments || [])].filter((c) => c && (c._id || c.text || c.content));
+		const list = [...(localPost.comments || [])].filter(
+			(c) => c && (c._id || c.text || c.content),
+		);
 		if (sortBy === "top") {
 			list.sort((a, b) => {
 				const scoreA = (a.likedBy?.length || 0) + (a.replies?.length || 0);
@@ -150,15 +141,9 @@ export default function PostCommentsInline({
 				return scoreB - scoreA;
 			});
 		} else if (sortBy === "newest") {
-			list.sort(
-				(a, b) =>
-					new Date(b.createdAt || 0) - new Date(a.createdAt || 0),
-			);
+			list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 		} else if (sortBy === "oldest") {
-			list.sort(
-				(a, b) =>
-					new Date(a.createdAt || 0) - new Date(b.createdAt || 0),
-			);
+			list.sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
 		}
 		return list;
 	}, [localPost.comments, sortBy]);
@@ -167,8 +152,9 @@ export default function PostCommentsInline({
 	const renderContentWithTags = (content) => {
 		if (!content) return null;
 		const userMap = new Map();
-		if (localPost.authorName)
+		if (localPost.authorName) {
 			userMap.set(localPost.authorName, localPost.authorId);
+		}
 		localPost.comments?.forEach((c) => {
 			const name = c.authorName || c.userName;
 			if (name && typeof name === "string") userMap.set(name, c.authorId || c.userId);
@@ -183,40 +169,31 @@ export default function PostCommentsInline({
 			.sort((a, b) => b.length - a.length)
 			.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
 
-		if (names.length === 0)
+		const bodySx = {
+			mt: 0.25,
+			color: "text.primary",
+			whiteSpace: "pre-wrap",
+			wordBreak: "break-word",
+			overflowWrap: "anywhere",
+		};
+
+		if (names.length === 0) {
 			return (
-				<Typography
-					variant="body2"
-					sx={{
-						fontSize: "0.875rem",
-						mt: 0.5,
-						whiteSpace: "pre-wrap",
-						wordBreak: "break-word",
-						overflowWrap: "anywhere",
-					}}
-				>
+				<Typography variant="body2" sx={bodySx}>
 					{content}
 				</Typography>
 			);
+		}
 		const regex = new RegExp(`(@(?:${names.join("|")}))`, "g");
 		const parts = content.split(regex);
 
 		return (
-			<Typography
-				variant="body2"
-				sx={{
-					fontSize: "0.875rem",
-					mt: 0.5,
-					whiteSpace: "pre-wrap",
-					wordBreak: "break-word",
-					overflowWrap: "anywhere",
-				}}
-			>
+			<Typography variant="body2" sx={bodySx}>
 				{parts.map((part, i) => {
 					if (part.startsWith("@")) {
 						const name = part.substring(1);
 						const id = userMap.get(name);
-						if (id)
+						if (id) {
 							return (
 								<Box
 									key={i}
@@ -237,24 +214,23 @@ export default function PostCommentsInline({
 									}}
 									sx={{
 										color: "primary.main",
-										fontWeight: "bold",
-										backgroundColor:
-											"rgba(0, 102, 51, 0.12)",
-										px: 0.6,
-										py: 0.2,
-										borderRadius: 1.5,
+										fontWeight: 600,
+										bgcolor: "action.selected",
+										px: 0.5,
+										py: 0.125,
+										borderRadius: 0.75,
 										cursor: "pointer",
 										display: "inline-block",
 										"&:hover": {
 											textDecoration: "underline",
-											backgroundColor:
-												"rgba(0, 102, 51, 0.25)",
+											bgcolor: "action.focus",
 										},
 									}}
 								>
 									{part}
 								</Box>
 							);
+						}
 					}
 					return <span key={i}>{part}</span>;
 				})}
@@ -262,8 +238,6 @@ export default function PostCommentsInline({
 		);
 	};
 
-	// Resolves with the response when the server accepted the request, or null
-	// after showing the server's error message as a toast.
 	const apiCall = async (
 		endpoint,
 		method,
@@ -325,7 +299,6 @@ export default function PostCommentsInline({
 			"Couldn't post your comment. Please try again.",
 		);
 		setIsPostingComment(false);
-		// Keep the typed text if the server rejected the comment so nothing is lost.
 		if (!res) return;
 		setNewReplyText("");
 		setMentionQuery(null);
@@ -336,7 +309,6 @@ export default function PostCommentsInline({
 		const val = e.target.value;
 		setNewReplyText(val);
 
-		// Cursor mention detection
 		const cursor = e.target.selectionStart ?? val.length;
 		const textBeforeCursor = val.slice(0, cursor);
 		const lastAt = textBeforeCursor.lastIndexOf("@");
@@ -379,18 +351,20 @@ export default function PostCommentsInline({
 			: "Just now";
 
 	return (
-		<Box sx={{ borderTop: "1px solid", borderColor: "divider", mt: 2, pt: 2 }}>
+		<Box sx={{ borderTop: 1, borderColor: "divider", mt: 2, pt: 1.5 }}>
 			{/* COMMENT SORT & HEADER STRIP */}
 			<Box
 				sx={{
 					display: "flex",
 					justifyContent: "space-between",
 					alignItems: "center",
+					flexWrap: "wrap",
+					gap: 1,
 					mb: 1,
 					px: { xs: 1, sm: 2 },
 				}}
 			>
-				<Typography variant="subtitle2" fontWeight="bold" color="text.secondary">
+				<Typography variant="subtitle2" color="text.secondary">
 					{sortedComments.length}{" "}
 					{sortedComments.length === 1 ? "Comment" : "Comments"}
 				</Typography>
@@ -405,9 +379,9 @@ export default function PostCommentsInline({
 							onChange={(e) => setSortBy(e.target.value)}
 							data-testid="comment-sort-select"
 							sx={{
-								fontSize: "0.8rem",
-								height: 28,
-								"& .MuiSelect-select": { py: 0.5, px: 1 },
+								fontSize: "0.8125rem",
+								height: 32,
+								"& .MuiSelect-select": { py: 0.5, px: 1.25 },
 							}}
 						>
 							<MenuItem value="top">Top</MenuItem>
@@ -418,7 +392,7 @@ export default function PostCommentsInline({
 				)}
 			</Box>
 
-			<Box sx={{ p: { xs: 1, sm: 2 } }}>
+			<Box sx={{ px: { xs: 1, sm: 2 }, pb: 1.5 }}>
 				{!sortedComments.length ? (
 					isLoading ? (
 						<Box
@@ -431,7 +405,7 @@ export default function PostCommentsInline({
 								gap: 1.5,
 							}}
 						>
-							<CircularProgress size={20} color="primary" />
+							<CircularProgress size={18} color="primary" />
 							<Typography variant="body2" color="text.secondary">
 								Loading comments...
 							</Typography>
@@ -450,17 +424,11 @@ export default function PostCommentsInline({
 								gap: 1,
 							}}
 						>
-							<Typography variant="body2" color="error" sx={{ fontWeight: 500 }}>
+							<Typography variant="body2" color="error">
 								{error}
 							</Typography>
 							{onRetry && (
-								<Button
-									variant="outlined"
-									size="small"
-									color="primary"
-									onClick={onRetry}
-									sx={{ textTransform: "none", borderRadius: 2, fontWeight: 600, fontSize: "0.78rem" }}
-								>
+								<Button variant="outlined" size="small" color="primary" onClick={onRetry}>
 									Retry
 								</Button>
 							)}
@@ -468,50 +436,40 @@ export default function PostCommentsInline({
 					) : (
 						<Box
 							data-testid="comments-empty-state"
-							sx={{ textAlign: "center", py: 3, px: 2 }}
+							sx={{
+								display: "flex",
+								flexDirection: "column",
+								alignItems: "center",
+								textAlign: "center",
+								py: 3,
+								px: 2,
+							}}
 						>
 							<Box
+								aria-hidden="true"
 								sx={{
-									width: 44,
-									height: 44,
+									width: 40,
+									height: 40,
 									borderRadius: "50%",
 									bgcolor: "action.hover",
-									display: "inline-flex",
-									alignItems: "center",
-									justifyContent: "center",
-									mb: 1,
 									color: "text.secondary",
+									display: "grid",
+									placeItems: "center",
+									mb: 1,
 								}}
 							>
-								<svg
-									width="22"
-									height="22"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth="2"
-									strokeLinecap="round"
-									strokeLinejoin="round"
-								>
-									<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-								</svg>
+								<ChatBubbleOutlineOutlinedIcon fontSize="small" />
 							</Box>
-							<Typography variant="body2" fontWeight="600" color="text.secondary">
+							<Typography variant="subtitle2" color="text.primary">
 								No comments yet
 							</Typography>
 							<Typography variant="caption" color="text.secondary">
-								Be the first to share your thoughts or rally!
+								Be the first to leave a comment.
 							</Typography>
 						</Box>
 					)
 				) : (
-					<Box
-						sx={{
-							display: "flex",
-							flexDirection: "column",
-							gap: 2,
-						}}
-					>
+					<Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
 						{sortedComments.map((comment) => (
 							<CommentThread
 								key={comment._id}
@@ -535,7 +493,7 @@ export default function PostCommentsInline({
 			{typingUsers.size > 0 && (
 				<Typography
 					variant="caption"
-					color="text.primary"
+					color="text.secondary"
 					data-testid="live-typing-indicator"
 					sx={{ ml: 6, fontStyle: "italic", mb: 0.5, display: "block" }}
 				>
@@ -549,8 +507,8 @@ export default function PostCommentsInline({
 				sx={{
 					position: "relative",
 					p: 1.5,
-					backgroundColor: "background.paper",
-					borderTop: "1px solid",
+					bgcolor: "background.paper",
+					borderTop: 1,
 					borderColor: "divider",
 					display: "flex",
 					gap: 1,
@@ -560,7 +518,6 @@ export default function PostCommentsInline({
 				{/* MENTION AUTOCOMPLETE POPOVER */}
 				{mentionSuggestions.length > 0 && (
 					<Paper
-						elevation={6}
 						data-testid="mention-autocomplete-menu"
 						sx={{
 							position: "absolute",
@@ -570,10 +527,12 @@ export default function PostCommentsInline({
 							mb: 1,
 							maxHeight: 180,
 							overflowY: "auto",
-							borderRadius: 2,
+							borderRadius: 1.5,
 							zIndex: 10,
-							border: "1px solid",
+							border: 1,
 							borderColor: "divider",
+							boxShadow: 4,
+							bgcolor: "background.paper",
 						}}
 					>
 						<List disablePadding>
@@ -583,7 +542,7 @@ export default function PostCommentsInline({
 									onClick={() => handleSelectMention(user)}
 									sx={{
 										py: 1,
-										px: 2,
+										px: 1.5,
 										display: "flex",
 										justifyContent: "space-between",
 									}}
@@ -591,20 +550,14 @@ export default function PostCommentsInline({
 									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
 										<Avatar
 											src={user.profilePic}
-											sx={{ width: 24, height: 24, fontSize: 12 }}
+											sx={{ width: 24, height: 24, fontSize: "0.75rem" }}
 										>
 											{user.name.charAt(0)}
 										</Avatar>
-										<Typography variant="body2" fontWeight="bold">
-											@{user.name}
-										</Typography>
+										<Typography variant="subtitle2">@{user.name}</Typography>
 									</Box>
 									{user.role && (
-										<Chip
-											label={user.role}
-											size="small"
-											sx={{ height: 18, fontSize: "0.65rem" }}
-										/>
+										<Chip label={user.role} size="small" />
 									)}
 								</ListItemButton>
 							))}
@@ -618,23 +571,25 @@ export default function PostCommentsInline({
 						width: 32,
 						height: 32,
 						bgcolor: "primary.main",
+						color: "primary.contrastText",
 						mb: 0.5,
+						flexShrink: 0,
 					}}
 					alt="User Avatar"
 				>
 					{!currentUser?.profilePic && currentUser?.name
-						? currentUser.name?.charAt(0).toUpperCase()
+						? currentUser.name.charAt(0).toUpperCase()
 						: "?"}
 				</Avatar>
-				<TextField
+
+				<OutlinedInput
 					fullWidth
 					size="small"
 					multiline
 					maxRows={4}
-					aria-label="Write a comment"
-					slotProps={{ htmlInput: { "aria-label": "Write a comment" } }}
+					inputProps={{ "aria-label": "Write a comment" }}
 					placeholder={
-						currentUser ? "Write a comment... (type @ to mention)" : "Login to comment"
+						currentUser ? "Write a comment... (type @ to mention)" : "Log in to comment"
 					}
 					value={newReplyText}
 					onChange={handleTyping}
@@ -647,43 +602,36 @@ export default function PostCommentsInline({
 					disabled={!currentUser}
 					sx={{
 						minWidth: 0,
-						"& textarea, & input": { overflowWrap: "anywhere" },
-						"& .MuiOutlinedInput-root": {
-							borderRadius: 5,
-							backgroundColor: "action.hover",
-							py: 0.8,
-							px: 1.5,
-							"& fieldset": { borderColor: "divider" },
-							"&:hover fieldset": { borderColor: "primary.main" },
-							"&.Mui-focused fieldset": { borderColor: "primary.main", borderWidth: 1.5 }
+						borderRadius: 3,
+						bgcolor: "action.hover",
+						"& textarea, & input": {
+							overflowWrap: "anywhere",
+							resize: "none",
 						},
-						"& textarea": {
-							border: "none !important",
-							outline: "none !important",
-							boxShadow: "none !important",
-							resize: "none"
-						}
 					}}
 				/>
-				<Button
-					variant="contained"
+
+				<IconButton
+					color="primary"
+					aria-label="Post"
 					onClick={handlePostMainComment}
 					disabled={!newReplyText.trim() || !currentUser || isPostingComment}
-					sx={{
-						borderRadius: 5,
-						fontWeight: "bold",
-						textTransform: "none",
-						height: 36,
-						minWidth: "64px",
-						mb: 0.5,
-						boxShadow: "none",
-						transition: "all 0.15s ease",
-						"&:active": { transform: "scale(0.95)" },
-					}}
+					sx={{ width: 40, height: 40, flexShrink: 0 }}
 				>
-					Post
-				</Button>
+					<SendIcon fontSize="small" />
+				</IconButton>
 			</Box>
 		</Box>
 	);
 }
+
+PostCommentsInline.propTypes = {
+	localPost: PropTypes.object.isRequired,
+	setLocalPost: PropTypes.func.isRequired,
+	currentUser: PropTypes.object,
+	highlightId: PropTypes.string,
+	openLikes: PropTypes.func,
+	isLoading: PropTypes.bool,
+	error: PropTypes.string,
+	onRetry: PropTypes.func,
+};

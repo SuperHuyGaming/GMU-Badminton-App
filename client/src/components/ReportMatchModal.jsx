@@ -1,193 +1,263 @@
-import { useState, useEffect } from 'react';
-import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Typography, Box, IconButton, Alert } from '@mui/material';
-import apiFetch from '../utils/api';
-
-const AddIcon = () => (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="12" y1="5" x2="12" y2="19"></line>
-        <line x1="5" y1="12" x2="19" y2="12"></line>
-    </svg>
-);
-
-const RemoveIcon = () => (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="5" y1="12" x2="19" y2="12"></line>
-    </svg>
-);
-
-const TrophyIcon = () => (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFCC33" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
-        <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
-        <path d="M4 22h16"></path>
-        <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
-        <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
-        <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
-    </svg>
-);
+import { useState, useEffect } from "react";
+import {
+	Dialog,
+	DialogTitle,
+	DialogContent,
+	DialogActions,
+	Button,
+	Typography,
+	Box,
+	IconButton,
+	Alert,
+	Stack,
+	useMediaQuery,
+	useTheme,
+} from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import RemoveIcon from "@mui/icons-material/Remove";
+import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
+import CloseIcon from "@mui/icons-material/Close";
+import apiFetch from "../utils/api";
 
 const ScoreAdjuster = ({ label, score, setScore, isWinner, handleIncrement, handleDecrement }) => (
-    <Box sx={{ 
-        display: 'flex', flexDirection: 'column', alignItems: 'center', p: 3, 
-        bgcolor: isWinner ? 'rgba(0, 102, 51, 0.05)' : 'background.paper', 
-        borderRadius: 4, 
-        border: isWinner ? '2px solid #006633' : '2px solid', 
-        borderColor: isWinner ? '#006633' : 'divider',
-        transition: 'all 0.3s',
-        flex: 1
-    }}>
-        <Typography variant="subtitle1" fontWeight="bold" sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1, minHeight: 28 }}>
-            {label} {isWinner && <TrophyIcon />}
-        </Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <IconButton onClick={() => handleDecrement(setScore, score)} sx={{ bgcolor: 'rgba(0,0,0,0.05)', '&:hover': { bgcolor: 'rgba(0,0,0,0.1)' } }} aria-label={`Decrease ${label}`}>
-                <RemoveIcon />
-            </IconButton>
-            <Typography variant="h3" fontWeight="900" sx={{ minWidth: '70px', textAlign: 'center', color: isWinner ? 'primary.main' : 'text.primary' }}>
-                {score}
-            </Typography>
-            <IconButton onClick={() => handleIncrement(setScore, score)} sx={{ bgcolor: 'rgba(0,0,0,0.05)', '&:hover': { bgcolor: 'rgba(0,0,0,0.1)' } }} aria-label={`Increase ${label}`}>
-                <AddIcon />
-            </IconButton>
-        </Box>
-    </Box>
+	<Box
+		sx={{
+			display: "flex",
+			flexDirection: "column",
+			alignItems: "center",
+			p: 2,
+			bgcolor: isWinner ? "action.selected" : "background.paper",
+			borderRadius: 1.5,
+			border: isWinner ? 2 : 1,
+			borderColor: isWinner ? "primary.main" : "divider",
+			flex: 1,
+			minWidth: 0,
+		}}
+	>
+		<Typography
+			variant="subtitle2"
+			sx={{ mb: 1.5, display: "flex", alignItems: "center", gap: 0.75, minHeight: 24 }}
+		>
+			{label}
+			{isWinner && <EmojiEventsOutlinedIcon fontSize="small" color="primary" aria-hidden="true" />}
+		</Typography>
+		<Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+			<IconButton
+				onClick={() => handleDecrement(setScore, score)}
+				aria-label={`Decrease ${label}`}
+				sx={{
+					border: 1,
+					borderColor: "divider",
+					bgcolor: "background.paper",
+					minWidth: 40,
+					minHeight: 40,
+					"&:hover": { bgcolor: "action.hover" },
+				}}
+			>
+				<RemoveIcon fontSize="small" />
+			</IconButton>
+			<Typography
+				variant="h2"
+				component="span"
+				sx={{
+					minWidth: 48,
+					textAlign: "center",
+					color: isWinner ? "primary.main" : "text.primary",
+				}}
+			>
+				{score}
+			</Typography>
+			<IconButton
+				onClick={() => handleIncrement(setScore, score)}
+				aria-label={`Increase ${label}`}
+				sx={{
+					border: 1,
+					borderColor: "divider",
+					bgcolor: "background.paper",
+					minWidth: 40,
+					minHeight: 40,
+					"&:hover": { bgcolor: "action.hover" },
+				}}
+			>
+				<AddIcon fontSize="small" />
+			</IconButton>
+		</Box>
+	</Box>
 );
 
 export default function ReportMatchModal({ open, onClose, opponentId }) {
-    const [team1Score, setTeam1Score] = useState(21);
-    const [team2Score, setTeam2Score] = useState(19);
-    const [loading, setLoading] = useState(false);
-    const [opponent, setOpponent] = useState(null);
+	const theme = useTheme();
+	const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
+	const [team1Score, setTeam1Score] = useState(21);
+	const [team2Score, setTeam2Score] = useState(19);
+	const [loading, setLoading] = useState(false);
+	const [opponent, setOpponent] = useState(null);
 
-    useEffect(() => {
-        if (open && opponentId) {
-            // Fetch opponent details to display their name
-            apiFetch(`/api/profile/${opponentId}`)
-                .then(res => res.json())
-                .then(data => setOpponent(data))
-                .catch(err => console.error("Error fetching opponent", err));
-            
-            // Reset scores on open
-            // eslint-disable-next-line react-hooks/set-state-in-effect
-            setTeam1Score(21);
-             
-            setTeam2Score(19);
-        }
-    }, [open, opponentId]);
+	useEffect(() => {
+		if (open && opponentId) {
+			apiFetch(`/api/profile/${opponentId}`)
+				.then((res) => res.json())
+				.then((data) => setOpponent(data))
+				.catch((err) => console.error("Error fetching opponent", err));
 
-    // Badminton Scoring Validation Rule
-    const validateScore = (score1, score2) => {
-        const winner = Math.max(score1, score2);
-        const loser = Math.min(score1, score2);
-        
-        if (winner < 21) return "The winner must reach at least 21 points.";
-        if (winner === 21 && loser >= 20) return "A game ending at 21 points must be won by at least 2 points (e.g. 21-19, not 21-20).";
-        if (winner > 21 && winner < 30 && winner - loser !== 2) return `A game extending past 21 points must be won by exactly 2 points (e.g. ${winner}-${winner-2}).`;
-        if (winner > 30) return "A badminton game cannot exceed 30 points.";
-        if (winner === 30 && loser < 28) return "A game ending at 30 points must have a closer score (e.g., 30-28 or 30-29).";
-        if (score1 === score2) return "A match cannot end in a tie.";
-        return null;
-    };
+			// Reset scores on open
+			// eslint-disable-next-line react-hooks/set-state-in-effect
+			setTeam1Score(21);
+			setTeam2Score(19);
+		}
+	}, [open, opponentId]);
 
-    const validationError = validateScore(team1Score, team2Score);
+	// Badminton Scoring Validation Rule
+	const validateScore = (score1, score2) => {
+		const winner = Math.max(score1, score2);
+		const loser = Math.min(score1, score2);
 
-    const handleSubmit = async () => {
-        if (validationError) return;
-        setLoading(true);
-        try {
-            const payload = {
-                type: 'singles',
-                team1: [],
-                team2: [opponentId],
-                team1Score,
-                team2Score
-            };
-            
-            const userStr = localStorage.getItem("user");
-            if (userStr) {
-                const user = JSON.parse(userStr);
-                payload.team1 = [user.id || user._id];
-            }
+		if (winner < 21) return "The winner must reach at least 21 points.";
+		if (winner === 21 && loser >= 20) return "A game ending at 21 points must be won by at least 2 points (e.g. 21-19, not 21-20).";
+		if (winner > 21 && winner < 30 && winner - loser !== 2) return `A game extending past 21 points must be won by exactly 2 points (e.g. ${winner}-${winner - 2}).`;
+		if (winner > 30) return "A badminton game cannot exceed 30 points.";
+		if (winner === 30 && loser < 28) return "A game ending at 30 points must have a closer score (e.g., 30-28 or 30-29).";
+		if (score1 === score2) return "A match cannot end in a tie.";
+		return null;
+	};
 
-            const idempotencyKey = `${payload.team1[0]}-${opponentId}-${Date.now()}`;
+	const validationError = validateScore(team1Score, team2Score);
 
-            await apiFetch('/api/matches', {
-                method: 'POST',
-                headers: {
-                    'Idempotency-Key': idempotencyKey
-                },
-                body: JSON.stringify(payload)
-            });
-            onClose();
-            alert("Match score reported successfully! Waiting for opponent to confirm.");
-        } catch (error) {
-            console.error("Failed to report match", error);
-            alert("Failed to report match: " + error.message);
-        } finally {
-            setLoading(false);
-        }
-    };
+	const handleSubmit = async () => {
+		if (validationError) return;
+		setLoading(true);
+		try {
+			const payload = {
+				type: "singles",
+				team1: [],
+				team2: [opponentId],
+				team1Score,
+				team2Score,
+			};
 
-    const handleIncrement = (setter, current) => {
-        if (current < 30) setter(current + 1);
-    };
+			const userStr = localStorage.getItem("user");
+			if (userStr) {
+				const user = JSON.parse(userStr);
+				payload.team1 = [user.id || user._id];
+			}
 
-    const handleDecrement = (setter, current) => {
-        if (current > 0) setter(current - 1);
-    };
+			const idempotencyKey = `${payload.team1[0]}-${opponentId}-${Date.now()}`;
 
-    return (
-        <Dialog open={open} onClose={onClose} disableRestoreFocus aria-labelledby="report-match-dialog-title" fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 4 } }}>
-            <DialogTitle id="report-match-dialog-title" sx={{ fontWeight: '900', textAlign: 'center', pt: 4, fontSize: '1.5rem' }}>Report Match Score</DialogTitle>
-            <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, px: { xs: 2, sm: 4 } }}>
-                <Typography color="text.primary" textAlign="center" sx={{ mb: 2 }}>
-                    Did you play a match against <strong>{opponent?.name || "Player"}</strong>? 
-                    Enter the final score below. They will need to confirm it.
-                </Typography>
-                
-                <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 2, py: 2 }}>
-                    <ScoreAdjuster 
-                        label="Your Score" 
-                        score={team1Score} 
-                        setScore={setTeam1Score} 
-                        isWinner={team1Score > team2Score && !validationError}
-                        handleIncrement={handleIncrement}
-                        handleDecrement={handleDecrement}
-                    />
-                    <Typography variant="h5" fontWeight="bold" color="text.primary">VS</Typography>
-                    <ScoreAdjuster 
-                        label="Opponent" 
-                        score={team2Score} 
-                        setScore={setTeam2Score} 
-                        isWinner={team2Score > team1Score && !validationError} 
-                        handleIncrement={handleIncrement}
-                        handleDecrement={handleDecrement}
-                    />
-                </Box>
+			await apiFetch("/api/matches", {
+				method: "POST",
+				headers: {
+					"Idempotency-Key": idempotencyKey,
+				},
+				body: JSON.stringify(payload),
+			});
+			onClose();
+			alert("Match score reported. Waiting for your opponent to confirm.");
+		} catch (error) {
+			console.error("Failed to report match", error);
+			alert("Failed to report match: " + error.message);
+		} finally {
+			setLoading(false);
+		}
+	};
 
-                <Box sx={{ minHeight: '60px' }}>
-                    {validationError && (
-                        <Alert severity="warning" sx={{ borderRadius: 2 }}>
-                            {validationError}
-                        </Alert>
-                    )}
-                </Box>
+	const handleIncrement = (setter, current) => {
+		if (current < 30) setter(current + 1);
+	};
 
-            </DialogContent>
-            <DialogActions sx={{ p: 4, pt: 0, justifyContent: 'center', gap: 2 }}>
-                <Button onClick={onClose} color="inherit" sx={{ fontWeight: 'bold', borderRadius: 2, px: 3, py: 1 }}>
-                    Cancel
-                </Button>
-                <Button 
-                    variant="contained" 
-                    color="primary" 
-                    onClick={handleSubmit} 
-                    disabled={loading || !!validationError}
-                    sx={{ fontWeight: 'bold', borderRadius: 2, px: 4, py: 1, boxShadow: 2 }}
-                >
-                    {loading ? "Submitting..." : "Submit Score"}
-                </Button>
-            </DialogActions>
-        </Dialog>
-    );
+	const handleDecrement = (setter, current) => {
+		if (current > 0) setter(current - 1);
+	};
+
+	return (
+		<Dialog
+			open={open}
+			onClose={onClose}
+			disableRestoreFocus
+			aria-labelledby="report-match-dialog-title"
+			fullWidth
+			maxWidth="sm"
+			fullScreen={fullScreen}
+		>
+			<DialogTitle
+				id="report-match-dialog-title"
+				sx={{
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "space-between",
+					gap: 1,
+				}}
+			>
+				<span>Report Match Score</span>
+				<IconButton
+					aria-label="Close"
+					onClick={onClose}
+					edge="end"
+					sx={{ color: "text.secondary" }}
+				>
+					<CloseIcon fontSize="small" />
+				</IconButton>
+			</DialogTitle>
+			<DialogContent>
+				<Stack spacing={2}>
+					<Typography variant="body2" color="text.secondary">
+						Enter the final score against <strong>{opponent?.name || "Player"}</strong>. They will need to confirm it.
+					</Typography>
+
+					<Box
+						sx={{
+							display: "flex",
+							flexDirection: { xs: "column", sm: "row" },
+							justifyContent: "center",
+							alignItems: "stretch",
+							gap: 2,
+							py: 1,
+						}}
+					>
+						<ScoreAdjuster
+							label="Your Score"
+							score={team1Score}
+							setScore={setTeam1Score}
+							isWinner={team1Score > team2Score && !validationError}
+							handleIncrement={handleIncrement}
+							handleDecrement={handleDecrement}
+						/>
+						<Typography
+							variant="subtitle2"
+							color="text.secondary"
+							sx={{ alignSelf: "center", textAlign: "center" }}
+						>
+							VS
+						</Typography>
+						<ScoreAdjuster
+							label="Opponent"
+							score={team2Score}
+							setScore={setTeam2Score}
+							isWinner={team2Score > team1Score && !validationError}
+							handleIncrement={handleIncrement}
+							handleDecrement={handleDecrement}
+						/>
+					</Box>
+
+					{validationError && (
+						<Alert severity="warning">
+							{validationError}
+						</Alert>
+					)}
+				</Stack>
+			</DialogContent>
+			<DialogActions>
+				<Button onClick={onClose} color="inherit">
+					Cancel
+				</Button>
+				<Button
+					variant="contained"
+					color="primary"
+					onClick={handleSubmit}
+					disabled={loading || !!validationError}
+				>
+					{loading ? "Submitting..." : "Submit Score"}
+				</Button>
+			</DialogActions>
+		</Dialog>
+	);
 }

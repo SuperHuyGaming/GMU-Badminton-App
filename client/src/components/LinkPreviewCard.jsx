@@ -1,7 +1,9 @@
 // client/src/components/LinkPreviewCard.jsx
 import { useState } from "react";
 import PropTypes from "prop-types";
-import { Box, Paper, Typography, IconButton, Tooltip, Chip } from "@mui/material";
+import { Box, Paper, Typography, IconButton, Tooltip } from "@mui/material";
+import LanguageOutlinedIcon from "@mui/icons-material/LanguageOutlined";
+import CloseIcon from "@mui/icons-material/Close";
 
 export default function LinkPreviewCard({
 	preview,
@@ -19,13 +21,17 @@ export default function LinkPreviewCard({
 	const title = preview.title || preview.domain || url;
 	const description = preview.description || "";
 	const image = preview.image || preview.imageUrl || "";
-	const domain = preview.domain || (url ? (() => {
-		try {
-			return new URL(url).hostname;
-		} catch {
-			return "";
-		}
-	})() : "");
+	const domain =
+		preview.domain ||
+		(url
+			? (() => {
+					try {
+						return new URL(url).hostname;
+					} catch {
+						return "";
+					}
+				})()
+			: "");
 	const siteName = preview.siteName || domain;
 
 	const handleCardClick = () => {
@@ -56,16 +62,19 @@ export default function LinkPreviewCard({
 				minWidth: 0,
 				maxWidth: "100%",
 				flexDirection: { xs: "column", sm: compact ? "column" : "row" },
-				borderRadius: 2.5,
+				borderRadius: 1.5,
 				overflow: "hidden",
 				cursor: "pointer",
 				bgcolor: "background.paper",
-				border: "1px solid",
+				border: 1,
 				borderColor: "divider",
-				transition: "all 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
+				transition: (theme) =>
+					theme.transitions.create(["transform", "box-shadow", "border-color"], {
+						duration: 150,
+					}),
 				"&:hover": {
 					transform: "translateY(-2px)",
-					boxShadow: "0 8px 24px rgba(0,0,0,0.08)",
+					boxShadow: 3,
 					borderColor: "primary.main",
 					"& .link-preview-title": {
 						color: "primary.main",
@@ -80,11 +89,10 @@ export default function LinkPreviewCard({
 					sx={{
 						width: { xs: "100%", sm: compact ? "100%" : 160 },
 						height: { xs: 140, sm: compact ? 120 : "auto" },
-						minHeight: { sm: compact ? 120 : 120 },
+						minHeight: { sm: 120 },
 						flexShrink: 0,
 						bgcolor: "action.hover",
 						overflow: "hidden",
-						position: "relative",
 					}}
 				>
 					<Box
@@ -98,10 +106,6 @@ export default function LinkPreviewCard({
 							height: "100%",
 							objectFit: "cover",
 							display: "block",
-							transition: "transform 0.3s ease",
-							"&:hover": {
-								transform: "scale(1.03)",
-							},
 						}}
 					/>
 				</Box>
@@ -109,93 +113,53 @@ export default function LinkPreviewCard({
 				<Box
 					data-testid="link-preview-fallback-icon"
 					sx={{
-						width: { xs: "100%", sm: compact ? "100%" : 90 },
-						height: { xs: 70, sm: compact ? 70 : "auto" },
-						minHeight: { sm: 90 },
+						width: { xs: "100%", sm: compact ? "100%" : 96 },
+						height: { xs: 72, sm: compact ? 72 : "auto" },
+						minHeight: { sm: 96 },
 						flexShrink: 0,
 						bgcolor: "action.hover",
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "center",
+						display: "grid",
+						placeItems: "center",
 						color: "text.secondary",
 					}}
 				>
-					<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-						<circle cx="12" cy="12" r="10" />
-						<line x1="2" y1="12" x2="22" y2="12" />
-						<path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-					</svg>
+					<LanguageOutlinedIcon fontSize="medium" aria-hidden="true" />
 				</Box>
 			)}
 
 			{/* Content Details */}
 			<Box
 				sx={{
-					p: 1.75,
+					p: 2,
 					flex: 1,
 					display: "flex",
 					flexDirection: "column",
 					justifyContent: "center",
 					minWidth: 0,
+					gap: 0.5,
 				}}
 			>
-				{/* Domain & Source badge */}
-				<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5, minWidth: 0, flexWrap: "wrap" }}>
-					{domain && (
-						<Chip
-							label={domain}
-							size="small"
-							data-testid="link-preview-domain"
-							sx={{
-								maxWidth: "100%",
-								height: 20,
-								fontSize: "0.7rem",
-								fontWeight: 700,
-								textTransform: "lowercase",
-								bgcolor: "action.hover",
-								color: "text.secondary",
-							}}
-						/>
-					)}
-					{siteName && siteName !== domain && (
-						<Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.72rem" }}>
-							{siteName}
-						</Typography>
-					)}
-				</Box>
-
-				{/* Title */}
+				{/* 1-line Title */}
 				<Typography
 					variant="subtitle2"
+					noWrap
 					className="link-preview-title"
 					data-testid="link-preview-title"
 					sx={{
-						fontWeight: 700,
-						fontSize: "0.92rem",
-						lineHeight: 1.3,
-						mb: 0.5,
 						color: "text.primary",
-						overflowWrap: "anywhere",
-						wordBreak: "break-word",
-						display: "-webkit-box",
-						WebkitLineClamp: 2,
-						WebkitBoxOrient: "vertical",
-						overflow: "hidden",
-						transition: "color 0.2s ease",
+						pr: onDismiss ? 4 : 0,
 					}}
 				>
 					{title}
 				</Typography>
 
-				{/* Description */}
+				{/* 2-line Description */}
 				{description && (
 					<Typography
 						variant="body2"
 						data-testid="link-preview-description"
 						color="text.secondary"
 						sx={{
-							fontSize: "0.82rem",
-							lineHeight: 1.4,
 							overflowWrap: "anywhere",
 							wordBreak: "break-word",
 							display: "-webkit-box",
@@ -207,11 +171,33 @@ export default function LinkPreviewCard({
 						{description}
 					</Typography>
 				)}
+
+				{/* Caption Domain */}
+				{(domain || siteName) && (
+					<Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0, mt: 0.25 }}>
+						{domain && (
+							<Typography
+								variant="caption"
+								color="text.secondary"
+								noWrap
+								data-testid="link-preview-domain"
+								sx={{ textTransform: "lowercase" }}
+							>
+								{domain}
+							</Typography>
+						)}
+						{siteName && siteName !== domain && (
+							<Typography variant="caption" color="text.secondary" noWrap>
+								· {siteName}
+							</Typography>
+						)}
+					</Box>
+				)}
 			</Box>
 
 			{/* Dismiss Button (if editing/composing) */}
 			{onDismiss && (
-				<Tooltip title="Remove preview" arrow>
+				<Tooltip title="Remove preview">
 					<IconButton
 						size="small"
 						aria-label="Remove link preview"
@@ -222,17 +208,16 @@ export default function LinkPreviewCard({
 						}}
 						sx={{
 							position: "absolute",
-							top: 6,
-							right: 6,
+							top: 8,
+							right: 8,
 							bgcolor: "background.paper",
-							boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
+							border: 1,
+							borderColor: "divider",
+							boxShadow: 1,
 							"&:hover": { bgcolor: "action.hover" },
 						}}
 					>
-						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-							<line x1="18" y1="6" x2="6" y2="18" />
-							<line x1="6" y1="6" x2="18" y2="18" />
-						</svg>
+						<CloseIcon fontSize="small" />
 					</IconButton>
 				</Tooltip>
 			)}

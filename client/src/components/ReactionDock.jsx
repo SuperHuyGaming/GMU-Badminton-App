@@ -1,8 +1,7 @@
 // client/src/components/ReactionDock.jsx
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useMemo } from "react";
 import PropTypes from "prop-types";
 import { Box, Paper, IconButton, Tooltip, Typography } from "@mui/material";
-import { motion } from "framer-motion";
 
 const DEFAULT_REACTIONS = [
 	{ emoji: "👍", label: "Like", tooltip: "Like" },
@@ -12,6 +11,30 @@ const DEFAULT_REACTIONS = [
 	{ emoji: "👏", label: "Clap", tooltip: "Clap" },
 	{ emoji: "🏸", label: "Shuttle", tooltip: "Shuttle" },
 ];
+
+const getReactionThemeColor = (item) => {
+	const key = (item?.label || "").toLowerCase();
+	if (item?.emoji === "👍" || key === "like") return "primary.main";
+	if (item?.emoji === "❤️" || item?.emoji === "😡" || key === "love" || key === "angry") {
+		return "error.main";
+	}
+	if (
+		item?.emoji === "🔥" ||
+		item?.emoji === "😂" ||
+		item?.emoji === "😮" ||
+		item?.emoji === "🎉" ||
+		item?.emoji === "👏" ||
+		key === "fire" ||
+		key === "haha" ||
+		key === "wow" ||
+		key === "celebrate" ||
+		key === "clap"
+	) {
+		return "warning.main";
+	}
+	if (item?.emoji === "😢" || key === "sad") return "info.main";
+	return "primary.main";
+};
 
 export default function ReactionDock({
 	reactions = [],
@@ -25,12 +48,6 @@ export default function ReactionDock({
 	"data-testid": testId = "reaction-dock",
 	...rest
 }) {
-	const [activeEmoji, setActiveEmoji] = useState(null);
-	const activeTimerRef = useRef(null);
-
-	// Clear any pending pop-animation reset when the dock unmounts
-	useEffect(() => () => clearTimeout(activeTimerRef.current), []);
-
 	// Calculate counts per emoji
 	const counts = useMemo(() => {
 		const map = {};
@@ -57,9 +74,6 @@ export default function ReactionDock({
 	}, [reactions, items]);
 
 	const handleEmojiClick = (emoji) => {
-		setActiveEmoji(emoji);
-		clearTimeout(activeTimerRef.current);
-		activeTimerRef.current = setTimeout(() => setActiveEmoji(null), 300);
 		if (onReact) {
 			onReact(emoji);
 		}
@@ -67,7 +81,6 @@ export default function ReactionDock({
 
 	return (
 		<Paper
-			elevation={3}
 			role="toolbar"
 			aria-label="Reactions"
 			data-testid={testId}
@@ -76,92 +89,76 @@ export default function ReactionDock({
 			sx={{
 				display: "inline-flex",
 				alignItems: "center",
-				gap: compact ? 0.5 : 1,
-				p: compact ? "4px 8px" : "6px 12px",
-				borderRadius: 6,
-				bgcolor: (theme) =>
-					theme.palette.mode === "dark"
-						? "rgba(30, 30, 30, 0.95)"
-						: "rgba(255, 255, 255, 0.95)",
-				backdropFilter: "blur(8px)",
-				border: "1px solid",
+				flexWrap: "wrap",
+				gap: compact ? 0.5 : 0.75,
+				py: compact ? 0.5 : 0.75,
+				px: compact ? 1 : 1.5,
+				borderRadius: 3,
+				bgcolor: "background.paper",
+				border: 1,
 				borderColor: "divider",
-				boxShadow: "0 4px 16px rgba(0,0,0,0.12)",
+				boxShadow: 4,
 				...sx,
 			}}
 		>
 			{items.map((item) => {
 				const isSelected = userReaction === item.emoji;
 				const count = counts[item.emoji] || 0;
-				const isBouncing = activeEmoji === item.emoji;
+				const activeColor = getReactionThemeColor(item);
 
 				return (
-					<Tooltip key={item.emoji} title={item.tooltip || item.label} arrow placement="top">
-						<motion.div
-							whileHover={{ scale: 1.25, y: -4, transition: { type: "spring", stiffness: 450 } }}
-							whileTap={{ scale: 0.88 }}
-							animate={isBouncing ? { scale: [1, 1.4, 1] } : {}}
-							transition={{ duration: 0.3 }}
-							style={{ display: "inline-flex" }}
+					<Tooltip key={item.emoji} title={item.tooltip || item.label} placement="top">
+						<IconButton
+							aria-label={`React with ${item.label}`}
+							aria-pressed={isSelected}
+							data-testid={`reaction-btn-${item.label.toLowerCase()}`}
+							onClick={(e) => {
+								e.stopPropagation();
+								handleEmojiClick(item.emoji);
+							}}
+							sx={{
+								display: "inline-flex",
+								alignItems: "center",
+								gap: 0.5,
+								minWidth: compact ? 36 : 40,
+								minHeight: compact ? 36 : 40,
+								px: compact ? 0.75 : 1,
+								py: compact ? 0.5 : 0.75,
+								borderRadius: 2.5,
+								bgcolor: isSelected ? "action.selected" : "transparent",
+								border: 1,
+								borderColor: isSelected ? activeColor : "transparent",
+								"&:hover": {
+									bgcolor: "action.hover",
+								},
+							}}
 						>
-							<IconButton
-								aria-label={`React with ${item.label}`}
-								aria-pressed={isSelected}
-								data-testid={`reaction-btn-${item.label.toLowerCase()}`}
-								onClick={(e) => {
-									e.stopPropagation();
-									handleEmojiClick(item.emoji);
-								}}
+							<Box
+								component="span"
 								sx={{
-									display: "inline-flex",
-									alignItems: "center",
-									gap: 0.5,
-									p: compact ? "4px 6px" : "6px 8px",
-									borderRadius: 4,
-									bgcolor: isSelected
-										? (theme) =>
-												theme.palette.mode === "dark"
-													? "rgba(25, 118, 210, 0.25)"
-													: "rgba(25, 118, 210, 0.12)"
-										: "transparent",
-									border: isSelected ? "1px solid" : "1px solid transparent",
-									borderColor: isSelected ? "primary.main" : "transparent",
-									"&:hover": {
-										bgcolor: (theme) =>
-											theme.palette.mode === "dark"
-												? "rgba(255, 255, 255, 0.1)"
-												: "rgba(0, 0, 0, 0.05)",
-									},
+									fontSize: compact ? "1.125rem" : "1.25rem",
+									lineHeight: 1,
+									display: "inline-block",
+									userSelect: "none",
 								}}
 							>
-								<Box
-									component="span"
+								{item.emoji}
+							</Box>
+							{showCounts && count > 0 && (
+								<Typography
+									variant="caption"
+									data-testid={`reaction-count-${item.label.toLowerCase()}`}
 									sx={{
-										fontSize: compact ? "1.15rem" : "1.35rem",
+										fontWeight: 600,
+										color: isSelected ? activeColor : "text.secondary",
 										lineHeight: 1,
-										display: "inline-block",
-										userSelect: "none",
+										minWidth: 10,
 									}}
 								>
-									{item.emoji}
-								</Box>
-								{showCounts && count > 0 && (
-									<Typography
-										variant="caption"
-										data-testid={`reaction-count-${item.label.toLowerCase()}`}
-										sx={{
-											fontSize: "0.75rem",
-											fontWeight: 700,
-											color: isSelected ? "primary.main" : "text.secondary",
-											lineHeight: 1,
-											minWidth: 10,
-										}}
-									>
-										{count}
-									</Typography>
-								)}
-							</IconButton>
-						</motion.div>
+									{count}
+								</Typography>
+							)}
+						</IconButton>
 					</Tooltip>
 				);
 			})}
@@ -180,8 +177,9 @@ ReactionDock.propTypes = {
 			emoji: PropTypes.string.isRequired,
 			label: PropTypes.string.isRequired,
 			tooltip: PropTypes.string,
-		})
+		}),
 	),
 	className: PropTypes.string,
 	sx: PropTypes.object,
+	"data-testid": PropTypes.string,
 };

@@ -1,24 +1,38 @@
 // client/src/components/comments/ReplyBubble.jsx
-// eslint-disable-next-line no-unused-vars
-import React from "react";
 import { useState } from "react";
+import PropTypes from "prop-types";
 import {
 	Box,
 	Typography,
 	Button,
-	TextField,
+	OutlinedInput,
 	Avatar,
 	IconButton,
 	Menu,
 	MenuItem,
+	ListItemIcon,
 	Chip,
 	Tooltip,
 } from "@mui/material";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import DeleteOutlineOutlinedIcon from "@mui/icons-material/DeleteOutlineOutlined";
+import FlagOutlinedIcon from "@mui/icons-material/FlagOutlined";
+import ThumbUpAltIcon from "@mui/icons-material/ThumbUpAlt";
 import { useNavigate } from "react-router-dom";
-import { MoreVertIcon } from "../Icons";
 import apiFetch from "../../utils/api";
 import { toast } from "react-hot-toast";
 import { ensureOk, errorMessage } from "../postRequest";
+
+const actionButtonSx = {
+	minWidth: 0,
+	minHeight: 28,
+	px: 0.75,
+	py: 0.25,
+	fontSize: "0.75rem",
+	fontWeight: 600,
+	lineHeight: 1.4,
+};
 
 export default function ReplyBubble({
 	reply,
@@ -41,6 +55,7 @@ export default function ReplyBubble({
 	const [editContent, setEditContent] = useState(reply.content);
 
 	const closeMenu = () => setMenuAnchor(null);
+	const isLiked = Boolean(reply.likedBy?.includes(currentUser?.id));
 
 	const handleSaveEdit = async () => {
 		if (!editContent.trim()) return;
@@ -58,11 +73,11 @@ export default function ReplyBubble({
 
 			await ensureOk(res, "Couldn't save your edit. Please try again.");
 			const data = await res.json();
-			if (!data.title && !data._id)
-				toast("Your edit has been sent for review.", { icon: "ℹ️" });
+			if (!data.title && !data._id) {
+				toast("Your edit has been sent for review.");
+			}
 			setIsEditing(false);
 		} catch (err) {
-			// Keep the editor open with the typed text so nothing is lost.
 			toast.error(errorMessage(err, "Couldn't save your edit. Please try again."));
 		}
 	};
@@ -74,29 +89,29 @@ export default function ReplyBubble({
 			sx={{
 				position: "relative",
 				display: "flex",
-				mt: 1,
-				ml: { xs: 3.5, sm: 5 },
-				pl: 1,
-				p: 0.5,
+				gap: 1,
+				alignItems: "flex-start",
+				py: 0.5,
 			}}
 		>
-			{/* Curved connector branch line */}
+			{/* Subtle branch guide line */}
 			<Box
 				aria-hidden="true"
 				data-testid="curved-connector-line"
 				sx={{
 					position: "absolute",
-					left: { xs: -14, sm: -18 },
-					top: -4,
-					width: { xs: 14, sm: 18 },
-					height: 22,
-					borderLeft: "2px solid",
-					borderBottom: "2px solid",
+					left: -13,
+					top: 0,
+					width: 12,
+					height: 18,
+					borderLeft: 1,
+					borderBottom: 1,
 					borderColor: "divider",
-					borderBottomLeftRadius: "12px",
+					borderBottomLeftRadius: 8,
 					pointerEvents: "none",
 				}}
 			/>
+
 			<Avatar
 				src={reply.authorPic}
 				alt={reply.authorName || "Reply author"}
@@ -111,10 +126,10 @@ export default function ReplyBubble({
 					}
 				}}
 				sx={{
-					width: 24,
-					height: 24,
-					fontSize: "0.7rem",
-					mr: 1,
+					width: 28,
+					height: 28,
+					fontSize: "0.75rem",
+					flexShrink: 0,
 					...clickableStyle,
 				}}
 			>
@@ -125,13 +140,12 @@ export default function ReplyBubble({
 				<Box
 					sx={{
 						position: "relative",
-						backgroundColor: "action.hover",
-						py: 0.8,
+						bgcolor: "action.hover",
+						py: 0.75,
 						px: 1.5,
-						borderRadius: "16px",
+						borderRadius: 1.5,
 						display: "inline-block",
 						maxWidth: "100%",
-						boxShadow: "0 1px 2px rgba(0,0,0,0.04)",
 					}}
 				>
 					<Box
@@ -139,14 +153,13 @@ export default function ReplyBubble({
 							display: "flex",
 							justifyContent: "space-between",
 							alignItems: "center",
+							gap: 1,
 						}}
 					>
 						<Typography
 							role="link"
 							tabIndex={0}
-							onClick={() =>
-								navigate(`/profile/${reply.authorId}`)
-							}
+							onClick={() => navigate(`/profile/${reply.authorId}`)}
 							onKeyDown={(e) => {
 								if (e.key === "Enter" || e.key === " ") {
 									e.preventDefault();
@@ -154,8 +167,7 @@ export default function ReplyBubble({
 								}
 							}}
 							variant="subtitle2"
-							fontWeight="bold"
-							sx={{ fontSize: "0.8rem", ...clickableStyle }}
+							sx={{ color: "text.primary", ...clickableStyle }}
 						>
 							{reply.authorName}
 							{String(reply.authorId) === String(postAuthorId) && (
@@ -164,12 +176,11 @@ export default function ReplyBubble({
 									size="small"
 									sx={{
 										height: 16,
-										fontSize: "0.6rem",
-										fontWeight: "900",
+										fontSize: "0.625rem",
+										fontWeight: 700,
 										bgcolor: "primary.main",
 										color: "primary.contrastText",
-										borderRadius: "4px",
-										px: 0.2,
+										borderRadius: 0.75,
 										ml: 0.5,
 									}}
 								/>
@@ -180,12 +191,11 @@ export default function ReplyBubble({
 									size="small"
 									sx={{
 										height: 16,
-										fontSize: "0.6rem",
-										fontWeight: "bold",
+										fontSize: "0.625rem",
+										fontWeight: 600,
 										bgcolor: "secondary.main",
 										color: "secondary.contrastText",
-										borderRadius: "4px",
-										px: 0.2,
+										borderRadius: 0.75,
 										ml: 0.5,
 									}}
 								/>
@@ -196,12 +206,11 @@ export default function ReplyBubble({
 									size="small"
 									sx={{
 										height: 16,
-										fontSize: "0.6rem",
-										fontWeight: "bold",
+										fontSize: "0.625rem",
+										fontWeight: 600,
 										bgcolor: "info.main",
 										color: "info.contrastText",
-										borderRadius: "4px",
-										px: 0.2,
+										borderRadius: 0.75,
 										ml: 0.5,
 									}}
 								/>
@@ -209,16 +218,15 @@ export default function ReplyBubble({
 							{reply.isEdited && (
 								<Tooltip
 									title={`Edited on ${formatTime ? formatTime(reply.editedAt || reply.updatedAt || reply.timestamp) : "recently"}`}
-									arrow
 									placement="top"
 								>
 									<Typography
 										component="span"
+										variant="caption"
 										data-testid="reply-edited-badge"
 										sx={{
-											fontWeight: "normal",
+											fontWeight: 400,
 											fontStyle: "italic",
-											fontSize: "0.7rem",
 											color: "text.secondary",
 											ml: 0.75,
 											cursor: "pointer",
@@ -235,21 +243,20 @@ export default function ReplyBubble({
 								aria-label="Reply options"
 								size="small"
 								onClick={(e) => setMenuAnchor(e.currentTarget)}
-								sx={{ p: 0.2, ml: 1, color: "text.primary" }}
+								sx={{ p: 0.5, color: "text.secondary" }}
 							>
-								<MoreVertIcon />
+								<MoreVertIcon fontSize="small" />
 							</IconButton>
 						)}
 					</Box>
 
 					{isEditing ? (
-						<Box sx={{ mt: 1, minWidth: "200px" }}>
-							<TextField
+						<Box sx={{ mt: 1, minWidth: 200 }}>
+							<OutlinedInput
 								fullWidth
 								size="small"
 								multiline
-								aria-label="Edit reply"
-								inputProps={{ 'aria-label': 'Edit reply' }}
+								inputProps={{ "aria-label": "Edit reply" }}
 								value={editContent}
 								onChange={(e) => setEditContent(e.target.value)}
 								sx={{
@@ -259,26 +266,10 @@ export default function ReplyBubble({
 								}}
 							/>
 							<Box sx={{ display: "flex", gap: 1 }}>
-								<Button
-									size="small"
-									variant="contained"
-									onClick={handleSaveEdit}
-									sx={{
-										textTransform: "none",
-										borderRadius: 2,
-									}}
-								>
+								<Button size="small" variant="contained" onClick={handleSaveEdit}>
 									Save
 								</Button>
-								<Button
-									size="small"
-									variant="outlined"
-									onClick={() => setIsEditing(false)}
-									sx={{
-										textTransform: "none",
-										borderRadius: 2,
-									}}
-								>
+								<Button size="small" variant="outlined" onClick={() => setIsEditing(false)}>
 									Cancel
 								</Button>
 							</Box>
@@ -292,55 +283,50 @@ export default function ReplyBubble({
 							role="button"
 							tabIndex={0}
 							aria-label="View users who liked this reply"
-							onClick={(e) =>
-								openLikes(
-									e,
-									"Reply Likes",
-									reply.likedByDetails,
-								)
-							}
+							onClick={(e) => openLikes(e, "Reply Likes", reply.likedByDetails)}
 							onKeyDown={(e) => {
 								if (e.key === "Enter" || e.key === " ") {
 									e.preventDefault();
-									openLikes(
-										e,
-										"Reply Likes",
-										reply.likedByDetails,
-									);
+									openLikes(e, "Reply Likes", reply.likedByDetails);
 								}
 							}}
 							sx={{
 								position: "absolute",
-								bottom: -8,
-								right: -8,
+								bottom: -10,
+								right: -6,
 								bgcolor: "background.paper",
-								borderRadius: 10,
-								px: 0.6,
-								py: 0.2,
+								border: 1,
+								borderColor: "divider",
+								borderRadius: 3,
+								px: 0.75,
+								py: 0.25,
 								display: "flex",
 								alignItems: "center",
 								gap: 0.5,
-								boxShadow: "0 1px 4px rgba(0,0,0,0.15)",
+								boxShadow: 1,
 								cursor: "pointer",
-								"&:active": { transform: "scale(0.95)" },
 							}}
 						>
-							<Avatar
+							<Box
+								aria-hidden="true"
 								sx={{
-									width: 14,
-									height: 14,
+									width: 16,
+									height: 16,
+									borderRadius: "50%",
 									bgcolor: "primary.main",
-									fontSize: "0.5rem",
+									color: "primary.contrastText",
+									display: "grid",
+									placeItems: "center",
 								}}
 							>
-								👍
-							</Avatar>
+								<ThumbUpAltIcon sx={{ fontSize: 10 }} />
+							</Box>
 							<Typography
 								variant="caption"
 								sx={{
-									fontSize: "0.7rem",
 									color: "text.primary",
-									fontWeight: "bold",
+									fontWeight: 600,
+									lineHeight: 1,
 								}}
 							>
 								{reply.likedBy.length}
@@ -353,9 +339,6 @@ export default function ReplyBubble({
 					anchorEl={menuAnchor}
 					open={Boolean(menuAnchor)}
 					onClose={closeMenu}
-					slotProps={{
-						paper: { elevation: 2, sx: { borderRadius: 2 } },
-					}}
 				>
 					{currentUser?.id === reply.authorId && (
 						<MenuItem
@@ -363,9 +346,11 @@ export default function ReplyBubble({
 								setIsEditing(true);
 								closeMenu();
 							}}
-							sx={{ fontSize: "0.875rem", fontWeight: "bold" }}
 						>
-							✎ Edit
+							<ListItemIcon>
+								<EditOutlinedIcon fontSize="small" />
+							</ListItemIcon>
+							Edit
 						</MenuItem>
 					)}
 					{(currentUser?.id === reply.authorId || currentUser?.role === "admin") && (
@@ -374,13 +359,12 @@ export default function ReplyBubble({
 								promptDelete();
 								closeMenu();
 							}}
-							sx={{
-								fontSize: "0.875rem",
-								color: "error.main",
-								fontWeight: "bold",
-							}}
+							sx={{ color: "error.main" }}
 						>
-							🗑 Delete
+							<ListItemIcon sx={{ color: "inherit" }}>
+								<DeleteOutlineOutlinedIcon fontSize="small" />
+							</ListItemIcon>
+							Delete
 						</MenuItem>
 					)}
 					{currentUser && currentUser.id !== reply.authorId && (
@@ -388,80 +372,59 @@ export default function ReplyBubble({
 							onClick={async () => {
 								closeMenu();
 								try {
-									const res = await apiFetch(`/api/forum/${localPostId}/comments/${commentId}/replies/${reply._id}/report`, {
-										method: "POST",
-										body: JSON.stringify({ reason: "Inappropriate or Offensive" }),
-									});
+									const res = await apiFetch(
+										`/api/forum/${localPostId}/comments/${commentId}/replies/${reply._id}/report`,
+										{
+											method: "POST",
+											body: JSON.stringify({ reason: "Inappropriate or Offensive" }),
+										},
+									);
 									await ensureOk(res, "Failed to report reply.");
 									toast.success("Reply reported. Thank you for keeping our community safe.");
 								} catch (err) {
 									toast.error(errorMessage(err, "Failed to report reply."));
 								}
 							}}
-							sx={{
-								fontSize: "0.875rem",
-								color: "error.main",
-								fontWeight: "bold",
-							}}
+							sx={{ color: "error.main" }}
 						>
-							🚩 Report Reply
+							<ListItemIcon sx={{ color: "inherit" }}>
+								<FlagOutlinedIcon fontSize="small" />
+							</ListItemIcon>
+							Report reply
 						</MenuItem>
 					)}
 				</Menu>
 
-				<Box sx={{ display: "flex", gap: 2, ml: 1, mt: 0.5 }}>
-					<Typography
-						role="button"
-						tabIndex={0}
-						variant="caption"
+				<Box sx={{ display: "flex", alignItems: "center", gap: 0.75, ml: 0.5, mt: 0.5, flexWrap: "wrap" }}>
+					<Button
+						size="small"
+						variant="text"
 						onClick={() =>
 							handleToggleLike(
 								`/api/forum/${localPostId}/comments/${commentId}/replies/${reply._id}/like`,
 								reply._id,
 							)
 						}
-						onKeyDown={(e) => {
-							if (e.key === "Enter" || e.key === " ") {
-								e.preventDefault();
-								handleToggleLike(
-									`/api/forum/${localPostId}/comments/${commentId}/replies/${reply._id}/like`,
-									reply._id,
-								);
-							}
-						}}
 						sx={{
-							cursor: "pointer",
-							fontWeight: "bold",
-							color: reply.likedBy?.includes(currentUser?.id)
-								? "primary.main"
-								: "text.primary",
-							"&:active": { transform: "scale(0.9)" },
+							...actionButtonSx,
+							color: isLiked ? "primary.main" : "text.secondary",
 						}}
 					>
 						Like
-					</Typography>
-					<Typography
-						role="button"
-						tabIndex={0}
-						variant="caption"
+					</Button>
+					<Button
+						size="small"
+						variant="text"
+						aria-label={`Reply to ${reply.authorName || "reply"}`}
 						onClick={onReply}
-						onKeyDown={(e) => {
-							if (e.key === "Enter" || e.key === " ") {
-								e.preventDefault();
-								onReply();
-							}
-						}}
 						sx={{
-							cursor: "pointer",
-							fontWeight: "bold",
-							color: "text.primary",
-							"&:active": { transform: "scale(0.9)" },
+							...actionButtonSx,
+							color: "text.secondary",
 						}}
 					>
 						Reply
-					</Typography>
-					{/* Fixed: Adding timestamp back in for replies */}
-					<Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+					</Button>
+					<Typography variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
 						{formatTime(reply.timestamp)}
 					</Typography>
 				</Box>
@@ -469,3 +432,19 @@ export default function ReplyBubble({
 		</Box>
 	);
 }
+
+ReplyBubble.propTypes = {
+	reply: PropTypes.object.isRequired,
+	commentId: PropTypes.string,
+	localPostId: PropTypes.string,
+	postAuthorId: PropTypes.string,
+	currentUser: PropTypes.object,
+	highlightId: PropTypes.string,
+	openLikes: PropTypes.func,
+	handleToggleLike: PropTypes.func,
+	formatTime: PropTypes.func,
+	renderContentWithTags: PropTypes.func,
+	clickableStyle: PropTypes.object,
+	promptDelete: PropTypes.func,
+	onReply: PropTypes.func,
+};

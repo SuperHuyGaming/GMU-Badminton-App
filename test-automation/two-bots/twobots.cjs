@@ -170,7 +170,7 @@ async function signUpUI(page, u) {
 	return ok;
 }
 async function onboardingUI(page, u) {
-	const welcome = page.getByText("Welcome to Mason Badminton Connect!");
+	const welcome = page.getByText("Set up your profile");
 	if (!(await visible(welcome, 8000))) skip("onboarding wizard did not appear");
 	await page.getByRole("button", { name: "Next" }).click();
 	await page.getByRole("textbox", { name: "Short Bio" }).fill(`I am ${u.name}, a test bot.`);
@@ -228,7 +228,7 @@ async function createPost(page, { content, title, privacy, rsvpSlots }) {
 	await dlg.getByRole("textbox", { name: /What's on your mind/ }).fill(content);
 	if (privacy) await pickOption(page, dlg.getByRole("combobox", { name: "Post privacy" }), privacy);
 	if (rsvpSlots) {
-		await pickOption(page, dlg.getByRole("combobox", { name: "Post category" }), /Find Players/);
+		await pickOption(page, dlg.getByRole("combobox", { name: "Post category" }), /Find players/i);
 		await dlg.getByRole("button", { name: "+ Add Details" }).click();
 		const slots = dlg.getByText("Slots Needed").locator("xpath=..").getByRole("combobox");
 		await pickOption(page, slots, `${rsvpSlots} Players`);
@@ -479,7 +479,7 @@ async function cardMenu(page, text, itemName) {
 
 		const PF = T("Alice FRIENDS-ONLY post (Bob is not a friend yet)");
 		await step("friends_only_post_hidden_from_non_friend", async () => {
-			await createPost(A, { content: PF, privacy: /Friends Only/ });
+			await createPost(A, { content: PF, privacy: /Friends only/i });
 			if (!(await visible(card(A, PF), 8000))) fail("Alice cannot see her own friends-only post");
 			await sleep(2500);
 			const live = await B.getByText(PF).count() + (await B.getByRole("button", { name: "Load new posts" }).count());
@@ -546,7 +546,7 @@ async function cardMenu(page, text, itemName) {
 		const PM = T("Alice ONLY-ME private note");
 		await step("only_me_post_hidden_from_friend", async () => {
 			await gotoCommunity(A);
-			await createPost(A, { content: PM, privacy: /Only Me/ });
+			await createPost(A, { content: PM, privacy: /Only me/i });
 			if (!(await visible(card(A, PM), 8000))) fail("Alice cannot see her own Only-Me post");
 			await sleep(2500);
 			const live = (await B.getByText(PM).count());

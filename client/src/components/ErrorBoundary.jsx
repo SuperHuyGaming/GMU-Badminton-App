@@ -1,10 +1,9 @@
 // client/src/components/ErrorBoundary.jsx
 import React from 'react';
 import PropTypes from 'prop-types';
-import { Box, Typography, Button, Paper, Stack } from '@mui/material';
-import RestartAltIcon from '@mui/icons-material/RestartAlt';
-import BugReportIcon from '@mui/icons-material/BugReport';
-import HomeIcon from '@mui/icons-material/Home';
+import { Box, Typography, Button, Stack } from '@mui/material';
+import { alpha } from '@mui/material/styles';
+import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import { useFeedback } from '../context/FeedbackContext';
 
 class ErrorBoundaryInner extends React.Component {
@@ -26,10 +25,12 @@ class ErrorBoundaryInner extends React.Component {
         console.error('[ErrorBoundary] Caught render exception:', error, errorInfo);
     }
 
-    handleReset = () => {
+    handleReload = () => {
         this.setState({ hasError: false, error: null, errorInfo: null });
         if (typeof this.props.onReset === 'function') {
             this.props.onReset();
+        } else if (typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
+            window.location.reload();
         }
     };
 
@@ -64,6 +65,8 @@ class ErrorBoundaryInner extends React.Component {
                 return this.props.fallback;
             }
 
+            const showDevDetails = Boolean(import.meta.env.DEV && this.state.error);
+
             return (
                 <Box
                     sx={{
@@ -71,110 +74,126 @@ class ErrorBoundaryInner extends React.Component {
                         justifyContent: 'center',
                         alignItems: 'center',
                         minHeight: '50vh',
-                        p: { xs: 2, sm: 4 },
+                        py: 4,
+                        px: 2,
                     }}
                 >
-                    <Paper
-                        elevation={0}
+                    <Box
                         sx={{
-                            p: { xs: 3, sm: 5 },
-                            maxWidth: 560,
-                            width: '100%',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
                             textAlign: 'center',
-                            borderRadius: 4,
-                            border: '1px solid',
+                            py: 6,
+                            px: 3,
+                            maxWidth: 480,
+                            width: '100%',
+                            borderRadius: 1.5,
+                            border: 1,
                             borderColor: 'divider',
                             bgcolor: 'background.paper',
-                            boxShadow: '0 8px 32px rgba(0,0,0,0.06)',
                         }}
                     >
                         <Box
+                            role="img"
+                            aria-label="Error"
                             sx={{
-                                width: 56,
-                                height: 56,
+                                width: 48,
+                                height: 48,
                                 borderRadius: '50%',
-                                bgcolor: 'error.lighter',
+                                display: 'grid',
+                                placeItems: 'center',
+                                bgcolor: (theme) => alpha(theme.palette.error.main, 0.1),
                                 color: 'error.main',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                mx: 'auto',
-                                mb: 2.5,
+                                mb: 2,
                             }}
                         >
-                            <BugReportIcon sx={{ fontSize: 32 }} />
+                            <ErrorOutlineOutlinedIcon fontSize="medium" />
                         </Box>
 
-                        <Typography
-                            variant="h5"
-                            fontWeight={800}
-                            gutterBottom
-                            sx={{ letterSpacing: '-0.3px', color: 'text.primary' }}
-                        >
+                        <Typography variant="h6" component="p" sx={{ color: 'text.primary' }}>
                             Something went wrong
                         </Typography>
 
-                        <Typography
-                            variant="body2"
-                            color="text.secondary"
-                            sx={{ mb: 3.5, lineHeight: 1.6 }}
-                        >
-                            An unexpected issue occurred while rendering this page. You can try refreshing
-                            the view or report this issue directly to our team.
+                        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5, maxWidth: 400 }}>
+                            This section ran into an unexpected problem. Reload the page or return home.
                         </Typography>
 
                         <Stack
-                            direction={{ xs: 'column', sm: 'row' }}
-                            spacing={1.5}
-                            justifyContent="center"
+                            direction="row"
+                            spacing={1}
+                            useFlexGap
+                            sx={{ mt: 2.5, flexWrap: 'wrap', justifyContent: 'center' }}
                         >
                             <Button
                                 variant="contained"
                                 color="primary"
-                                startIcon={<RestartAltIcon />}
-                                onClick={this.handleReset}
-                                sx={{
-                                    borderRadius: 2.5,
-                                    fontWeight: 700,
-                                    textTransform: 'none',
-                                    px: 2.5,
-                                }}
+                                onClick={this.handleReload}
+                                sx={{ minHeight: 40 }}
                             >
-                                Try again
+                                Reload page
                             </Button>
 
                             <Button
                                 variant="outlined"
+                                href="/"
+                                sx={{ minHeight: 40 }}
+                            >
+                                Go home
+                            </Button>
+                        </Stack>
+
+                        {this.props.feedback?.openFeedbackModal && (
+                            <Button
+                                variant="text"
+                                size="small"
                                 color="inherit"
-                                startIcon={<BugReportIcon />}
                                 onClick={this.handleReport}
-                                sx={{
-                                    borderRadius: 2.5,
-                                    fontWeight: 600,
-                                    textTransform: 'none',
-                                    px: 2,
-                                    borderColor: 'divider',
-                                }}
+                                sx={{ mt: 1.5, color: 'text.secondary' }}
                             >
                                 Report issue
                             </Button>
+                        )}
 
-                            <Button
-                                variant="text"
-                                color="inherit"
-                                startIcon={<HomeIcon />}
-                                href="/"
+                        {showDevDetails && (
+                            <Box
+                                component="details"
                                 sx={{
-                                    borderRadius: 2.5,
-                                    fontWeight: 600,
-                                    textTransform: 'none',
-                                    px: 1.5,
+                                    mt: 2.5,
+                                    width: '100%',
+                                    textAlign: 'left',
+                                    p: 1.5,
+                                    borderRadius: 1,
+                                    bgcolor: 'action.hover',
+                                    border: 1,
+                                    borderColor: 'divider',
                                 }}
                             >
-                                Return Home
-                            </Button>
-                        </Stack>
-                    </Paper>
+                                <Typography
+                                    component="summary"
+                                    variant="caption"
+                                    sx={{ cursor: 'pointer', color: 'text.secondary', fontWeight: 600 }}
+                                >
+                                    Developer details
+                                </Typography>
+                                <Typography
+                                    component="pre"
+                                    variant="caption"
+                                    sx={{
+                                        mt: 1,
+                                        mb: 0,
+                                        whiteSpace: 'pre-wrap',
+                                        wordBreak: 'break-word',
+                                        fontFamily: 'monospace',
+                                        color: 'text.secondary',
+                                    }}
+                                >
+                                    {this.state.error?.message || String(this.state.error)}
+                                    {this.state.errorInfo?.componentStack ? `\n${this.state.errorInfo.componentStack}` : ''}
+                                </Typography>
+                            </Box>
+                        )}
+                    </Box>
                 </Box>
             );
         }

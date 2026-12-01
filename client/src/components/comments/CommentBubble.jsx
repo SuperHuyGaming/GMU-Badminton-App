@@ -1,25 +1,39 @@
 // client/src/components/comments/CommentBubble.jsx
-// eslint-disable-next-line no-unused-vars
-import React from "react";
 import { useState } from "react";
+import PropTypes from "prop-types";
 import {
 	Box,
 	Typography,
 	Button,
-	TextField,
+	OutlinedInput,
 	Avatar,
 	IconButton,
 	Menu,
 	MenuItem,
+	ListItemIcon,
 	Chip,
 	Tooltip,
 } from "@mui/material";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import DeleteOutlineOutlinedIcon from "@mui/icons-material/DeleteOutlineOutlined";
+import FlagOutlinedIcon from "@mui/icons-material/FlagOutlined";
+import ThumbUpAltIcon from "@mui/icons-material/ThumbUpAlt";
 import { useNavigate } from "react-router-dom";
-import { MoreVertIcon } from "../Icons";
 import apiFetch from "../../utils/api";
 import { toast } from "react-hot-toast";
 import { ensureOk, errorMessage } from "../postRequest";
 import MemberHoverCard from "../MemberHoverCard";
+
+const actionButtonSx = {
+	minWidth: 0,
+	minHeight: 28,
+	px: 0.75,
+	py: 0.25,
+	fontSize: "0.75rem",
+	fontWeight: 600,
+	lineHeight: 1.4,
+};
 
 export default function CommentBubble({
 	comment,
@@ -40,6 +54,7 @@ export default function CommentBubble({
 	const [editContent, setEditContent] = useState(comment.content);
 
 	const closeMenu = () => setMenuAnchor(null);
+	const isLiked = Boolean(comment.likedBy?.includes(currentUser?.id));
 
 	const handleSaveEdit = async () => {
 		if (!editContent.trim()) return;
@@ -57,53 +72,60 @@ export default function CommentBubble({
 
 			await ensureOk(res, "Couldn't save your edit. Please try again.");
 			const data = await res.json();
-			if (!data.title && !data._id)
-				toast("Your edit has been sent for review.", { icon: "ℹ️" });
+			if (!data.title && !data._id) {
+				toast("Your edit has been sent for review.");
+			}
 			setIsEditing(false);
 		} catch (err) {
-			// Keep the editor open with the typed text so nothing is lost.
 			toast.error(errorMessage(err, "Couldn't save your edit. Please try again."));
 		}
 	};
 
 	return (
-		<Box sx={{ display: "flex", gap: 1 }}>
-			<MemberHoverCard userId={comment.authorId || ''} user={{ _id: comment.authorId, name: comment.authorName, profilePic: comment.authorPic }}>
-			<Avatar
-				src={comment.authorPic}
-				alt={comment.authorName || "Comment author"}
-				role="link"
-				tabIndex={0}
-				aria-label={`View ${comment.authorName || "author"}'s profile`}
-				onClick={() => navigate(`/profile/${comment.authorId}`)}
-				onKeyDown={(e) => {
-					if (e.key === "Enter" || e.key === " ") {
-						e.preventDefault();
-						navigate(`/profile/${comment.authorId}`);
-					}
-				}}
-				sx={{
-					width: 32,
-					height: 32,
-					fontSize: "0.9rem",
-					...clickableStyle,
+		<Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+			<MemberHoverCard
+				userId={comment.authorId || ""}
+				user={{
+					_id: comment.authorId,
+					name: comment.authorName,
+					profilePic: comment.authorPic,
 				}}
 			>
-				{!comment.authorPic && comment.authorName?.charAt(0)}
-			</Avatar>
+				<Avatar
+					src={comment.authorPic}
+					alt={comment.authorName || "Comment author"}
+					role="link"
+					tabIndex={0}
+					aria-label={`View ${comment.authorName || "author"}'s profile`}
+					onClick={() => navigate(`/profile/${comment.authorId}`)}
+					onKeyDown={(e) => {
+						if (e.key === "Enter" || e.key === " ") {
+							e.preventDefault();
+							navigate(`/profile/${comment.authorId}`);
+						}
+					}}
+					sx={{
+						width: 32,
+						height: 32,
+						fontSize: "0.875rem",
+						flexShrink: 0,
+						...clickableStyle,
+					}}
+				>
+					{!comment.authorPic && comment.authorName?.charAt(0)}
+				</Avatar>
 			</MemberHoverCard>
 
 			<Box sx={{ flexGrow: 1, minWidth: 0 }}>
 				<Box
 					sx={{
 						position: "relative",
-						backgroundColor: "action.hover",
+						bgcolor: "action.hover",
 						py: 1,
-						px: 1.75,
-						borderRadius: "18px",
+						px: 1.5,
+						borderRadius: 1.5,
 						display: "inline-block",
 						maxWidth: "100%",
-						boxShadow: "0 1px 2px rgba(0,0,0,0.04)",
 					}}
 				>
 					<Box
@@ -111,14 +133,13 @@ export default function CommentBubble({
 							display: "flex",
 							justifyContent: "space-between",
 							alignItems: "center",
+							gap: 1,
 						}}
 					>
 						<Typography
 							role="link"
 							tabIndex={0}
-							onClick={() =>
-								navigate(`/profile/${comment.authorId}`)
-							}
+							onClick={() => navigate(`/profile/${comment.authorId}`)}
 							onKeyDown={(e) => {
 								if (e.key === "Enter" || e.key === " ") {
 									e.preventDefault();
@@ -126,8 +147,7 @@ export default function CommentBubble({
 								}
 							}}
 							variant="subtitle2"
-							fontWeight="bold"
-							sx={{ lineHeight: 1, ...clickableStyle }}
+							sx={{ color: "text.primary", ...clickableStyle }}
 						>
 							{comment.authorName}
 							{String(comment.authorId) === String(postAuthorId) && (
@@ -136,12 +156,11 @@ export default function CommentBubble({
 									size="small"
 									sx={{
 										height: 18,
-										fontSize: "0.62rem",
-										fontWeight: "900",
+										fontSize: "0.6875rem",
+										fontWeight: 700,
 										bgcolor: "primary.main",
 										color: "primary.contrastText",
-										borderRadius: "4px",
-										px: 0.2,
+										borderRadius: 0.75,
 										ml: 0.75,
 									}}
 								/>
@@ -152,12 +171,11 @@ export default function CommentBubble({
 									size="small"
 									sx={{
 										height: 18,
-										fontSize: "0.62rem",
-										fontWeight: "bold",
+										fontSize: "0.6875rem",
+										fontWeight: 600,
 										bgcolor: "secondary.main",
 										color: "secondary.contrastText",
-										borderRadius: "4px",
-										px: 0.2,
+										borderRadius: 0.75,
 										ml: 0.5,
 									}}
 								/>
@@ -168,12 +186,11 @@ export default function CommentBubble({
 									size="small"
 									sx={{
 										height: 18,
-										fontSize: "0.62rem",
-										fontWeight: "bold",
+										fontSize: "0.6875rem",
+										fontWeight: 600,
 										bgcolor: "info.main",
 										color: "info.contrastText",
-										borderRadius: "4px",
-										px: 0.2,
+										borderRadius: 0.75,
 										ml: 0.5,
 									}}
 								/>
@@ -181,16 +198,15 @@ export default function CommentBubble({
 							{comment.isEdited && (
 								<Tooltip
 									title={`Edited on ${formatTime ? formatTime(comment.editedAt || comment.updatedAt || comment.timestamp) : "recently"}`}
-									arrow
 									placement="top"
 								>
 									<Typography
 										component="span"
+										variant="caption"
 										data-testid="comment-edited-badge"
 										sx={{
-											fontWeight: "normal",
+											fontWeight: 400,
 											fontStyle: "italic",
-											fontSize: "0.75rem",
 											color: "text.secondary",
 											ml: 0.75,
 											cursor: "pointer",
@@ -203,26 +219,24 @@ export default function CommentBubble({
 						</Typography>
 
 						{Boolean(currentUser) && (
-
 							<IconButton
 								aria-label="Comment options"
 								size="small"
 								onClick={(e) => setMenuAnchor(e.currentTarget)}
-								sx={{ p: 0.2, ml: 1, color: "text.primary" }}
+								sx={{ p: 0.5, color: "text.secondary" }}
 							>
-								<MoreVertIcon />
+								<MoreVertIcon fontSize="small" />
 							</IconButton>
 						)}
 					</Box>
 
 					{isEditing ? (
-						<Box sx={{ mt: 1, minWidth: "200px" }}>
-							<TextField
+						<Box sx={{ mt: 1, minWidth: 200 }}>
+							<OutlinedInput
 								fullWidth
 								size="small"
 								multiline
-								aria-label="Edit comment"
-								inputProps={{ 'aria-label': 'Edit comment' }}
+								inputProps={{ "aria-label": "Edit comment" }}
 								value={editContent}
 								onChange={(e) => setEditContent(e.target.value)}
 								sx={{
@@ -232,26 +246,10 @@ export default function CommentBubble({
 								}}
 							/>
 							<Box sx={{ display: "flex", gap: 1 }}>
-								<Button
-									size="small"
-									variant="contained"
-									onClick={handleSaveEdit}
-									sx={{
-										textTransform: "none",
-										borderRadius: 2,
-									}}
-								>
+								<Button size="small" variant="contained" onClick={handleSaveEdit}>
 									Save
 								</Button>
-								<Button
-									size="small"
-									variant="outlined"
-									onClick={() => setIsEditing(false)}
-									sx={{
-										textTransform: "none",
-										borderRadius: 2,
-									}}
-								>
+								<Button size="small" variant="outlined" onClick={() => setIsEditing(false)}>
 									Cancel
 								</Button>
 							</Box>
@@ -265,55 +263,50 @@ export default function CommentBubble({
 							role="button"
 							tabIndex={0}
 							aria-label="View users who liked this comment"
-							onClick={(e) =>
-								openLikes(
-									e,
-									"Comment Likes",
-									comment.likedByDetails,
-								)
-							}
+							onClick={(e) => openLikes(e, "Comment Likes", comment.likedByDetails)}
 							onKeyDown={(e) => {
 								if (e.key === "Enter" || e.key === " ") {
 									e.preventDefault();
-									openLikes(
-										e,
-										"Comment Likes",
-										comment.likedByDetails,
-									);
+									openLikes(e, "Comment Likes", comment.likedByDetails);
 								}
 							}}
 							sx={{
 								position: "absolute",
-								bottom: -8,
-								right: -8,
+								bottom: -10,
+								right: -6,
 								bgcolor: "background.paper",
-								borderRadius: 10,
-								px: 0.6,
-								py: 0.2,
+								border: 1,
+								borderColor: "divider",
+								borderRadius: 3,
+								px: 0.75,
+								py: 0.25,
 								display: "flex",
 								alignItems: "center",
 								gap: 0.5,
-								boxShadow: "0 1px 4px rgba(0,0,0,0.15)",
+								boxShadow: 1,
 								cursor: "pointer",
-								"&:active": { transform: "scale(0.95)" },
 							}}
 						>
-							<Avatar
+							<Box
+								aria-hidden="true"
 								sx={{
-									width: 14,
-									height: 14,
+									width: 16,
+									height: 16,
+									borderRadius: "50%",
 									bgcolor: "primary.main",
-									fontSize: "0.5rem",
+									color: "primary.contrastText",
+									display: "grid",
+									placeItems: "center",
 								}}
 							>
-								👍
-							</Avatar>
+								<ThumbUpAltIcon sx={{ fontSize: 10 }} />
+							</Box>
 							<Typography
 								variant="caption"
 								sx={{
-									fontSize: "0.7rem",
 									color: "text.primary",
-									fontWeight: "bold",
+									fontWeight: 600,
+									lineHeight: 1,
 								}}
 							>
 								{comment.likedBy.length}
@@ -326,9 +319,6 @@ export default function CommentBubble({
 					anchorEl={menuAnchor}
 					open={Boolean(menuAnchor)}
 					onClose={closeMenu}
-					slotProps={{
-						paper: { elevation: 2, sx: { borderRadius: 2 } },
-					}}
 				>
 					{currentUser?.id === comment.authorId && (
 						<MenuItem
@@ -336,9 +326,11 @@ export default function CommentBubble({
 								setIsEditing(true);
 								closeMenu();
 							}}
-							sx={{ fontSize: "0.875rem", fontWeight: "bold" }}
 						>
-							✎ Edit
+							<ListItemIcon>
+								<EditOutlinedIcon fontSize="small" />
+							</ListItemIcon>
+							Edit
 						</MenuItem>
 					)}
 					{(currentUser?.id === comment.authorId || currentUser?.role === "admin") && (
@@ -347,13 +339,12 @@ export default function CommentBubble({
 								promptDelete();
 								closeMenu();
 							}}
-							sx={{
-								fontSize: "0.875rem",
-								color: "error.main",
-								fontWeight: "bold",
-							}}
+							sx={{ color: "error.main" }}
 						>
-							🗑 Delete
+							<ListItemIcon sx={{ color: "inherit" }}>
+								<DeleteOutlineOutlinedIcon fontSize="small" />
+							</ListItemIcon>
+							Delete
 						</MenuItem>
 					)}
 					{currentUser && currentUser.id !== comment.authorId && (
@@ -361,79 +352,59 @@ export default function CommentBubble({
 							onClick={async () => {
 								closeMenu();
 								try {
-									const res = await apiFetch(`/api/forum/${localPostId}/comments/${comment._id}/report`, {
-										method: "POST",
-										body: JSON.stringify({ reason: "Inappropriate or Offensive" }),
-									});
+									const res = await apiFetch(
+										`/api/forum/${localPostId}/comments/${comment._id}/report`,
+										{
+											method: "POST",
+											body: JSON.stringify({ reason: "Inappropriate or Offensive" }),
+										},
+									);
 									await ensureOk(res, "Failed to report comment.");
 									toast.success("Comment reported. Thank you for keeping our community safe.");
 								} catch (err) {
 									toast.error(errorMessage(err, "Failed to report comment."));
 								}
 							}}
-							sx={{
-								fontSize: "0.875rem",
-								color: "error.main",
-								fontWeight: "bold",
-							}}
+							sx={{ color: "error.main" }}
 						>
-							🚩 Report Comment
+							<ListItemIcon sx={{ color: "inherit" }}>
+								<FlagOutlinedIcon fontSize="small" />
+							</ListItemIcon>
+							Report comment
 						</MenuItem>
 					)}
 				</Menu>
 
-				<Box sx={{ display: "flex", gap: 2, ml: 1, mt: 0.5 }}>
-					<Typography
-						role="button"
-						tabIndex={0}
-						variant="caption"
+				<Box sx={{ display: "flex", alignItems: "center", gap: 0.75, ml: 0.5, mt: 0.5, flexWrap: "wrap" }}>
+					<Button
+						size="small"
+						variant="text"
 						onClick={() =>
 							handleToggleLike(
 								`/api/forum/${localPostId}/comments/${comment._id}/like`,
 								comment._id,
 							)
 						}
-						onKeyDown={(e) => {
-							if (e.key === "Enter" || e.key === " ") {
-								e.preventDefault();
-								handleToggleLike(
-									`/api/forum/${localPostId}/comments/${comment._id}/like`,
-									comment._id,
-								);
-							}
-						}}
 						sx={{
-							cursor: "pointer",
-							fontWeight: "bold",
-							color: comment.likedBy?.includes(currentUser?.id)
-								? "primary.main"
-								: "text.primary",
-							"&:active": { transform: "scale(0.9)" },
+							...actionButtonSx,
+							color: isLiked ? "primary.main" : "text.secondary",
 						}}
 					>
 						Like
-					</Typography>
-					<Typography
-						role="button"
-						tabIndex={0}
-						variant="caption"
+					</Button>
+					<Button
+						size="small"
+						variant="text"
+						aria-label={`Reply to ${comment.authorName || "comment"}`}
 						onClick={onReply}
-						onKeyDown={(e) => {
-							if (e.key === "Enter" || e.key === " ") {
-								e.preventDefault();
-								onReply();
-							}
-						}}
 						sx={{
-							cursor: "pointer",
-							fontWeight: "bold",
-							color: "text.primary",
-							"&:active": { transform: "scale(0.9)" },
+							...actionButtonSx,
+							color: "text.secondary",
 						}}
 					>
 						Reply
-					</Typography>
-					<Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+					</Button>
+					<Typography variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
 						{formatTime(comment.timestamp)}
 					</Typography>
 				</Box>
@@ -441,3 +412,17 @@ export default function CommentBubble({
 		</Box>
 	);
 }
+
+CommentBubble.propTypes = {
+	comment: PropTypes.object.isRequired,
+	localPostId: PropTypes.string,
+	postAuthorId: PropTypes.string,
+	currentUser: PropTypes.object,
+	openLikes: PropTypes.func,
+	handleToggleLike: PropTypes.func,
+	formatTime: PropTypes.func,
+	renderContentWithTags: PropTypes.func,
+	clickableStyle: PropTypes.object,
+	promptDelete: PropTypes.func,
+	onReply: PropTypes.func,
+};
