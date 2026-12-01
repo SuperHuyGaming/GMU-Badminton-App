@@ -109,8 +109,9 @@ describe('Personal Dashboard Page Component (Phase 1)', () => {
             </BrowserRouter>
         );
 
-        expect(screen.getByText(/Welcome back, Patriot Player!/i)).toBeInTheDocument();
-        expect(screen.getByText('Advanced')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
+        expect(screen.getByText(/Patriot Player/i)).toBeInTheDocument();
+        expect(screen.getByText(/Advanced/)).toBeInTheDocument();
         expect(screen.getByText(/George Mason University/i)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Log Match/i })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Find Players/i })).toBeInTheDocument();
@@ -124,7 +125,7 @@ describe('Personal Dashboard Page Component (Phase 1)', () => {
             </BrowserRouter>
         );
 
-        expect(screen.getByText(/REAL-TIME COURT STATUS/i)).toBeInTheDocument();
+        expect(screen.getByText(/Court status/i)).toBeInTheDocument();
         expect(screen.getByText(/RAC Linn Gym Court B/i)).toBeInTheDocument();
         expect(screen.getByText(/Estimated Court Availability/i)).toBeInTheDocument();
     });
@@ -136,7 +137,7 @@ describe('Personal Dashboard Page Component (Phase 1)', () => {
             </BrowserRouter>
         );
 
-        expect(screen.getByText(/Player Rating & Tier Progression/i)).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Your rating' })).toBeInTheDocument();
         expect(screen.getByText('1420')).toBeInTheDocument(); // Singles Elo
         expect(screen.getByText('1350')).toBeInTheDocument(); // Doubles Elo
         expect(screen.getByText(/Career Record: 14W - 6L/i)).toBeInTheDocument();
@@ -168,7 +169,7 @@ describe('Personal Dashboard Page Component (Phase 1)', () => {
         await waitFor(() => {
             expect(screen.getByText(/vs Alex Smash/i)).toBeInTheDocument();
             expect(screen.getByText('21 - 17')).toBeInTheDocument();
-            expect(screen.getByText('VICTORY')).toBeInTheDocument();
+            expect(screen.getByText('Won')).toBeInTheDocument();
         });
     });
 
@@ -202,9 +203,9 @@ describe('Personal Dashboard Page Component (Phase 1)', () => {
 
         await waitFor(() => {
             expect(screen.getByText(/vs Future Rival/i)).toBeInTheDocument();
-            expect(screen.getByText('UPCOMING')).toBeInTheDocument();
+            expect(screen.getByText('Upcoming')).toBeInTheDocument();
         });
-        expect(screen.queryByText('DEFEAT')).not.toBeInTheDocument();
+        expect(screen.queryByText('Lost')).not.toBeInTheDocument();
         expect(screen.queryByText(/undefined - undefined/)).not.toBeInTheDocument();
     });
 
@@ -220,7 +221,7 @@ describe('Personal Dashboard Page Component (Phase 1)', () => {
         });
 
         // Admin publish form
-        const input = screen.getByPlaceholderText(/Share tournament notices, court closures/i);
+        const input = screen.getByLabelText(/Post a club announcement/i);
         fireEvent.change(input, { target: { value: 'New open drop-in hours added for Saturday!' } });
 
         const publishBtn = screen.getByRole('button', { name: /Publish Announcement/i });
