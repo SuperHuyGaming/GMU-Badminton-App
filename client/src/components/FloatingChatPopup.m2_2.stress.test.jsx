@@ -327,7 +327,7 @@ describe('Milestone 2 Challenger 2 Empirical Stress Suite: FloatingChatPopup.jsx
     });
 
     describe('4. Desktop Layout Invariants & Responsive Boundaries', () => {
-        it('enforces desktop layout geometry (328px width, 420px height, 16px radius, indexed right offset)', () => {
+        it('enforces desktop layout geometry (328px width, 420px height, 12px radius, indexed right offset)', () => {
             [0, 1, 2].forEach(index => {
                 const { unmount } = render(
                     <FloatingChatPopup
@@ -348,7 +348,7 @@ describe('Milestone 2 Challenger 2 Empirical Stress Suite: FloatingChatPopup.jsx
                 expect(cs.height).toBe('420px');
                 expect(cs.bottom).toBe('0px');
                 expect(cs.right).toBe(`${index * 340 + 72}px`);
-                expect(cs.borderRadius).toBe('16px 16px 0 0');
+                expect(cs.borderRadius).toBe('12px 12px 0 0');
 
                 // 4-sided borders
                 expect(cs.borderTopStyle).toBe('solid');

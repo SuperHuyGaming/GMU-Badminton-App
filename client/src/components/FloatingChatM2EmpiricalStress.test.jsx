@@ -69,7 +69,7 @@ describe('Milestone 2 Empirical Stress Suite: Mobile Bottom Sheet & Floating Cha
             isMinimized: false
         };
 
-        it('empirically verifies 100vw edge-to-edge geometry, 20px top radius, and flush side/bottom borders on mobile', () => {
+        it('empirically verifies 100vw edge-to-edge geometry, 12px top radius, and flush side/bottom borders on mobile', () => {
             render(
                 <FloatingChatPopup
                     chat={partner}
@@ -95,8 +95,8 @@ describe('Milestone 2 Empirical Stress Suite: Mobile Bottom Sheet & Floating Cha
             expect(cs.borderLeftStyle).toBe('none');
             expect(cs.borderRightStyle).toBe('none');
             expect(cs.borderBottomStyle).toBe('none');
-            expect(cs.borderRadius).toBe('20px 20px 0 0');
-            expect(cs.boxShadow).toContain('rgba(0, 0, 0, 0.28)');
+            expect(cs.borderRadius).toBe('12px 12px 0 0');
+            expect(cs.boxShadow).not.toBe('none');
         });
 
         it('empirically verifies drag handle pill affordance and click/keyboard minimize action on mobile', () => {
@@ -430,7 +430,7 @@ describe('Milestone 2 Empirical Stress Suite: Mobile Bottom Sheet & Floating Cha
             isMinimized: false
         };
 
-        it('empirically verifies desktop popup geometry: 328px width, 16px top radius, 4-sided borders, and indexed right offsets', () => {
+        it('empirically verifies desktop popup geometry: 328px width, 12px top radius, 4-sided borders, and indexed right offsets', () => {
             const offsets = [0, 1, 2];
 
             offsets.forEach(index => {
@@ -459,8 +459,8 @@ describe('Milestone 2 Empirical Stress Suite: Mobile Bottom Sheet & Floating Cha
                 const expectedRight = `${index * 340 + 72}px`;
                 expect(computed.right).toBe(expectedRight);
 
-                // Radius invariant: 16px 16px 0 0
-                expect(computed.borderRadius).toBe('16px 16px 0 0');
+                // Radius invariant: 12px 12px 0 0
+                expect(computed.borderRadius).toBe('12px 12px 0 0');
 
                 // 4-sided border invariant on desktop
                 expect(computed.borderTopStyle).toBe('solid');

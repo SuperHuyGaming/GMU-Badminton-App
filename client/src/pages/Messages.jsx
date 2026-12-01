@@ -1,19 +1,32 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 // eslint-disable-next-line no-unused-vars
 import React, { useState, useEffect, useRef, Fragment, useMemo } from "react";
-import { 
-	Container, Box, Typography, Paper, List, ListItemButton, 
-	ListItemAvatar, ListItemText, Avatar, TextField, IconButton,
-	Divider, Badge, CircularProgress, Dialog, DialogContent,
-	DialogActions, Button, Chip, Drawer, Tooltip, useTheme, useMediaQuery
+import {
+	Box, Typography, Paper, List, ListItemButton,
+	ListItemAvatar, ListItemText, Avatar, TextField, OutlinedInput,
+	InputAdornment, IconButton, Divider, Badge, CircularProgress,
+	Dialog, DialogContent, DialogActions, Button, Chip, Drawer,
+	Tooltip, useTheme, useMediaQuery
 } from "@mui/material";
-import { motion, AnimatePresence } from "framer-motion";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import SearchIcon from "@mui/icons-material/Search";
+import SendIcon from "@mui/icons-material/Send";
+import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
+import ThumbUpOutlinedIcon from "@mui/icons-material/ThumbUpOutlined";
+import FlagOutlinedIcon from "@mui/icons-material/FlagOutlined";
+import CloseIcon from "@mui/icons-material/Close";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import SportsTennisOutlinedIcon from "@mui/icons-material/SportsTennisOutlined";
 import { useAuth } from "../context/AuthContext";
 import apiFetch from "../utils/api";
 import socket from "../utils/socket";
 import { getOptimizedAvatar } from "../utils/image";
 import { idOf, mergeMessage, markChatVisible, notifyChatRead } from "../utils/chatState";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
+import PageHeader from "../components/layout/PageHeader";
+import EmptyState from "../components/EmptyState";
+import { layout } from "../theme";
 
 const formatTime = (dateString) => {
 	if (!dateString) return "";
@@ -74,31 +87,6 @@ const isImageUrl = (url) => {
 	);
 };
 
-const slideVariants = {
-	enter: (direction) => ({
-		x: direction > 0 ? "100%" : "-100%",
-		opacity: 0,
-	}),
-	center: {
-		x: 0,
-		opacity: 1,
-		transition: {
-			type: "tween",
-			ease: "easeInOut",
-			duration: 0.22,
-		},
-	},
-	exit: (direction) => ({
-		x: direction > 0 ? "-100%" : "100%",
-		opacity: 0,
-		transition: {
-			type: "tween",
-			ease: "easeInOut",
-			duration: 0.22,
-		},
-	}),
-};
-
 const Messages = () => {
 	const { user } = useAuth();
 	const location = useLocation();
@@ -106,7 +94,6 @@ const Messages = () => {
 	const theme = useTheme();
 	const isMobile = useMediaQuery(theme.breakpoints.down("md"));
 
-	const [navDirection, setNavDirection] = useState(1);
 	const [inboxFilter, setInboxFilter] = useState("all");
 	const [recentChats, setRecentChats] = useState([]);
 	const [activeChat, setActiveChat] = useState(() => {
@@ -185,7 +172,6 @@ const Messages = () => {
 	}, [recentChats, inboxFilter, activeChat]);
 
 	const handleSelectConversation = (partner) => {
-		setNavDirection(1);
 		setActiveChat(partner);
 		setSearchQuery("");
 		setSearchResults([]);
@@ -196,7 +182,6 @@ const Messages = () => {
 	};
 
 	const handleBackToInbox = () => {
-		setNavDirection(-1);
 		setActiveChat(null);
 		navigate("/messages");
 	};
@@ -207,7 +192,6 @@ const Messages = () => {
 			const searchParams = new URLSearchParams(window.location.search);
 			const userIdParam = searchParams.get("userId");
 			if (!userIdParam) {
-				setNavDirection(-1);
 				setActiveChat(null);
 			}
 		};
@@ -224,7 +208,6 @@ const Messages = () => {
 		if (targetId && user) {
 			const currentChatId = idOf(activeChat);
 			if (currentChatId !== targetId) {
-				setNavDirection(1);
 				const found = (recentChats || []).find(c => idOf(c.friend) === targetId)?.friend
 					|| (friends || []).find(f => idOf(f) === targetId);
 
@@ -247,7 +230,6 @@ const Messages = () => {
 			}
 		} else if (!targetId) {
 			if (isMobile && activeChat) {
-				setNavDirection(-1);
 				setActiveChat(null);
 			}
 		}
@@ -674,40 +656,38 @@ const Messages = () => {
 	};
 
 	const renderSidebar = () => (
-		<Box sx={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", bgcolor: "background.paper" }}>
-			<Box sx={{ p: 2.5, bgcolor: "transparent", color: "text.primary", borderBottom: "1px solid", borderColor: "divider" }}>
-				<Typography variant="h6" fontWeight="bold">Messages</Typography>
-			</Box>
-			<Box sx={{ p: 1.5, borderBottom: "1px solid", borderColor: "divider" }}>
+		<Box sx={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", bgcolor: "background.paper", minWidth: 0 }}>
+			<Box sx={{ px: 2, pt: 2, pb: 1.5, borderBottom: "1px solid", borderColor: "divider", flexShrink: 0 }}>
+				<Typography variant="h6" color="text.primary">Messages</Typography>
 				<TextField
 					fullWidth
 					size="small"
 					placeholder="Search users..."
 					aria-label="Search users"
-					slotProps={{ htmlInput: { 'aria-label': 'Search users' } }}
+					slotProps={{
+						htmlInput: { "aria-label": "Search users" },
+						input: {
+							startAdornment: (
+								<InputAdornment position="start">
+									<SearchIcon fontSize="small" color="action" />
+								</InputAdornment>
+							),
+						},
+					}}
 					value={searchQuery}
 					onChange={handleSearch}
-					sx={{ "& .MuiOutlinedInput-root": { borderRadius: 5, bgcolor: 'background.default' } }}
+					sx={{ mt: 1.5 }}
 				/>
 			</Box>
 
 			{/* Active Now Carousel: collapses gracefully when 0 online or during search */}
 			{!searchQuery && onlineFriends.length > 0 && (
-				<Box sx={{ px: 2, pt: 1.5, pb: 1, borderBottom: "1px solid", borderColor: "divider" }}>
+				<Box sx={{ px: 2, py: 1.5, borderBottom: "1px solid", borderColor: "divider", flexShrink: 0 }}>
 					<Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
-						<Typography
-							variant="caption"
-							sx={{
-								fontWeight: 700,
-								color: "text.secondary",
-								textTransform: "uppercase",
-								letterSpacing: "0.04em",
-								fontSize: "0.68rem"
-							}}
-						>
+						<Typography variant="overline" sx={{ color: "text.secondary" }}>
 							Active Now
 						</Typography>
-						<Typography variant="caption" sx={{ fontSize: "0.68rem", color: "success.main", fontWeight: 700 }}>
+						<Typography variant="caption" sx={{ color: "success.main", fontWeight: 600 }}>
 							{onlineFriends.length} online
 						</Typography>
 					</Box>
@@ -736,45 +716,35 @@ const Messages = () => {
 										alignItems: "center",
 										background: "none",
 										border: "none",
-										p: 0,
+										p: 0.5,
+										borderRadius: 1,
 										cursor: "pointer",
-										minWidth: 54,
-										maxWidth: 58,
-										outline: "none",
-										transition: "transform 0.18s ease",
-										"&:hover": { transform: "scale(1.05)" },
-										"&:active": { transform: "scale(0.96)" }
+										minWidth: 56,
+										maxWidth: 64,
+										"&:hover": { bgcolor: "action.hover" }
 									}}
 								>
-									<Box
+									<Badge
+										color="success"
+										variant="dot"
+										overlap="circular"
+										anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
 										sx={{
-											position: "relative",
-											p: "2px",
-											borderRadius: "50%",
-											border: "2px solid",
-											borderColor: "success.main",
-											display: "inline-flex"
+											"& .MuiBadge-badge": {
+												width: 10,
+												height: 10,
+												borderRadius: "50%",
+												border: "2px solid",
+												borderColor: "background.paper"
+											}
 										}}
 									>
 										<Avatar
 											src={getOptimizedAvatar(friend.profilePic || "", 60)}
 											alt={friend.name || "User Avatar"}
-											sx={{ width: 44, height: 44 }}
+											sx={{ width: 40, height: 40 }}
 										/>
-										<Box
-											sx={{
-												position: "absolute",
-												bottom: 1,
-												right: 1,
-												width: 12,
-												height: 12,
-												borderRadius: "50%",
-												bgcolor: "success.main",
-												border: "2px solid",
-												borderColor: "background.paper"
-											}}
-										/>
-									</Box>
+									</Badge>
 									<Typography
 										variant="caption"
 										noWrap
@@ -782,7 +752,6 @@ const Messages = () => {
 											maxWidth: 56,
 											textAlign: "center",
 											mt: 0.5,
-											fontSize: "0.72rem",
 											fontWeight: 600,
 											color: "text.primary"
 										}}
@@ -796,9 +765,9 @@ const Messages = () => {
 				</Box>
 			)}
 
-			{/* Filter Tabs / Quick Pills */}
+			{/* Filter Chips */}
 			{!searchQuery && (
-				<Box sx={{ display: "flex", gap: 1, px: 2, py: 1, borderBottom: "1px solid", borderColor: "divider" }}>
+				<Box sx={{ display: "flex", gap: 1, px: 2, py: 1, borderBottom: "1px solid", borderColor: "divider", flexShrink: 0 }}>
 					<Chip
 						label="All"
 						size="small"
@@ -807,15 +776,6 @@ const Messages = () => {
 						onClick={() => setInboxFilter("all")}
 						color={inboxFilter === "all" ? "primary" : "default"}
 						variant={inboxFilter === "all" ? "filled" : "outlined"}
-						sx={{
-							fontWeight: 700,
-							borderRadius: 2,
-							fontSize: "0.75rem",
-							height: 28,
-							...(inboxFilter === "all"
-								? { bgcolor: "primary.main", color: "white", "&:hover": { bgcolor: "primary.dark" } }
-								: { borderColor: "divider", color: "text.secondary" })
-						}}
 					/>
 					<Chip
 						label={unreadChatsCount > 0 ? `Unread (${unreadChatsCount})` : "Unread"}
@@ -825,54 +785,60 @@ const Messages = () => {
 						onClick={() => setInboxFilter("unread")}
 						color={inboxFilter === "unread" ? "primary" : "default"}
 						variant={inboxFilter === "unread" ? "filled" : "outlined"}
-						sx={{
-							fontWeight: 700,
-							borderRadius: 2,
-							fontSize: "0.75rem",
-							height: 28,
-							...(inboxFilter === "unread"
-								? { bgcolor: "primary.main", color: "white", "&:hover": { bgcolor: "primary.dark" } }
-								: { borderColor: "divider", color: "text.secondary" })
-						}}
 					/>
 				</Box>
 			)}
 
-			<List sx={{ 
-				flex: 1, 
-				overflowY: "auto", 
+			<List sx={{
+				flex: 1,
+				overflowY: "auto",
 				p: 1,
-				"&::-webkit-scrollbar": { width: 8 },
+				minHeight: 0,
+				"&::-webkit-scrollbar": { width: 6 },
 				"&::-webkit-scrollbar-track": { bgcolor: "transparent" },
-				"&::-webkit-scrollbar-thumb": { bgcolor: "divider", borderRadius: 4 },
+				"&::-webkit-scrollbar-thumb": { bgcolor: "divider", borderRadius: 3 },
 			}}>
 				{searchQuery && (
 					<>
-						<Box sx={{ p: 2, pb: 0 }}>
-							<Typography variant="caption" color="text.primary" fontWeight="bold">SEARCH RESULTS</Typography>
+						<Box sx={{ px: 1.5, pt: 1, pb: 0.5 }}>
+							<Typography variant="overline" color="text.secondary">Search results</Typography>
 						</Box>
 						{searchResults.length === 0 ? (
-							<Box sx={{ p: 3, textAlign: "center", color: "text.primary" }}>
-								<Typography variant="body2">No users found.</Typography>
-							</Box>
+							<EmptyState
+								type="no-results"
+								title="No users found"
+								description="Try a different name or spelling."
+								compact
+								bordered={false}
+							/>
 						) : (
 							searchResults.map(resultUser => (
-								<ListItemButton 
-									key={resultUser._id} 
+								<ListItemButton
+									key={resultUser._id}
 									onClick={() => handleSelectConversation(resultUser)}
 									aria-label={`Conversation with ${resultUser.name}`}
-									sx={{ 
-										mx: 1, 
-										mb: 0.5, 
-										borderRadius: 3, 
-										transition: "all 0.2s ease-in-out",
-										"&:hover": { bgcolor: 'rgba(0, 102, 51, 0.05)', transform: 'translateX(4px)' }
+									sx={{
+										mb: 0.5,
+										px: 1.5,
+										py: 1,
+										"&:hover": { bgcolor: "action.hover" }
 									}}
 								>
-									<ListItemAvatar>
-										<Avatar src={getOptimizedAvatar(resultUser.profilePic || "", 50)} alt={resultUser.name || "User Avatar"} />
+									<ListItemAvatar sx={{ minWidth: 52 }}>
+										<Avatar
+											src={getOptimizedAvatar(resultUser.profilePic || "", 50)}
+											alt={resultUser.name || "User Avatar"}
+											sx={{ width: 40, height: 40 }}
+										/>
 									</ListItemAvatar>
-									<ListItemText primary={resultUser.name} secondary={resultUser.skillLevel} />
+									<ListItemText
+										primary={resultUser.name}
+										secondary={resultUser.skillLevel}
+										slotProps={{
+											primary: { variant: "subtitle2", noWrap: true },
+											secondary: { variant: "body2", color: "text.secondary", noWrap: true },
+										}}
+									/>
 								</ListItemButton>
 							))
 						)}
@@ -881,15 +847,23 @@ const Messages = () => {
 				)}
 
 				{!searchQuery && recentChats.length === 0 && (
-					<Box sx={{ p: 3, textAlign: "center", color: "text.primary" }}>
-						<Typography variant="body2">No recent chats.</Typography>
-					</Box>
+					<EmptyState
+						type="no-messages"
+						title="No recent chats"
+						description="Search for a player or select a friend below to start messaging."
+						compact
+						bordered={false}
+					/>
 				)}
 
 				{!searchQuery && recentChats.length > 0 && inboxFilter === "unread" && displayedRecentChats.length === 0 && (
-					<Box sx={{ p: 3, textAlign: "center", color: "text.secondary" }}>
-						<Typography variant="body2">No unread messages.</Typography>
-					</Box>
+					<EmptyState
+						type="no-messages"
+						title="No unread messages."
+						description="You are all caught up."
+						compact
+						bordered={false}
+					/>
 				)}
 
 				{!searchQuery && displayedRecentChats.map((chat) => {
@@ -899,64 +873,60 @@ const Messages = () => {
 					const hasUnread = (chat.unreadCount || 0) > 0;
 
 					return (
-						<ListItemButton 
-							key={partnerId} 
+						<ListItemButton
+							key={partnerId}
 							selected={isSelected}
 							onClick={() => handleSelectConversation(chat.friend)}
 							aria-label={`Conversation with ${chat.friend.name}`}
-							sx={{ 
-								mx: 1, 
-								mb: 0.5, 
-								p: 1.25,
-								borderRadius: 3, 
-								transition: "all 0.2s ease-in-out",
-								bgcolor: isSelected ? 'rgba(0, 102, 51, 0.08)' : 'transparent',
+							sx={{
+								mb: 0.5,
+								px: 1.5,
+								py: 1,
 								"&.Mui-selected": {
-									bgcolor: 'rgba(0, 102, 51, 0.12)',
-									"&:hover": { bgcolor: 'rgba(0, 102, 51, 0.15)' }
+									bgcolor: "action.selected",
+									"&:hover": { bgcolor: "action.selected" }
 								},
-								"&:hover": { bgcolor: 'rgba(0, 102, 51, 0.05)', transform: 'translateX(3px)' }
+								"&:hover": { bgcolor: "action.hover" }
 							}}
 						>
-							{/* Left: Avatar with Online Presence Dot */}
 							<ListItemAvatar sx={{ minWidth: 52 }}>
-								<Badge 
-									color="success" 
-									variant="dot" 
+								<Badge
+									color="success"
+									variant="dot"
 									invisible={!isOnline}
-									anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+									overlap="circular"
+									anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
 								>
-									<Avatar src={getOptimizedAvatar(chat.friend.profilePic || "", 50)} alt={chat.friend.name || "User Avatar"} />
+									<Avatar
+										src={getOptimizedAvatar(chat.friend.profilePic || "", 50)}
+										alt={chat.friend.name || "User Avatar"}
+										sx={{ width: 40, height: 40 }}
+									/>
 								</Badge>
 							</ListItemAvatar>
 
-							{/* Center: Contact Name and Last Message Preview */}
 							<Box sx={{ flex: 1, minWidth: 0, mr: 1 }}>
-								<Typography 
-									variant="body1" 
-									noWrap 
-									sx={{ 
-										fontWeight: hasUnread ? 700 : 500,
-										color: 'text.primary',
-										fontSize: '0.93rem',
-										lineHeight: 1.3
+								<Typography
+									variant="subtitle2"
+									noWrap
+									sx={{
+										fontWeight: hasUnread ? 700 : 600,
+										color: "text.primary",
 									}}
 								>
 									{chat.friend.name}
 								</Typography>
 								{typingUserIds.has(partnerId) ? (
-									<Typography variant="caption" sx={{ color: 'primary.main', fontWeight: 700, display: 'block' }}>
+									<Typography variant="caption" sx={{ color: "primary.main", fontWeight: 600, display: "block" }}>
 										typing...
 									</Typography>
 								) : (
-									<Typography 
-										variant="body2" 
-										noWrap 
-										sx={{ 
-											color: hasUnread ? 'text.primary' : 'text.secondary',
+									<Typography
+										variant="body2"
+										noWrap
+										sx={{
+											color: hasUnread ? "text.primary" : "text.secondary",
 											fontWeight: hasUnread ? 600 : 400,
-											fontSize: '0.82rem',
-											lineHeight: 1.3
 										}}
 									>
 										{chat.lastMessage?.content || "No messages yet"}
@@ -964,39 +934,37 @@ const Messages = () => {
 								)}
 							</Box>
 
-							{/* Right Meta Column: Relative Timestamp + Clean Unread Pill Badge */}
-							<Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'center', gap: 0.5, flexShrink: 0 }}>
+							<Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-end", justifyContent: "center", gap: 0.5, flexShrink: 0 }}>
 								{chat.lastMessage?.timestamp && (
-									<Typography 
-										variant="caption" 
-										sx={{ 
-											fontSize: '0.72rem', 
-											color: hasUnread ? 'primary.main' : 'text.secondary',
-											fontWeight: hasUnread ? 700 : 400,
-											whiteSpace: 'nowrap'
+									<Typography
+										variant="caption"
+										sx={{
+											color: hasUnread ? "primary.main" : "text.secondary",
+											fontWeight: hasUnread ? 600 : 400,
+											whiteSpace: "nowrap"
 										}}
 									>
 										{formatRelativeTime(chat.lastMessage.timestamp)}
 									</Typography>
 								)}
 								{hasUnread && (
-									<Box 
-										sx={{ 
-											minWidth: 20, 
-											height: 20, 
-											px: 0.75, 
-											borderRadius: 10, 
-											bgcolor: 'primary.main', 
-											color: 'white', 
-											fontSize: '0.7rem', 
-											fontWeight: 800, 
-											display: 'flex', 
-											alignItems: 'center', 
-											justifyContent: 'center',
+									<Box
+										sx={{
+											minWidth: 20,
+											height: 20,
+											px: 0.75,
+											borderRadius: 10,
+											bgcolor: "primary.main",
+											color: "primary.contrastText",
+											fontSize: "0.7rem",
+											fontWeight: 700,
+											display: "flex",
+											alignItems: "center",
+											justifyContent: "center",
 											lineHeight: 1
 										}}
 									>
-										{chat.unreadCount > 99 ? '99+' : chat.unreadCount}
+										{chat.unreadCount > 99 ? "99+" : chat.unreadCount}
 									</Box>
 								)}
 							</Box>
@@ -1006,43 +974,54 @@ const Messages = () => {
 
 				{!searchQuery && inboxFilter === "all" && (
 					<>
-						<Divider />
-						<Box sx={{ p: 2 }}>
-							<Typography variant="caption" color="text.primary" fontWeight="bold">ALL FRIENDS</Typography>
+						<Divider sx={{ my: 1 }} />
+						<Box sx={{ px: 1.5, py: 1 }}>
+							<Typography variant="overline" color="text.secondary">All friends</Typography>
 						</Box>
-						
+
 						{friends.length === 0 && (
-							<Box sx={{ p: 3, textAlign: "center", color: "text.primary" }}>
-								<Typography variant="body2">You have no friends yet.</Typography>
-							</Box>
+							<EmptyState
+								type="no-buddies"
+								title="You have no friends yet"
+								description="Add club players to see them here and send messages."
+								compact
+								bordered={false}
+							/>
 						)}
 						{friends.filter(f => !recentChats.some(c => idOf(c.friend) === idOf(f))).map(friend => {
 							const fid = idOf(friend);
 							const isFriendOnline = onlineUsers.map(String).includes(String(fid));
 							return (
-								<ListItemButton 
-									key={fid} 
+								<ListItemButton
+									key={fid}
 									onClick={() => handleSelectConversation(friend)}
 									aria-label={`Conversation with ${friend.name}`}
-									sx={{ 
-										mx: 1, 
-										mb: 0.5, 
-										borderRadius: 3, 
-										transition: "all 0.2s ease-in-out",
-										"&:hover": { bgcolor: 'rgba(0, 102, 51, 0.05)', transform: 'translateX(4px)' }
+									sx={{
+										mb: 0.5,
+										px: 1.5,
+										py: 1,
+										"&:hover": { bgcolor: "action.hover" }
 									}}
 								>
-									<ListItemAvatar>
-										<Badge 
-											color="success" 
-											variant="dot" 
+									<ListItemAvatar sx={{ minWidth: 52 }}>
+										<Badge
+											color="success"
+											variant="dot"
 											invisible={!isFriendOnline}
-											anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+											overlap="circular"
+											anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
 										>
-											<Avatar src={getOptimizedAvatar(friend.profilePic || "", 50)} alt={friend.name || "User Avatar"} />
+											<Avatar
+												src={getOptimizedAvatar(friend.profilePic || "", 50)}
+												alt={friend.name || "User Avatar"}
+												sx={{ width: 40, height: 40 }}
+											/>
 										</Badge>
 									</ListItemAvatar>
-									<ListItemText primary={friend.name} />
+									<ListItemText
+										primary={friend.name}
+										slotProps={{ primary: { variant: "subtitle2", noWrap: true } }}
+									/>
 								</ListItemButton>
 							);
 						})}
@@ -1052,547 +1031,560 @@ const Messages = () => {
 		</Box>
 	);
 
-	const renderConversation = () => (
-		<Box sx={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", bgcolor: "background.paper" }}>
-			{activeChat ? (
-				<>
-					{/* Conversation Header */}
-					<Box 
-						role="button"
-						tabIndex={0}
-						aria-label={`View ${activeChat.name}'s profile details`}
-						onClick={handleProfileClick}
-						onKeyDown={(e) => {
-							if (e.key === 'Enter' || e.key === ' ') {
-								e.preventDefault();
-								handleProfileClick();
-							}
-						}}
-						sx={{ 
-							p: { xs: 1.5, sm: 2 }, 
-							borderBottom: "1px solid", 
-							borderColor: "divider", 
-							display: "flex", 
-							alignItems: "center", 
-							gap: { xs: 1, sm: 2 },
-							cursor: "pointer",
-							transition: "background-color 0.2s",
-							"&:hover": { bgcolor: "rgba(0, 0, 0, 0.02)" },
-							flexShrink: 0
-						}}
-					>
-						<IconButton 
-							sx={{ 
-								display: { md: "none" },
-								width: 40,
-								height: 40,
-								minWidth: 40,
-								mr: { xs: 0, sm: 0.5 }
-							}} 
-							onClick={(e) => { e.stopPropagation(); handleBackToInbox(); }}
-							aria-label="Back to conversations"
+	const renderConversation = () => {
+		const isActiveOnline = activeChat
+			? onlineUsers.map(String).includes(String(idOf(activeChat)))
+			: false;
+
+		return (
+			<Box sx={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", bgcolor: "background.paper", minWidth: 0 }}>
+				{activeChat ? (
+					<>
+						{/* Conversation Header */}
+						<Box
+							sx={{
+								px: { xs: 1.5, sm: 2 },
+								py: 1.25,
+								borderBottom: "1px solid",
+								borderColor: "divider",
+								display: "flex",
+								alignItems: "center",
+								justifyContent: "space-between",
+								gap: 1,
+								flexShrink: 0,
+								bgcolor: "background.paper",
+							}}
 						>
-							<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-						</IconButton>
-						<Avatar src={getOptimizedAvatar(activeChat.profilePic || "", 50)} alt={activeChat.name || "User Avatar"} />
-						<Box>
-							<Typography variant="h6" fontWeight="bold">{activeChat.name}</Typography>
-							<Typography variant="caption" color="text.primary">
-								{onlineUsers.map(String).includes(String(idOf(activeChat))) ? "Online" : formatLastActive(activeChat.lastActive)}
-							</Typography>
-						</Box>
-					</Box>
-					
-					{/* Messages Scroll Area */}
-					<Box sx={{ 
-						flex: 1, 
-						overflowY: "auto", 
-						p: 3, 
-						display: "flex", 
-						flexDirection: "column", 
-						gap: 2, 
-						bgcolor: "background.default",
-						"&::-webkit-scrollbar": { width: 8 },
-						"&::-webkit-scrollbar-track": { bgcolor: "transparent" },
-						"&::-webkit-scrollbar-thumb": { bgcolor: "divider", borderRadius: 4 },
-					}}>
-						{isLoadingChat ? (
-							<Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
-								<CircularProgress color="primary" />
-							</Box>
-						) : messages.length === 0 ? (
-							<Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'text.primary', gap: 2 }}>
-								<Avatar src={getOptimizedAvatar(activeChat.profilePic || "", 120)} sx={{ width: 90, height: 90, mb: 1 }} alt={activeChat.name || "User Avatar"} />
-								<Typography variant="h5" fontWeight="bold">{activeChat.name}</Typography>
-								<Typography variant="body2" color="text.primary" sx={{ mb: 2 }}>
-									{friends.some(f => idOf(f) === idOf(activeChat)) ? "You're friends on GMU Badminton Connect" : "Not friends yet"}
-								</Typography>
-								{activeChat.checkInLocation && (
-									<Typography variant="body2" color="text.secondary">
-										Usually plays at {activeChat.checkInLocation}
-									</Typography>
-								)}
-								{activeChat.homeUniversity && (
-									<Typography variant="body2" color="text.secondary">
-										Studied at {activeChat.homeUniversity}
-									</Typography>
-								)}
-								<Typography sx={{ mt: 2, color: 'text.secondary' }}>Say hi to {activeChat.name}!</Typography>
-							</Box>
-						) : (
-							<>
-								{!hasMore && (
-									<Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mt: 4, mb: 6 }}>
-										<Avatar src={getOptimizedAvatar(activeChat.profilePic || "", 120)} sx={{ width: 90, height: 90, mb: 2 }} alt={activeChat.name || "User Avatar"} />
-										<Typography variant="h5" fontWeight="bold" sx={{ mb: 1 }}>{activeChat.name}</Typography>
-										<Typography variant="body2" color="text.primary">
-											{friends.some(f => idOf(f) === idOf(activeChat)) ? "You're friends on GMU Badminton Connect" : "Not friends yet"}
-										</Typography>
-										{activeChat.checkInLocation && (
-											<Typography variant="body2" color="text.secondary">
-												Usually plays at {activeChat.checkInLocation}
-											</Typography>
-										)}
-										{activeChat.homeUniversity && (
-											<Typography variant="body2" color="text.secondary">
-												Studied at {activeChat.homeUniversity}
-											</Typography>
-										)}
-									</Box>
-								)}
-								{hasMore && (
-									<Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
-										<Button 
-											variant="outlined" 
-											size="small" 
-											onClick={loadMoreMessages}
-											disabled={isLoadingMore}
-										>
-											{isLoadingMore ? "Loading..." : "Load older messages"}
-										</Button>
-									</Box>
-								)}
-								{(() => {
-									let lastReadMsgIndex = -1;
-									for (let i = messages.length - 1; i >= 0; i--) {
-										const senderId = messages[i]?.sender?._id || messages[i]?.sender?.id || messages[i]?.sender;
-										if (senderId === user.id && messages[i].read) {
-											lastReadMsgIndex = i;
-											break;
-										}
-									}
-									
-									return messages.map((msg, idx) => {
-										const getSenderId = (m) => m?.sender?._id || m?.sender?.id || m?.sender;
-										const isMe = getSenderId(msg) === user.id;
-										const nextMsg = messages[idx + 1];
-										const prevMsg = messages[idx - 1];
-										
-										const isNextSame = nextMsg && getSenderId(nextMsg) === getSenderId(msg) && (new Date(nextMsg.timestamp) - new Date(msg.timestamp) < 5 * 60 * 1000);
-										const isPrevSame = prevMsg && getSenderId(prevMsg) === getSenderId(msg) && (new Date(msg.timestamp) - new Date(prevMsg.timestamp) < 5 * 60 * 1000);
-										
-										const showTopTimestamp = !prevMsg || (new Date(msg.timestamp) - new Date(prevMsg.timestamp) > 15 * 60 * 1000);
-
-										return (
-											<Fragment key={msg._id || idx}>
-												{showTopTimestamp && (
-													<Typography variant="caption" color="text.primary" sx={{ textAlign: "center", width: "100%", display: "block", mb: 2, mt: 1, fontWeight: 'medium' }}>
-														{formatTime(msg.timestamp)}
-													</Typography>
-												)}
-												<Box sx={{ 
-													display: "flex", 
-													justifyContent: isMe ? "flex-end" : "flex-start", 
-													mb: isNextSame ? 0.5 : 2, 
-													alignItems: 'center', 
-													'&:hover .report-btn': { opacity: 1 } 
-												}}>
-													{/* Desktop hover report button (hidden on mobile) */}
-													{!isMe && !msg.isDeletedByAdmin && (
-														<IconButton 
-															className="report-btn" 
-															size="small" 
-															onClick={() => handleReport(msg._id)} 
-															sx={{ 
-																opacity: 0, 
-																transition: 'opacity 0.2s', 
-																color: 'error.main', 
-																mr: 1,
-																display: { xs: 'none', md: 'inline-flex' }
-															}} 
-															title="Report message" 
-															aria-label="Report message"
-														>
-															<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-														</IconButton>
-													)}
-													<Box 
-														onClick={() => setInspectedMessage(msg)}
-														sx={{
-															maxWidth: "70%",
-															p: msg.content === "👍" ? 0.5 : 1.5,
-															px: msg.content === "👍" ? 1 : 2,
-															borderRadius: 3,
-															bgcolor: msg.content === "👍" ? "transparent" : (isMe ? "primary.main" : "background.paper"),
-															color: isMe ? "white" : "text.primary",
-															boxShadow: msg.content === "👍" ? "none" : "0 2px 8px rgba(0,0,0,0.05)",
-															border: msg.content === "👍" ? "none" : (isMe ? "none" : (msg.isDeletedByAdmin ? "1px dashed #ffcccc" : "1px solid")),
-															borderColor: isMe ? undefined : "divider",
-															borderTopRightRadius: isMe && isPrevSame ? 4 : 24,
-															borderBottomRightRadius: isMe && isNextSame ? 4 : (isMe ? 4 : 24),
-															borderTopLeftRadius: !isMe && isPrevSame ? 4 : 24,
-															borderBottomLeftRadius: !isMe && isNextSame ? 4 : (!isMe ? 4 : 24),
-															cursor: 'pointer',
-															userSelect: 'none',
-															transition: 'transform 0.15s ease',
-															'&:active': { transform: 'scale(0.98)' }
-														}}
-													>
-														{msg.isDeletedByAdmin ? (
-															<Typography variant="body2" sx={{ fontStyle: 'italic', color: isMe ? 'rgba(255,255,255,0.7)' : 'error.main' }}>
-																[This message was removed by an Admin]
-															</Typography>
-														) : isImageUrl(msg.content) ? (
-															<Box sx={{ display: 'flex', flexDirection: 'column' }}>
-																{/* Preserved body1 typography for accessibility and test selectors */}
-																<Typography variant="body1" sx={{ display: 'none' }}>{msg.content}</Typography>
-																<Box
-																	component="img"
-																	src={msg.content}
-																	alt="Shared attachment"
-																	loading="lazy"
-																	sx={{
-																		maxWidth: "100%",
-																		maxHeight: 280,
-																		borderRadius: 2,
-																		display: "block",
-																		objectFit: "cover"
-																	}}
-																/>
-															</Box>
-														) : msg.content === "👍" ? (
-															<Typography variant="body1" sx={{ fontSize: "2.2rem", lineHeight: 1, py: 0.25, userSelect: 'none' }}>
-																👍
-															</Typography>
-														) : (
-															<Typography variant="body1">{msg.content}</Typography>
-														)}
-														{!isNextSame && (isMe && (!msg.read || idx === lastReadMsgIndex)) && (
-															<Box sx={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", alignItems: "center", mt: 0.5, gap: 1 }}>
-																{isMe && !msg.read && (
-																	<Typography variant="caption" sx={{ opacity: 0.7, fontSize: "0.65rem", fontStyle: "italic" }}>
-																		Sent
-																	</Typography>
-																)}
-																{isMe && idx === lastReadMsgIndex && (
-																	<Avatar src={getOptimizedAvatar(activeChat.profilePic || "", 20)} sx={{ width: 14, height: 14 }} alt="User Avatar" />
-																)}
-															</Box>
-														)}
-													</Box>
-												</Box>
-											</Fragment>
-										);
-									});
-								})()}
-								{typingUserIds.has(idOf(activeChat)) && (
-									<Box sx={{ display: "flex", justifyContent: "flex-start", mb: 2, alignItems: 'flex-end', gap: 1 }}>
-										<Avatar src={getOptimizedAvatar(activeChat.profilePic, 30)} sx={{ width: 24, height: 24, mb: 2 }} alt="User Avatar" />
-										<Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-											<Box sx={{
-												px: 2,
-												py: 1.5,
-												borderRadius: 3,
-												bgcolor: "background.paper",
-												color: "text.primary",
-												boxShadow: "0 2px 8px rgba(0,0,0,0.05)",
-												border: "1px solid", borderColor: "divider",
-												borderBottomLeftRadius: 4,
-												display: "inline-flex",
-												gap: 0.5,
-												alignItems: "center",
-												height: 36,
-												width: "fit-content"
-											}}>
-												<Box sx={{ width: 5, height: 5, bgcolor: 'text.primary', borderRadius: '50%', animation: 'bounce 1.4s infinite ease-in-out both', animationDelay: '-0.32s' }} />
-												<Box sx={{ width: 5, height: 5, bgcolor: 'text.primary', borderRadius: '50%', animation: 'bounce 1.4s infinite ease-in-out both', animationDelay: '-0.16s' }} />
-												<Box sx={{ width: 5, height: 5, bgcolor: 'text.primary', borderRadius: '50%', animation: 'bounce 1.4s infinite ease-in-out both' }} />
-												<style>
-													{`@keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }`}
-												</style>
-											</Box>
-											<Typography variant="caption" color="text.primary" sx={{ ml: 1, fontSize: '0.7rem' }}>
-												{activeChat.name.split(' ')[0]} is typing...
-											</Typography>
-										</Box>
-									</Box>
-								)}
-								<div ref={messagesEndRef} />
-							</>
-						)}
-					</Box>
-
-					{/* Composer Form */}
-					<Box 
-						component="form" 
-						onSubmit={handleSendMessage} 
-						sx={{
-							p: { xs: 1, sm: 2 },
-							pb: isKeyboardOpen 
-								? 1 
-								: { xs: "calc(8px + env(safe-area-inset-bottom, 0px))", sm: "calc(16px + env(safe-area-inset-bottom, 0px))", md: 2 },
-							borderTop: "1px solid",
-							borderColor: "divider",
-							display: "flex", 
-							gap: 1, 
-							bgcolor: "background.paper", 
-							borderRadius: { xs: 0, md: "0 0 12px 12px" },
-							alignItems: "center",
-							flexShrink: 0
-						}}
-					>
-						{/* Attachment Button & Hidden File Input */}
-						<Tooltip title="Attach photo">
-							<span>
+							<Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0, flex: 1 }}>
 								<IconButton
-									type="button"
-									aria-label="Attach photo or image"
-									disabled={isUploadingImage || !activeChat}
-									onClick={() => fileInputRef.current?.click()}
 									sx={{
-										color: 'primary.main',
+										display: { md: "none" },
 										width: 40,
 										height: 40,
 										minWidth: 40,
 										flexShrink: 0,
-										'&:hover': { bgcolor: 'action.hover' }
+									}}
+									onClick={handleBackToInbox}
+									aria-label="Back to conversations"
+								>
+									<ArrowBackIcon fontSize="small" />
+								</IconButton>
+
+								<Box
+									role="button"
+									tabIndex={0}
+									aria-label={`View ${activeChat.name}'s profile details`}
+									onClick={handleProfileClick}
+									onKeyDown={(e) => {
+										if (e.key === "Enter" || e.key === " ") {
+											e.preventDefault();
+											handleProfileClick();
+										}
+									}}
+									sx={{
+										display: "flex",
+										alignItems: "center",
+										gap: 1.5,
+										minWidth: 0,
+										px: 1,
+										py: 0.5,
+										borderRadius: 1,
+										cursor: "pointer",
+										"&:hover": { bgcolor: "action.hover" },
 									}}
 								>
-									{isUploadingImage ? (
-										<CircularProgress size={20} color="primary" />
-									) : (
-										<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-											<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-											<circle cx="8.5" cy="8.5" r="1.5"></circle>
-											<polyline points="21 15 16 10 5 21"></polyline>
-										</svg>
-									)}
+									<Badge
+										color="success"
+										variant="dot"
+										invisible={!isActiveOnline}
+										overlap="circular"
+										anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+									>
+										<Avatar
+											src={getOptimizedAvatar(activeChat.profilePic || "", 50)}
+											alt={activeChat.name || "User Avatar"}
+											sx={{ width: 40, height: 40 }}
+										/>
+									</Badge>
+									<Box sx={{ minWidth: 0 }}>
+										<Typography variant="subtitle1" noWrap color="text.primary">
+											{activeChat.name}
+										</Typography>
+										<Typography
+											variant="caption"
+											sx={{
+												display: "block",
+												color: isActiveOnline ? "success.main" : "text.secondary",
+											}}
+										>
+											{isActiveOnline ? "Online" : formatLastActive(activeChat.lastActive)}
+										</Typography>
+									</Box>
+								</Box>
+							</Box>
+
+							<Tooltip title="Player profile">
+								<IconButton
+									onClick={handleProfileClick}
+									aria-label="Player profile"
+									sx={{ width: 40, height: 40, color: "text.secondary", flexShrink: 0 }}
+								>
+									<InfoOutlinedIcon fontSize="small" />
 								</IconButton>
-							</span>
-						</Tooltip>
-						<input
-							type="file"
-							ref={fileInputRef}
-							accept="image/*"
-							style={{ display: 'none' }}
-							onChange={handleImageUpload}
-						/>
+							</Tooltip>
+						</Box>
 
-						{/* Message Text Input */}
-						<TextField 
-							fullWidth 
-							size="small"
-							placeholder="Type a message..." 
-							aria-label="Type a message"
-							slotProps={{ htmlInput: { 'aria-label': 'Type a message' } }}
-							variant="outlined" 
-							multiline
-							maxRows={4}
-							value={newMessage}
-							onChange={handleTypingChange}
-							onFocus={() => {
-								setTimeout(() => {
-									messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-								}, 200);
-							}}
-							onKeyDown={(e) => {
-								if (e.key === "Enter" && !e.shiftKey) {
-									e.preventDefault();
-									handleSendMessage(e);
-								}
-							}}
-							sx={{ 
-								"& .MuiOutlinedInput-root": { 
-									borderRadius: 6,
-									bgcolor: "background.default",
-									px: 1,
-									py: 0.5,
-									"& fieldset": { borderColor: "divider" },
-									"&:hover fieldset": { borderColor: "primary.main" },
-									"&.Mui-focused fieldset": { borderColor: "primary.main", borderWidth: 1.5 }
-								},
-								"& textarea": {
-									border: "none !important",
-									outline: "none !important",
-									boxShadow: "none !important",
-									padding: "8px 12px !important",
-									resize: "none"
-								},
-								"& .MuiInputBase-input": {
-									border: "none !important",
-									outline: "none !important",
-									boxShadow: "none !important"
-								}
-							}}
-						/>
+						{/* Messages Scroll Area */}
+						<Box sx={{
+							flex: 1,
+							overflowY: "auto",
+							p: { xs: 2, sm: 3 },
+							display: "flex",
+							flexDirection: "column",
+							gap: 1,
+							bgcolor: "background.default",
+							minHeight: 0,
+							"&::-webkit-scrollbar": { width: 6 },
+							"&::-webkit-scrollbar-track": { bgcolor: "transparent" },
+							"&::-webkit-scrollbar-thumb": { bgcolor: "divider", borderRadius: 3 },
+						}}>
+							{isLoadingChat ? (
+								<Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100%" }}>
+									<CircularProgress color="primary" size={28} />
+								</Box>
+							) : messages.length === 0 ? (
+								<Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", textAlign: "center", gap: 1 }}>
+									<Avatar
+										src={getOptimizedAvatar(activeChat.profilePic || "", 120)}
+										sx={{ width: 72, height: 72, mb: 1 }}
+										alt={activeChat.name || "User Avatar"}
+									/>
+									<Typography variant="h6" color="text.primary">{activeChat.name}</Typography>
+									<Typography variant="body2" color="text.secondary">
+										{friends.some(f => idOf(f) === idOf(activeChat)) ? "You are friends on GMU Badminton Connect" : "Not friends yet"}
+									</Typography>
+									{activeChat.checkInLocation && (
+										<Typography variant="body2" color="text.secondary">
+											Usually plays at {activeChat.checkInLocation}
+										</Typography>
+									)}
+									{activeChat.homeUniversity && (
+										<Typography variant="body2" color="text.secondary">
+											Studied at {activeChat.homeUniversity}
+										</Typography>
+									)}
+									<Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+										Say hi to {activeChat.name}.
+									</Typography>
+								</Box>
+							) : (
+								<>
+									{!hasMore && (
+										<Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", mt: 2, mb: 4, gap: 0.5 }}>
+											<Avatar
+												src={getOptimizedAvatar(activeChat.profilePic || "", 120)}
+												sx={{ width: 64, height: 64, mb: 1 }}
+												alt={activeChat.name || "User Avatar"}
+											/>
+											<Typography variant="h6" color="text.primary">{activeChat.name}</Typography>
+											<Typography variant="body2" color="text.secondary">
+												{friends.some(f => idOf(f) === idOf(activeChat)) ? "You are friends on GMU Badminton Connect" : "Not friends yet"}
+											</Typography>
+											{activeChat.checkInLocation && (
+												<Typography variant="body2" color="text.secondary">
+													Usually plays at {activeChat.checkInLocation}
+												</Typography>
+											)}
+											{activeChat.homeUniversity && (
+												<Typography variant="body2" color="text.secondary">
+													Studied at {activeChat.homeUniversity}
+												</Typography>
+											)}
+										</Box>
+									)}
+									{hasMore && (
+										<Box sx={{ display: "flex", justifyContent: "center", mb: 2 }}>
+											<Button
+												variant="outlined"
+												size="small"
+												onClick={loadMoreMessages}
+												disabled={isLoadingMore}
+											>
+												{isLoadingMore ? "Loading..." : "Load older messages"}
+											</Button>
+										</Box>
+									)}
+									{(() => {
+										let lastReadMsgIndex = -1;
+										for (let i = messages.length - 1; i >= 0; i--) {
+											const senderId = messages[i]?.sender?._id || messages[i]?.sender?.id || messages[i]?.sender;
+											if (senderId === user.id && messages[i].read) {
+												lastReadMsgIndex = i;
+												break;
+											}
+										}
 
-						{/* Dynamic Send / Quick Like Button */}
-						{newMessage.trim() ? (
-							<IconButton 
-								type="submit" 
-								color="primary" 
-								aria-label="Send message" 
-								sx={{ 
-									bgcolor: "primary.main", 
-									color: "white", 
-									"&:hover": { bgcolor: "primary.dark" },
-									width: 40,
-									height: 40,
-									minWidth: 40,
-									flexShrink: 0,
-									transition: "all 0.2s ease"
-								}}
-							>
-								<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
-							</IconButton>
-						) : (
-							<Tooltip title="Send a thumbs-up">
+										return messages.map((msg, idx) => {
+											const getSenderId = (m) => m?.sender?._id || m?.sender?.id || m?.sender;
+											const isMe = getSenderId(msg) === user.id;
+											const nextMsg = messages[idx + 1];
+											const prevMsg = messages[idx - 1];
+
+											const isNextSame = nextMsg && getSenderId(nextMsg) === getSenderId(msg) && (new Date(nextMsg.timestamp) - new Date(msg.timestamp) < 5 * 60 * 1000);
+											const isPrevSame = prevMsg && getSenderId(prevMsg) === getSenderId(msg) && (new Date(msg.timestamp) - new Date(prevMsg.timestamp) < 5 * 60 * 1000);
+
+											const showTopTimestamp = !prevMsg || (new Date(msg.timestamp) - new Date(prevMsg.timestamp) > 15 * 60 * 1000);
+											const isThumbsUp = msg.content === "👍";
+
+											return (
+												<Fragment key={msg._id || idx}>
+													{showTopTimestamp && (
+														<Typography
+															variant="caption"
+															color="text.secondary"
+															sx={{ textAlign: "center", width: "100%", display: "block", my: 1.5 }}
+														>
+															{formatTime(msg.timestamp)}
+														</Typography>
+													)}
+													<Box sx={{
+														display: "flex",
+														justifyContent: isMe ? "flex-end" : "flex-start",
+														mb: isNextSame ? 0.5 : 1.5,
+														alignItems: "center",
+														"&:hover .report-btn": { opacity: 1 }
+													}}>
+														{/* Desktop hover report button (hidden on mobile) */}
+														{!isMe && !msg.isDeletedByAdmin && (
+															<IconButton
+																className="report-btn"
+																size="small"
+																onClick={() => handleReport(msg._id)}
+																sx={{
+																	opacity: 0,
+																	transition: "opacity 0.15s ease",
+																	color: "error.main",
+																	mr: 1,
+																	display: { xs: "none", md: "inline-flex" }
+																}}
+																title="Report message"
+																aria-label="Report message"
+															>
+																<FlagOutlinedIcon fontSize="small" />
+															</IconButton>
+														)}
+														<Box
+															onClick={() => setInspectedMessage(msg)}
+															sx={{
+																maxWidth: "75%",
+																py: isThumbsUp ? 0.5 : 1,
+																px: isThumbsUp ? 1 : 1.75,
+																bgcolor: isThumbsUp ? "transparent" : (isMe ? "primary.main" : "action.hover"),
+																color: isMe ? "primary.contrastText" : "text.primary",
+																border: msg.isDeletedByAdmin ? "1px dashed" : "none",
+																borderColor: msg.isDeletedByAdmin ? (isMe ? "primary.contrastText" : "error.main") : undefined,
+																borderRadius: "16px",
+																borderTopRightRadius: isMe && isPrevSame ? "4px" : "16px",
+																borderBottomRightRadius: isMe ? "4px" : "16px",
+																borderTopLeftRadius: !isMe && isPrevSame ? "4px" : "16px",
+																borderBottomLeftRadius: !isMe ? "4px" : "16px",
+																cursor: "pointer",
+																wordBreak: "break-word",
+															}}
+														>
+															{msg.isDeletedByAdmin ? (
+																<Typography
+																	variant="body2"
+																	sx={{
+																		fontStyle: "italic",
+																		color: isMe ? "primary.contrastText" : "error.main",
+																		opacity: isMe ? 0.8 : 1,
+																	}}
+																>
+																	[This message was removed by an Admin]
+																</Typography>
+															) : isImageUrl(msg.content) ? (
+																<Box sx={{ display: "flex", flexDirection: "column" }}>
+																	{/* Preserved body1 typography for accessibility and test selectors */}
+																	<Typography variant="body1" sx={{ display: "none" }}>{msg.content}</Typography>
+																	<Box
+																		component="img"
+																		src={msg.content}
+																		alt="Shared attachment"
+																		loading="lazy"
+																		sx={{
+																			maxWidth: "100%",
+																			maxHeight: 280,
+																			borderRadius: 1,
+																			display: "block",
+																			objectFit: "cover"
+																		}}
+																	/>
+																</Box>
+															) : isThumbsUp ? (
+																<Typography variant="body1" sx={{ fontSize: "2rem", lineHeight: 1, py: 0.25, userSelect: "none" }}>
+																	👍
+																</Typography>
+															) : (
+																<Typography variant="body1">{msg.content}</Typography>
+															)}
+															{!isNextSame && (isMe && (!msg.read || idx === lastReadMsgIndex)) && (
+																<Box sx={{ display: "flex", justifyContent: "flex-end", alignItems: "center", mt: 0.5, gap: 0.75 }}>
+																	{isMe && !msg.read && (
+																		<Typography variant="caption" sx={{ opacity: 0.75, color: "inherit" }}>
+																			Sent
+																		</Typography>
+																	)}
+																	{isMe && idx === lastReadMsgIndex && (
+																		<Avatar src={getOptimizedAvatar(activeChat.profilePic || "", 20)} sx={{ width: 14, height: 14 }} alt="User Avatar" />
+																	)}
+																</Box>
+															)}
+														</Box>
+													</Box>
+												</Fragment>
+											);
+										});
+									})()}
+									{typingUserIds.has(idOf(activeChat)) && (
+										<Box sx={{ display: "flex", justifyContent: "flex-start", mb: 1.5, alignItems: "flex-end", gap: 1 }}>
+											<Avatar src={getOptimizedAvatar(activeChat.profilePic, 30)} sx={{ width: 24, height: 24 }} alt="User Avatar" />
+											<Box sx={{
+												px: 1.75,
+												py: 1,
+												borderRadius: "16px 16px 16px 4px",
+												bgcolor: "action.hover",
+												color: "text.secondary",
+											}}>
+												<Typography variant="caption" color="text.secondary">
+													{activeChat.name.split(" ")[0]} is typing...
+												</Typography>
+											</Box>
+										</Box>
+									)}
+									<div ref={messagesEndRef} />
+								</>
+							)}
+						</Box>
+
+						{/* Composer Form */}
+						<Box
+							component="form"
+							onSubmit={handleSendMessage}
+							sx={{
+								p: { xs: 1, sm: 1.5 },
+								pb: isKeyboardOpen
+									? 1
+									: { xs: "calc(8px + env(safe-area-inset-bottom, 0px))", md: 1.5 },
+								borderTop: "1px solid",
+								borderColor: "divider",
+								display: "flex",
+								gap: 1,
+								bgcolor: "background.paper",
+								alignItems: "center",
+								flexShrink: 0
+							}}
+						>
+							{/* Attachment Button & Hidden File Input */}
+							<Tooltip title="Attach photo">
 								<span>
-									<IconButton 
-										type="button" 
-										aria-label="Send a thumbs-up" 
-										onClick={handleSendQuickLike}
-										disabled={!activeChat}
-										sx={{ 
-											color: "primary.main", 
+									<IconButton
+										type="button"
+										aria-label="Attach photo or image"
+										disabled={isUploadingImage || !activeChat}
+										onClick={() => fileInputRef.current?.click()}
+										sx={{
+											color: "primary.main",
 											width: 40,
 											height: 40,
 											minWidth: 40,
 											flexShrink: 0,
-											transition: "transform 0.15s ease",
-											"&:hover": { 
-												bgcolor: "action.hover",
-												transform: "scale(1.2)" 
-											},
-											"&:active": { 
-												transform: "scale(0.95)" 
-											}
+											"&:hover": { bgcolor: "action.hover" }
 										}}
 									>
-										<span role="img" aria-label="thumbs up" style={{ fontSize: "1.3rem", lineHeight: 1 }}>👍</span>
+										{isUploadingImage ? (
+											<CircularProgress size={20} color="primary" />
+										) : (
+											<ImageOutlinedIcon fontSize="small" />
+										)}
 									</IconButton>
 								</span>
 							</Tooltip>
-						)}
+							<input
+								type="file"
+								ref={fileInputRef}
+								accept="image/*"
+								style={{ display: "none" }}
+								onChange={handleImageUpload}
+							/>
+
+							{/* Message Input */}
+							<OutlinedInput
+								fullWidth
+								size="small"
+								placeholder="Type a message..."
+								multiline
+								maxRows={4}
+								value={newMessage}
+								onChange={handleTypingChange}
+								onFocus={() => {
+									setTimeout(() => {
+										messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+									}, 200);
+								}}
+								onKeyDown={(e) => {
+									if (e.key === "Enter" && !e.shiftKey) {
+										e.preventDefault();
+										handleSendMessage(e);
+									}
+								}}
+								inputProps={{ "aria-label": "Type a message" }}
+								sx={{
+									borderRadius: 3,
+									bgcolor: "background.default",
+									"& .MuiOutlinedInput-input": {
+										py: 1,
+										px: 0.5,
+									},
+								}}
+							/>
+
+							{/* Dynamic Send / Quick Like Button */}
+							{newMessage.trim() ? (
+								<IconButton
+									type="submit"
+									aria-label="Send message"
+									sx={{
+										bgcolor: "primary.main",
+										color: "primary.contrastText",
+										"&:hover": { bgcolor: "primary.dark" },
+										width: 40,
+										height: 40,
+										minWidth: 40,
+										flexShrink: 0,
+									}}
+								>
+									<SendIcon fontSize="small" />
+								</IconButton>
+							) : (
+								<Tooltip title="Send a thumbs-up">
+									<span>
+										<IconButton
+											type="button"
+											aria-label="Send a thumbs-up"
+											onClick={handleSendQuickLike}
+											disabled={!activeChat}
+											sx={{
+												color: "primary.main",
+												width: 40,
+												height: 40,
+												minWidth: 40,
+												flexShrink: 0,
+												"&:hover": { bgcolor: "action.hover" }
+											}}
+										>
+											<ThumbUpOutlinedIcon fontSize="small" />
+										</IconButton>
+									</span>
+								</Tooltip>
+							)}
+						</Box>
+					</>
+				) : (
+					<Box sx={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", p: 3 }}>
+						<EmptyState
+							type="no-messages"
+							title="Select a friend to start chatting"
+							description="Choose a conversation from the list or search for a player."
+							compact
+							bordered={false}
+						/>
 					</Box>
-				</>
-			) : (
-				<Box sx={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", color: "text.primary" }}>
-					<svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
-					<Typography variant="h6" sx={{ mt: 2 }}>Select a friend to start chatting</Typography>
-				</Box>
-			)}
-		</Box>
-	);
+				)}
+			</Box>
+		);
+	};
+
+	const mobilePaneHeight = isKeyboardOpen
+		? `${Math.max(260, vpHeight - layout.appBarHeight - 24)}px`
+		: activeChat
+			? `${Math.max(360, vpHeight - layout.appBarHeight - layout.bottomNavHeight - 40)}px`
+			: `${Math.max(360, vpHeight - layout.appBarHeight - layout.bottomNavHeight - 104)}px`;
 
 	return (
-		<>
-			<Container 
-				disableGutters 
-				maxWidth="lg" 
-				sx={{ 
-					mt: { xs: 0, md: 4 }, 
-					height: { xs: `${vpHeight - 56}px`, md: "80vh" }, 
-					display: "flex", 
-					px: { xs: 0, md: 2 },
-					position: { xs: "fixed", md: "static" },
-					top: { xs: 56, md: "auto" },
-					bottom: 0,
-					left: 0,
-					right: 0,
+		<Box sx={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+			<PageHeader
+				title="Messages"
+				subtitle="Direct conversations with club members."
+				sx={{
+					mb: 2,
+					display: { xs: activeChat ? "none" : "block", md: "block" },
+				}}
+			/>
+
+			<Paper
+				variant="outlined"
+				sx={{
+					display: "flex",
 					width: "100%",
-					zIndex: 1,
-					bgcolor: "background.default"
+					height: {
+						xs: mobilePaneHeight,
+						md: `calc(100vh - ${layout.appBarHeight}px - 168px)`,
+					},
+					minHeight: { md: 500 },
+					overflow: "hidden",
+					position: "relative",
+					boxShadow: 1,
+					bgcolor: "background.paper",
 				}}
 			>
-				<Paper elevation={0} sx={{ 
-					display: 'flex', 
-					width: '100%', 
-					height: '100%', 
-					borderRadius: { xs: 0, md: 3 }, 
-					overflow: 'hidden',
-					position: 'relative'
-				}}>
-					{isMobile ? (
-						<AnimatePresence mode="wait" initial={false} custom={navDirection}>
-							{!activeChat ? (
-								<motion.div
-									key="mobile-inbox"
-									custom={navDirection}
-									variants={slideVariants}
-									initial="enter"
-									animate="center"
-									exit="exit"
-									style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column" }}
-								>
-									{renderSidebar()}
-								</motion.div>
-							) : (
-								<motion.div
-									key="mobile-conversation"
-									custom={navDirection}
-									variants={slideVariants}
-									initial="enter"
-									animate="center"
-									exit="exit"
-									style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column" }}
-								>
-									{renderConversation()}
-								</motion.div>
-							)}
-						</AnimatePresence>
-					) : (
-						<>
-							<Box sx={{ 
-								width: 300, 
-								display: "flex", 
-								flexDirection: "column", 
-								borderRight: "1px solid", 
-								borderColor: "divider", 
-								height: "100%",
-								bgcolor: "background.paper"
-							}}>
-								{renderSidebar()}
-							</Box>
-							<Box sx={{ 
-								flex: 1, 
-								display: "flex", 
-								flexDirection: "column", 
-								height: "100%",
-								bgcolor: "background.paper"
-							}}>
-								{renderConversation()}
-							</Box>
-						</>
-					)}
-				</Paper>
-			</Container>
+				{isMobile ? (
+					!activeChat ? renderSidebar() : renderConversation()
+				) : (
+					<>
+						<Box sx={{
+							width: 320,
+							flexShrink: 0,
+							display: "flex",
+							flexDirection: "column",
+							borderRight: "1px solid",
+							borderColor: "divider",
+							height: "100%",
+							bgcolor: "background.paper",
+							minWidth: 0,
+						}}>
+							{renderSidebar()}
+						</Box>
+						<Box sx={{
+							flex: 1,
+							display: "flex",
+							flexDirection: "column",
+							height: "100%",
+							bgcolor: "background.paper",
+							minWidth: 0,
+						}}>
+							{renderConversation()}
+						</Box>
+					</>
+				)}
+			</Paper>
 
 			{/* Tap-to-Inspect Message Sheet */}
 			<Drawer
 				anchor="bottom"
 				open={Boolean(inspectedMessage)}
 				onClose={() => { setInspectedMessage(null); setCopyStatus("idle"); }}
-				PaperProps={{
-					sx: {
-						borderTopLeftRadius: 20,
-						borderTopRightRadius: 20,
-						p: 2.5,
-						pb: { xs: "calc(20px + env(safe-area-inset-bottom, 0px))", sm: 3 },
-						maxWidth: 520,
-						mx: "auto",
-						bgcolor: "background.paper",
-						backgroundImage: "none"
+				slotProps={{
+					paper: {
+						sx: {
+							borderTopLeftRadius: 12,
+							borderTopRightRadius: 12,
+							p: 2.5,
+							pb: { xs: "calc(20px + env(safe-area-inset-bottom, 0px))", sm: 3 },
+							maxWidth: 520,
+							mx: "auto",
+							bgcolor: "background.paper",
+						}
 					}
 				}}
 			>
@@ -1615,10 +1607,10 @@ const Messages = () => {
 							{/* Sheet Header */}
 							<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
 								<Box>
-									<Typography variant="subtitle2" sx={{ fontWeight: 800, color: "text.primary" }}>
+									<Typography variant="subtitle2" color="text.primary">
 										{senderName}
 									</Typography>
-									<Typography variant="caption" sx={{ color: "text.secondary", display: "block" }}>
+									<Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
 										{preciseTime}
 									</Typography>
 								</Box>
@@ -1628,18 +1620,17 @@ const Messages = () => {
 									aria-label="Close message details"
 									sx={{ color: "text.secondary" }}
 								>
-									<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+									<CloseIcon fontSize="small" />
 								</IconButton>
 							</Box>
 
 							{/* Content Preview */}
-							<Paper 
-								variant="outlined" 
-								sx={{ 
-									p: 1.75, 
-									borderRadius: 2.5, 
-									bgcolor: "background.default", 
-									maxHeight: 180, 
+							<Paper
+								variant="outlined"
+								sx={{
+									p: 1.5,
+									bgcolor: "background.default",
+									maxHeight: 180,
 									overflowY: "auto",
 									wordBreak: "break-word"
 								}}
@@ -1649,7 +1640,7 @@ const Messages = () => {
 										component="img"
 										src={inspectedMessage.content}
 										alt="Shared attachment"
-										sx={{ maxWidth: "100%", maxHeight: 150, borderRadius: 1.5, display: "block", mx: "auto" }}
+										sx={{ maxWidth: "100%", maxHeight: 150, borderRadius: 1, display: "block", mx: "auto" }}
 									/>
 								) : (
 									<Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: "text.primary" }}>
@@ -1663,15 +1654,8 @@ const Messages = () => {
 								<Button
 									variant="outlined"
 									fullWidth
+									color={copyStatus === "copied" ? "success" : "inherit"}
 									onClick={() => handleCopyMessageText(inspectedMessage.content)}
-									sx={{ 
-										borderRadius: 2.5, 
-										py: 1.2, 
-										fontWeight: 700, 
-										textTransform: "none",
-										borderColor: copyStatus === "copied" ? "success.main" : "divider",
-										color: copyStatus === "copied" ? "success.main" : "text.primary"
-									}}
 								>
 									{copyStatus === "copied" ? "✓ Copied to clipboard" : "Copy Text"}
 								</Button>
@@ -1686,7 +1670,6 @@ const Messages = () => {
 											setInspectedMessage(null);
 											handleReport(msgId);
 										}}
-										sx={{ borderRadius: 2.5, py: 1.2, fontWeight: 700, textTransform: "none" }}
 									>
 										Report
 									</Button>
@@ -1698,160 +1681,150 @@ const Messages = () => {
 			</Drawer>
 
 			{/* Profile Dialog */}
-			<Dialog 
-				open={profileDialogOpen} 
-				onClose={() => setProfileDialogOpen(false)} 
+			<Dialog
+				open={profileDialogOpen}
+				onClose={() => setProfileDialogOpen(false)}
 				disableRestoreFocus
 				aria-labelledby="messages-profile-dialog-name"
-				maxWidth="xs" 
+				maxWidth="xs"
 				fullWidth
-				PaperProps={{ 
-					sx: { 
-						borderRadius: 4, 
-						overflow: 'hidden',
-						bgcolor: 'background.paper',
-						backgroundImage: 'none'
-					} 
+				slotProps={{
+					paper: {
+						sx: {
+							overflow: "hidden",
+							bgcolor: "background.paper",
+						}
+					}
 				}}
 			>
-				<DialogContent sx={{ p: 0, position: 'relative', overflowY: 'auto' }}>
+				<DialogContent sx={{ p: 0, position: "relative", overflowY: "auto" }}>
 					{/* Cover Header */}
-					<Box sx={{ 
-						height: 120, 
-						bgcolor: 'primary.main', 
-						backgroundImage: profileData?.coverPic ? `url(${profileData.coverPic})` : 'linear-gradient(135deg, #005c2e 0%, #00b359 100%)',
-						backgroundSize: 'cover',
-						backgroundPosition: 'center',
-						position: 'relative' 
+					<Box sx={{
+						height: 112,
+						bgcolor: "primary.main",
+						backgroundImage: profileData?.coverPic ? `url(${profileData.coverPic})` : "none",
+						backgroundSize: "cover",
+						backgroundPosition: "center",
+						position: "relative"
 					}}>
-						<IconButton 
-							onClick={() => setProfileDialogOpen(false)} 
-							aria-label="Close profile dialog" 
-							sx={{ 
-								position: 'absolute', 
-								top: 8, 
-								right: 8, 
-								color: 'white', 
-								bgcolor: 'rgba(0,0,0,0.4)', 
-								'&:hover': { bgcolor: 'rgba(0,0,0,0.6)' },
-								backdropFilter: 'blur(4px)',
+						<IconButton
+							onClick={() => setProfileDialogOpen(false)}
+							aria-label="Close profile dialog"
+							sx={{
+								position: "absolute",
+								top: 8,
+								right: 8,
+								color: "text.primary",
+								bgcolor: "background.paper",
+								boxShadow: 2,
+								"&:hover": { bgcolor: "action.hover" },
 								zIndex: 10
 							}}
 						>
-							<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+							<CloseIcon fontSize="small" />
 						</IconButton>
 					</Box>
 
 					{profileData ? (
-						<Box sx={{ px: 3, pb: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', mt: -6, position: 'relative' }}>
-							<Avatar 
-								src={getOptimizedAvatar(profileData.profilePic || "", 150)} 
+						<Box sx={{ px: 3, pb: 3, display: "flex", flexDirection: "column", alignItems: "center", mt: -6, position: "relative" }}>
+							<Avatar
+								src={getOptimizedAvatar(profileData.profilePic || "", 150)}
 								alt={profileData.name || "User profile photo"}
-								sx={{ 
-									width: 104, 
-									height: 104, 
-									border: '4px solid', 
-									borderColor: 'background.paper', 
-									boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
-									bgcolor: 'background.default'
-								}} 
+								sx={{
+									width: 96,
+									height: 96,
+									border: "4px solid",
+									borderColor: "background.paper",
+									boxShadow: 2,
+									bgcolor: "background.default"
+								}}
 							/>
-							<Box sx={{ mt: 1.5, textAlign: 'center' }}>
-								<Typography id="messages-profile-dialog-name" variant="h5" fontWeight="900" sx={{ color: 'text.primary', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+							<Box sx={{ mt: 1.5, textAlign: "center" }}>
+								<Typography id="messages-profile-dialog-name" variant="h5" color="text.primary">
 									{profileData.name}
 								</Typography>
-								<Chip 
-									size="small" 
-									label={profileData.skillLevel || "N/A"} 
-									sx={{ 
-										mt: 0.5, 
-										bgcolor: 'rgba(0, 92, 46, 0.1)', 
-										color: 'primary.main', 
-										fontWeight: '800',
-										px: 1,
-										fontSize: '0.75rem'
-									}} 
+								<Chip
+									size="small"
+									label={profileData.skillLevel || "N/A"}
+									sx={{
+										mt: 0.75,
+										bgcolor: "action.selected",
+										color: "primary.main",
+										fontWeight: 600,
+									}}
 								/>
 							</Box>
 
 							{/* Elo Stats */}
-							<Box sx={{ display: "flex", justifyContent: "space-between", width: '100%', mt: 3, gap: 2 }}>
-								<Box sx={{ 
-									flex: 1, 
-									textAlign: "center", 
-									p: 1.5, 
-									bgcolor: "rgba(0, 92, 46, 0.06)", 
-									borderRadius: 3, 
-									border: '1px solid', 
-									borderColor: 'rgba(0, 92, 46, 0.15)' 
+							<Box sx={{ display: "flex", justifyContent: "space-between", width: "100%", mt: 2.5, gap: 1.5 }}>
+								<Box sx={{
+									flex: 1,
+									textAlign: "center",
+									p: 1.5,
+									bgcolor: "background.default",
+									borderRadius: 1.5,
+									border: "1px solid",
+									borderColor: "divider"
 								}}>
-									<Typography variant="h5" color="primary.main" fontWeight="900">{profileData.singlesElo || 1200}</Typography>
-									<Typography variant="caption" sx={{ color: 'primary.main', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 0.5, opacity: 0.85 }}>Singles</Typography>
+									<Typography variant="h5" color="primary.main">{profileData.singlesElo || 1200}</Typography>
+									<Typography variant="overline" color="text.secondary">Singles</Typography>
 								</Box>
-								<Box sx={{ 
-									flex: 1, 
-									textAlign: "center", 
-									p: 1.5, 
-									bgcolor: (t) => t.palette.mode === 'dark' ? "rgba(206, 147, 216, 0.12)" : "rgba(123, 31, 162, 0.06)", 
-									borderRadius: 3, 
-									border: '1px solid', 
-									borderColor: (t) => t.palette.mode === 'dark' ? "rgba(206, 147, 216, 0.3)" : "rgba(123, 31, 162, 0.15)" 
+								<Box sx={{
+									flex: 1,
+									textAlign: "center",
+									p: 1.5,
+									bgcolor: "background.default",
+									borderRadius: 1.5,
+									border: "1px solid",
+									borderColor: "divider"
 								}}>
-									<Typography variant="h5" sx={{ color: (t) => t.palette.mode === 'dark' ? '#ce93d8' : '#7b1fa2' }} fontWeight="900">{profileData.doublesElo || 1200}</Typography>
-									<Typography variant="caption" sx={{ color: (t) => t.palette.mode === 'dark' ? '#ce93d8' : '#7b1fa2', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 0.5, opacity: 0.85 }}>Doubles</Typography>
+									<Typography variant="h5" color="info.main">{profileData.doublesElo || 1200}</Typography>
+									<Typography variant="overline" color="text.secondary">Doubles</Typography>
 								</Box>
 							</Box>
 
 							{/* Details */}
-							<Box sx={{ width: "100%", mt: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
+							<Box sx={{ width: "100%", mt: 2.5, display: "flex", flexDirection: "column", gap: 2 }}>
 								{profileData.bio && (
 									<Box>
-										<Typography variant="overline" sx={{ color: "text.primary", fontWeight: 800, letterSpacing: 1 }}>About</Typography>
-										<Typography variant="body2" sx={{ color: 'text.primary', lineHeight: 1.6, mt: 0.5 }}>{profileData.bio}</Typography>
+										<Typography variant="overline" color="text.secondary">About</Typography>
+										<Typography variant="body2" color="text.primary" sx={{ mt: 0.5 }}>{profileData.bio}</Typography>
 									</Box>
 								)}
-								
-								<Box sx={{ display: 'flex', gap: 2 }}>
-									<Box sx={{ flex: 1, p: 2, bgcolor: 'background.default', borderRadius: 3 }}>
-										<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, color: 'primary.main' }}>
-											<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
-											<Typography variant="caption" color="text.primary" fontWeight="800" sx={{ textTransform: 'uppercase' }}>Play Style</Typography>
+
+								<Box sx={{ display: "flex", gap: 1.5 }}>
+									<Box sx={{ flex: 1, p: 1.5, bgcolor: "background.default", borderRadius: 1.5, border: "1px solid", borderColor: "divider" }}>
+										<Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.5, color: "primary.main" }}>
+											<EditOutlinedIcon sx={{ fontSize: 16 }} />
+											<Typography variant="overline" color="text.secondary">Play Style</Typography>
 										</Box>
-										<Typography variant="body2" fontWeight="600" color="text.primary">{profileData.preferredPlay || "Any"}</Typography>
+										<Typography variant="body2" fontWeight={600} color="text.primary">{profileData.preferredPlay || "Any"}</Typography>
 									</Box>
-									
-									<Box sx={{ flex: 1, p: 2, bgcolor: 'background.default', borderRadius: 3 }}>
-										<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, color: 'primary.main' }}>
-											<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-											<Typography variant="caption" color="text.primary" fontWeight="800" sx={{ textTransform: 'uppercase' }}>Racket</Typography>
+
+									<Box sx={{ flex: 1, p: 1.5, bgcolor: "background.default", borderRadius: 1.5, border: "1px solid", borderColor: "divider" }}>
+										<Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.5, color: "primary.main" }}>
+											<SportsTennisOutlinedIcon sx={{ fontSize: 16 }} />
+											<Typography variant="overline" color="text.secondary">Racket</Typography>
 										</Box>
-										<Typography variant="body2" fontWeight="600" color="text.primary">{profileData.racket || "N/A"}</Typography>
+										<Typography variant="body2" fontWeight={600} color="text.primary">{profileData.racket || "N/A"}</Typography>
 									</Box>
 								</Box>
 							</Box>
 						</Box>
 					) : (
-						<Box sx={{ display: 'flex', justifyContent: 'center', my: 6 }}>
-							<CircularProgress />
+						<Box sx={{ display: "flex", justifyContent: "center", my: 6 }}>
+							<CircularProgress size={28} />
 						</Box>
 					)}
 				</DialogContent>
 				{profileData && (
 					<DialogActions sx={{ px: 3, pb: 3, pt: 0, display: "flex", flexDirection: "column", gap: 1 }}>
-						<Button 
-							variant="contained" 
-							component={RouterLink} 
+						<Button
+							variant="contained"
+							component={RouterLink}
 							to={`/profile/${profileData._id}`}
 							fullWidth
 							onClick={() => setProfileDialogOpen(false)}
-							sx={{ 
-								borderRadius: 3, 
-								py: 1.5, 
-								fontWeight: "bold",
-								bgcolor: "primary.main",
-								textTransform: 'none',
-								fontSize: '1rem'
-							}}
 						>
 							View Full Profile
 						</Button>
@@ -1867,13 +1840,6 @@ const Messages = () => {
 										: "primary"
 								}
 								onClick={handleFriendAction}
-								sx={{ 
-									borderRadius: 3, 
-									py: 1.5, 
-									fontWeight: "bold",
-									textTransform: 'none',
-									fontSize: '1rem'
-								}}
 							>
 								{profileFriendStatus === "friends"
 									? "Remove Friend"
@@ -1887,7 +1853,7 @@ const Messages = () => {
 					</DialogActions>
 				)}
 			</Dialog>
-		</>
+		</Box>
 	);
 };
 

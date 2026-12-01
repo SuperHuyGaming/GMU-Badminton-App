@@ -231,7 +231,7 @@ describe('FloatingChatDock Component', () => {
         fireEvent.click(chatJordanBtn);
 
         await waitFor(() => {
-            expect(screen.getByText('Say hi to Jordan Smith! 👋')).toBeInTheDocument();
+            expect(screen.getByText('Say hi to Jordan Smith.')).toBeInTheDocument();
         });
 
         const input = screen.getByPlaceholderText('Aa');

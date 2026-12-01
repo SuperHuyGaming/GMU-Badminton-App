@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import {
-    Box, Paper, Typography, Avatar, IconButton, TextField,
+    Box, Paper, Typography, Avatar, IconButton, OutlinedInput,
     Badge, Tooltip, CircularProgress, Menu, MenuItem, ListItemAvatar, ListItemText, Button,
     useTheme, useMediaQuery
 } from '@mui/material';
@@ -10,12 +10,10 @@ import RemoveIcon from '@mui/icons-material/Remove';
 import AddIcon from '@mui/icons-material/Add';
 import SendIcon from '@mui/icons-material/Send';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
-import PhoneIcon from '@mui/icons-material/Phone';
-import VideocamIcon from '@mui/icons-material/Videocam';
 import AddCircleOutlineRoundedIcon from '@mui/icons-material/AddCircleOutlineRounded';
-import ThumbUpIcon from '@mui/icons-material/ThumbUp';
-import { motion } from 'framer-motion';
+import ThumbUpOutlinedIcon from '@mui/icons-material/ThumbUpOutlined';
 import { markChatVisible, idOf } from '../utils/chatState';
+import EmptyState from './EmptyState';
 
 const getPartnerFromConv = (c) => (c && (c.friend || c.partner || c.user)) || c || {};
 
@@ -163,12 +161,7 @@ export default function FloatingChatPopup({
 
     return (
         <Paper
-            component={motion.div}
-            initial={isMobile ? { y: '100%', opacity: 1 } : { opacity: 0, y: 40 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={isMobile ? { y: '100%', opacity: 0 } : { opacity: 0, y: 40 }}
-            transition={{ type: 'spring', stiffness: 350, damping: 28 }}
-            elevation={10}
+            elevation={0}
             data-testid={isMinimized ? undefined : 'floating-chat-window'}
             sx={{
                 position: 'fixed',
@@ -187,19 +180,17 @@ export default function FloatingChatPopup({
                     : 'calc(100vh - 40px)',
                 display: 'flex',
                 flexDirection: 'column',
-                borderRadius: isMobile ? '20px 20px 0 0' : '16px 16px 0 0',
+                borderRadius: '12px 12px 0 0',
                 overflow: 'hidden',
                 zIndex: 1250 + index,
-                bgcolor: (t) => t.palette.mode === 'dark' ? 'rgba(10, 30, 20, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-                backdropFilter: 'blur(16px)',
-                WebkitBackdropFilter: 'blur(16px)',
+                bgcolor: 'background.paper',
                 borderTop: '1px solid',
                 borderLeft: isMobile ? 'none' : '1px solid',
                 borderRight: isMobile ? 'none' : '1px solid',
                 borderBottom: isMobile ? 'none' : '1px solid',
-                borderColor: (t) => t.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.12)',
-                boxShadow: isMobile ? '0 -8px 32px rgba(0, 0, 0, 0.28)' : '0 12px 36px rgba(0, 0, 0, 0.28)',
-                transition: 'height 0.25s ease, right 0.25s ease, bottom 0.2s ease'
+                borderColor: 'divider',
+                boxShadow: 6,
+                transition: 'height 0.2s ease, right 0.2s ease, bottom 0.2s ease'
             }}
         >
             <Box
@@ -232,7 +223,7 @@ export default function FloatingChatPopup({
                             touchAction: 'none',
                             userSelect: 'none',
                             '&:hover .drag-handle-pill': {
-                                bgcolor: (t) => t.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.45)' : 'rgba(0, 0, 0, 0.38)'
+                                bgcolor: 'text.disabled'
                             }
                         }}
                     >
@@ -242,7 +233,7 @@ export default function FloatingChatPopup({
                                 width: 36,
                                 height: 4,
                                 borderRadius: 2,
-                                bgcolor: (t) => t.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.3)' : 'rgba(0, 0, 0, 0.22)',
+                                bgcolor: 'divider',
                                 transition: 'background-color 0.15s ease'
                             }}
                         />
@@ -289,6 +280,7 @@ export default function FloatingChatPopup({
                                     height: 30,
                                     fontSize: '0.8rem',
                                     bgcolor: 'primary.main',
+                                    color: 'primary.contrastText',
                                     cursor: (!isMinimized && partnerId) ? 'pointer' : 'default',
                                     transition: 'opacity 0.15s ease',
                                     '&:hover': (!isMinimized && partnerId) ? { opacity: 0.85 } : {}
@@ -309,11 +301,9 @@ export default function FloatingChatPopup({
                         >
                             <Typography
                                 variant="subtitle2"
-                                fontWeight="bold"
                                 noWrap
                                 sx={{
-                                    lineHeight: 1.2,
-                                    fontSize: '0.88rem',
+                                    lineHeight: 1.25,
                                     '&:hover': (!isMinimized && partnerId) ? { textDecoration: 'underline' } : {}
                                 }}
                             >
@@ -324,10 +314,8 @@ export default function FloatingChatPopup({
                                     variant="caption"
                                     sx={{
                                         color: !partnerId ? 'text.secondary' : (isOnline ? 'success.main' : 'text.secondary'),
-                                        fontSize: '0.7rem',
-                                        fontWeight: 500,
                                         display: 'block',
-                                        lineHeight: 1.1
+                                        lineHeight: 1.15
                                     }}
                                 >
                                     {!partnerId ? 'Choose a player' : (isOnline ? 'Active now' : 'Offline')}
@@ -338,38 +326,9 @@ export default function FloatingChatPopup({
 
                     {/* Header Controls */}
                     <Box
-                        sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}
+                        sx={{ display: 'flex', alignItems: 'center', gap: 0.25, flexShrink: 0 }}
                         onClick={(e) => e.stopPropagation()}
                     >
-                        {!isMinimized && partnerId && (
-                            <>
-                                <Tooltip title="Start voice call (Coming soon)">
-                                    <span>
-                                        <IconButton
-                                            size="small"
-                                            disabled
-                                            aria-label="Start voice call"
-                                            sx={{ color: 'text.secondary', p: 0.5 }}
-                                        >
-                                            <PhoneIcon sx={{ fontSize: 18 }} />
-                                        </IconButton>
-                                    </span>
-                                </Tooltip>
-                                <Tooltip title="Start video call (Coming soon)">
-                                    <span>
-                                        <IconButton
-                                            size="small"
-                                            disabled
-                                            aria-label="Start video call"
-                                            sx={{ color: 'text.secondary', p: 0.5 }}
-                                        >
-                                            <VideocamIcon sx={{ fontSize: 19 }} />
-                                        </IconButton>
-                                    </span>
-                                </Tooltip>
-                            </>
-                        )}
-
                         {!isMinimized && recentConversations.length > 1 && onSwitchConversation && (
                             <Tooltip title="Switch Conversation">
                                 <IconButton
@@ -383,7 +342,7 @@ export default function FloatingChatPopup({
                             </Tooltip>
                         )}
 
-                        <Tooltip title={isMinimized ? "Restore" : "Minimize"}>
+                        <Tooltip title={isMinimized ? 'Restore' : 'Minimize'}>
                             <IconButton
                                 size="small"
                                 aria-label="Minimize chat window"
@@ -413,9 +372,9 @@ export default function FloatingChatPopup({
                         anchorEl={conversationsMenuAnchor}
                         open={Boolean(conversationsMenuAnchor)}
                         onClose={() => setConversationsMenuAnchor(null)}
-                        slotProps={{ paper: { sx: { width: 260, maxHeight: 300, borderRadius: 2 } } }}
+                        slotProps={{ paper: { sx: { width: 260, maxHeight: 300 } } }}
                     >
-                        <Typography variant="caption" sx={{ px: 2, py: 1, display: 'block', fontWeight: 'bold', color: 'text.secondary' }}>
+                        <Typography variant="overline" sx={{ px: 2, py: 0.5, display: 'block', color: 'text.secondary' }}>
                             Recent Chats
                         </Typography>
                         {recentConversations.map((c, i) => {
@@ -442,7 +401,7 @@ export default function FloatingChatPopup({
                                     </ListItemAvatar>
                                     <ListItemText
                                         primary={p.name || 'Player'}
-                                        slotProps={{ primary: { sx: { fontSize: '0.85rem', fontWeight: isSelected ? 700 : 500 } } }}
+                                        slotProps={{ primary: { variant: 'body2', sx: { fontWeight: isSelected ? 700 : 500 } } }}
                                     />
                                 </MenuItem>
                             );
@@ -471,9 +430,9 @@ export default function FloatingChatPopup({
                                     <CircularProgress size={24} />
                                 </Box>
                             ) : !partnerId ? (
-                                <Box sx={{ p: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                                    <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', mb: 0.5, fontWeight: 500 }}>
-                                        Select a badminton partner to start chatting! 🏸
+                                <Box sx={{ p: 0.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                                    <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', mb: 0.5 }}>
+                                        Select a badminton partner to start chatting
                                     </Typography>
                                     {(communityMembers.length > 0 ? communityMembers : [
                                         { _id: '65f01a1b2c3d4e5f6a7b8c91', name: 'Alex Chen', role: 'Advanced Singles' },
@@ -487,24 +446,24 @@ export default function FloatingChatPopup({
                                                 alignItems: 'center',
                                                 justifyContent: 'space-between',
                                                 p: 1,
-                                                borderRadius: 2,
+                                                borderRadius: 1,
                                                 bgcolor: 'background.paper',
                                                 border: '1px solid',
                                                 borderColor: 'divider',
                                                 cursor: 'pointer',
-                                                transition: 'all 0.15s',
-                                                '&:hover': { bgcolor: 'action.hover', borderColor: 'primary.light' }
+                                                transition: 'background-color 0.15s ease',
+                                                '&:hover': { bgcolor: 'action.hover' }
                                             }}
                                         >
-                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
                                                 <Avatar src={m.profilePic || m.avatarUrl} sx={{ width: 32, height: 32, fontSize: '0.8rem' }}>
                                                     {m.name ? m.name.charAt(0) : 'U'}
                                                 </Avatar>
-                                                <Box>
-                                                    <Typography variant="body2" fontWeight="600" sx={{ fontSize: '0.85rem' }}>
+                                                <Box sx={{ minWidth: 0 }}>
+                                                    <Typography variant="subtitle2" noWrap>
                                                         {m.name}
                                                     </Typography>
-                                                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.72rem' }}>
+                                                    <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
                                                         {m.skillLevel || m.role || 'Member'}
                                                     </Typography>
                                                 </Box>
@@ -513,14 +472,7 @@ export default function FloatingChatPopup({
                                                 size="small"
                                                 variant="outlined"
                                                 aria-label={`Chat with ${m.name}`}
-                                                sx={{
-                                                    borderRadius: 4,
-                                                    fontSize: '0.72rem',
-                                                    py: 0.2,
-                                                    px: 1.2,
-                                                    textTransform: 'none',
-                                                    fontWeight: 'bold'
-                                                }}
+                                                sx={{ flexShrink: 0 }}
                                             >
                                                 Chat
                                             </Button>
@@ -528,13 +480,14 @@ export default function FloatingChatPopup({
                                     ))}
                                 </Box>
                             ) : messages.length === 0 ? (
-                                <Box sx={{ m: 'auto', textAlign: 'center', p: 2 }}>
-                                    <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                                        No messages yet.
-                                    </Typography>
-                                    <Typography variant="caption" color="text.secondary">
-                                        Say hi to {partnerName}! 👋
-                                    </Typography>
+                                <Box sx={{ m: 'auto', width: '100%' }}>
+                                    <EmptyState
+                                        type="no-messages"
+                                        title="No messages yet"
+                                        description={`Say hi to ${partnerName}.`}
+                                        compact
+                                        bordered={false}
+                                    />
                                 </Box>
                             ) : (
                                 messages.map((m, idx) => {
@@ -562,6 +515,7 @@ export default function FloatingChatPopup({
                                                         height: 24,
                                                         fontSize: '0.65rem',
                                                         bgcolor: 'primary.main',
+                                                        color: 'primary.contrastText',
                                                         mb: 0.25,
                                                         flexShrink: 0
                                                     }}
@@ -572,7 +526,6 @@ export default function FloatingChatPopup({
                                             <Tooltip
                                                 title={m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
                                                 placement={isSelf ? 'left' : 'right'}
-                                                arrow
                                             >
                                                 {isThumbsUp ? (
                                                     <Box
@@ -581,30 +534,25 @@ export default function FloatingChatPopup({
                                                             fontSize: '2rem',
                                                             lineHeight: 1,
                                                             userSelect: 'none',
-                                                            filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.25))'
                                                         }}
                                                     >
                                                         👍
                                                     </Box>
                                                 ) : (
-                                                    <Paper
-                                                        elevation={0}
+                                                    <Box
                                                         sx={{
-                                                            px: 1.75,
+                                                            px: 1.5,
                                                             py: 1,
-                                                            borderRadius: isSelf ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-                                                            bgcolor: isSelf
-                                                                ? 'primary.main'
-                                                                : (theme) => theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : '#f0f2f5',
-                                                            color: isSelf ? '#ffffff' : 'text.primary',
-                                                            fontSize: '0.88rem',
-                                                            lineHeight: 1.4,
+                                                            borderRadius: isSelf ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
+                                                            bgcolor: isSelf ? 'primary.main' : 'action.hover',
+                                                            color: isSelf ? 'primary.contrastText' : 'text.primary',
+                                                            fontSize: '0.875rem',
+                                                            lineHeight: 1.45,
                                                             wordBreak: 'break-word',
-                                                            boxShadow: isSelf ? '0 1px 4px rgba(0, 80, 40, 0.25)' : 'none'
                                                         }}
                                                     >
                                                         {m.content}
-                                                    </Paper>
+                                                    </Box>
                                                 )}
                                             </Tooltip>
                                         </Box>
@@ -614,7 +562,7 @@ export default function FloatingChatPopup({
                             <div ref={messagesEndRef} />
                         </Box>
 
-                        {/* MESSAGE INPUT COMPOSER (Facebook Messenger style) */}
+                        {/* MESSAGE INPUT COMPOSER */}
                         <Box
                             component="form"
                             onSubmit={handleSend}
@@ -630,19 +578,22 @@ export default function FloatingChatPopup({
                             }}
                         >
                             <Tooltip title="Attach photo or file">
-                                <IconButton
-                                    size="small"
-                                    aria-label="Attach file"
-                                    onClick={() => fileInputRef.current?.click()}
-                                    disabled={!partnerId}
-                                    sx={{
-                                        color: 'primary.main',
-                                        p: 0.5,
-                                        '&:hover': { bgcolor: 'action.hover' }
-                                    }}
-                                >
-                                    <AddCircleOutlineRoundedIcon sx={{ fontSize: 22 }} />
-                                </IconButton>
+                                <span>
+                                    <IconButton
+                                        size="small"
+                                        aria-label="Attach file"
+                                        onClick={() => fileInputRef.current?.click()}
+                                        disabled={!partnerId}
+                                        sx={{
+                                            color: 'primary.main',
+                                            width: 36,
+                                            height: 36,
+                                            '&:hover': { bgcolor: 'action.hover' }
+                                        }}
+                                    >
+                                        <AddCircleOutlineRoundedIcon fontSize="small" />
+                                    </IconButton>
+                                </span>
                             </Tooltip>
                             <input
                                 type="file"
@@ -651,7 +602,7 @@ export default function FloatingChatPopup({
                                 onChange={handleFileSelect}
                             />
 
-                            <TextField
+                            <OutlinedInput
                                 inputRef={inputRef}
                                 placeholder="Aa"
                                 size="small"
@@ -663,69 +614,58 @@ export default function FloatingChatPopup({
                                     setTimeout(scrollToBottom, 150);
                                 }}
                                 disabled={!partnerId}
-                                slotProps={{
-                                    htmlInput: {
-                                        'aria-label': 'Type a message',
-                                        style: { padding: '8px 14px' }
-                                    }
-                                }}
+                                inputProps={{ 'aria-label': 'Type a message' }}
                                 sx={{
-                                    '& .MuiOutlinedInput-root': {
-                                        borderRadius: 6,
-                                        bgcolor: (theme) => theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.04)',
-                                        fontSize: '0.9rem',
-                                        '& fieldset': { border: 'none' },
-                                        '&:hover fieldset': { border: 'none' },
-                                        '&.Mui-focused fieldset': { border: 'none' },
-                                        '& input': { outline: 'none !important', border: 'none !important' }
-                                    }
+                                    borderRadius: 3,
+                                    bgcolor: 'background.default',
+                                    fontSize: '0.875rem',
+                                    '& .MuiOutlinedInput-input': {
+                                        py: 0.75,
+                                        px: 1.5,
+                                    },
                                 }}
                             />
 
                             {inputMessage.trim() ? (
                                 <IconButton
                                     type="submit"
-                                    color="primary"
                                     aria-label="Send message"
                                     size="small"
                                     sx={{
-                                        width: 34,
-                                        height: 34,
+                                        width: 36,
+                                        height: 36,
                                         bgcolor: 'primary.main',
-                                        color: '#ffffff',
+                                        color: 'primary.contrastText',
                                         flexShrink: 0,
                                         '&:hover': {
                                             bgcolor: 'primary.dark'
                                         }
                                     }}
                                 >
-                                    <SendIcon sx={{ fontSize: 17 }} />
+                                    <SendIcon fontSize="small" />
                                 </IconButton>
                             ) : (
                                 <Tooltip title="Send a thumbs-up">
-                                    <IconButton
-                                        type="button"
-                                        aria-label="Send a thumbs-up"
-                                        onClick={handleSendQuickLike}
-                                        disabled={!partnerId}
-                                        size="small"
-                                        sx={{
-                                            width: 34,
-                                            height: 34,
-                                            color: 'primary.main',
-                                            flexShrink: 0,
-                                            transition: 'transform 0.15s ease',
-                                            '&:hover': {
-                                                bgcolor: 'action.hover',
-                                                transform: 'scale(1.2)'
-                                            },
-                                            '&:active': {
-                                                transform: 'scale(0.95)'
-                                            }
-                                        }}
-                                    >
-                                        <ThumbUpIcon sx={{ fontSize: 20 }} />
-                                    </IconButton>
+                                    <span>
+                                        <IconButton
+                                            type="button"
+                                            aria-label="Send a thumbs-up"
+                                            onClick={handleSendQuickLike}
+                                            disabled={!partnerId}
+                                            size="small"
+                                            sx={{
+                                                width: 36,
+                                                height: 36,
+                                                color: 'primary.main',
+                                                flexShrink: 0,
+                                                '&:hover': {
+                                                    bgcolor: 'action.hover',
+                                                }
+                                            }}
+                                        >
+                                            <ThumbUpOutlinedIcon fontSize="small" />
+                                        </IconButton>
+                                    </span>
                                 </Tooltip>
                             )}
                         </Box>

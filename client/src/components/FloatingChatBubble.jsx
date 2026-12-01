@@ -2,7 +2,6 @@ import PropTypes from 'prop-types';
 import { useState } from 'react';
 import { Box, Avatar, Badge, Tooltip, IconButton } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import { motion } from 'framer-motion';
 
 export default function FloatingChatBubble({
     bubble,
@@ -23,14 +22,8 @@ export default function FloatingChatBubble({
     const handleOpen = onClick || onOpen;
 
     return (
-        <motion.div
-            initial={{ opacity: 0, scale: 0.6, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.6 }}
-            transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-            whileHover={{ scale: 1.08 }}
-            whileTap={{ scale: 0.95 }}
-            style={{ position: 'relative' }}
+        <Box
+            sx={{ position: 'relative' }}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
         >
@@ -68,7 +61,7 @@ export default function FloatingChatBubble({
                         sx={{
                             '& .MuiBadge-badge': {
                                 pointerEvents: 'none',
-                                fontWeight: 'bold',
+                                fontWeight: 700,
                                 fontSize: '0.72rem'
                             }
                         }}
@@ -87,12 +80,12 @@ export default function FloatingChatBubble({
                                     width: 48,
                                     height: 48,
                                     bgcolor: 'primary.main',
-                                    color: '#ffffff',
-                                    fontWeight: 'bold',
+                                    color: 'primary.contrastText',
+                                    fontWeight: 700,
                                     border: '2px solid',
-                                    borderColor: isOnline ? '#80e27e' : (theme) => theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.25)' : 'divider',
+                                    borderColor: isOnline ? 'success.main' : 'divider',
                                     boxShadow: 4,
-                                    transition: 'border-color 0.2s ease, transform 0.2s ease'
+                                    transition: 'border-color 0.15s ease'
                                 }}
                             >
                                 {initial}
@@ -124,11 +117,11 @@ export default function FloatingChatBubble({
                         borderColor: 'divider',
                         boxShadow: 2,
                         opacity: isHovered ? 1 : 0.85,
-                        transition: 'opacity 0.2s ease, background-color 0.2s ease, color 0.2s ease',
+                        transition: 'opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease',
                         zIndex: 2,
                         '&:hover': {
                             bgcolor: 'error.main',
-                            color: '#ffffff',
+                            color: 'error.contrastText',
                             borderColor: 'error.main'
                         }
                     }}
@@ -136,7 +129,7 @@ export default function FloatingChatBubble({
                     <CloseIcon sx={{ fontSize: 12 }} />
                 </IconButton>
             </Tooltip>
-        </motion.div>
+        </Box>
     );
 }
 
