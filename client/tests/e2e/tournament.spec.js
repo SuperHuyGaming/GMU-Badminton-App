@@ -86,7 +86,7 @@ test.describe('Tournament Admin & Public Flow', () => {
     );
 
     await page.goto('/tournaments');
-    await expect(page.getByText('Discover DMV Tournaments')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Tournaments' })).toBeVisible();
     await expect(page.getByText('DMV Collegiate Open 2027')).toBeVisible();
     await expect(page.getByText('RAC Center, Fairfax, VA')).toBeVisible();
 

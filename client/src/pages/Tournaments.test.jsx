@@ -107,14 +107,14 @@ describe('Public Tournaments Page Component', () => {
         });
     });
 
-    it('renders hero title and tournament list cards', async () => {
+    it('renders page header title and tournament list cards', async () => {
         render(
             <MemoryRouter initialEntries={['/tournaments']}>
                 <Tournaments />
             </MemoryRouter>
         );
 
-        expect(screen.getByText('Discover DMV Tournaments')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1, name: 'Tournaments' })).toBeInTheDocument();
 
         await waitFor(() => {
             expect(screen.getByText('Mason Open Championships 2027')).toBeInTheDocument();
@@ -214,7 +214,8 @@ describe('Public Tournaments Page Component', () => {
         );
 
         await waitFor(() => {
-            expect(screen.getByText(/No approved tournaments currently scheduled/i)).toBeInTheDocument();
+            expect(screen.getByTestId('empty-state')).toBeInTheDocument();
+            expect(screen.getByText(/No tournaments match these filters/i)).toBeInTheDocument();
         });
     });
 
@@ -476,7 +477,7 @@ describe('Public Tournaments Page Component', () => {
         });
     });
 
-    it('renders clean, human-centered header with inclusive community subtitle matching players tab', async () => {
+    it('renders PageHeader with inclusive DMV subtitle and no artificial stat badges', async () => {
         render(
             <MemoryRouter initialEntries={['/tournaments']}>
                 <Tournaments />
@@ -487,9 +488,9 @@ describe('Public Tournaments Page Component', () => {
             expect(screen.getByText('Mason Open Championships 2027')).toBeInTheDocument();
         });
 
-        // Clean typography header
-        expect(screen.getByText('Discover DMV Tournaments')).toBeInTheDocument();
-        expect(screen.getByText(/Open to all players, clubs, and skill levels/i)).toBeInTheDocument();
+        // Clean PageHeader typography
+        expect(screen.getByRole('heading', { level: 1, name: 'Tournaments' })).toBeInTheDocument();
+        expect(screen.getByText(/Upcoming collegiate and open badminton events in the DMV area/i)).toBeInTheDocument();
 
         // Artificial AI-generated badge and stat counter cards are removed
         expect(screen.queryByText(/Mason Collegiate Circuit & DMV Open Hub/i)).not.toBeInTheDocument();
@@ -518,7 +519,7 @@ describe('Public Tournaments Page Component', () => {
         });
     });
 
-    it('renders premier empty state with exact prompt required copy when no tournaments exist', async () => {
+    it('renders shared EmptyState with Clear filters and Submit tournament actions when no tournaments exist', async () => {
         apiFetch.mockResolvedValueOnce({
             ok: true,
             status: 200,
@@ -532,7 +533,10 @@ describe('Public Tournaments Page Component', () => {
         );
 
         await waitFor(() => {
-            expect(screen.getByText(/No approved tournaments currently scheduled. Check back soon or submit a tournament discovery!/i)).toBeInTheDocument();
+            const emptyState = screen.getByTestId('empty-state');
+            expect(within(emptyState).getByText(/No tournaments match these filters/i)).toBeInTheDocument();
+            expect(within(emptyState).getByRole('button', { name: /clear filters/i })).toBeInTheDocument();
+            expect(within(emptyState).getByRole('button', { name: /submit tournament/i })).toBeInTheDocument();
         });
     });
 
@@ -599,7 +603,11 @@ describe('Public Tournaments Page Component', () => {
         await waitFor(() => {
             dialog = screen.getByRole('dialog');
             expect(dialog).toBeInTheDocument();
-            expect(screen.getByText(/Offered Divisions & Flights/i)).toBeInTheDocument();
+            expect(within(dialog).getByText('When')).toBeInTheDocument();
+            expect(within(dialog).getByText('Where')).toBeInTheDocument();
+            expect(within(dialog).getByText('Fees')).toBeInTheDocument();
+            expect(within(dialog).getByText('Divisions')).toBeInTheDocument();
+            expect(within(dialog).getByText('Registration')).toBeInTheDocument();
         });
 
         // Admin delete icon button in modal dialog header
@@ -648,22 +656,23 @@ describe('Public Tournaments Page Component', () => {
             expect(screen.getByText('Mason Open Championships 2027')).toBeInTheDocument();
         });
 
-        // Click Submit Discovery button
-        const submitDiscoveryBtn = screen.getByRole('button', { name: /submit discovery/i });
-        fireEvent.click(submitDiscoveryBtn);
+        // Click Submit tournament button in PageHeader
+        const submitTournamentBtn = screen.getByRole('button', { name: /submit tournament/i });
+        fireEvent.click(submitTournamentBtn);
 
+        let submitDialog;
         await waitFor(() => {
-            expect(screen.getByText('Submit Tournament Discovery')).toBeInTheDocument();
-            expect(screen.getByText(/upcoming DMV or regional badminton tournament/i)).toBeInTheDocument();
-            expect(screen.queryByText(/upcoming collegiate or DMV/i)).not.toBeInTheDocument();
+            submitDialog = screen.getByRole('dialog');
+            expect(within(submitDialog).getByText(/upcoming DMV or regional badminton tournament/i)).toBeInTheDocument();
+            expect(within(submitDialog).queryByText(/upcoming collegiate or DMV/i)).not.toBeInTheDocument();
         });
 
         // Fill tournament name
-        const nameInput = screen.getByLabelText(/Tournament Name/i);
+        const nameInput = within(submitDialog).getByLabelText(/Tournament Name/i);
         fireEvent.change(nameInput, { target: { value: '2027 GMU Spring Invitational' } });
 
         // Submit form
-        const submitBtn = screen.getByRole('button', { name: /^Submit Discovery$/i });
+        const submitBtn = within(submitDialog).getByRole('button', { name: /^Submit tournament$/i });
         fireEvent.click(submitBtn);
 
         await waitFor(() => {
@@ -956,6 +965,38 @@ describe('Public Tournaments Page Component', () => {
             const dialog = screen.getByRole('dialog');
             expect(within(dialog).getByText('Open Tournament')).toBeInTheDocument();
             expect(within(dialog).queryByText('DMV Badminton Tournament')).not.toBeInTheDocument();
+        });
+    });
+
+    it('renders cleanly for logged-out visitors without signed-in-only actions', async () => {
+        currentAuthUser = null;
+
+        render(
+            <MemoryRouter initialEntries={['/tournaments']}>
+                <Tournaments />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole('heading', { level: 1, name: 'Tournaments' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /submit tournament/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /clear & reset/i })).not.toBeInTheDocument();
+
+        await waitFor(() => {
+            expect(screen.getByText('Mason Open Championships 2027')).toBeInTheDocument();
+            expect(screen.getByText('Capital Fall Invitational 2027')).toBeInTheDocument();
+        });
+
+        expect(screen.queryByRole('button', { name: /rsvp i'm going/i })).not.toBeInTheDocument();
+        expect(screen.queryAllByLabelText(/Delete tournament/i)).toHaveLength(0);
+
+        // Public actions (View details, Register, Share, Calendar) remain accessible
+        const viewDetailsBtn = screen.getAllByRole('button', { name: /view details/i })[0];
+        fireEvent.click(viewDetailsBtn);
+
+        await waitFor(() => {
+            const dialog = screen.getByRole('dialog');
+            expect(within(dialog).getByText('When')).toBeInTheDocument();
+            expect(within(dialog).getByRole('link', { name: /register/i })).toBeInTheDocument();
         });
     });
 });

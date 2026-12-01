@@ -150,7 +150,7 @@ describe('🤖 5-USER SYNTHETIC BOT SUITE: END-TO-END FEATURE EXPLORATION', () =
             );
 
             // Check page title and primary navigation (dedicated directory search)
-            expect(screen.getByText(/Discover DMV Tournaments/i)).toBeInTheDocument();
+            expect(screen.getByRole('heading', { level: 1, name: 'Tournaments' })).toBeInTheDocument();
             expect(screen.getByPlaceholderText(/Search tournaments/i)).toBeInTheDocument();
             expect(screen.queryByTestId('tab-tournaments-directory')).not.toBeInTheDocument();
 

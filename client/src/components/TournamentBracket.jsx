@@ -1,19 +1,19 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
-    Box, Typography, Paper, Chip, Button, ButtonGroup, Tooltip,
+    Box, Typography, Paper, Chip, Button, ButtonGroup, IconButton, Tooltip,
     Tabs, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
     Dialog, DialogTitle, DialogContent, DialogActions, Stack, useTheme, Alert
 } from '@mui/material';
-import ZoomInIcon from '@mui/icons-material/ZoomIn';
-import ZoomOutIcon from '@mui/icons-material/ZoomOut';
-import RestartAltIcon from '@mui/icons-material/RestartAlt';
-import CenterFocusStrongIcon from '@mui/icons-material/CenterFocusStrong';
-import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
-import SportsScoreIcon from '@mui/icons-material/SportsScore';
-import AccountTreeIcon from '@mui/icons-material/AccountTree';
-import GridOnIcon from '@mui/icons-material/GridOn';
-import LockIcon from '@mui/icons-material/Lock';
-import { motion } from 'framer-motion';
+import { alpha } from '@mui/material/styles';
+import ZoomInOutlinedIcon from '@mui/icons-material/ZoomInOutlined';
+import ZoomOutOutlinedIcon from '@mui/icons-material/ZoomOutOutlined';
+import RestartAltOutlinedIcon from '@mui/icons-material/RestartAltOutlined';
+import CenterFocusStrongOutlinedIcon from '@mui/icons-material/CenterFocusStrongOutlined';
+import EmojiEventsOutlinedIcon from '@mui/icons-material/EmojiEventsOutlined';
+import SportsScoreOutlinedIcon from '@mui/icons-material/SportsScoreOutlined';
+import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
+import GridOnOutlinedIcon from '@mui/icons-material/GridOnOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 
 import {
     SAMPLE_TOURNAMENTS,
@@ -227,23 +227,22 @@ export default function TournamentBracket({
 
             {/* Header Control Bar */}
             <Paper
-                elevation={1}
+                variant="outlined"
                 sx={{
                     p: 2,
                     mb: 2,
-                    borderRadius: 2,
                     display: 'flex',
                     flexWrap: 'wrap',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: 2,
                     bgcolor: 'background.paper',
-                    border: `1px solid ${theme.palette.divider}`
+                    boxShadow: 1,
                 }}
             >
                 <Box>
-                    <Typography variant="h6" fontWeight="bold" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <AccountTreeIcon color="primary" />
+                    <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <AccountTreeOutlinedIcon color="primary" fontSize="small" />
                         {activeData.tournamentName || 'Interactive Tournament Bracket'}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
@@ -252,12 +251,13 @@ export default function TournamentBracket({
                 </Box>
 
                 {/* Draw Format Switcher */}
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                     <ButtonGroup size="small" variant="outlined" aria-label="Draw Format Selector">
                         <Button
                             variant={drawFormat === 'SINGLE_ELIMINATION' ? 'contained' : 'outlined'}
                             onClick={() => setDrawFormat('SINGLE_ELIMINATION')}
                             data-testid="btn-single-elim"
+                            sx={{ minHeight: 40 }}
                         >
                             Single Elim
                         </Button>
@@ -265,6 +265,7 @@ export default function TournamentBracket({
                             variant={drawFormat === 'DOUBLE_ELIMINATION' ? 'contained' : 'outlined'}
                             onClick={() => setDrawFormat('DOUBLE_ELIMINATION')}
                             data-testid="btn-double-elim"
+                            sx={{ minHeight: 40 }}
                         >
                             Double Elim
                         </Button>
@@ -272,6 +273,7 @@ export default function TournamentBracket({
                             variant={drawFormat === 'ROUND_ROBIN' ? 'contained' : 'outlined'}
                             onClick={() => setDrawFormat('ROUND_ROBIN')}
                             data-testid="btn-round-robin"
+                            sx={{ minHeight: 40 }}
                         >
                             Round Robin
                         </Button>
@@ -284,8 +286,7 @@ export default function TournamentBracket({
                                 key={t.id}
                                 sx={{
                                     fontSize: '0.75rem',
-                                    fontWeight: selectedTourneyId === t.id ? 'bold' : 'normal',
-                                    textTransform: 'none'
+                                    fontWeight: selectedTourneyId === t.id ? 600 : 400,
                                 }}
                                 onClick={() => setSelectedTourneyId(t.id)}
                             >
@@ -338,23 +339,23 @@ export default function TournamentBracket({
                 /* Round Robin Matrix & Standings Table View */
                 <Stack spacing={3} data-testid="round-robin-view">
                     {/* Standings Table */}
-                    <Paper elevation={2} sx={{ p: 2, borderRadius: 2 }}>
-                        <Typography variant="subtitle1" fontWeight="bold" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <EmojiEventsIcon color="primary" /> Official Pool Standings
+                    <Paper variant="outlined" sx={{ p: 2, boxShadow: 1 }}>
+                        <Typography variant="subtitle1" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <EmojiEventsOutlinedIcon color="primary" fontSize="small" /> Official Pool Standings
                         </Typography>
-                        <TableContainer>
+                        <TableContainer sx={{ overflowX: 'auto' }}>
                             <Table size="small" aria-label="Round Robin Standings Table">
                                 <TableHead>
-                                    <TableRow sx={{ bgcolor: theme.palette.action.hover }}>
-                                        <TableCell><strong>Rank</strong></TableCell>
-                                        <TableCell><strong>Player / Team</strong></TableCell>
-                                        <TableCell align="center"><strong>Played</strong></TableCell>
-                                        <TableCell align="center"><strong>Won</strong></TableCell>
-                                        <TableCell align="center"><strong>Lost</strong></TableCell>
-                                        <TableCell align="center"><strong>Sets (W-L)</strong></TableCell>
-                                        <TableCell align="center"><strong>Pts (+/-)</strong></TableCell>
-                                        <TableCell align="center"><strong>Diff</strong></TableCell>
-                                        <TableCell align="center"><strong>Status</strong></TableCell>
+                                    <TableRow>
+                                        <TableCell>Rank</TableCell>
+                                        <TableCell>Player / Team</TableCell>
+                                        <TableCell align="center">Played</TableCell>
+                                        <TableCell align="center">Won</TableCell>
+                                        <TableCell align="center">Lost</TableCell>
+                                        <TableCell align="center">Sets (W-L)</TableCell>
+                                        <TableCell align="center">Pts (+/-)</TableCell>
+                                        <TableCell align="center">Diff</TableCell>
+                                        <TableCell align="center">Status</TableCell>
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
@@ -362,8 +363,8 @@ export default function TournamentBracket({
                                         <TableRow
                                             key={row.team}
                                             sx={{
-                                                bgcolor: row.rank <= 2 ? `${theme.palette.success.main}12` : 'inherit',
-                                                '&:hover': { bgcolor: theme.palette.action.selected }
+                                                bgcolor: row.rank <= 2 ? 'action.selected' : 'inherit',
+                                                '&:hover': { bgcolor: 'action.hover' }
                                             }}
                                         >
                                             <TableCell>
@@ -372,21 +373,20 @@ export default function TournamentBracket({
                                                         size="small"
                                                         color="success"
                                                         label={`#${row.rank}`}
-                                                        sx={{ fontWeight: 'bold', height: 20 }}
                                                     />
                                                 ) : (
                                                     `#${row.rank}`
                                                 )}
                                             </TableCell>
-                                            <TableCell sx={{ fontWeight: row.rank <= 2 ? 'bold' : 'normal' }}>
+                                            <TableCell sx={{ fontWeight: row.rank <= 2 ? 600 : 400 }}>
                                                 {row.team}
                                             </TableCell>
                                             <TableCell align="center">{row.played}</TableCell>
-                                            <TableCell align="center" sx={{ color: 'success.main', fontWeight: 'bold' }}>{row.won}</TableCell>
+                                            <TableCell align="center" sx={{ color: 'success.main', fontWeight: 600 }}>{row.won}</TableCell>
                                             <TableCell align="center" sx={{ color: 'error.main' }}>{row.lost}</TableCell>
                                             <TableCell align="center">{`${row.setsWon}-${row.setsLost}`}</TableCell>
                                             <TableCell align="center">{`${row.pointsFor}-${row.pointsAgainst}`}</TableCell>
-                                            <TableCell align="center" sx={{ fontWeight: 'bold', color: row.pointDiff >= 0 ? 'success.main' : 'error.main' }}>
+                                            <TableCell align="center" sx={{ fontWeight: 600, color: row.pointDiff >= 0 ? 'success.main' : 'error.main' }}>
                                                 {row.pointDiff >= 0 ? `+${row.pointDiff}` : row.pointDiff}
                                             </TableCell>
                                             <TableCell align="center">
@@ -404,18 +404,18 @@ export default function TournamentBracket({
                     </Paper>
 
                     {/* Head-to-Head Cross Matrix */}
-                    <Paper elevation={2} sx={{ p: 2, borderRadius: 2 }}>
-                        <Typography variant="subtitle1" fontWeight="bold" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <GridOnIcon color="secondary" /> Head-to-Head Matrix View
+                    <Paper variant="outlined" sx={{ p: 2, boxShadow: 1 }}>
+                        <Typography variant="subtitle1" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <GridOnOutlinedIcon color="primary" fontSize="small" /> Head-to-Head Matrix View
                         </Typography>
                         <TableContainer sx={{ overflowX: 'auto' }}>
                             <Table size="small">
                                 <TableHead>
-                                    <TableRow sx={{ bgcolor: theme.palette.action.hover }}>
-                                        <TableCell><strong>Opponent</strong></TableCell>
+                                    <TableRow>
+                                        <TableCell>Opponent</TableCell>
                                         {rrTeams.map(t => (
                                             <TableCell key={t} align="center">
-                                                <strong>{t.split(' ')[0]}</strong>
+                                                {t.split(' ')[0]}
                                             </TableCell>
                                         ))}
                                     </TableRow>
@@ -423,11 +423,11 @@ export default function TournamentBracket({
                                 <TableBody>
                                     {rrTeams.map(teamA => (
                                         <TableRow key={teamA}>
-                                            <TableCell sx={{ fontWeight: 'bold' }}>{teamA}</TableCell>
+                                            <TableCell sx={{ fontWeight: 600 }}>{teamA}</TableCell>
                                             {rrTeams.map(teamB => {
                                                 if (teamA === teamB) {
                                                     return (
-                                                        <TableCell key={teamB} align="center" sx={{ bgcolor: theme.palette.action.disabledBackground }}>
+                                                        <TableCell key={teamB} align="center" sx={{ bgcolor: 'action.disabledBackground' }}>
                                                             —
                                                         </TableCell>
                                                     );
@@ -444,9 +444,11 @@ export default function TournamentBracket({
                                                         key={teamB}
                                                         align="center"
                                                         sx={{
-                                                            bgcolor: isTeamAWinner ? `${theme.palette.success.main}18` : `${theme.palette.error.main}12`,
+                                                            bgcolor: isTeamAWinner
+                                                                ? alpha(theme.palette.success.main, 0.1)
+                                                                : alpha(theme.palette.error.main, 0.08),
                                                             color: isTeamAWinner ? 'success.main' : 'error.main',
-                                                            fontWeight: 'bold',
+                                                            fontWeight: 600,
                                                             fontSize: '0.8rem'
                                                         }}
                                                     >
@@ -462,16 +464,17 @@ export default function TournamentBracket({
                     </Paper>
                 </Stack>
             ) : (
-                /* Interactive Canvas with Framer Motion Pan & Zoom */
+                /* Interactive Canvas with Pan & Zoom */
                 <Box
                     sx={{
                         position: 'relative',
                         width: '100%',
                         height: { xs: 480, sm: 560, md: 620 },
-                        borderRadius: 3,
+                        borderRadius: 1.5,
                         overflow: 'hidden',
-                        border: `1px solid ${theme.palette.divider}`,
-                        bgcolor: theme.palette.mode === 'dark' ? '#0d131a' : '#f8fafc',
+                        border: 1,
+                        borderColor: 'divider',
+                        bgcolor: 'background.default',
                         cursor: 'grab',
                         '&:active': { cursor: 'grabbing' },
                         touchAction: 'none'
@@ -484,48 +487,47 @@ export default function TournamentBracket({
                 >
                     {/* Floating HUD Controls */}
                     <Paper
-                        elevation={3}
+                        variant="outlined"
                         sx={{
                             position: 'absolute',
                             right: 16,
                             bottom: 16,
                             zIndex: 10,
-                            borderRadius: 2,
                             p: 0.5,
                             display: 'flex',
                             alignItems: 'center',
                             gap: 0.5,
                             bgcolor: 'background.paper',
-                            opacity: 0.95
+                            boxShadow: 2,
                         }}
                     >
-                        <Tooltip title="Zoom In">
-                            <Button size="small" onClick={handleZoomIn} aria-label="Zoom in" sx={{ minWidth: 36, px: 0.5 }}>
-                                <ZoomInIcon fontSize="small" />
-                            </Button>
+                        <Tooltip title="Zoom in">
+                            <IconButton size="medium" onClick={handleZoomIn} aria-label="Zoom in" sx={{ width: 40, height: 40 }}>
+                                <ZoomInOutlinedIcon fontSize="small" />
+                            </IconButton>
                         </Tooltip>
-                        <Tooltip title="Zoom Out">
-                            <Button size="small" onClick={handleZoomOut} aria-label="Zoom out" sx={{ minWidth: 36, px: 0.5 }}>
-                                <ZoomOutIcon fontSize="small" />
-                            </Button>
+                        <Tooltip title="Zoom out">
+                            <IconButton size="medium" onClick={handleZoomOut} aria-label="Zoom out" sx={{ width: 40, height: 40 }}>
+                                <ZoomOutOutlinedIcon fontSize="small" />
+                            </IconButton>
                         </Tooltip>
-                        <Tooltip title="Reset Scale (100%)">
-                            <Button size="small" onClick={handleReset} aria-label="Reset zoom" sx={{ minWidth: 36, px: 0.5 }}>
-                                <RestartAltIcon fontSize="small" />
-                            </Button>
+                        <Tooltip title="Reset scale (100%)">
+                            <IconButton size="medium" onClick={handleReset} aria-label="Reset zoom" sx={{ width: 40, height: 40 }}>
+                                <RestartAltOutlinedIcon fontSize="small" />
+                            </IconButton>
                         </Tooltip>
-                        <Tooltip title="Fit View">
-                            <Button size="small" onClick={handleFitCenter} aria-label="Fit to center" sx={{ minWidth: 36, px: 0.5 }}>
-                                <CenterFocusStrongIcon fontSize="small" />
-                            </Button>
+                        <Tooltip title="Fit view">
+                            <IconButton size="medium" onClick={handleFitCenter} aria-label="Fit to center" sx={{ width: 40, height: 40 }}>
+                                <CenterFocusStrongOutlinedIcon fontSize="small" />
+                            </IconButton>
                         </Tooltip>
-                        <Typography variant="caption" sx={{ px: 1, fontWeight: 'bold' }}>
+                        <Typography variant="caption" sx={{ px: 1, fontWeight: 600 }}>
                             {Math.round(zoom * 100)}%
                         </Typography>
                     </Paper>
 
-                    {/* Hardware-Accelerated Motion Layer with 3D transform */}
-                    <motion.div
+                    {/* Transform Layer */}
+                    <Box
                         data-testid="bracket-motion-container"
                         style={{
                             width: layout.totalWidth,
@@ -557,7 +559,7 @@ export default function TournamentBracket({
                                     stroke={
                                         conn.isWinnerPath
                                             ? theme.palette.primary.main
-                                            : '#64748b'
+                                            : theme.palette.text.disabled
                                     }
                                     strokeWidth={conn.isWinnerPath ? 2.5 : 1.5}
                                     strokeLinecap="round"
@@ -584,7 +586,7 @@ export default function TournamentBracket({
                                         size="small"
                                         label={round.name}
                                         color={rIdx === currentRounds.length - 1 ? 'warning' : 'default'}
-                                        sx={{ fontWeight: 'bold', fontSize: '0.75rem', px: 1 }}
+                                        variant={rIdx === currentRounds.length - 1 ? 'filled' : 'outlined'}
                                     />
                                 </Box>
                             );
@@ -602,7 +604,7 @@ export default function TournamentBracket({
                                 return (
                                     <Paper
                                         key={match.id}
-                                        elevation={isLive ? 4 : 2}
+                                        variant="outlined"
                                         data-testid={`match-node-${match.id}`}
                                         role="button"
                                         tabIndex={0}
@@ -625,28 +627,29 @@ export default function TournamentBracket({
                                             height: pos.height,
                                             zIndex: 3,
                                             p: 1,
-                                            borderRadius: 2,
                                             boxSizing: 'border-box',
                                             display: 'flex',
                                             flexDirection: 'column',
                                             justifyContent: 'space-between',
                                             bgcolor: 'background.paper',
-                                            border: match.isChampion
-                                                ? `2px solid ${theme.palette.warning.main}`
+                                            boxShadow: isLive ? 2 : 1,
+                                            borderWidth: match.isChampion || isLive ? 2 : 1,
+                                            borderColor: match.isChampion
+                                                ? 'warning.main'
                                                 : isLive
-                                                    ? `2px solid ${theme.palette.info.main}`
-                                                    : `1px solid ${theme.palette.divider}`,
+                                                    ? 'info.main'
+                                                    : 'divider',
                                             cursor: 'pointer',
-                                            transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+                                            transition: theme.transitions.create(['transform', 'box-shadow'], { duration: 150 }),
                                             '&:hover': {
                                                 transform: 'translateY(-2px)',
-                                                boxShadow: theme.shadows[6]
+                                                boxShadow: 3
                                             }
                                         }}
                                     >
                                         {/* Status Header */}
                                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5, flexWrap: 'wrap', gap: 0.5 }}>
-                                            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+                                            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.6875rem' }}>
                                                 {match.court || 'Court Pending'}
                                             </Typography>
                                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -654,10 +657,10 @@ export default function TournamentBracket({
                                                     <Tooltip title={`Currently locked by Umpire: ${match.lock?.lockedByUmpireName || activeLocks[match.id]?.lockedBy || match.lockedBy || 'Official'}`}>
                                                         <Chip
                                                             size="small"
-                                                            icon={<LockIcon sx={{ fontSize: '0.8rem !important' }} />}
+                                                            icon={<LockOutlinedIcon sx={{ fontSize: '0.8rem' }} />}
                                                             label={match.lock?.lockedByUmpireName || activeLocks[match.id]?.lockedBy || match.lockedBy || 'Locked'}
                                                             color="warning"
-                                                            sx={{ height: 18, fontSize: '0.6rem', fontWeight: 'bold' }}
+                                                            sx={{ height: 18, fontSize: '0.625rem' }}
                                                             data-testid={`match-lock-${match.id}`}
                                                         />
                                                     </Tooltip>
@@ -665,26 +668,26 @@ export default function TournamentBracket({
                                                 {match.isChampion && (
                                                     <Chip
                                                         size="small"
-                                                        icon={<EmojiEventsIcon sx={{ fontSize: '0.9rem !important' }} />}
-                                                        label="CHAMPION"
+                                                        icon={<EmojiEventsOutlinedIcon sx={{ fontSize: '0.85rem' }} />}
+                                                        label="Champion"
                                                         color="warning"
-                                                        sx={{ height: 16, fontSize: '0.6rem', fontWeight: 'bold' }}
+                                                        sx={{ height: 18, fontSize: '0.625rem' }}
                                                     />
                                                 )}
                                                 {isLive && (
                                                     <Chip
                                                         size="small"
-                                                        label="LIVE"
+                                                        label="Live"
                                                         color="error"
-                                                        sx={{ height: 16, fontSize: '0.6rem', fontWeight: 'bold', animation: 'pulse 1.5s infinite' }}
+                                                        sx={{ height: 18, fontSize: '0.625rem' }}
                                                     />
                                                 )}
                                                 {isFinal && !match.isChampion && (
                                                     <Chip
                                                         size="small"
-                                                        label="FINAL"
-                                                        color="default"
-                                                        sx={{ height: 16, fontSize: '0.6rem' }}
+                                                        label="Final"
+                                                        variant="outlined"
+                                                        sx={{ height: 18, fontSize: '0.625rem' }}
                                                     />
                                                 )}
                                             </Box>
@@ -696,7 +699,7 @@ export default function TournamentBracket({
                                                 display: 'flex',
                                                 justifyContent: 'space-between',
                                                 alignItems: 'center',
-                                                bgcolor: match.team1?.isWinner ? `${theme.palette.success.main}14` : 'transparent',
+                                                bgcolor: match.team1?.isWinner ? 'action.selected' : 'transparent',
                                                 borderRadius: 1,
                                                 px: 0.5,
                                                 py: 0.25
@@ -707,15 +710,19 @@ export default function TournamentBracket({
                                                 noWrap
                                                 sx={{
                                                     fontSize: '0.8rem',
-                                                    fontWeight: match.team1?.isWinner ? 'bold' : 'normal',
+                                                    fontWeight: match.team1?.isWinner ? 600 : 400,
                                                     color: match.team1?.isWinner ? 'text.primary' : 'text.secondary',
                                                     maxWidth: 180
                                                 }}
                                             >
-                                                {match.team1?.seed && <span style={{ opacity: 0.6, marginRight: 4 }}>#{match.team1.seed}</span>}
+                                                {match.team1?.seed && (
+                                                    <Box component="span" sx={{ color: 'text.disabled', mr: 0.5 }}>
+                                                        #{match.team1.seed}
+                                                    </Box>
+                                                )}
                                                 {match.team1?.name || 'TBD'}
                                             </Typography>
-                                            <Typography variant="body2" fontWeight="bold" sx={{ fontSize: '0.8rem', ml: 1 }}>
+                                            <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.8rem', ml: 1 }}>
                                                 {match.team1?.score ?? '-'}
                                             </Typography>
                                         </Box>
@@ -726,7 +733,7 @@ export default function TournamentBracket({
                                                 display: 'flex',
                                                 justifyContent: 'space-between',
                                                 alignItems: 'center',
-                                                bgcolor: match.team2?.isWinner ? `${theme.palette.success.main}14` : 'transparent',
+                                                bgcolor: match.team2?.isWinner ? 'action.selected' : 'transparent',
                                                 borderRadius: 1,
                                                 px: 0.5,
                                                 py: 0.25
@@ -737,15 +744,19 @@ export default function TournamentBracket({
                                                 noWrap
                                                 sx={{
                                                     fontSize: '0.8rem',
-                                                    fontWeight: match.team2?.isWinner ? 'bold' : 'normal',
+                                                    fontWeight: match.team2?.isWinner ? 600 : 400,
                                                     color: match.team2?.isWinner ? 'text.primary' : 'text.secondary',
                                                     maxWidth: 180
                                                 }}
                                             >
-                                                {match.team2?.seed && <span style={{ opacity: 0.6, marginRight: 4 }}>#{match.team2.seed}</span>}
+                                                {match.team2?.seed && (
+                                                    <Box component="span" sx={{ color: 'text.disabled', mr: 0.5 }}>
+                                                        #{match.team2.seed}
+                                                    </Box>
+                                                )}
                                                 {match.team2?.name || 'TBD'}
                                             </Typography>
-                                            <Typography variant="body2" fontWeight="bold" sx={{ fontSize: '0.8rem', ml: 1 }}>
+                                            <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.8rem', ml: 1 }}>
                                                 {match.team2?.score ?? '-'}
                                             </Typography>
                                         </Box>
@@ -753,7 +764,7 @@ export default function TournamentBracket({
                                 );
                             })
                         )}
-                    </motion.div>
+                    </Box>
                 </Box>
             )}
 
@@ -768,31 +779,31 @@ export default function TournamentBracket({
             >
                 {activeMatchDialog && (
                     <>
-                        <DialogTitle sx={{ pb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <SportsScoreIcon color="primary" /> Match Details
+                        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <SportsScoreOutlinedIcon color="primary" fontSize="small" /> Match Details
                         </DialogTitle>
                         <DialogContent dividers>
                             <Typography variant="caption" color="text.secondary" display="block" gutterBottom>
                                 {activeMatchDialog.court || 'Court unassigned'} • Status: {activeMatchDialog.status}
                             </Typography>
-                            <Paper variant="outlined" sx={{ p: 2, my: 1, borderRadius: 2 }}>
+                            <Paper variant="outlined" sx={{ p: 2, my: 1 }}>
                                 <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                                    <Typography fontWeight={activeMatchDialog.team1?.isWinner ? 'bold' : 'normal'}>
+                                    <Typography fontWeight={activeMatchDialog.team1?.isWinner ? 600 : 400}>
                                         {activeMatchDialog.team1?.seed && `#${activeMatchDialog.team1.seed} `}
                                         {activeMatchDialog.team1?.name}
                                     </Typography>
-                                    <Typography fontWeight="bold">{activeMatchDialog.team1?.score ?? '-'}</Typography>
+                                    <Typography fontWeight={600}>{activeMatchDialog.team1?.score ?? '-'}</Typography>
                                 </Box>
                                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                                    <Typography fontWeight={activeMatchDialog.team2?.isWinner ? 'bold' : 'normal'}>
+                                    <Typography fontWeight={activeMatchDialog.team2?.isWinner ? 600 : 400}>
                                         {activeMatchDialog.team2?.seed && `#${activeMatchDialog.team2.seed} `}
                                         {activeMatchDialog.team2?.name}
                                     </Typography>
-                                    <Typography fontWeight="bold">{activeMatchDialog.team2?.score ?? '-'}</Typography>
+                                    <Typography fontWeight={600}>{activeMatchDialog.team2?.score ?? '-'}</Typography>
                                 </Box>
                             </Paper>
                             {activeMatchDialog.winner && (
-                                <Alert severity="success" icon={<EmojiEventsIcon />} sx={{ mt: 1 }}>
+                                <Alert severity="success" icon={<EmojiEventsOutlinedIcon fontSize="small" />} sx={{ mt: 1 }}>
                                     Winner: <strong>{activeMatchDialog.winner}</strong>
                                 </Alert>
                             )}

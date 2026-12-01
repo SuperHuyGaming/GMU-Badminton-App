@@ -1,39 +1,41 @@
 import { useState, useEffect, useCallback, useMemo, forwardRef, useRef } from 'react';
-import { 
-    Box, Typography, Card, CardContent, CardActions, Button, 
+import {
+    Box, Typography, Card, CardContent, CardActions, Button,
     Alert, Grid, Dialog, DialogTitle, DialogContent, DialogActions, DialogContentText,
     ToggleButton, ToggleButtonGroup,
-    Drawer, Avatar, AvatarGroup, IconButton, FormGroup, FormControlLabel, Checkbox, 
+    Drawer, Avatar, AvatarGroup, IconButton, FormGroup, FormControlLabel, Checkbox,
     Divider, Chip, Tooltip, TextField, InputAdornment, Skeleton, Stack, Badge, Paper,
     Switch, CircularProgress, Menu, MenuItem
 } from '@mui/material';
-import CloseIcon from '@mui/icons-material/Close';
-import RefreshIcon from '@mui/icons-material/Refresh';
-import RestartAltIcon from '@mui/icons-material/RestartAlt';
-import FilterListIcon from '@mui/icons-material/FilterList';
-import EventIcon from '@mui/icons-material/Event';
-import ViewListIcon from '@mui/icons-material/ViewList';
+import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined';
+import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined';
+import RestartAltOutlinedIcon from '@mui/icons-material/RestartAltOutlined';
+import FilterListOutlinedIcon from '@mui/icons-material/FilterListOutlined';
+import EventOutlinedIcon from '@mui/icons-material/EventOutlined';
+import ViewListOutlinedIcon from '@mui/icons-material/ViewListOutlined';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import TodayIcon from '@mui/icons-material/Today';
+import TodayOutlinedIcon from '@mui/icons-material/TodayOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import LaunchIcon from '@mui/icons-material/Launch';
-import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
-import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
-import WarningAmberIcon from '@mui/icons-material/WarningAmber';
-import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
-import AddIcon from '@mui/icons-material/Add';
-import ShareIcon from '@mui/icons-material/Share';
-import SortIcon from '@mui/icons-material/Sort';
+import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
+import LaunchOutlinedIcon from '@mui/icons-material/LaunchOutlined';
+import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
+import DeleteForeverOutlinedIcon from '@mui/icons-material/DeleteForeverOutlined';
+import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
+import EmojiEventsOutlinedIcon from '@mui/icons-material/EmojiEventsOutlined';
+import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
+import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
+import SortOutlinedIcon from '@mui/icons-material/SortOutlined';
+import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined';
+import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
+import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { VirtuosoGrid } from 'react-virtuoso';
 
+import PageHeader from '../components/layout/PageHeader';
 import EmptyTournaments from '../components/EmptyTournaments';
-import MapPinIcon from '../components/MapPinIcon';
-import LazyFlyerImage from '../components/LazyFlyerImage';
 import Fuse from 'fuse.js';
 import apiFetch from '../utils/api';
 import { useAuth } from '../context/AuthContext';
@@ -78,27 +80,96 @@ function getSearchVariants(term) {
 
 function getTournamentStatus(tournament) {
     if (tournament.status === 'sold_out') {
-        return { label: 'Sold Out', bgcolor: '#d32f2f', color: '#ffffff' };
+        return { label: 'Sold Out', color: 'error' };
     }
     const now = new Date();
     if (tournament.registrationDeadline) {
         const deadline = new Date(tournament.registrationDeadline);
         if (deadline < now) {
-            return { label: 'Registration Closed', bgcolor: '#616161', color: '#ffffff' };
+            return { label: 'Registration Closed', color: 'default' };
         }
         const diffMs = deadline.getTime() - now.getTime();
         const diffDays = diffMs / (1000 * 60 * 60 * 24);
         if (diffDays <= 3) {
-            return { label: 'Closing Soon', bgcolor: '#ed6c02', color: '#ffffff' };
+            return { label: 'Closing Soon', color: 'warning' };
         }
     }
     if (tournament.startDate && new Date(tournament.startDate) < now) {
-        return { label: 'Completed', bgcolor: '#757575', color: '#ffffff' };
+        return { label: 'Completed', color: 'default' };
     }
     if (tournament.registrationUrl) {
-        return { label: 'Registration Open', bgcolor: '#008744', color: '#ffffff' };
+        return { label: 'Registration Open', color: 'success' };
     }
-    return { label: 'Schedule TBD', bgcolor: '#455a64', color: '#ffffff' };
+    return { label: 'Schedule TBD', color: 'default' };
+}
+
+function TournamentMedia({ src, alt, hostName, statusInfo, height = 160, bordered = false }) {
+    const [imgError, setImgError] = useState(false);
+    const [prevSrc, setPrevSrc] = useState(src);
+    if (prevSrc !== src) {
+        setPrevSrc(src);
+        setImgError(false);
+    }
+
+    const showImage = Boolean(src) && !imgError;
+
+    return (
+        <Box
+            sx={{
+                position: 'relative',
+                width: '100%',
+                height: showImage ? height : { xs: 96, sm: height },
+                bgcolor: 'action.hover',
+                borderBottom: bordered ? 0 : 1,
+                border: bordered ? 1 : undefined,
+                borderColor: 'divider',
+                borderRadius: bordered ? 1.5 : 0,
+                overflow: 'hidden',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+            }}
+        >
+            {showImage ? (
+                <Box
+                    component="img"
+                    src={src}
+                    alt={alt}
+                    loading="lazy"
+                    onError={() => setImgError(true)}
+                    sx={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        display: 'block',
+                    }}
+                />
+            ) : (
+                <Stack spacing={0.75} sx={{ alignItems: 'center', px: 2, textAlign: 'center', maxWidth: '100%' }}>
+                    <EmojiEventsOutlinedIcon sx={{ fontSize: 32, color: 'text.disabled' }} />
+                    <Typography variant="caption" color="text.secondary" noWrap sx={{ maxWidth: '100%', fontWeight: 500 }}>
+                        {hostName}
+                    </Typography>
+                </Stack>
+            )}
+
+            {statusInfo && (
+                <Box sx={{ position: 'absolute', top: 12, left: 12, zIndex: 1 }}>
+                    <Chip
+                        label={statusInfo.label}
+                        size="small"
+                        color={statusInfo.color}
+                        variant={statusInfo.color === 'default' ? 'outlined' : 'filled'}
+                        sx={
+                            statusInfo.color === 'default'
+                                ? { bgcolor: 'background.paper', borderColor: 'divider', color: 'text.primary' }
+                                : undefined
+                        }
+                    />
+                </Box>
+            )}
+        </Box>
+    );
 }
 
 function getTournamentBadges(tournament) {
@@ -153,38 +224,43 @@ function getTournamentBadges(tournament) {
     return badges;
 }
 
-// Custom Grid components for VirtuosoGrid
+// Custom Grid components for VirtuosoGrid (1 col phone, 2 col >=600px, 3 col >=1200px)
 const VirtualGridList = forwardRef(({ style, children, className, ...props }, ref) => (
-    <div
+    <Box
         ref={ref}
         {...props}
         className={className}
-        style={{
-            ...style,
+        style={style}
+        sx={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-            gap: '24px',
-            paddingBottom: '32px'
+            gridTemplateColumns: {
+                xs: '1fr',
+                sm: 'repeat(2, minmax(0, 1fr))',
+                lg: 'repeat(3, minmax(0, 1fr))',
+            },
+            gap: 2.5,
+            pb: 4,
         }}
     >
         {children}
-    </div>
+    </Box>
 ));
 VirtualGridList.displayName = 'VirtualGridList';
 
 const VirtualGridItem = forwardRef(({ children, className, ...props }, ref) => (
-    <div
+    <Box
         ref={ref}
         {...props}
         className={className}
-        style={{
+        sx={{
             display: 'flex',
             flexDirection: 'column',
-            height: '100%'
+            height: '100%',
+            minWidth: 0,
         }}
     >
         {children}
-    </div>
+    </Box>
 ));
 VirtualGridItem.displayName = 'VirtualGridItem';
 
@@ -894,37 +970,56 @@ END:VCALENDAR`;
     }, [calendarSelectedDate, tournamentsByDate]);
 
     return (
-        <Box sx={{ maxWidth: 1240, mx: 'auto', p: { xs: 2, sm: 3, md: 4 } }}>
-            {/* Clean, Modern Header Modeled after Community Directory & Premier Event Hubs */}
-            <Box sx={{ mb: 3.5, mt: { xs: 1, sm: 2 } }}>
-                <Typography variant="h3" sx={{ mb: 1, fontWeight: 900, letterSpacing: '-0.5px' }}>
-                    Discover DMV Tournaments
-                </Typography>
-                <Typography color="text.secondary" sx={{ fontSize: { xs: '1rem', md: '1.1rem' }, maxWidth: 840, lineHeight: 1.6 }}>
-                    Find upcoming badminton tournaments, open invitationals, and local competitions. Open to all players, clubs, and skill levels.
-                </Typography>
-            </Box>
+        <Box sx={{ minWidth: 0 }}>
+            <PageHeader
+                title="Tournaments"
+                subtitle="Upcoming collegiate and open badminton events in the DMV area."
+                actions={
+                    user ? (
+                        <>
+                            {user.role === 'admin' && (
+                                <Tooltip title="Clear invalid and stale tournaments">
+                                    <Button
+                                        variant="outlined"
+                                        color="error"
+                                        size="small"
+                                        aria-label="Clear & Reset"
+                                        startIcon={clearing ? <CircularProgress size={16} color="inherit" /> : <RestartAltOutlinedIcon fontSize="small" />}
+                                        onClick={() => setClearDialogOpen(true)}
+                                        disabled={clearing || loading}
+                                        sx={{ minHeight: 40 }}
+                                    >
+                                        {clearing ? 'Resetting...' : 'Clear & Reset'}
+                                    </Button>
+                                </Tooltip>
+                            )}
+                            <Button
+                                variant="contained"
+                                size="medium"
+                                color="primary"
+                                startIcon={<AddOutlinedIcon />}
+                                onClick={handleOpenSubmitDiscovery}
+                                sx={{ minHeight: 40 }}
+                            >
+                                Submit tournament
+                            </Button>
+                        </>
+                    ) : null
+                }
+            />
 
-            {/* Controls Bar: Search, View Switcher & Filter Toggle */}
-            <Paper 
-                elevation={0} 
-                sx={{ 
-                    p: 2, 
-                    mb: 3, 
-                    borderRadius: 3, 
-                    border: '1px solid',
-                    borderColor: 'divider',
-                    display: 'flex', 
-                    flexWrap: 'wrap', 
-                    gap: 2, 
-                    alignItems: 'center', 
-                    justifyContent: 'space-between',
-                    bgcolor: 'background.paper',
-                    boxShadow: '0 2px 10px rgba(0,0,0,0.03)'
+            {/* Single Tidy Toolbar Row */}
+            <Box
+                sx={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 1,
+                    mb: 1.5,
+                    alignItems: 'center',
                 }}
             >
                 {/* Search Field with Instant Keyboard Shortcut ('/' or Cmd+K) */}
-                <TextField 
+                <TextField
                     inputRef={searchInputRef}
                     placeholder="Search tournaments, clubs, venues..."
                     size="small"
@@ -932,312 +1027,261 @@ END:VCALENDAR`;
                     onChange={(e) => setSearchInput(e.target.value)}
                     onFocus={() => setIsSearchFocused(true)}
                     onBlur={() => setIsSearchFocused(false)}
-                    sx={{ 
-                        flex: { xs: '1 1 100%', sm: '1 1 340px' },
-                        '& .MuiOutlinedInput-root': {
-                            borderRadius: 2.5,
-                            transition: 'all 0.2s ease-in-out',
-                            '&:hover': {
-                                boxShadow: '0 2px 8px rgba(0,0,0,0.06)'
-                            },
-                            '&.Mui-focused': {
-                                boxShadow: '0 4px 12px rgba(0, 80, 40, 0.12)'
-                            }
-                        }
+                    sx={{
+                        flex: { xs: '1 1 100%', sm: '1 1 240px' },
+                        minWidth: 0,
+                        '& .MuiOutlinedInput-root': { minHeight: 40 },
                     }}
                     slotProps={{
                         input: {
                             startAdornment: (
                                 <InputAdornment position="start">
-                                    <SearchIcon color={isSearchFocused ? "primary" : "action"} />
+                                    <SearchIcon fontSize="small" color={isSearchFocused ? 'primary' : 'action'} />
                                 </InputAdornment>
                             ),
                             endAdornment: (
-                                <InputAdornment position="end" sx={{ display: 'flex', gap: 0.8, alignItems: 'center' }}>
+                                <InputAdornment position="end" sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
                                     {!isSearchFocused && !searchInput && (
-                                        <Typography 
-                                            variant="caption" 
-                                            sx={{ 
-                                                bgcolor: 'action.hover', 
-                                                px: 0.9, 
-                                                py: 0.4, 
-                                                borderRadius: 1, 
-                                                color: 'text.secondary', 
-                                                fontWeight: 'bold', 
-                                                fontSize: '0.75rem',
-                                                display: { xs: 'none', sm: 'block' }, 
-                                                pointerEvents: 'none' 
+                                        <Typography
+                                            variant="caption"
+                                            sx={{
+                                                bgcolor: 'action.hover',
+                                                px: 0.75,
+                                                py: 0.25,
+                                                borderRadius: 1,
+                                                color: 'text.secondary',
+                                                fontWeight: 600,
+                                                display: { xs: 'none', sm: 'block' },
+                                                pointerEvents: 'none',
                                             }}
                                         >
                                             /
                                         </Typography>
                                     )}
                                     {searchInput && (
-                                        <IconButton size="small" onClick={() => { setSearchInput(''); updateFilters({ q: '' }); searchInputRef.current?.focus(); }} aria-label="Clear search">
+                                        <IconButton
+                                            size="small"
+                                            onClick={() => {
+                                                setSearchInput('');
+                                                updateFilters({ q: '' });
+                                                searchInputRef.current?.focus();
+                                            }}
+                                            aria-label="Clear search"
+                                        >
                                             <ClearIcon fontSize="small" />
                                         </IconButton>
                                     )}
                                 </InputAdornment>
-                            )
-                        }
+                            ),
+                        },
                     }}
                 />
 
-                {/* View Mode Toggle & Filter Trigger */}
-                <Box sx={{ display: 'flex', flexDirection: 'row', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <ToggleButtonGroup
-                        value={viewMode}
-                        exclusive
+                <ToggleButtonGroup
+                    value={viewMode}
+                    exclusive
+                    size="small"
+                    onChange={(_, newMode) => {
+                        if (newMode) {
+                            setViewMode(newMode);
+                            updateFilters({ view: newMode === 'list' ? null : newMode });
+                        }
+                    }}
+                    aria-label="tournament view mode"
+                    sx={{
+                        '& .MuiToggleButton-root': {
+                            minHeight: 40,
+                            px: 1.5,
+                            textTransform: 'none',
+                            fontWeight: 600,
+                            gap: 0.5,
+                        },
+                    }}
+                >
+                    <ToggleButton value="list" aria-label="List View">
+                        <ViewListOutlinedIcon fontSize="small" /> List
+                    </ToggleButton>
+                    <ToggleButton value="calendar" aria-label="Calendar View">
+                        <CalendarMonthOutlinedIcon fontSize="small" /> Calendar
+                    </ToggleButton>
+                </ToggleButtonGroup>
+
+                <Badge badgeContent={activeFilterCount} color="primary">
+                    <Button
+                        variant="outlined"
                         size="small"
-                        onChange={(_, newMode) => {
-                            if (newMode) {
-                                setViewMode(newMode);
-                                updateFilters({ view: newMode === 'list' ? null : newMode });
-                            }
-                        }}
-                        aria-label="tournament view mode"
-                        sx={{
-                            borderRadius: 2.5,
-                            '& .MuiToggleButton-root': {
-                                borderRadius: 2,
-                                textTransform: 'none',
-                                fontWeight: 600,
-                                px: 1.75,
-                                transition: 'all 0.2s ease-in-out'
-                            }
-                        }}
+                        color="inherit"
+                        startIcon={<FilterListOutlinedIcon fontSize="small" />}
+                        onClick={() => setFiltersOpen(true)}
+                        sx={{ minHeight: 40, borderColor: 'divider' }}
                     >
-                        <ToggleButton value="list" aria-label="List View">
-                            <ViewListIcon sx={{ mr: 0.5, fontSize: 19 }} /> List
-                        </ToggleButton>
-                        <ToggleButton value="calendar" aria-label="Calendar View">
-                            <CalendarMonthIcon sx={{ mr: 0.5, fontSize: 19 }} /> Calendar
-                        </ToggleButton>
-                    </ToggleButtonGroup>
+                        Filters
+                    </Button>
+                </Badge>
 
-                    <Badge badgeContent={activeFilterCount} color="secondary">
-                        <Button 
-                            variant="outlined" 
-                            size="medium"
-                            startIcon={<FilterListIcon />} 
-                            onClick={() => setFiltersOpen(true)}
-                            sx={{ 
-                                borderRadius: 2.5, 
-                                fontWeight: 600, 
-                                textTransform: 'none',
-                                transition: 'all 0.2s ease-in-out',
-                                '&:hover': {
-                                    transform: 'translateY(-1px)',
-                                    boxShadow: '0 3px 10px rgba(0,0,0,0.06)'
-                                }
-                            }}
-                        >
-                            Filters
-                        </Button>
-                    </Badge>
+                <Button
+                    variant="outlined"
+                    size="small"
+                    color="inherit"
+                    aria-label="Sort tournaments"
+                    startIcon={<SortOutlinedIcon fontSize="small" />}
+                    onClick={(e) => setSortAnchorEl(e.currentTarget)}
+                    sx={{ minHeight: 40, borderColor: 'divider' }}
+                >
+                    Sort
+                </Button>
+                <Menu
+                    anchorEl={sortAnchorEl}
+                    open={Boolean(sortAnchorEl)}
+                    onClose={() => setSortAnchorEl(null)}
+                    slotProps={{ paper: { sx: { minWidth: 200, mt: 1 } } }}
+                >
+                    <MenuItem
+                        selected={sortBy === 'date_asc'}
+                        onClick={() => { setSortBy('date_asc'); setSortAnchorEl(null); }}
+                    >
+                        Date (Earliest First)
+                    </MenuItem>
+                    <MenuItem
+                        selected={sortBy === 'date_desc'}
+                        onClick={() => { setSortBy('date_desc'); setSortAnchorEl(null); }}
+                    >
+                        Date (Latest First)
+                    </MenuItem>
+                    <MenuItem
+                        selected={sortBy === 'rsvp_desc'}
+                        onClick={() => { setSortBy('rsvp_desc'); setSortAnchorEl(null); }}
+                    >
+                        Most Popular (RSVPs)
+                    </MenuItem>
+                    <MenuItem
+                        selected={sortBy === 'name_asc'}
+                        onClick={() => { setSortBy('name_asc'); setSortAnchorEl(null); }}
+                    >
+                        Alphabetical (A–Z)
+                    </MenuItem>
+                </Menu>
 
-                    {/* Refresh Button */}
-                    <Tooltip title="Refresh published tournaments">
-                        <Button
-                            variant="outlined"
-                            size="medium"
+                <Tooltip title="Refresh published tournaments">
+                    <span>
+                        <IconButton
                             aria-label="Refresh Tournaments"
-                            startIcon={refreshing ? <CircularProgress size={18} color="inherit" /> : <RefreshIcon />}
                             onClick={handleRefresh}
                             disabled={refreshing || loading}
-                            sx={{ 
-                                borderRadius: 2.5, 
-                                fontWeight: 600, 
-                                textTransform: 'none',
-                                transition: 'all 0.2s ease-in-out',
-                                '&:hover': {
-                                    transform: 'translateY(-1px)',
-                                    boxShadow: '0 3px 10px rgba(0,0,0,0.06)'
-                                }
+                            sx={{
+                                width: 40,
+                                height: 40,
+                                border: 1,
+                                borderColor: 'divider',
+                                borderRadius: 1,
+                                color: 'text.secondary',
+                                '&:hover': { color: 'text.primary', bgcolor: 'action.hover' },
                             }}
                         >
-                            {refreshing ? "Refreshing..." : "Refresh"}
-                        </Button>
-                    </Tooltip>
+                            {refreshing ? <CircularProgress size={18} color="inherit" /> : <RefreshOutlinedIcon fontSize="small" />}
+                        </IconButton>
+                    </span>
+                </Tooltip>
 
-                    {/* Sort By Menu Button */}
-                    <Button 
-                        variant="outlined" 
-                        size="medium"
-                        aria-label="Sort tournaments"
-                        startIcon={<SortIcon />} 
-                        onClick={(e) => setSortAnchorEl(e.currentTarget)}
-                        sx={{ 
-                            borderRadius: 2.5, 
-                            fontWeight: 600, 
-                            textTransform: 'none',
-                            transition: 'all 0.2s ease-in-out',
-                            '&:hover': {
-                                transform: 'translateY(-1px)',
-                                boxShadow: '0 3px 10px rgba(0,0,0,0.06)'
-                            }
-                        }}
-                    >
-                        Sort By
-                    </Button>
-                    <Menu
-                        anchorEl={sortAnchorEl}
-                        open={Boolean(sortAnchorEl)}
-                        onClose={() => setSortAnchorEl(null)}
-                        slotProps={{ paper: { sx: { borderRadius: 2.5, minWidth: 200, mt: 1 } } }}
-                    >
-                        <MenuItem 
-                            selected={sortBy === 'date_asc'} 
-                            onClick={() => { setSortBy('date_asc'); setSortAnchorEl(null); }}
-                        >
-                            Date (Earliest First)
-                        </MenuItem>
-                        <MenuItem 
-                            selected={sortBy === 'date_desc'} 
-                            onClick={() => { setSortBy('date_desc'); setSortAnchorEl(null); }}
-                        >
-                            Date (Latest First)
-                        </MenuItem>
-                        <MenuItem 
-                            selected={sortBy === 'rsvp_desc'} 
-                            onClick={() => { setSortBy('rsvp_desc'); setSortAnchorEl(null); }}
-                        >
-                            Most Popular (RSVPs)
-                        </MenuItem>
-                        <MenuItem 
-                            selected={sortBy === 'name_asc'} 
-                            onClick={() => { setSortBy('name_asc'); setSortAnchorEl(null); }}
-                        >
-                            Alphabetical (A–Z)
-                        </MenuItem>
-                    </Menu>
-
-                    {/* Clear & Reset Button (Admin Only) */}
-                    {user?.role === 'admin' && (
-                        <Tooltip title="Clear invalid and stale tournaments">
-                            <Button
-                                variant="outlined"
-                                color="error"
-                                size="medium"
-                                aria-label="Clear & Reset"
-                                startIcon={clearing ? <CircularProgress size={18} color="inherit" /> : <RestartAltIcon />}
-                                onClick={() => setClearDialogOpen(true)}
-                                disabled={clearing || loading}
-                                sx={{ 
-                                    borderRadius: 2.5, 
-                                    fontWeight: 600, 
-                                    textTransform: 'none',
-                                    transition: 'all 0.2s ease-in-out',
-                                    '&:hover': {
-                                        transform: 'translateY(-1px)',
-                                        boxShadow: '0 3px 10px rgba(211, 47, 47, 0.12)'
-                                    }
-                                }}
-                            >
-                                {clearing ? "Resetting..." : "Clear & Reset"}
-                            </Button>
-                        </Tooltip>
-                    )}
-
-                    {/* Submit Discovery Button */}
+                {activeFilterCount > 0 && (
                     <Button
-                        variant="contained"
-                        size="medium"
-                        color="primary"
-                        startIcon={<AddIcon />}
-                        onClick={handleOpenSubmitDiscovery}
-                        sx={{ 
-                            borderRadius: 2.5, 
-                            fontWeight: 700, 
-                            textTransform: 'none',
-                            transition: 'all 0.2s ease-in-out',
-                            '&:hover': {
-                                transform: 'translateY(-1px)',
-                                boxShadow: '0 4px 14px rgba(0, 80, 40, 0.25)'
-                            }
-                        }}
+                        variant="text"
+                        size="small"
+                        onClick={handleClearFilters}
+                        sx={{ minHeight: 40 }}
                     >
-                        Submit Discovery
+                        Clear filters
                     </Button>
-                </Box>
-            </Paper>
+                )}
+            </Box>
 
             {/* Instant Search Results Count Indicator (Fuse.js Framework) */}
             {searchInput.trim() && (
-                <Box sx={{ mb: 2, px: 0.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Box sx={{ mb: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Typography variant="body2" color="text.secondary" data-testid="search-results-count">
                         Found {filteredTournaments.length} tournament{filteredTournaments.length === 1 ? '' : 's'} matching &ldquo;<strong>{searchInput.trim()}</strong>&rdquo;
                     </Typography>
                 </Box>
             )}
 
-            {/* Quick Filter Chips */}
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 3, alignItems: 'center' }}>
+            {/* Single Compact Row of Quick Filter Chips (horizontally scrollable on phones, no scrollbar track) */}
+            <Box
+                sx={{
+                    display: 'flex',
+                    flexWrap: 'nowrap',
+                    gap: 1,
+                    mb: 3,
+                    alignItems: 'center',
+                    overflowX: 'auto',
+                    pb: 0.5,
+                    scrollbarWidth: 'none',
+                    msOverflowStyle: 'none',
+                    '&::-webkit-scrollbar': { display: 'none' },
+                }}
+            >
                 {[
                     { id: 'all', label: 'All Events' },
                     { id: 'singles', label: 'Singles' },
                     { id: 'doubles', label: 'Doubles' },
                     { id: 'mixed', label: 'Mixed' }
                 ].map((div) => (
-                    <Chip 
+                    <Chip
                         key={div.id}
+                        size="small"
                         label={div.label}
-                        color={divisionFilter === div.id ? "primary" : "default"}
-                        variant={divisionFilter === div.id ? "filled" : "outlined"}
+                        color={divisionFilter === div.id ? 'primary' : 'default'}
+                        variant={divisionFilter === div.id ? 'filled' : 'outlined'}
                         onClick={() => setDivisionFilter(div.id)}
-                        sx={{ fontWeight: 600 }}
+                        sx={{ flexShrink: 0 }}
                     />
                 ))}
-                <Divider orientation="vertical" flexItem sx={{ mx: 0.5, height: 24, alignSelf: 'center' }} />
-                <Chip 
-                    label="Upcoming Only" 
-                    color={filterUpcoming ? "primary" : "default"}
-                    variant={filterUpcoming ? "filled" : "outlined"}
+                <Divider orientation="vertical" flexItem sx={{ mx: 0.25, height: 18, alignSelf: 'center', flexShrink: 0 }} />
+                <Chip
+                    size="small"
+                    label="Upcoming Only"
+                    color={filterUpcoming ? 'primary' : 'default'}
+                    variant={filterUpcoming ? 'filled' : 'outlined'}
                     onClick={() => updateFilters({ upcoming: !filterUpcoming })}
+                    sx={{ flexShrink: 0 }}
                 />
-                <Chip 
-                    label="This Weekend" 
-                    color={filterWeekend ? "primary" : "default"}
-                    variant={filterWeekend ? "filled" : "outlined"}
+                <Chip
+                    size="small"
+                    label="This Weekend"
+                    color={filterWeekend ? 'primary' : 'default'}
+                    variant={filterWeekend ? 'filled' : 'outlined'}
                     onClick={() => updateFilters({ weekend: !filterWeekend })}
+                    sx={{ flexShrink: 0 }}
                 />
                 {SKILL_LEVEL_OPTIONS.map(skill => (
-                    <Chip 
+                    <Chip
                         key={skill}
+                        size="small"
                         label={skill}
-                        color={selectedSkills.includes(skill) ? "primary" : "default"}
-                        variant={selectedSkills.includes(skill) ? "filled" : "outlined"}
+                        color={selectedSkills.includes(skill) ? 'primary' : 'default'}
+                        variant={selectedSkills.includes(skill) ? 'filled' : 'outlined'}
                         onClick={() => {
                             const newSkills = selectedSkills.includes(skill)
                                 ? selectedSkills.filter(s => s !== skill)
                                 : [...selectedSkills, skill];
                             updateFilters({ skills: newSkills });
                         }}
+                        sx={{ flexShrink: 0 }}
                     />
                 ))}
-                {activeFilterCount > 0 && (
-                    <Button 
-                        size="small" 
-                        color="secondary" 
-                        onClick={handleClearFilters}
-                        sx={{ textTransform: 'none', fontWeight: 600 }}
-                    >
-                        Reset All Filters
-                    </Button>
-                )}
             </Box>
 
             {/* Loading State Skeletons */}
             {loading && tournaments.length === 0 && (
-                <Grid container spacing={3}>
+                <Grid container spacing={2.5}>
                     {[1, 2, 3, 4, 5, 6].map((k) => (
-                        <Grid size={{ xs: 12, sm: 6, md: 4 }} key={k}>
-                            <Card sx={{ borderRadius: 3, p: 2 }}>
-                                <Skeleton variant="rectangular" height={180} sx={{ borderRadius: 2, mb: 2 }} />
-                                <Skeleton variant="text" height={32} sx={{ mb: 1 }} />
-                                <Skeleton variant="text" width="60%" sx={{ mb: 1 }} />
-                                <Skeleton variant="text" width="40%" sx={{ mb: 2 }} />
-                                <Skeleton variant="rectangular" height={40} sx={{ borderRadius: 2 }} />
+                        <Grid size={{ xs: 12, sm: 6, lg: 4 }} key={k}>
+                            <Card sx={{ p: 2 }}>
+                                <Skeleton variant="rounded" height={156} sx={{ mb: 2 }} />
+                                <Skeleton variant="text" width="45%" sx={{ mb: 0.5 }} />
+                                <Skeleton variant="text" height={28} sx={{ mb: 1 }} />
+                                <Skeleton variant="text" width="70%" sx={{ mb: 0.5 }} />
+                                <Skeleton variant="text" width="55%" sx={{ mb: 2 }} />
+                                <Skeleton variant="rounded" height={40} />
                             </Card>
                         </Grid>
                     ))}
@@ -1246,9 +1290,9 @@ END:VCALENDAR`;
 
             {/* Error Message */}
             {!loading && error && (
-                <Alert 
-                    severity="error" 
-                    sx={{ mb: 3, borderRadius: 2 }}
+                <Alert
+                    severity="error"
+                    sx={{ mb: 3 }}
                     action={
                         <Button color="inherit" size="small" onClick={fetchTournaments}>
                             Retry
@@ -1261,7 +1305,10 @@ END:VCALENDAR`;
 
             {/* Empty State */}
             {!error && !(loading && tournaments.length === 0) && filteredTournaments.length === 0 && (
-                <EmptyTournaments onResetFilters={handleClearFilters} onSubmitDiscovery={handleOpenSubmitDiscovery} />
+                <EmptyTournaments
+                    onResetFilters={handleClearFilters}
+                    onSubmitDiscovery={user ? handleOpenSubmitDiscovery : undefined}
+                />
             )}
 
             {/* VIEW MODE 1: LIST / VIRTUALIZED CARD GRID */}
@@ -1286,342 +1333,314 @@ END:VCALENDAR`;
                         const badges = getTournamentBadges(tournament);
                         const visibleBadges = badges.slice(0, 4);
                         const extraBadgeCount = badges.length - visibleBadges.length;
+                        const hostName = tournament.hostUniversity || tournament.hostClubHandle || 'Open Tournament';
+                        const formattedDate = tournament.startDate
+                            ? new Date(tournament.startDate).toLocaleDateString('en-US', {
+                                weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
+                            })
+                            : 'Date TBD';
 
                         return (
-                            <Card 
+                            <Card
                                 data-testid={`tournament-card-${tId}`}
-                                sx={{ 
-                                    height: '100%', 
-                                    display: 'flex', 
-                                    flexDirection: 'column', 
-                                    borderRadius: 3.5, 
+                                sx={{
+                                    height: '100%',
+                                    display: 'flex',
+                                    flexDirection: 'column',
                                     cursor: 'pointer',
-                                    border: '1px solid',
-                                    borderColor: 'divider',
                                     overflow: 'hidden',
-                                    transition: 'transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.22s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.22s',
                                     '&:hover': {
-                                        transform: 'translateY(-5px)',
-                                        boxShadow: '0 16px 32px rgba(0, 102, 51, 0.12)',
-                                        borderColor: 'primary.light',
+                                        transform: 'translateY(-2px)',
+                                        boxShadow: 3,
                                         '& .tournament-title': {
                                             color: 'primary.main',
                                         },
-                                        '& img': {
-                                            transform: 'scale(1.04)',
-                                            transition: 'transform 0.35s ease'
-                                        }
-                                    }
+                                    },
                                 }}
                                 onClick={() => setSelectedTournament(tournament)}
                             >
-                                {/* Flyer Container with Status Chips & Elevation */}
-                                <Box sx={{ position: 'relative', overflow: 'hidden' }}>
-                                    <LazyFlyerImage
-                                        src={tournament.flyerImageUrl || tournament.bannerUrl}
-                                        alt={`${tournament.tournamentName} flyer`}
-                                        fallbackHost={tournament.hostUniversity || tournament.hostClubHandle || 'DMV Badminton'}
-                                        isSoldOut={isSoldOut}
-                                        height={185}
-                                    />
-                                    {/* Prominent Status Chip on Flyer */}
-                                    <Box sx={{ position: 'absolute', top: 12, left: 12, zIndex: 1, display: 'flex', gap: 1 }}>
-                                        <Chip 
-                                            label={statusInfo.label} 
-                                            size="small" 
-                                            sx={{ 
-                                                fontWeight: 800, 
-                                                fontSize: '0.72rem', 
-                                                letterSpacing: 0.4,
-                                                bgcolor: statusInfo.bgcolor,
-                                                color: statusInfo.color,
-                                                boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
-                                                textTransform: 'uppercase'
-                                            }} 
-                                        />
-                                    </Box>
-                                </Box>
+                                {/* Flyer or Neutral Placeholder */}
+                                <TournamentMedia
+                                    src={tournament.flyerImageUrl || tournament.bannerUrl}
+                                    alt={`${tournament.tournamentName} flyer`}
+                                    hostName={hostName}
+                                    statusInfo={statusInfo}
+                                    height={156}
+                                />
 
-                                <CardContent sx={{ flexGrow: 1, p: 2.5, pb: 1 }}>
-                                    {/* Host Club / University Tag + Admin Delete */}
-                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
-                                        <Typography variant="caption" sx={{ fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6, color: 'primary.main', fontSize: '0.75rem' }}>
-                                            {tournament.hostUniversity || tournament.hostClubHandle || 'Open Tournament'}
+                                <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', p: 2, pb: 1.5 }}>
+                                    {/* Date Line (overline) + Admin Delete */}
+                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 0.5 }}>
+                                        <Typography
+                                            variant="overline"
+                                            color="primary.main"
+                                            sx={{ display: 'flex', alignItems: 'center', gap: 0.5, lineHeight: 1.4 }}
+                                        >
+                                            <EventOutlinedIcon sx={{ fontSize: 14 }} />
+                                            {formattedDate}
                                         </Typography>
                                         {user?.role === 'admin' && (
-                                            <Tooltip title="Admin: Delete this tournament">
+                                            <Tooltip title="Delete tournament">
                                                 <IconButton
                                                     size="small"
-                                                    color="error"
-                                                    onClick={(e) => { e.stopPropagation(); setDeleteConfirmTournament(tournament); }}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setDeleteConfirmTournament(tournament);
+                                                    }}
                                                     aria-label={`Delete tournament ${tournament.tournamentName}`}
-                                                    sx={{ 
-                                                        ml: 1, 
-                                                        opacity: 0.85, 
-                                                        '&:hover': { opacity: 1, bgcolor: 'error.main', color: '#fff' } 
+                                                    sx={{
+                                                        color: 'text.secondary',
+                                                        width: 40,
+                                                        height: 40,
+                                                        my: -1,
+                                                        mr: -1,
+                                                        '&:hover': {
+                                                            color: 'error.main',
+                                                            bgcolor: 'action.hover',
+                                                        },
                                                     }}
                                                 >
-                                                    <DeleteForeverIcon fontSize="small" />
+                                                    <DeleteForeverOutlinedIcon fontSize="small" />
                                                 </IconButton>
                                             </Tooltip>
                                         )}
                                     </Box>
 
-                                    {/* Tournament Title */}
-                                    <Typography 
+                                    {/* Tournament Name (subtitle1, 2-line clamp) */}
+                                    <Typography
                                         className="tournament-title"
-                                        variant="h6" 
-                                        fontWeight="bold" 
-                                        gutterBottom 
-                                        sx={{ 
-                                            lineHeight: 1.3, 
-                                            mt: 0.5, 
-                                            fontSize: '1.15rem',
-                                            transition: 'color 0.2s ease-in-out'
+                                        variant="subtitle1"
+                                        sx={{
+                                            display: '-webkit-box',
+                                            WebkitLineClamp: 2,
+                                            WebkitBoxOrient: 'vertical',
+                                            overflow: 'hidden',
+                                            mb: 1,
+                                            minHeight: '2.9em',
                                         }}
                                     >
                                         {tournament.tournamentName}
                                     </Typography>
 
-                                    {/* Prominent Date and Venue Badges */}
-                                    <Stack spacing={0.9} sx={{ my: 1.5 }}>
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, bgcolor: 'action.hover', px: 1.25, py: 0.6, borderRadius: 1.5 }}>
-                                            <EventIcon sx={{ fontSize: 18, color: 'primary.main' }} />
-                                            <Typography variant="body2" color="text.secondary" fontWeight={600}>
-                                                {tournament.startDate ? new Date(tournament.startDate).toLocaleDateString('en-US', {
-                                                    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
-                                                }) : 'Date TBD'}
+                                    {/* Host + Location with Small MUI Icons */}
+                                    <Stack spacing={0.5} sx={{ mb: 1.5 }}>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                                            <GroupsOutlinedIcon sx={{ fontSize: 16, color: 'text.secondary', flexShrink: 0 }} />
+                                            <Typography variant="body2" color="text.secondary" noWrap>
+                                                {hostName}
                                             </Typography>
                                         </Box>
-
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, bgcolor: 'action.hover', px: 1.25, py: 0.6, borderRadius: 1.5 }}>
-                                            <MapPinIcon width={16} height={16} />
-                                            <Typography variant="body2" color="text.secondary" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                                            <LocationOnOutlinedIcon sx={{ fontSize: 16, color: 'text.secondary', flexShrink: 0 }} />
+                                            <Typography variant="body2" color="text.secondary" noWrap>
                                                 {tournament.eventLocation || 'Location TBD'}
                                             </Typography>
                                         </Box>
                                     </Stack>
 
-                                    {/* Clean Division/Flight Chips and Fee */}
-                                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.6, mt: 1, alignItems: 'center' }}>
+                                    {/* Fee & Divisions as Small Outlined Chips */}
+                                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 'auto', alignItems: 'center' }}>
                                         {tournament.entryFee && (
-                                            <Chip label={`Fee: ${tournament.entryFee}`} size="small" sx={{ fontWeight: 700, bgcolor: 'rgba(0, 102, 51, 0.08)', color: 'primary.dark' }} />
+                                            <Chip
+                                                label={`Fee: ${tournament.entryFee}`}
+                                                size="small"
+                                                variant="outlined"
+                                            />
                                         )}
-                                        {visibleBadges.map((badge, idx) => {
-                                            if (badge.type === 'flight') {
-                                                return (
-                                                    <Chip 
-                                                        key={idx} 
-                                                        label={badge.label} 
-                                                        size="small" 
-                                                        sx={{ 
-                                                            fontWeight: 700, 
-                                                            fontSize: '0.72rem',
-                                                            bgcolor: 'rgba(255, 204, 51, 0.18)', 
-                                                            color: '#7a5a00',
-                                                            border: '1px solid rgba(255, 204, 51, 0.45)' 
-                                                        }} 
-                                                    />
-                                                );
-                                            }
-                                            if (badge.type === 'division') {
-                                                return (
-                                                    <Chip 
-                                                        key={idx} 
-                                                        label={badge.label} 
-                                                        size="small" 
-                                                        variant="outlined" 
-                                                        color="primary" 
-                                                        sx={{ fontWeight: 700, fontSize: '0.72rem' }} 
-                                                    />
-                                                );
-                                            }
-                                            return (
-                                                <Chip 
-                                                    key={idx} 
-                                                    label={badge.label} 
-                                                    size="small" 
-                                                    variant="outlined" 
-                                                    sx={{ fontWeight: 600, fontSize: '0.72rem', color: 'text.secondary', borderColor: 'divider' }} 
-                                                />
-                                            );
-                                        })}
+                                        {visibleBadges.map((badge, idx) => (
+                                            <Chip
+                                                key={idx}
+                                                label={badge.label}
+                                                size="small"
+                                                variant="outlined"
+                                                color={badge.type === 'division' ? 'primary' : 'default'}
+                                            />
+                                        ))}
                                         {extraBadgeCount > 0 && (
                                             <Tooltip title={badges.slice(4).map(b => b.label).join(', ')}>
-                                                <Chip 
-                                                    label={`+${extraBadgeCount} more`} 
-                                                    size="small" 
-                                                    variant="outlined" 
-                                                    sx={{ fontWeight: 600, fontSize: '0.7rem', color: 'text.secondary' }} 
+                                                <Chip
+                                                    label={`+${extraBadgeCount} more`}
+                                                    size="small"
+                                                    variant="outlined"
                                                 />
                                             </Tooltip>
+                                        )}
+                                        {tournament.linkStatus === 'expired' && (
+                                            <Chip
+                                                icon={<WarningAmberOutlinedIcon />}
+                                                label="Link expired"
+                                                color="warning"
+                                                variant="outlined"
+                                                size="small"
+                                            />
                                         )}
                                     </Box>
                                 </CardContent>
 
-                                {/* Action Bar: RSVP, View Details & Outbound Register Call-To-Action */}
-                                <CardActions sx={{ px: 2.5, pb: 2.5, pt: 0, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                                    <Divider sx={{ width: '100%', mb: 0.5 }} />
+                                {/* Footer Actions */}
+                                <CardActions sx={{ px: 2, pb: 2, pt: 0, display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 1.25 }}>
+                                    <Divider />
 
-                                    {/* RSVP / Waitlist Section */}
-                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                                        {isSoldOut && !attending ? (
-                                            isUserWaitlisted(tournament) ? (
-                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                                    <Chip 
-                                                        label={`Waitlisted #${getUserWaitlistPosition(tournament) || 1}`} 
-                                                        color="warning" 
-                                                        size="small" 
-                                                        sx={{ fontWeight: 700 }} 
-                                                    />
+                                    {/* Attendees & Signed-in RSVP / Waitlist Row */}
+                                    {(user || (tournament.rsvpCount || 0) > 0) && (
+                                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                                <Typography variant="caption" color="text.secondary">
+                                                    {tournament.rsvpCount || 0} attending
+                                                </Typography>
+                                                {attendeesList.length > 0 && (
+                                                    <AvatarGroup max={3} sx={{ '& .MuiAvatar-root': { width: 24, height: 24, fontSize: '0.75rem' } }}>
+                                                        {attendeesList.map((att, idx) => (
+                                                            <Tooltip key={idx} title={typeof att === 'object' ? att.name || 'Player' : 'Player'}>
+                                                                <Avatar
+                                                                    alt={typeof att === 'object' ? att.name : 'Player'}
+                                                                    src={typeof att === 'object' ? (att.profilePic || att.avatarUrl || '') : ''}
+                                                                />
+                                                            </Tooltip>
+                                                        ))}
+                                                    </AvatarGroup>
+                                                )}
+                                            </Box>
+
+                                            {user && (
+                                                isSoldOut && !attending ? (
+                                                    isUserWaitlisted(tournament) ? (
+                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                                                            <Chip
+                                                                label={`Waitlisted #${getUserWaitlistPosition(tournament) || 1}`}
+                                                                color="warning"
+                                                                variant="outlined"
+                                                                size="small"
+                                                            />
+                                                            <Button
+                                                                variant="outlined"
+                                                                color="warning"
+                                                                size="small"
+                                                                disabled={waitlistLoading[tId]}
+                                                                onClick={(e) => handleLeaveWaitlist(e, tournament)}
+                                                                aria-label="Leave Waitlist"
+                                                                sx={{ minHeight: 36 }}
+                                                            >
+                                                                Leave waitlist
+                                                            </Button>
+                                                        </Box>
+                                                    ) : (
+                                                        <Button
+                                                            variant="outlined"
+                                                            color="warning"
+                                                            size="small"
+                                                            disabled={waitlistLoading[tId]}
+                                                            onClick={(e) => handleJoinWaitlist(e, tournament)}
+                                                            aria-label="Join Waitlist"
+                                                            sx={{ minHeight: 36 }}
+                                                        >
+                                                            Join waitlist
+                                                        </Button>
+                                                    )
+                                                ) : (
+                                                    <Button
+                                                        variant={attending ? 'contained' : 'outlined'}
+                                                        color={attending ? 'success' : 'primary'}
+                                                        size="small"
+                                                        disabled={rsvpLoading[tId]}
+                                                        startIcon={attending ? <CheckCircleOutlinedIcon fontSize="small" /> : null}
+                                                        onClick={(e) => handleToggleRsvp(e, tournament)}
+                                                        aria-label={attending ? 'Remove RSVP' : "RSVP I'm Going"}
+                                                        sx={{ minHeight: 36 }}
+                                                    >
+                                                        {attending ? 'Going' : 'RSVP'}
+                                                    </Button>
+                                                )
+                                            )}
+                                        </Box>
+                                    )}
+
+                                    {/* Primary Action (View details) + Secondary Actions (Register, Share, Calendar) */}
+                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
+                                            <Button
+                                                variant="contained"
+                                                color="primary"
+                                                size="small"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setSelectedTournament(tournament);
+                                                }}
+                                                sx={{ minHeight: 40, whiteSpace: 'nowrap' }}
+                                            >
+                                                View details
+                                            </Button>
+
+                                            {tournament.linkStatus === 'expired' ? (
+                                                <Tooltip title="Original registration link expired. Opens host club homepage.">
                                                     <Button
                                                         variant="outlined"
                                                         color="warning"
                                                         size="small"
-                                                        disabled={waitlistLoading[tId]}
-                                                        onClick={(e) => handleLeaveWaitlist(e, tournament)}
-                                                        sx={{ borderRadius: 2, fontWeight: 700, textTransform: 'none' }}
-                                                        aria-label="Leave Waitlist"
+                                                        onClick={(e) => e.stopPropagation()}
+                                                        href={tournament.fallbackRegistrationUrl || tournament.sourceUrl || tournament.registrationUrl}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        endIcon={<LaunchOutlinedIcon sx={{ fontSize: 15 }} />}
+                                                        sx={{ minHeight: 40, whiteSpace: 'nowrap' }}
                                                     >
-                                                        Leave Waitlist
+                                                        Visit host club
                                                     </Button>
-                                                </Box>
-                                            ) : (
+                                                </Tooltip>
+                                            ) : tournament.registrationUrl ? (
                                                 <Button
-                                                    variant="contained"
-                                                    color="warning"
+                                                    variant="outlined"
+                                                    color="inherit"
                                                     size="small"
-                                                    disabled={waitlistLoading[tId]}
-                                                    onClick={(e) => handleJoinWaitlist(e, tournament)}
-                                                    sx={{ borderRadius: 2, fontWeight: 700, textTransform: 'none', px: 2 }}
-                                                    aria-label="Join Waitlist"
-                                                >
-                                                    Join Waitlist
-                                                </Button>
-                                            )
-                                        ) : (
-                                            <Button 
-                                                variant={attending ? "contained" : "outlined"} 
-                                                color={attending ? "success" : "primary"}
-                                                size="small"
-                                                disabled={rsvpLoading[tId]}
-                                                startIcon={attending ? <CheckCircleIcon /> : null}
-                                                onClick={(e) => handleToggleRsvp(e, tournament)}
-                                                sx={{ borderRadius: 2, fontWeight: 700, textTransform: 'none', px: 2 }}
-                                                aria-label={attending ? "Remove RSVP" : "RSVP I'm Going"}
-                                            >
-                                                {attending ? "Going ✓" : "I'm Going!"}
-                                            </Button>
-                                        )}
-
-                                        {/* Attendees Count & Avatars */}
-                                        <Box sx={{ display: 'flex', flexDirection: 'row', gap: 1, alignItems: 'center' }}>
-                                            <Typography variant="caption" color="text.secondary" fontWeight={600}>
-                                                {tournament.rsvpCount || 0} attending
-                                            </Typography>
-                                            {attendeesList.length > 0 && (
-                                                <AvatarGroup max={3} sx={{ '& .MuiAvatar-root': { width: 26, height: 26, fontSize: '0.75rem' } }}>
-                                                    {attendeesList.map((att, idx) => (
-                                                        <Tooltip key={idx} title={typeof att === 'object' ? att.name || 'Player' : 'Player'}>
-                                                            <Avatar 
-                                                                alt={typeof att === 'object' ? att.name : 'Player'} 
-                                                                src={typeof att === 'object' ? (att.profilePic || att.avatarUrl || '') : ''} 
-                                                            />
-                                                        </Tooltip>
-                                                    ))}
-                                                </AvatarGroup>
-                                            )}
-                                        </Box>
-                                    </Box>
-
-                                    {/* Outbound Link & Calendar Buttons */}
-                                    {tournament.linkStatus === 'expired' && (
-                                        <Box sx={{ width: '100%', mb: 0.5 }}>
-                                            <Chip 
-                                                icon={<WarningAmberIcon sx={{ fontSize: '1rem !important' }} />} 
-                                                label="Link Expired / Host Fallback" 
-                                                color="warning" 
-                                                size="small" 
-                                                sx={{ fontWeight: 700, fontSize: '0.72rem', height: 22 }} 
-                                            />
-                                        </Box>
-                                    )}
-                                    <Box sx={{ display: 'flex', gap: 1, width: '100%' }}>
-                                        <Button
-                                            variant="outlined"
-                                            color="inherit"
-                                            size="medium"
-                                            onClick={(e) => { e.stopPropagation(); setSelectedTournament(tournament); }}
-                                            sx={{ borderRadius: 2, fontWeight: 700, textTransform: 'none', borderColor: 'divider', px: 1.5, whiteSpace: 'nowrap' }}
-                                        >
-                                            View Details
-                                        </Button>
-
-                                        {tournament.linkStatus === 'expired' ? (
-                                            <Tooltip title="Original registration link is expired. Redirecting to verified host club homepage.">
-                                                <Button 
-                                                    variant="contained" 
-                                                    color="warning"
-                                                    fullWidth
-                                                    size="medium"
                                                     onClick={(e) => e.stopPropagation()}
-                                                    href={tournament.fallbackRegistrationUrl || tournament.sourceUrl || tournament.registrationUrl}
+                                                    href={tournament.registrationUrl}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
-                                                    endIcon={<LaunchIcon sx={{ fontSize: 16 }} />}
-                                                    sx={{ borderRadius: 2, fontWeight: 700, textTransform: 'none' }}
+                                                    endIcon={<LaunchOutlinedIcon sx={{ fontSize: 15 }} />}
+                                                    sx={{ minHeight: 40, borderColor: 'divider', whiteSpace: 'nowrap' }}
                                                 >
-                                                    Visit Host Club
+                                                    Register
                                                 </Button>
+                                            ) : null}
+                                        </Box>
+
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+                                            <Tooltip title="Share tournament link">
+                                                <IconButton
+                                                    onClick={(e) => handleShareTournament(e, tournament)}
+                                                    sx={{
+                                                        width: 40,
+                                                        height: 40,
+                                                        color: 'text.secondary',
+                                                        border: 1,
+                                                        borderColor: 'divider',
+                                                        borderRadius: 1,
+                                                        '&:hover': { color: 'primary.main', bgcolor: 'action.hover' },
+                                                    }}
+                                                    aria-label="Share tournament"
+                                                >
+                                                    <ShareOutlinedIcon fontSize="small" />
+                                                </IconButton>
                                             </Tooltip>
-                                        ) : tournament.registrationUrl ? (
-                                            <Button 
-                                                variant="contained" 
-                                                color="primary"
-                                                fullWidth
-                                                size="medium"
-                                                onClick={(e) => e.stopPropagation()}
-                                                href={tournament.registrationUrl}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                endIcon={<LaunchIcon sx={{ fontSize: 16 }} />}
-                                                sx={{ borderRadius: 2, fontWeight: 700, textTransform: 'none' }}
-                                            >
-                                                Register
-                                            </Button>
-                                        ) : (
-                                            <Button 
-                                                variant="outlined" 
-                                                fullWidth 
-                                                disabled 
-                                                size="medium" 
-                                                sx={{ borderRadius: 2, fontWeight: 600, textTransform: 'none' }}
-                                            >
-                                                Registration TBD
-                                            </Button>
-                                        )}
 
-                                        <Tooltip title="Share Tournament Link">
-                                            <IconButton 
-                                                color="primary" 
-                                                onClick={(e) => handleShareTournament(e, tournament)}
-                                                sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}
-                                                aria-label="Share tournament"
-                                            >
-                                                <ShareIcon fontSize="small" />
-                                            </IconButton>
-                                        </Tooltip>
-
-                                        <Tooltip title="Download .ics Calendar Event">
-                                            <IconButton 
-                                                color="primary" 
-                                                onClick={(e) => handleExportICS(e, tournament)}
-                                                sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}
-                                                aria-label="Add tournament to calendar"
-                                            >
-                                                <TodayIcon fontSize="small" />
-                                            </IconButton>
-                                        </Tooltip>
+                                            <Tooltip title="Download .ics calendar event">
+                                                <IconButton
+                                                    onClick={(e) => handleExportICS(e, tournament)}
+                                                    sx={{
+                                                        width: 40,
+                                                        height: 40,
+                                                        color: 'text.secondary',
+                                                        border: 1,
+                                                        borderColor: 'divider',
+                                                        borderRadius: 1,
+                                                        '&:hover': { color: 'primary.main', bgcolor: 'action.hover' },
+                                                    }}
+                                                    aria-label="Add tournament to calendar"
+                                                >
+                                                    <TodayOutlinedIcon fontSize="small" />
+                                                </IconButton>
+                                            </Tooltip>
+                                        </Box>
                                     </Box>
                                 </CardActions>
                             </Card>
@@ -1632,22 +1651,25 @@ END:VCALENDAR`;
 
             {/* VIEW MODE 2: INTERACTIVE MONTHLY CALENDAR */}
             {!loading && !error && viewMode === 'calendar' && (
-                <Paper elevation={2} sx={{ p: { xs: 2, md: 4 }, borderRadius: 4, bgcolor: 'background.paper' }}>
+                <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5, md: 3 }, bgcolor: 'background.paper', boxShadow: 1 }}>
                     {/* Month Navigation Header */}
-                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
-                        <Typography variant="h5" sx={{ fontWeight: 800 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5, mb: 2.5 }}>
+                        <Typography variant="h5">
                             {calendarDate.toLocaleString('default', { month: 'long', year: 'numeric' })}
                         </Typography>
-                        <Stack direction="row" spacing={1}>
-                            <IconButton 
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                            <IconButton
                                 onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1))}
                                 aria-label="Previous month"
+                                sx={{ width: 40, height: 40 }}
                             >
                                 <ChevronLeftIcon />
                             </IconButton>
-                            <Button 
-                                size="small" 
-                                variant="outlined" 
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                color="inherit"
+                                sx={{ minHeight: 40, borderColor: 'divider' }}
                                 onClick={() => {
                                     setCalendarDate(new Date());
                                     setCalendarSelectedDate(null);
@@ -1655,9 +1677,10 @@ END:VCALENDAR`;
                             >
                                 Today
                             </Button>
-                            <IconButton 
+                            <IconButton
                                 onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 1))}
                                 aria-label="Next month"
+                                sx={{ width: 40, height: 40 }}
                             >
                                 <ChevronRightIcon />
                             </IconButton>
@@ -1665,10 +1688,10 @@ END:VCALENDAR`;
                     </Box>
 
                     {/* Weekday Labels */}
-                    <Grid container spacing={1} sx={{ mb: 1, textAlign: 'center' }}>
+                    <Grid container spacing={{ xs: 0.5, sm: 1 }} sx={{ mb: 1, textAlign: 'center' }}>
                         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                             <Grid size={{ xs: 12 / 7 }} key={d}>
-                                <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>
+                                <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary' }}>
                                     {d}
                                 </Typography>
                             </Grid>
@@ -1676,12 +1699,12 @@ END:VCALENDAR`;
                     </Grid>
 
                     {/* Days Matrix */}
-                    <Grid container spacing={1}>
+                    <Grid container spacing={{ xs: 0.5, sm: 1 }}>
                         {calendarMonthData.map((cell, idx) => {
                             if (!cell.isCurrentMonth) {
                                 return (
                                     <Grid size={{ xs: 12 / 7 }} key={`empty-${idx}`}>
-                                        <Box sx={{ height: { xs: 60, md: 90 }, bgcolor: 'action.hover', borderRadius: 2, opacity: 0.3 }} />
+                                        <Box sx={{ height: { xs: 56, sm: 88 }, bgcolor: 'action.hover', borderRadius: 1, opacity: 0.4 }} />
                                     </Grid>
                                 );
                             }
@@ -1692,7 +1715,7 @@ END:VCALENDAR`;
 
                             return (
                                 <Grid size={{ xs: 12 / 7 }} key={cell.dateKey}>
-                                    <Box 
+                                    <Box
                                         onClick={() => {
                                             if (dayTournaments.length === 1) {
                                                 setSelectedTournament(dayTournaments[0]);
@@ -1700,35 +1723,36 @@ END:VCALENDAR`;
                                                 setCalendarSelectedDate(isSelected ? null : cell.dateKey);
                                             }
                                         }}
-                                        sx={{ 
-                                            height: { xs: 65, md: 95 }, 
-                                            p: 0.75,
-                                            border: '1px solid', 
-                                            borderColor: isSelected ? 'primary.main' : (isToday ? 'secondary.main' : 'divider'),
-                                            borderRadius: 2, 
+                                        sx={{
+                                            height: { xs: 60, sm: 92 },
+                                            p: { xs: 0.5, sm: 0.75 },
+                                            border: 1,
+                                            borderColor: isSelected ? 'primary.main' : (isToday ? 'primary.light' : 'divider'),
+                                            borderRadius: 1,
                                             bgcolor: isSelected ? 'action.selected' : 'background.paper',
                                             cursor: dayTournaments.length > 0 ? 'pointer' : 'default',
-                                            display: 'flex', 
+                                            display: 'flex',
                                             flexDirection: 'column',
-                                            transition: 'background-color 0.15s, border-color 0.15s',
+                                            minWidth: 0,
+                                            transition: 'background-color 150ms, border-color 150ms',
                                             '&:hover': {
-                                                bgcolor: dayTournaments.length > 0 ? 'action.hover' : 'inherit'
+                                                bgcolor: dayTournaments.length > 0 ? 'action.hover' : undefined
                                             }
                                         }}
                                     >
                                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <Typography 
-                                                variant="caption" 
-                                                sx={{ 
-                                                    fontWeight: isToday ? 800 : 600, 
-                                                    width: 20,
-                                                    height: 20,
+                                            <Typography
+                                                variant="caption"
+                                                sx={{
+                                                    fontWeight: isToday ? 700 : 600,
+                                                    width: 22,
+                                                    height: 22,
                                                     borderRadius: '50%',
                                                     display: 'flex',
                                                     alignItems: 'center',
                                                     justifyContent: 'center',
                                                     bgcolor: isToday ? 'primary.main' : 'transparent',
-                                                    color: isToday ? '#ffffff' : 'text.primary'
+                                                    color: isToday ? 'primary.contrastText' : 'text.primary'
                                                 }}
                                             >
                                                 {cell.dayNumber}
@@ -1739,18 +1763,18 @@ END:VCALENDAR`;
                                         </Box>
 
                                         {/* Tournament Chips inside Calendar Cell */}
-                                        <Box sx={{ mt: 0.5, overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 0.3 }}>
+                                        <Box sx={{ mt: 0.5, overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 0.25 }}>
                                             {dayTournaments.slice(0, 2).map(t => (
-                                                <Typography 
+                                                <Typography
                                                     key={t._id || t.id}
-                                                    variant="caption" 
-                                                    sx={{ 
-                                                        bgcolor: 'primary.light', 
-                                                        color: 'primary.contrastText', 
-                                                        px: 0.5, 
-                                                        py: 0.1, 
-                                                        borderRadius: 1, 
-                                                        fontSize: '0.65rem',
+                                                    variant="caption"
+                                                    sx={{
+                                                        bgcolor: 'action.selected',
+                                                        color: 'primary.main',
+                                                        px: 0.5,
+                                                        py: 0.1,
+                                                        borderRadius: 0.75,
+                                                        fontSize: '0.6875rem',
                                                         fontWeight: 600,
                                                         whiteSpace: 'nowrap',
                                                         overflow: 'hidden',
@@ -1761,7 +1785,7 @@ END:VCALENDAR`;
                                                 </Typography>
                                             ))}
                                             {dayTournaments.length > 2 && (
-                                                <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', fontWeight: 600 }}>
+                                                <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.6875rem', fontWeight: 600 }}>
                                                     +{dayTournaments.length - 2} more
                                                 </Typography>
                                             )}
@@ -1774,24 +1798,37 @@ END:VCALENDAR`;
 
                     {/* Filtered list for selected calendar date */}
                     {calendarSelectedDate && calendarSelectedTournaments.length > 0 && (
-                        <Box sx={{ mt: 4, pt: 3, borderTop: '1px solid', borderColor: 'divider' }}>
-                            <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>
+                        <Box sx={{ mt: 3, pt: 2.5, borderTop: 1, borderColor: 'divider' }}>
+                            <Typography variant="h6" sx={{ mb: 2 }}>
                                 Tournaments on {new Date(calendarSelectedDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
                             </Typography>
                             <Grid container spacing={2}>
                                 {calendarSelectedTournaments.map(t => (
                                     <Grid size={{ xs: 12, md: 6 }} key={t._id || t.id}>
-                                        <Paper 
-                                            elevation={1} 
-                                            sx={{ p: 2, borderRadius: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
+                                        <Paper
+                                            variant="outlined"
+                                            sx={{
+                                                p: 2,
+                                                display: 'flex',
+                                                justifyContent: 'space-between',
+                                                alignItems: 'center',
+                                                gap: 2,
+                                                cursor: 'pointer',
+                                                '&:hover': { bgcolor: 'action.hover' }
+                                            }}
                                             onClick={() => setSelectedTournament(t)}
                                         >
-                                            <Box>
-                                                <Typography variant="subtitle1" fontWeight={700}>{t.tournamentName}</Typography>
-                                                <Typography variant="body2" color="text.secondary">{t.eventLocation || 'TBD'}</Typography>
+                                            <Box sx={{ minWidth: 0 }}>
+                                                <Typography variant="subtitle1" noWrap>{t.tournamentName}</Typography>
+                                                <Typography variant="body2" color="text.secondary" noWrap>{t.eventLocation || 'Location TBD'}</Typography>
                                             </Box>
-                                            <Button variant="outlined" size="small" onClick={(e) => { e.stopPropagation(); setSelectedTournament(t); }}>
-                                                View
+                                            <Button
+                                                variant="outlined"
+                                                size="small"
+                                                sx={{ minHeight: 40, flexShrink: 0 }}
+                                                onClick={(e) => { e.stopPropagation(); setSelectedTournament(t); }}
+                                            >
+                                                View details
                                             </Button>
                                         </Paper>
                                     </Grid>
@@ -1802,337 +1839,416 @@ END:VCALENDAR`;
                 </Paper>
             )}
 
-            {/* TOURNAMENT DETAIL MODAL */}
-            <Dialog 
-                open={!!selectedTournament} 
-                onClose={() => setSelectedTournament(null)} 
+            {/* TOURNAMENT DETAIL DIALOG */}
+            <Dialog
+                open={!!selectedTournament}
+                onClose={() => setSelectedTournament(null)}
                 disableRestoreFocus
-                maxWidth="md" 
+                maxWidth="md"
                 fullWidth
-                slotProps={{ paper: { sx: { borderRadius: 4, overflow: 'hidden' } } }}
             >
-                {selectedTournament && (
-                    <>
-                        <DialogTitle sx={{ m: 0, p: 2.5, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                            <Box>
-                                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, textTransform: 'uppercase' }}>
-                                    {selectedTournament.hostUniversity || selectedTournament.hostClubHandle || 'Open Tournament'}
-                                </Typography>
-                                <Typography variant="h5" fontWeight="bold">
-                                    {selectedTournament.tournamentName}
-                                </Typography>
-                            </Box>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                {user?.role === 'admin' && (
-                                    <Tooltip title="Admin: Delete this tournament">
-                                        <IconButton
-                                            size="small"
-                                            color="error"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                setDeleteConfirmTournament(selectedTournament);
-                                            }}
-                                            aria-label={`Delete tournament ${selectedTournament.tournamentName}`}
-                                            sx={{
-                                                opacity: 0.85,
-                                                '&:hover': { opacity: 1, bgcolor: 'error.main', color: '#fff' }
-                                            }}
-                                        >
-                                            <DeleteForeverIcon fontSize="small" />
-                                        </IconButton>
-                                    </Tooltip>
-                                )}
-                                <IconButton onClick={() => setSelectedTournament(null)} aria-label="Close dialog">
-                                    <CloseIcon />
-                                </IconButton>
-                            </Box>
-                        </DialogTitle>
+                {selectedTournament && (() => {
+                    const detailStatus = getTournamentStatus(selectedTournament);
+                    const detailHost = selectedTournament.hostUniversity || selectedTournament.hostClubHandle || 'Open Tournament';
+                    const detailId = selectedTournament._id || selectedTournament.id;
+                    const detailAttending = isUserAttending(selectedTournament);
+                    const detailSoldOut = selectedTournament.status === 'sold_out';
 
-                        <DialogContent dividers sx={{ p: { xs: 2, md: 3 } }}>
-                            <Grid container spacing={3}>
-                                {/* Flyer preview image */}
-                                <Grid size={{ xs: 12, md: 5 }}>
-                                    <LazyFlyerImage
-                                        src={selectedTournament.flyerImageUrl || selectedTournament.bannerUrl}
-                                        alt={`${selectedTournament.tournamentName} flyer`}
-                                        fallbackHost={selectedTournament.hostUniversity || selectedTournament.hostClubHandle || 'DMV Badminton'}
-                                        height={240}
-                                        sx={{ borderRadius: 3, boxShadow: '0 4px 16px rgba(0,0,0,0.1)' }}
-                                    />
-                                </Grid>
-
-                                {/* Tournament Details */}
-                                <Grid size={{ xs: 12, md: 7 }}>
-                                    <Stack spacing={2}>
-                                        <Typography variant="body1" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                            <EventIcon color="primary" />
-                                            <strong>Dates:</strong> {selectedTournament.startDate ? new Date(selectedTournament.startDate).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : 'TBD'}
-                                        </Typography>
-
-                                        <Typography variant="body1" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                            <MapPinIcon width={20} height={20} />
-                                            <strong>Location:</strong> {selectedTournament.eventLocation || 'TBD'}
-                                        </Typography>
-
-                                        {selectedTournament.entryFee && (
-                                            <Typography variant="body1">
-                                                <strong>Entry Fee:</strong> {selectedTournament.entryFee}
-                                            </Typography>
-                                        )}
-
-                                        {selectedTournament.registrationDeadline && (
-                                            <Typography variant="body1" color="error.main" fontWeight={600}>
-                                                ⏰ Registration Deadline: {new Date(selectedTournament.registrationDeadline).toLocaleDateString()}
-                                            </Typography>
-                                        )}
-
-                                        {/* Offered Divisions & Flights */}
-                                        {Array.isArray(selectedTournament.divisions) && selectedTournament.divisions.length > 0 && (
-                                            <Box>
-                                                <Typography variant="subtitle2" fontWeight={700} gutterBottom>Offered Divisions & Flights:</Typography>
-                                                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.8 }}>
-                                                    {selectedTournament.divisions.map((div, idx) => {
-                                                        const name = typeof div === 'string' ? div : (div.name || div.code || 'Division');
-                                                        const fee = typeof div === 'object' && div.fee ? ` • ${div.fee}` : '';
-                                                        return (
-                                                            <Chip 
-                                                                key={idx} 
-                                                                label={`${name}${fee}`} 
-                                                                size="small" 
-                                                                variant="outlined" 
-                                                                color="primary" 
-                                                                sx={{ fontWeight: 600 }} 
-                                                            />
-                                                        );
-                                                    })}
-                                                </Box>
-                                            </Box>
-                                        )}
-
-                                        {/* Skill Levels */}
-                                        {Array.isArray(selectedTournament.skillLevels) && selectedTournament.skillLevels.length > 0 && (
-                                            <Box>
-                                                <Typography variant="subtitle2" fontWeight={700} gutterBottom>Skill Levels:</Typography>
-                                                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                                                    {selectedTournament.skillLevels.map((skill, idx) => (
-                                                        <Chip key={idx} label={skill} size="small" variant="outlined" sx={{ color: 'text.secondary', borderColor: 'divider' }} />
-                                                    ))}
-                                                </Box>
-                                            </Box>
-                                        )}
-
-                                        {/* Original Caption / Details */}
-                                        {selectedTournament.originalCaption && (
-                                            <Box sx={{ bgcolor: 'action.hover', p: 2, borderRadius: 2, maxHeight: 160, overflowY: 'auto' }}>
-                                                <Typography variant="caption" color="text.secondary" fontWeight={700} display="block" gutterBottom>
-                                                    POST DETAILS
-                                                </Typography>
-                                                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
-                                                    {selectedTournament.originalCaption}
-                                                </Typography>
-                                            </Box>
-                                        )}
-
-                                        {/* Attendees summary */}
-                                        <Box sx={{ pt: 1 }}>
-                                            <Typography variant="subtitle2" fontWeight={700} gutterBottom>
-                                                Attending Players ({selectedTournament.rsvpCount || 0}):
-                                            </Typography>
-                                            {(selectedTournament.attendees || []).length > 0 ? (
-                                                <AvatarGroup max={6} sx={{ justifyContent: 'flex-start' }}>
-                                                    {selectedTournament.attendees.map((att, idx) => (
-                                                        <Tooltip key={idx} title={typeof att === 'object' ? att.name || 'Player' : 'Player'}>
-                                                            <Avatar 
-                                                                alt={typeof att === 'object' ? att.name : 'Player'} 
-                                                                src={typeof att === 'object' ? (att.profilePic || att.avatarUrl || '') : ''} 
-                                                            />
-                                                        </Tooltip>
-                                                    ))}
-                                                </AvatarGroup>
-                                            ) : (
-                                                <Typography variant="body2" color="text.secondary">
-                                                    Be the first to RSVP!
-                                                </Typography>
-                                            )}
-                                        </Box>
-
-                                        {/* Action buttons */}
-                                        {selectedTournament.linkStatus === 'expired' && (
-                                            <Box sx={{ pt: 1 }}>
-                                                <Chip 
-                                                    icon={<WarningAmberIcon />} 
-                                                    label="Link Expired / Host Fallback" 
-                                                    color="warning" 
-                                                    size="small" 
-                                                    sx={{ fontWeight: 700 }} 
-                                                />
-                                            </Box>
-                                        )}
-                                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ pt: 1.5, flexWrap: 'wrap' }}>
-                                            {selectedTournament.status === 'sold_out' && !isUserAttending(selectedTournament) ? (
-                                                isUserWaitlisted(selectedTournament) ? (
-                                                    <Stack direction="row" spacing={1} sx={{ flex: 1, alignItems: 'center' }}>
-                                                        <Chip 
-                                                            label={`Waitlisted #${getUserWaitlistPosition(selectedTournament) || 1}`} 
-                                                            color="warning" 
-                                                            sx={{ fontWeight: 700 }} 
-                                                        />
-                                                        <Button
-                                                            variant="outlined"
-                                                            color="warning"
-                                                            disabled={waitlistLoading[selectedTournament._id || selectedTournament.id]}
-                                                            onClick={(e) => handleLeaveWaitlist(e, selectedTournament)}
-                                                            sx={{ flex: 1, fontWeight: 700, borderRadius: 2 }}
-                                                            aria-label="Leave Waitlist"
-                                                        >
-                                                            Leave Waitlist
-                                                        </Button>
-                                                    </Stack>
-                                                ) : (
-                                                    <Button
-                                                        variant="contained"
-                                                        color="warning"
-                                                        disabled={waitlistLoading[selectedTournament._id || selectedTournament.id]}
-                                                        onClick={(e) => handleJoinWaitlist(e, selectedTournament)}
-                                                        sx={{ flex: 1, fontWeight: 700, borderRadius: 2 }}
-                                                        aria-label="Join Waitlist"
-                                                    >
-                                                        Join Waitlist
-                                                    </Button>
-                                                )
-                                            ) : (
-                                                <Button 
-                                                    variant={isUserAttending(selectedTournament) ? "contained" : "outlined"}
-                                                    color={isUserAttending(selectedTournament) ? "success" : "primary"}
-                                                    onClick={(e) => handleToggleRsvp(e, selectedTournament)}
-                                                    startIcon={isUserAttending(selectedTournament) ? <CheckCircleIcon /> : null}
-                                                    sx={{ flex: 1, fontWeight: 700, borderRadius: 2 }}
-                                                >
-                                                    {isUserAttending(selectedTournament) ? "Going ✓" : "I'm Going!"}
-                                                </Button>
-                                            )}
-
-
-                                            <Button
-                                                variant="outlined"
-                                                color="inherit"
-                                                startIcon={<ShareIcon />}
-                                                onClick={(e) => handleShareTournament(e, selectedTournament)}
-                                                sx={{ fontWeight: 700, borderRadius: 2, borderColor: 'divider' }}
-                                                aria-label="Share tournament"
+                    return (
+                        <>
+                            <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
+                                <Box sx={{ minWidth: 0 }}>
+                                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontWeight: 600 }}>
+                                        {detailHost}
+                                    </Typography>
+                                    <Typography variant="h5" component="div">
+                                        {selectedTournament.tournamentName}
+                                    </Typography>
+                                </Box>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+                                    {user?.role === 'admin' && (
+                                        <Tooltip title="Delete tournament">
+                                            <IconButton
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setDeleteConfirmTournament(selectedTournament);
+                                                }}
+                                                aria-label={`Delete tournament ${selectedTournament.tournamentName}`}
+                                                sx={{
+                                                    width: 40,
+                                                    height: 40,
+                                                    color: 'text.secondary',
+                                                    '&:hover': { color: 'error.main', bgcolor: 'action.hover' }
+                                                }}
                                             >
-                                                Share
-                                            </Button>
+                                                <DeleteForeverOutlinedIcon fontSize="small" />
+                                            </IconButton>
+                                        </Tooltip>
+                                    )}
+                                    <IconButton
+                                        onClick={() => setSelectedTournament(null)}
+                                        aria-label="Close dialog"
+                                        sx={{ width: 40, height: 40 }}
+                                    >
+                                        <CloseOutlinedIcon fontSize="small" />
+                                    </IconButton>
+                                </Box>
+                            </DialogTitle>
 
-                                            {selectedTournament.registrationUrl && (
-                                                <Button 
-                                                    variant="contained" 
-                                                    color={selectedTournament.linkStatus === 'expired' ? "warning" : "primary"}
-                                                    href={selectedTournament.linkStatus === 'expired' ? (selectedTournament.fallbackRegistrationUrl || selectedTournament.sourceUrl || selectedTournament.registrationUrl) : selectedTournament.registrationUrl}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    endIcon={<LaunchIcon />}
-                                                    startIcon={selectedTournament.linkStatus === 'expired' ? <WarningAmberIcon /> : null}
-                                                    sx={{ flex: 1.5, fontWeight: 700, borderRadius: 2 }}
-                                                >
-                                                    {selectedTournament.linkStatus === 'expired' ? "Visit Host Club" : "Register"}
-                                                </Button>
+                            <DialogContent dividers>
+                                <Grid container spacing={3}>
+                                    {/* Flyer preview (only when an image URL is available) */}
+                                    {(selectedTournament.flyerImageUrl || selectedTournament.bannerUrl) && (
+                                        <Grid size={{ xs: 12, md: 5 }}>
+                                            <TournamentMedia
+                                                src={selectedTournament.flyerImageUrl || selectedTournament.bannerUrl}
+                                                alt={`${selectedTournament.tournamentName} flyer`}
+                                                hostName={detailHost}
+                                                statusInfo={detailStatus}
+                                                height={220}
+                                                bordered
+                                            />
+                                        </Grid>
+                                    )}
+
+                                    {/* Structured Sections: When, Where, Divisions, Fees, Registration */}
+                                    <Grid size={{ xs: 12, md: (selectedTournament.flyerImageUrl || selectedTournament.bannerUrl) ? 7 : 12 }}>
+                                        <Stack spacing={2}>
+                                            {/* When */}
+                                            <Box>
+                                                <Typography variant="overline" color="text.secondary" display="block">
+                                                    When
+                                                </Typography>
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.25 }}>
+                                                    <EventOutlinedIcon fontSize="small" color="action" />
+                                                    <Typography variant="body2">
+                                                        {selectedTournament.startDate
+                                                            ? new Date(selectedTournament.startDate).toLocaleDateString('en-US', {
+                                                                weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
+                                                            })
+                                                            : 'TBD'}
+                                                    </Typography>
+                                                </Box>
+                                                {selectedTournament.registrationDeadline && (
+                                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
+                                                        <ScheduleOutlinedIcon fontSize="small" color="error" />
+                                                        <Typography variant="body2" color="error.main" fontWeight={600}>
+                                                            Registration deadline: {new Date(selectedTournament.registrationDeadline).toLocaleDateString()}
+                                                        </Typography>
+                                                    </Box>
+                                                )}
+                                            </Box>
+
+                                            {/* Where */}
+                                            <Box>
+                                                <Typography variant="overline" color="text.secondary" display="block">
+                                                    Where
+                                                </Typography>
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.25 }}>
+                                                    <LocationOnOutlinedIcon fontSize="small" color="action" />
+                                                    <Typography variant="body2">
+                                                        {selectedTournament.eventLocation || 'TBD'}
+                                                    </Typography>
+                                                </Box>
+                                            </Box>
+
+                                            {/* Fees */}
+                                            <Box>
+                                                <Typography variant="overline" color="text.secondary" display="block">
+                                                    Fees
+                                                </Typography>
+                                                <Typography variant="body2" sx={{ mt: 0.25 }}>
+                                                    {selectedTournament.entryFee || 'Not listed'}
+                                                </Typography>
+                                            </Box>
+
+                                            {/* Divisions */}
+                                            <Box>
+                                                <Typography variant="overline" color="text.secondary" display="block">
+                                                    Divisions
+                                                </Typography>
+                                                {(Array.isArray(selectedTournament.divisions) && selectedTournament.divisions.length > 0) ||
+                                                (Array.isArray(selectedTournament.skillLevels) && selectedTournament.skillLevels.length > 0) ? (
+                                                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 0.5 }}>
+                                                        {(selectedTournament.divisions || []).map((div, idx) => {
+                                                            const name = typeof div === 'string' ? div : (div.name || div.code || 'Division');
+                                                            const fee = typeof div === 'object' && div.fee ? ` • ${div.fee}` : '';
+                                                            return (
+                                                                <Chip
+                                                                    key={`div-${idx}`}
+                                                                    label={`${name}${fee}`}
+                                                                    size="small"
+                                                                    variant="outlined"
+                                                                    color="primary"
+                                                                />
+                                                            );
+                                                        })}
+                                                        {(selectedTournament.skillLevels || []).map((skill, idx) => (
+                                                            <Chip
+                                                                key={`skill-${idx}`}
+                                                                label={skill}
+                                                                size="small"
+                                                                variant="outlined"
+                                                            />
+                                                        ))}
+                                                    </Box>
+                                                ) : (
+                                                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                                                        Open to all divisions
+                                                    </Typography>
+                                                )}
+                                            </Box>
+
+                                            {/* Registration & Attendees */}
+                                            <Box>
+                                                <Typography variant="overline" color="text.secondary" display="block">
+                                                    Registration
+                                                </Typography>
+                                                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', mt: 0.5 }}>
+                                                    <Chip
+                                                        label={detailStatus.label}
+                                                        size="small"
+                                                        color={detailStatus.color}
+                                                        variant={detailStatus.color === 'default' ? 'outlined' : 'filled'}
+                                                    />
+                                                    {selectedTournament.linkStatus === 'expired' && (
+                                                        <Chip
+                                                            icon={<WarningAmberOutlinedIcon />}
+                                                            label="Link expired"
+                                                            color="warning"
+                                                            variant="outlined"
+                                                            size="small"
+                                                        />
+                                                    )}
+                                                    <Typography variant="body2" color="text.secondary">
+                                                        {selectedTournament.rsvpCount || 0} attending
+                                                    </Typography>
+                                                </Stack>
+
+                                                {(selectedTournament.attendees || []).length > 0 && (
+                                                    <AvatarGroup max={6} sx={{ justifyContent: 'flex-start', mt: 1, '& .MuiAvatar-root': { width: 28, height: 28, fontSize: '0.75rem' } }}>
+                                                        {selectedTournament.attendees.map((att, idx) => (
+                                                            <Tooltip key={idx} title={typeof att === 'object' ? att.name || 'Player' : 'Player'}>
+                                                                <Avatar
+                                                                    alt={typeof att === 'object' ? att.name : 'Player'}
+                                                                    src={typeof att === 'object' ? (att.profilePic || att.avatarUrl || '') : ''}
+                                                                />
+                                                            </Tooltip>
+                                                        ))}
+                                                    </AvatarGroup>
+                                                )}
+                                            </Box>
+
+                                            {/* Original Caption / Post Details */}
+                                            {selectedTournament.originalCaption && (
+                                                <Box sx={{ bgcolor: 'action.hover', p: 1.5, borderRadius: 1, maxHeight: 160, overflowY: 'auto' }}>
+                                                    <Typography variant="overline" color="text.secondary" display="block">
+                                                        Post details
+                                                    </Typography>
+                                                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mt: 0.25 }}>
+                                                        {selectedTournament.originalCaption}
+                                                    </Typography>
+                                                </Box>
                                             )}
                                         </Stack>
-                                    </Stack>
+                                    </Grid>
                                 </Grid>
-                            </Grid>
-                        </DialogContent>
-                    </>
-                )}
-            </Dialog>
+                            </DialogContent>
 
+                            <DialogActions sx={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                <Button
+                                    variant="outlined"
+                                    color="inherit"
+                                    size="small"
+                                    startIcon={<ShareOutlinedIcon fontSize="small" />}
+                                    onClick={(e) => handleShareTournament(e, selectedTournament)}
+                                    sx={{ minHeight: 40, borderColor: 'divider' }}
+                                    aria-label="Share tournament"
+                                >
+                                    Share
+                                </Button>
+
+                                <Button
+                                    variant="outlined"
+                                    color="inherit"
+                                    size="small"
+                                    startIcon={<TodayOutlinedIcon fontSize="small" />}
+                                    onClick={(e) => handleExportICS(e, selectedTournament)}
+                                    sx={{ minHeight: 40, borderColor: 'divider' }}
+                                    aria-label="Add tournament to calendar"
+                                >
+                                    Add to calendar
+                                </Button>
+
+                                {user && (
+                                    detailSoldOut && !detailAttending ? (
+                                        isUserWaitlisted(selectedTournament) ? (
+                                            <>
+                                                <Chip
+                                                    label={`Waitlisted #${getUserWaitlistPosition(selectedTournament) || 1}`}
+                                                    color="warning"
+                                                    variant="outlined"
+                                                    size="small"
+                                                />
+                                                <Button
+                                                    variant="outlined"
+                                                    color="warning"
+                                                    size="small"
+                                                    disabled={waitlistLoading[detailId]}
+                                                    onClick={(e) => handleLeaveWaitlist(e, selectedTournament)}
+                                                    sx={{ minHeight: 40 }}
+                                                    aria-label="Leave Waitlist"
+                                                >
+                                                    Leave waitlist
+                                                </Button>
+                                            </>
+                                        ) : (
+                                            <Button
+                                                variant="outlined"
+                                                color="warning"
+                                                size="small"
+                                                disabled={waitlistLoading[detailId]}
+                                                onClick={(e) => handleJoinWaitlist(e, selectedTournament)}
+                                                sx={{ minHeight: 40 }}
+                                                aria-label="Join Waitlist"
+                                            >
+                                                Join waitlist
+                                            </Button>
+                                        )
+                                    ) : (
+                                        <Button
+                                            variant={detailAttending ? 'contained' : 'outlined'}
+                                            color={detailAttending ? 'success' : 'primary'}
+                                            size="small"
+                                            disabled={rsvpLoading[detailId]}
+                                            onClick={(e) => handleToggleRsvp(e, selectedTournament)}
+                                            startIcon={detailAttending ? <CheckCircleOutlinedIcon fontSize="small" /> : null}
+                                            sx={{ minHeight: 40 }}
+                                        >
+                                            {detailAttending ? 'Going' : 'RSVP'}
+                                        </Button>
+                                    )
+                                )}
+
+                                {selectedTournament.registrationUrl ? (
+                                    <Button
+                                        variant="contained"
+                                        size="small"
+                                        color={selectedTournament.linkStatus === 'expired' ? 'warning' : 'primary'}
+                                        href={
+                                            selectedTournament.linkStatus === 'expired'
+                                                ? (selectedTournament.fallbackRegistrationUrl || selectedTournament.sourceUrl || selectedTournament.registrationUrl)
+                                                : selectedTournament.registrationUrl
+                                        }
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        endIcon={<LaunchOutlinedIcon fontSize="small" />}
+                                        startIcon={selectedTournament.linkStatus === 'expired' ? <WarningAmberOutlinedIcon fontSize="small" /> : null}
+                                        sx={{ minHeight: 40 }}
+                                    >
+                                        {selectedTournament.linkStatus === 'expired' ? 'Visit host club' : 'Register'}
+                                    </Button>
+                                ) : (
+                                    <Button
+                                        variant="contained"
+                                        size="small"
+                                        onClick={() => setSelectedTournament(null)}
+                                        sx={{ minHeight: 40 }}
+                                    >
+                                        Close
+                                    </Button>
+                                )}
+                            </DialogActions>
+                        </>
+                    );
+                })()}
+            </Dialog>
 
             {/* ADVANCED FILTERS DRAWER */}
             <Drawer anchor="right" open={filtersOpen} onClose={() => setFiltersOpen(false)} ModalProps={{ disableRestoreFocus: true }}>
-                <Box sx={{ width: 320, p: 3 }}>
+                <Box sx={{ width: { xs: 280, sm: 320 }, p: 3 }}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                        <Typography variant="h6" fontWeight="bold">Tournament Filters</Typography>
-                        <IconButton size="small" onClick={() => setFiltersOpen(false)} aria-label="Close filters">
-                            <CloseIcon />
+                        <Typography variant="h6">Filters</Typography>
+                        <IconButton size="small" onClick={() => setFiltersOpen(false)} aria-label="Close filters" sx={{ width: 40, height: 40 }}>
+                            <CloseOutlinedIcon fontSize="small" />
                         </IconButton>
                     </Box>
                     <Divider sx={{ mb: 2.5 }} />
 
                     {/* Quick Toggles */}
                     <FormGroup sx={{ mb: 3 }}>
-                        <FormControlLabel 
+                        <FormControlLabel
                             control={
-                                <Switch 
-                                    checked={filterUpcoming} 
-                                    onChange={(e) => updateFilters({ upcoming: e.target.checked })} 
+                                <Switch
+                                    checked={filterUpcoming}
+                                    onChange={(e) => updateFilters({ upcoming: e.target.checked })}
                                 />
-                            } 
-                            label="Upcoming Events Only" 
+                            }
+                            label="Upcoming events only"
                         />
-                        <FormControlLabel 
+                        <FormControlLabel
                             control={
-                                <Checkbox 
-                                    checked={filterWeekend} 
-                                    onChange={(e) => updateFilters({ weekend: e.target.checked })} 
+                                <Checkbox
+                                    checked={filterWeekend}
+                                    onChange={(e) => updateFilters({ weekend: e.target.checked })}
                                 />
-                            } 
-                            label="This Weekend Only" 
+                            }
+                            label="This weekend only"
                         />
                     </FormGroup>
 
                     {/* Skill Divisions */}
-                    <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
-                        Skill Levels
+                    <Typography variant="subtitle2" gutterBottom>
+                        Skill levels
                     </Typography>
                     <FormGroup sx={{ mb: 3 }}>
                         {SKILL_LEVEL_OPTIONS.map(skill => (
-                            <FormControlLabel 
+                            <FormControlLabel
                                 key={skill}
                                 control={
-                                    <Checkbox 
-                                        checked={selectedSkills.includes(skill)} 
+                                    <Checkbox
+                                        checked={selectedSkills.includes(skill)}
                                         onChange={(e) => {
                                             const newSkills = e.target.checked
                                                 ? [...selectedSkills, skill]
                                                 : selectedSkills.filter(s => s !== skill);
                                             updateFilters({ skills: newSkills });
-                                        }} 
+                                        }}
                                     />
-                                } 
-                                label={skill} 
+                                }
+                                label={skill}
                             />
                         ))}
                     </FormGroup>
 
                     {/* Action buttons */}
-                    <Stack spacing={1.5} sx={{ mt: 4 }}>
-                        <Button 
-                            variant="contained" 
-                            color="primary" 
-                            fullWidth 
+                    <Stack spacing={1.5} sx={{ mt: 3 }}>
+                        <Button
+                            variant="contained"
+                            color="primary"
+                            fullWidth
                             onClick={() => setFiltersOpen(false)}
-                            sx={{ fontWeight: 700, borderRadius: 2 }}
+                            sx={{ minHeight: 40 }}
                         >
-                            Apply Filters
+                            Apply filters
                         </Button>
-                        <Button 
-                            variant="outlined" 
-                            color="secondary" 
-                            fullWidth 
+                        <Button
+                            variant="outlined"
+                            color="inherit"
+                            fullWidth
                             onClick={() => {
                                 handleClearFilters();
                                 setFiltersOpen(false);
                             }}
-                            sx={{ fontWeight: 600, borderRadius: 2 }}
+                            sx={{ minHeight: 40, borderColor: 'divider' }}
                         >
-                            Reset All Filters
+                            Clear filters
                         </Button>
                     </Stack>
                 </Box>
             </Drawer>
-            {/* Admin Delete Confirmation Dialog */}
 
+            {/* Admin Delete Confirmation Dialog */}
             <Dialog
                 open={Boolean(deleteConfirmTournament) && user?.role === 'admin'}
                 onClose={() => !deleteLoading && setDeleteConfirmTournament(null)}
@@ -2140,8 +2256,8 @@ END:VCALENDAR`;
                 fullWidth
                 disableRestoreFocus
             >
-                <DialogTitle sx={{ fontWeight: 700, color: 'error.main', display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <DeleteForeverIcon /> Delete Tournament?
+                <DialogTitle sx={{ color: 'error.main', display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <DeleteForeverOutlinedIcon fontSize="small" /> Delete Tournament?
                 </DialogTitle>
                 <DialogContent>
                     <DialogContentText>
@@ -2150,12 +2266,13 @@ END:VCALENDAR`;
                         {' '}This action cannot be undone.
                     </DialogContentText>
                 </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
+                <DialogActions>
                     <Button
                         onClick={() => setDeleteConfirmTournament(null)}
                         disabled={deleteLoading}
                         variant="outlined"
-                        sx={{ borderRadius: 2, fontWeight: 600 }}
+                        color="inherit"
+                        sx={{ minHeight: 40, borderColor: 'divider' }}
                     >
                         Cancel
                     </Button>
@@ -2164,8 +2281,8 @@ END:VCALENDAR`;
                         disabled={deleteLoading}
                         variant="contained"
                         color="error"
-                        startIcon={<DeleteForeverIcon />}
-                        sx={{ borderRadius: 2, fontWeight: 700 }}
+                        startIcon={<DeleteForeverOutlinedIcon fontSize="small" />}
+                        sx={{ minHeight: 40 }}
                     >
                         {deleteLoading ? 'Deleting…' : 'Delete'}
                     </Button>
@@ -2180,20 +2297,21 @@ END:VCALENDAR`;
                 fullWidth
                 disableRestoreFocus
             >
-                <DialogTitle sx={{ fontWeight: 700, color: 'error.main', display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <RestartAltIcon /> Clear Invalid Tournaments?
+                <DialogTitle sx={{ color: 'error.main', display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <RestartAltOutlinedIcon fontSize="small" /> Clear Invalid Tournaments?
                 </DialogTitle>
                 <DialogContent>
                     <DialogContentText>
                         This will purge invalid or stale tournament entries and clear queues.
                     </DialogContentText>
                 </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
+                <DialogActions>
                     <Button
                         onClick={() => setClearDialogOpen(false)}
                         disabled={clearing}
                         variant="outlined"
-                        sx={{ borderRadius: 2, fontWeight: 600 }}
+                        color="inherit"
+                        sx={{ minHeight: 40, borderColor: 'divider' }}
                     >
                         Cancel
                     </Button>
@@ -2202,15 +2320,15 @@ END:VCALENDAR`;
                         disabled={clearing}
                         variant="contained"
                         color="error"
-                        startIcon={clearing ? <CircularProgress size={16} color="inherit" /> : <RestartAltIcon />}
-                        sx={{ borderRadius: 2, fontWeight: 700 }}
+                        startIcon={clearing ? <CircularProgress size={16} color="inherit" /> : <RestartAltOutlinedIcon fontSize="small" />}
+                        sx={{ minHeight: 40 }}
                     >
                         {clearing ? 'Resetting…' : 'Reset Now'}
                     </Button>
                 </DialogActions>
             </Dialog>
 
-            {/* User Submit Tournament Discovery Dialog */}
+            {/* Submit Tournament Dialog */}
             <Dialog
                 open={submitDiscoveryOpen}
                 onClose={() => !submittingDiscovery && setSubmitDiscoveryOpen(false)}
@@ -2218,19 +2336,25 @@ END:VCALENDAR`;
                 fullWidth
                 disableRestoreFocus
             >
-                <DialogTitle sx={{ fontWeight: 800, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <EmojiEventsIcon color="primary" />
-                        <span>Submit Tournament Discovery</span>
+                        <EmojiEventsOutlinedIcon color="primary" fontSize="small" />
+                        <span>Submit tournament</span>
                     </Box>
-                    <IconButton size="small" onClick={() => setSubmitDiscoveryOpen(false)} disabled={submittingDiscovery}>
-                        <CloseIcon />
+                    <IconButton
+                        size="small"
+                        onClick={() => setSubmitDiscoveryOpen(false)}
+                        disabled={submittingDiscovery}
+                        aria-label="Close submit dialog"
+                        sx={{ width: 40, height: 40 }}
+                    >
+                        <CloseOutlinedIcon fontSize="small" />
                     </IconButton>
                 </DialogTitle>
                 <form onSubmit={handleSubmitDiscovery}>
-                    <DialogContent dividers sx={{ p: 3 }}>
+                    <DialogContent dividers>
                         <DialogContentText sx={{ mb: 2 }}>
-                            Discovered an upcoming DMV or regional badminton tournament? Submit it below! Our team and automated verification engine will review and publish it to the directory.
+                            Found an upcoming DMV or regional badminton tournament? Share the details below for review and publishing.
                         </DialogContentText>
                         <Stack spacing={2}>
                             <TextField
@@ -2287,24 +2411,25 @@ END:VCALENDAR`;
                             />
                         </Stack>
                     </DialogContent>
-                    <DialogActions sx={{ px: 3, py: 2 }}>
-                        <Button 
-                            onClick={() => setSubmitDiscoveryOpen(false)} 
+                    <DialogActions>
+                        <Button
+                            onClick={() => setSubmitDiscoveryOpen(false)}
                             disabled={submittingDiscovery}
                             variant="outlined"
-                            sx={{ borderRadius: 2 }}
+                            color="inherit"
+                            sx={{ minHeight: 40, borderColor: 'divider' }}
                         >
                             Cancel
                         </Button>
-                        <Button 
-                            type="submit" 
-                            variant="contained" 
+                        <Button
+                            type="submit"
+                            variant="contained"
                             color="primary"
                             disabled={submittingDiscovery || !discoveryForm.tournamentName.trim()}
                             startIcon={submittingDiscovery ? <CircularProgress size={16} color="inherit" /> : null}
-                            sx={{ borderRadius: 2, fontWeight: 700 }}
+                            sx={{ minHeight: 40 }}
                         >
-                            {submittingDiscovery ? 'Submitting…' : 'Submit Discovery'}
+                            {submittingDiscovery ? 'Submitting…' : 'Submit tournament'}
                         </Button>
                     </DialogActions>
                 </form>
