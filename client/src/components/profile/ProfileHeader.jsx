@@ -16,8 +16,12 @@ import {
 	DialogContent,
 	DialogActions,
 	IconButton,
-	Badge
+	Badge,
+	Tabs,
+	Tab,
+	Chip
 } from "@mui/material";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import FriendActionButton from "../FriendActionButton";
 
 // Clean Icons
@@ -142,8 +146,8 @@ export default function ProfileHeader({
 
 	return (
 		<Paper
-			elevation={2}
-			sx={{ borderRadius: { xs: 0, md: 3 }, overflow: "hidden", mb: 3 }}
+			variant="outlined"
+			sx={{ borderRadius: 1.5, overflow: "hidden", mb: 3 }}
 		>
 			{/* --- COVER PHOTO --- */}
 			<Box
@@ -158,10 +162,8 @@ export default function ProfileHeader({
 					}
 				}}
 				sx={{
-					height: { xs: 200, sm: 300, md: 350 },
-					backgroundColor: displayCoverPic
-						? "transparent"
-						: "#cfd8dc",
+					height: { xs: 140, sm: 200, md: 240 },
+					bgcolor: displayCoverPic ? "transparent" : "action.hover",
 					backgroundImage: displayCoverPic
 						? `url(${getOptimizedCover(displayCoverPic)})`
 						: "none",
@@ -170,10 +172,7 @@ export default function ProfileHeader({
 					position: "relative",
 					cursor:
 						displayCoverPic || isOwnProfile ? "pointer" : "default",
-					transition: "opacity 0.2s ease-in-out",
-					"&:hover": {
-						opacity: displayCoverPic || isOwnProfile ? 0.9 : 1,
-					},
+
 				}}
 			>
 				{/* EDIT COVER PHOTO BUTTON */}
@@ -187,16 +186,13 @@ export default function ProfileHeader({
 						}}
 						sx={{
 							position: 'absolute',
-							bottom: { xs: 16, md: 24 },
-							right: { xs: 16, md: 24 },
+							top: { xs: 12, sm: 'auto' },
+							bottom: { xs: 'auto', sm: 16 },
+							right: { xs: 12, sm: 16 },
 							bgcolor: 'background.paper',
 							color: 'text.primary',
-							fontWeight: 'bold',
-							textTransform: 'none',
-							borderRadius: 2,
-							px: 2,
-							boxShadow: '0 2px 10px rgba(0,0,0,0.2)',
-							'&:hover': { bgcolor: '#f5f6f7' }
+							boxShadow: 2,
+							'&:hover': { bgcolor: 'background.paper', boxShadow: 3 }
 						}}
 					>
 						Edit cover photo
@@ -218,7 +214,7 @@ export default function ProfileHeader({
 			{/* --- PROFILE BAR --- */}
 			<Box
 				sx={{
-					px: { xs: 2, md: 5 },
+					px: { xs: 2, md: 3 },
 					pb: 2,
 					display: "flex",
 					flexDirection: { xs: "column", sm: "row" },
@@ -231,9 +227,9 @@ export default function ProfileHeader({
 						position: "relative",
 						mr: { sm: 3 },
 						mb: { xs: 2, sm: 0 },
-						mt: { xs: -10, sm: -8 }, // Only the avatar overlaps
-						width: 168,
-						height: 168,
+						mt: { xs: -7, sm: -6 }, // Only the avatar overlaps the cover
+						width: { xs: 112, sm: 136 },
+						height: { xs: 112, sm: 136 },
 						flexShrink: 0,
 					}}
 				>
@@ -245,15 +241,13 @@ export default function ProfileHeader({
 							width: "100%",
 							height: "100%",
 							"& .MuiBadge-badge": {
-								backgroundColor: isOnline ? "#44b700" : "transparent",
-								color: isOnline ? "#44b700" : "transparent",
-								boxShadow: isOnline ? `0 0 0 4px white` : "none",
-								width: 24,
-								height: 24,
+								bgcolor: isOnline ? "success.main" : "transparent",
+								boxShadow: (t) => (isOnline ? `0 0 0 3px ${t.palette.background.paper}` : "none"),
+								width: 18,
+								height: 18,
 								borderRadius: "50%",
-								bottom: 12,
-								right: 12,
-								transition: "all 0.3s ease"
+								bottom: 10,
+								right: 10,
 							}
 						}}
 					>
@@ -275,17 +269,13 @@ export default function ProfileHeader({
 								height: "100%",
 								border: "4px solid",
 								borderColor: "background.paper",
-								bgcolor: "secondary.main",
-								color: "primary.main",
-								fontSize: "4rem",
-								fontWeight: "bold",
-								boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+								fontSize: { xs: "2.5rem", sm: "3rem" },
 								cursor:
 									displayProfilePic || isOwnProfile
 										? "pointer"
 										: "default",
 							}}
-						 alt="User Avatar" >
+>
 							{!displayProfilePic &&
 								profileData.name?.charAt(0).toUpperCase()}
 						</Avatar>
@@ -318,13 +308,11 @@ export default function ProfileHeader({
 							>
 								<MenuItem
 									onClick={handleViewPicture}
-									sx={{ py: 1.5, fontWeight: "bold" }}
 								>
 									See profile picture
 								</MenuItem>
 								<MenuItem
 									onClick={handleChoosePicture}
-									sx={{ py: 1.5, fontWeight: "bold" }}
 								>
 									Choose profile picture
 								</MenuItem>
@@ -340,60 +328,28 @@ export default function ProfileHeader({
 						pb: { sm: 2 },
 					}}
 				>
-					<Typography
-						variant="h3"
-						fontWeight="bold"
-						sx={{
-							fontSize: { xs: "2rem", sm: "2.5rem" },
-							letterSpacing: "-1px",
-						}}
-					>
+					<Typography variant="h1" sx={{ fontSize: { xs: "1.5rem", sm: "1.75rem" } }}>
 						{profileData.name}
 					</Typography>
-					<Typography
-						variant="body1"
-						color="text.primary"
-						sx={{
-							mt: 0.5,
-							fontStyle: "italic",
-							fontSize: "1.1rem",
-						}}
-					>
-						{profileData.bio
-							? `"${profileData.bio}"`
-							: "No bio added yet."}
-					</Typography>
-					<Typography
-						variant="subtitle1"
-						sx={{ 
-							fontWeight: 800, 
-							mt: 0.5,
-							color: (theme) => theme.palette.mode === 'dark' ? 'secondary.main' : 'primary.main'
-						}}
-					>
-						{profileData.skillLevel || "D Level"}
+					<Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.75, flexWrap: "wrap", justifyContent: { xs: "center", sm: "flex-start" } }}>
+						<Chip label={profileData.skillLevel || "D Level"} size="small" color="primary" variant="outlined" />
+						{profileData.homeUniversity && (
+							<Typography variant="body2" color="text.secondary">
+								{profileData.homeUniversity}
+							</Typography>
+						)}
+					</Box>
+					<Typography variant="body2" color={profileData.bio ? "text.primary" : "text.secondary"} sx={{ mt: 1, maxWidth: 560 }}>
+						{profileData.bio ? profileData.bio : "No bio added yet."}
 					</Typography>
 				</Box>
 
 				<Box sx={{ pb: { sm: 2 }, pt: { xs: 2, sm: 0 }, display: 'flex', gap: 1, alignItems: 'center' }}>
-					<IconButton aria-label="Share profile" onClick={handleShare} sx={{ bgcolor: 'action.hover', color: 'text.primary', '&:hover': { bgcolor: 'action.selected' } }}>
+					<IconButton aria-label="Share profile" onClick={handleShare} sx={{ border: 1, borderColor: 'divider', color: 'text.secondary' }}>
 						<ShareIcon />
 					</IconButton>
 					{isOwnProfile ? (
-						<Button
-							variant="contained"
-							onClick={() => setActiveTab("about")}
-							sx={{
-								backgroundColor: "action.hover",
-								color: "text.primary",
-								fontWeight: "bold",
-								textTransform: "none",
-								borderRadius: 2,
-								px: 2,
-								py: 1,
-								"&:hover": { backgroundColor: "action.selected" },
-							}}
-						>
+						<Button variant="outlined" startIcon={<EditOutlinedIcon />} onClick={() => setActiveTab("about")}>
 							Edit profile
 						</Button>
 					) : (
@@ -408,8 +364,7 @@ export default function ProfileHeader({
 							/>
 							{friendStatus === "friends" && (
 								<Button
-									variant="contained"
-									sx={{ bgcolor: 'action.hover', color: 'text.primary', fontWeight: "bold", borderRadius: 2, textTransform: "none", "&:hover": { bgcolor: 'action.selected' } }}
+									variant="outlined"
 									onClick={() => navigate('/messages', { state: { targetUserId: profileData._id } })}
 								>
 									Message
@@ -420,52 +375,13 @@ export default function ProfileHeader({
 				</Box>
 			</Box>
 
-			<Divider sx={{ mx: 2 }} />
+			<Divider />
 
-			<Box role="tablist" aria-label="Profile navigation tabs" sx={{ px: { xs: 2, md: 4 }, py: 1, display: "flex", gap: 3 }}>
+			<Tabs value={activeTab} onChange={(_, tab) => setActiveTab(tab)} aria-label="Profile navigation tabs" sx={{ px: { xs: 1, md: 2 } }}>
 				{["posts", "about", "friends"].map((tab) => (
-					<Typography
-						key={tab}
-						role="tab"
-						tabIndex={0}
-						aria-selected={activeTab === tab}
-						onClick={() => setActiveTab(tab)}
-						onKeyDown={(e) => {
-							if (e.key === "Enter" || e.key === " ") {
-								e.preventDefault();
-								setActiveTab(tab);
-							}
-						}}
-						fontWeight="bold"
-						color={activeTab === tab ? "primary" : "text.primary"}
-						sx={{
-							borderBottom:
-								activeTab === tab
-									? "3px solid"
-									: "3px solid transparent",
-							pb: 1,
-							px: 1,
-							cursor: "pointer",
-							transition: "all 0.2s",
-							textTransform: "capitalize",
-							"&:hover": {
-								backgroundColor:
-									activeTab === tab
-										? "transparent"
-										: "action.hover",
-							},
-							"&:focus-visible": {
-								outline: "2px solid",
-								outlineColor: "primary.main",
-								outlineOffset: "2px",
-								borderRadius: "4px",
-							},
-						}}
-					>
-						{tab}
-					</Typography>
+					<Tab key={tab} value={tab} label={tab} sx={{ textTransform: "capitalize" }} />
 				))}
-			</Box>
+			</Tabs>
 
 			{/* --- FULL SCREEN IMAGE VIEWER --- */}
 			<Dialog

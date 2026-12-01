@@ -82,10 +82,10 @@ export default function ProfileEditForm({
 							whiteSpace: "nowrap",
 							justifyContent: "center",
 							transition: "all 0.2s",
-							bgcolor: activeSection === "general" ? "rgba(0, 102, 51, 0.1) !important" : "transparent",
+							bgcolor: activeSection === "general" ? "action.selected" : "transparent",
 							color: activeSection === "general" ? "text.primary" : "text.primary",
 							"&:hover": {
-								bgcolor: "rgba(0, 102, 51, 0.05)",
+								bgcolor: "action.hover",
 							}
 						}}
 					>
@@ -100,10 +100,10 @@ export default function ProfileEditForm({
 							whiteSpace: "nowrap",
 							justifyContent: "center",
 							transition: "all 0.2s",
-							bgcolor: activeSection === "badminton" ? "rgba(0, 102, 51, 0.1) !important" : "transparent",
+							bgcolor: activeSection === "badminton" ? "action.selected" : "transparent",
 							color: activeSection === "badminton" ? "text.primary" : "text.primary",
 							"&:hover": {
-								bgcolor: "rgba(0, 102, 51, 0.05)",
+								bgcolor: "action.hover",
 							}
 						}}
 					>
@@ -118,10 +118,10 @@ export default function ProfileEditForm({
 							whiteSpace: "nowrap",
 							justifyContent: "center",
 							transition: "all 0.2s",
-							bgcolor: activeSection === "preferences" ? "rgba(0, 102, 51, 0.1) !important" : "transparent",
+							bgcolor: activeSection === "preferences" ? "action.selected" : "transparent",
 							color: activeSection === "preferences" ? "text.primary" : "text.primary",
 							"&:hover": {
-								bgcolor: "rgba(0, 102, 51, 0.05)",
+								bgcolor: "action.hover",
 							}
 						}}
 					>
@@ -136,10 +136,10 @@ export default function ProfileEditForm({
 							whiteSpace: "nowrap",
 							justifyContent: "center",
 							transition: "all 0.2s",
-							bgcolor: activeSection === "privacy" ? "rgba(0, 102, 51, 0.1) !important" : "transparent",
+							bgcolor: activeSection === "privacy" ? "action.selected" : "transparent",
 							color: activeSection === "privacy" ? "text.primary" : "text.primary",
 							"&:hover": {
-								bgcolor: "rgba(0, 102, 51, 0.05)",
+								bgcolor: "action.hover",
 							}
 						}}
 					>
@@ -363,7 +363,7 @@ export default function ProfileEditForm({
 								Data & Privacy
 							</Typography>
 							
-							<Box sx={{ p: 3, border: '1px solid', borderColor: 'divider', borderRadius: 3, bgcolor: 'rgba(0,0,0,0.01)' }}>
+							<Box sx={{ p: 3, border: '1px solid', borderColor: 'divider', borderRadius: 3, bgcolor: 'transparent' }}>
 								<Typography variant="h6" fontWeight="bold" gutterBottom>
 									Download Your Data
 								</Typography>

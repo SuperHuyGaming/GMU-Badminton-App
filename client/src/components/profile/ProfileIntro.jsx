@@ -1,4 +1,6 @@
 import { Paper, Typography, Box, IconButton } from "@mui/material";
+import SportsTennisOutlinedIcon from "@mui/icons-material/SportsTennisOutlined";
+import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
 // import RacketViewer from "./RacketViewer";
 
 const PenIcon = () => (
@@ -31,44 +33,30 @@ export default function ProfileIntro({
 			<Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, mb: 3 }}>
 				<Box 
 					onClick={onFriendsClick}
-					sx={{ 
-						p: 2, 
-						bgcolor: 'background.paper', 
-						borderRadius: '12px', 
-						textAlign: 'center', 
-						border: '1px solid', 
-						borderColor: 'divider', 
-						boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
-						cursor: 'pointer',
-						transition: 'all 0.2s ease',
-						'&:hover': {
-							transform: 'translateY(-2px)',
-							boxShadow: '0 6px 16px rgba(0,0,0,0.1)'
-						}
-					}}
+					sx={{ p: 1.5, bgcolor: 'action.hover', borderRadius: 1, textAlign: 'center', cursor: 'pointer', '&:hover': { bgcolor: 'action.selected' } }}
 				>
 					{(profileData.friends?.length || 0) > 0 ? (
-						<Typography variant="h5" fontWeight="900" color="text.primary">{profileData.friends.length}</Typography>
+						<Typography variant="h5" color="text.primary">{profileData.friends.length}</Typography>
 					) : (
 						<Typography variant="body2" color="text.secondary" sx={{ my: 0.5, fontWeight: 500 }}>None yet</Typography>
 					)}
 					<Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', fontWeight: 'bold', display: 'block' }}>Friends</Typography>
 				</Box>
-				<Box sx={{ p: 2, bgcolor: 'background.paper', borderRadius: '12px', textAlign: 'center', border: '1px solid', borderColor: 'divider', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
-					<Typography variant="h5" fontWeight="900" color="text.primary">{profileData.skillLevel || 'New'}</Typography>
+				<Box sx={{ p: 1.5, bgcolor: 'action.hover', borderRadius: 1, textAlign: 'center' }}>
+					<Typography variant="h5" color="text.primary">{profileData.skillLevel || 'New'}</Typography>
 					<Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', fontWeight: 'bold', display: 'block' }}>Level</Typography>
 				</Box>
-				<Box sx={{ p: 2, bgcolor: 'background.paper', borderRadius: '12px', textAlign: 'center', border: '1px solid', borderColor: 'divider', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
+				<Box sx={{ p: 1.5, bgcolor: 'action.hover', borderRadius: 1, textAlign: 'center' }}>
 					{(profileData.stats?.totalMatches || 0) > 0 ? (
-						<Typography variant="h5" fontWeight="900" color="text.primary">{profileData.stats.totalMatches}</Typography>
+						<Typography variant="h5" color="text.primary">{profileData.stats.totalMatches}</Typography>
 					) : (
 						<Typography variant="body2" color="text.secondary" sx={{ my: 0.5, fontWeight: 500 }}>0 recorded</Typography>
 					)}
 					<Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', fontWeight: 'bold', display: 'block' }}>Matches</Typography>
 				</Box>
-				<Box sx={{ p: 2, bgcolor: 'background.paper', borderRadius: '12px', textAlign: 'center', border: '1px solid', borderColor: 'divider', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
+				<Box sx={{ p: 1.5, bgcolor: 'action.hover', borderRadius: 1, textAlign: 'center' }}>
 					{(profileData.stats?.winStreak || 0) > 0 ? (
-						<Typography variant="h5" fontWeight="900" color="error">{profileData.stats.winStreak} 🔥</Typography>
+						<Typography variant="h5" color="text.primary">{profileData.stats.winStreak}</Typography>
 					) : (
 						<Typography variant="body2" color="text.secondary" sx={{ my: 0.5, fontWeight: 500 }}>None</Typography>
 					)}
@@ -90,7 +78,7 @@ export default function ProfileIntro({
 						transition: "background-color 0.2s",
 						"&:hover": {
 							backgroundColor: isOwnProfile
-								? "rgba(0,0,0,0.03)"
+								? "action.hover"
 								: "transparent",
 						},
 						"&:hover .edit-btn": { opacity: 1 }, // Reveals the pencil on hover
@@ -99,7 +87,7 @@ export default function ProfileIntro({
 					<Box
 						sx={{ display: "flex", alignItems: "center", gap: 1.5 }}
 					>
-						<Typography fontSize="1.2rem">🏸</Typography>
+						<SportsTennisOutlinedIcon fontSize="small" sx={{ color: "text.secondary" }} aria-hidden="true" />
 						<Typography>
 							<strong>Plays:</strong>{" "}
 							{profileData.preferredPlay || "Any"}
@@ -136,7 +124,7 @@ export default function ProfileIntro({
 						transition: "background-color 0.2s",
 						"&:hover": {
 							backgroundColor: isOwnProfile
-								? "rgba(0,0,0,0.03)"
+								? "action.hover"
 								: "transparent",
 						},
 						"&:hover .edit-btn": { opacity: 1 },
@@ -145,7 +133,7 @@ export default function ProfileIntro({
 					<Box
 						sx={{ display: "flex", alignItems: "center", gap: 1.5 }}
 					>
-						<Typography fontSize="1.2rem">🎾</Typography>
+						<SportsTennisOutlinedIcon fontSize="small" sx={{ color: "text.secondary" }} aria-hidden="true" />
 						<Typography>
 							<strong>Weapon:</strong>{" "}
 							{profileData.racket || "Not specified"}
@@ -179,7 +167,7 @@ export default function ProfileIntro({
 						ml: -1,
 					}}
 				>
-					<Typography fontSize="1.2rem">📅</Typography>
+					<CalendarMonthOutlinedIcon fontSize="small" sx={{ color: "text.secondary" }} aria-hidden="true" />
 					<Typography>Joined recently</Typography>
 				</Box>
 			</Box>

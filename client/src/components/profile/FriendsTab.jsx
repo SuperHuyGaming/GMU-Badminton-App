@@ -26,7 +26,7 @@ const QuickPeekPopover = ({ anchorEl, handleClose, player, stats }) => {
             PaperProps={{ elevation: 3, sx: { borderRadius: 3, p: 2, minWidth: 220, mb: 1 } }}
         >
             <Box sx={{ textAlign: 'center' }}>
-                <Avatar src={getOptimizedAvatar(player.profilePic)} sx={{ width: 64, height: 64, mx: 'auto', mb: 1, border: '2px solid #1976d2' }}  alt="User Avatar" />
+                <Avatar src={getOptimizedAvatar(player.profilePic)} sx={{ width: 64, height: 64, mx: 'auto', mb: 1, border: 2, borderColor: 'divider' }}  alt="User Avatar" />
                 <Typography variant="subtitle1" fontWeight="bold">
                     {player.name}
                 </Typography>
@@ -117,7 +117,7 @@ const PeopleYouMayKnow = ({ user }) => {
                                 '& img': { transition: 'transform 0.35s ease' },
                                 '&:hover': {
                                     transform: 'translateY(-4px)',
-                                    boxShadow: '0 12px 28px rgba(0,0,0,0.08)',
+                                    boxShadow: 3,
                                     '& .friend-card-title': {
                                         color: 'primary.main',
                                     },
@@ -364,7 +364,7 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
                                     '& img': { transition: 'transform 0.35s ease' },
                                     '&:hover': {
                                         transform: 'translateY(-4px)',
-                                        boxShadow: '0 12px 28px rgba(0,0,0,0.08)',
+                                        boxShadow: 3,
                                         '& .friend-card-title': {
                                             color: 'primary.main',
                                         },
