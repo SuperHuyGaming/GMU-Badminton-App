@@ -9,6 +9,7 @@ const Post = require('../models/Post');
 const User = require('../models/User');
 const ActivityFeed = require('../models/ActivityFeed');
 const Notification = require('../models/Notification');
+const { installPostStore } = require('./helpers/inMemoryPostStore');
 
 jest.mock('../models/Post');
 jest.mock('../models/User');
@@ -110,7 +111,7 @@ describe('ADVERSARIAL STRESS-TEST SUITE: M1 Backend Social Features (J1, J7, J9,
 							return { _id: this._id, authorId: this.authorId, reactions: this.reactions };
 						},
 					};
-					Post.findById.mockResolvedValue(mockDoc);
+					installPostStore(Post, mockDoc);
 
 					const res = await request(app)
 						[method](path(postId))
@@ -118,7 +119,7 @@ describe('ADVERSARIAL STRESS-TEST SUITE: M1 Backend Social Features (J1, J7, J9,
 						.send({ emoji });
 
 					expect(res.status).toBe(200);
-					expect(mockDoc.save).toHaveBeenCalled();
+					expect(Post.updateOne).toHaveBeenCalled();
 					expect(mockDoc.reactions.length).toBe(1);
 					expect(mockDoc.reactions[0].emoji).toBe(emoji);
 					expect(mockDoc.reactions[0].reactionType).toBe(type);
@@ -141,7 +142,7 @@ describe('ADVERSARIAL STRESS-TEST SUITE: M1 Backend Social Features (J1, J7, J9,
 					return { _id: this._id, authorId: this.authorId, reactions: [...this.reactions] };
 				},
 			};
-			Post.findById.mockResolvedValue(mockDoc);
+			installPostStore(Post, mockDoc);
 
 			// Step 1: Add 👍
 			let res = await request(app)
@@ -236,7 +237,7 @@ describe('ADVERSARIAL STRESS-TEST SUITE: M1 Backend Social Features (J1, J7, J9,
 					return { _id: this._id, authorId: this.authorId, reactions: [...this.reactions] };
 				},
 			};
-			Post.findById.mockResolvedValue(mockDoc);
+			installPostStore(Post, mockDoc);
 
 			// User 1 reacts with 👍
 			await request(app)
@@ -328,7 +329,7 @@ describe('ADVERSARIAL STRESS-TEST SUITE: M1 Backend Social Features (J1, J7, J9,
 					return { _id: this._id, authorId: this.authorId, reactions: this.reactions };
 				},
 			};
-			Post.findById.mockResolvedValue(mockDoc);
+			installPostStore(Post, mockDoc);
 
 			const res = await request(app)
 				.post(`/api/forum/${postId}/react`)

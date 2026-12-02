@@ -22,6 +22,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import CommentThread from "./CommentThread";
 import { ensureOk, errorMessage } from "./postRequest";
+import { mergePostData } from "./postLiveSync";
 
 import socket from "../utils/socket";
 import apiFetch from "../utils/api";
@@ -135,11 +136,14 @@ export default function PostCommentsInline({
 			(c) => c && (c._id || c.text || c.content),
 		);
 		if (sortBy === "top") {
-			list.sort((a, b) => {
-				const scoreA = (a.likedBy?.length || 0) + (a.replies?.length || 0);
-				const scoreB = (b.likedBy?.length || 0) + (b.replies?.length || 0);
-				return scoreB - scoreA;
-			});
+			const engagementScore = (c) => {
+				const ids = new Set([
+					...(Array.isArray(c.likedBy) ? c.likedBy.map((id) => String(id)) : []),
+					...(Array.isArray(c.reactions) ? c.reactions.map((r) => (r && r.userId ? String(r.userId) : "")).filter(Boolean) : []),
+				]);
+				return ids.size + (c.replies?.length || 0);
+			};
+			list.sort((a, b) => engagementScore(b) - engagementScore(a));
 		} else if (sortBy === "newest") {
 			list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 		} else if (sortBy === "oldest") {
@@ -253,7 +257,7 @@ export default function PostCommentsInline({
 			await ensureOk(res, fallbackMessage);
 			if (!skipStateUpdate) {
 				const data = await res.json();
-				setLocalPost(data);
+				setLocalPost(mergePostData(localPost, data));
 			}
 			return res;
 		} catch (err) {
@@ -274,7 +278,7 @@ export default function PostCommentsInline({
 			endpoint,
 			"PUT",
 			{
-				userId: currentUser.id,
+				userId: currentUser.id || currentUser._id,
 				userName: currentUser.name,
 			},
 			false,

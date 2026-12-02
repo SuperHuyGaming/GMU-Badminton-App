@@ -169,7 +169,36 @@ const ensureArray = (doc, path) => {
 	return arr;
 };
 
-const applyUpdate = (doc, update, filter) => {
+const resolveArrayFilters = (doc, path, arrayFilters = []) => {
+	if (!path.includes('$[') || !Array.isArray(arrayFilters) || arrayFilters.length === 0) return path;
+	const parts = path.split('.');
+	let current = doc;
+	const out = [];
+	for (let i = 0; i < parts.length; i++) {
+		const part = parts[i];
+		const m = /^\$\[([^\]]+)\]$/.exec(part);
+		if (m && Array.isArray(current)) {
+			const varName = m[1];
+			const prefix = `${varName}.`;
+			const filterObj = {};
+			for (const af of arrayFilters) {
+				for (const [k, v] of Object.entries(af || {})) {
+					if (k.startsWith(prefix)) filterObj[k.slice(prefix.length)] = v;
+				}
+			}
+			const idx = current.findIndex((item) => matches(item, filterObj));
+			if (idx < 0) throw new Error(`inMemoryPostStore: arrayFilter did not match for ${path}`);
+			out.push(String(idx));
+			current = current[idx];
+		} else {
+			out.push(part);
+			current = current == null ? undefined : current[part];
+		}
+	}
+	return out.join('.');
+};
+
+const applyUpdate = (doc, update, filter, options = {}) => {
 	if (Array.isArray(update)) {
 		for (const stage of update) {
 			const [op] = Object.keys(stage);
@@ -179,27 +208,35 @@ const applyUpdate = (doc, update, filter) => {
 		}
 		return;
 	}
+	// Resolve all positional / arrayFilter paths against the pre-update document first,
+	// matching MongoDB's single-pass evaluation when $set mutates a field used in the filter.
+	const resolvedOps = [];
 	for (const [op, fields] of Object.entries(update)) {
 		for (const [rawPath, value] of Object.entries(fields)) {
-			const path = resolvePositional(doc, rawPath, filter);
-			switch (op) {
-				case '$set': setPath(doc, path, clone(value)); break;
-				case '$push': ensureArray(doc, path).push(clone(value)); break;
-				case '$addToSet': {
-					const arr = ensureArray(doc, path);
-					if (!arr.some(v => eq(v, value))) arr.push(clone(value));
-					break;
-				}
-				case '$pull': {
-					const arr = getPath(doc, path);
-					if (!Array.isArray(arr)) break;
-					const keep = arr.filter(item => (isPlainObject(value) ? !matches(item, value) : !eq(item, value)));
-					arr.splice(0, arr.length, ...keep);
-					break;
-				}
-				default:
-					throw new Error(`inMemoryPostStore: unsupported update operator ${op}`);
+			const path = rawPath.includes('$[')
+				? resolveArrayFilters(doc, rawPath, options.arrayFilters)
+				: resolvePositional(doc, rawPath, filter);
+			resolvedOps.push([op, path, value]);
+		}
+	}
+	for (const [op, path, value] of resolvedOps) {
+		switch (op) {
+			case '$set': setPath(doc, path, clone(value)); break;
+			case '$push': ensureArray(doc, path).push(clone(value)); break;
+			case '$addToSet': {
+				const arr = ensureArray(doc, path);
+				if (!arr.some(v => eq(v, value))) arr.push(clone(value));
+				break;
 			}
+			case '$pull': {
+				const arr = getPath(doc, path);
+				if (!Array.isArray(arr)) break;
+				const keep = arr.filter(item => (isPlainObject(value) ? !matches(item, value) : !eq(item, value)));
+				arr.splice(0, arr.length, ...keep);
+				break;
+			}
+			default:
+				throw new Error(`inMemoryPostStore: unsupported update operator ${op}`);
 		}
 	}
 };
@@ -221,13 +258,13 @@ const installPostStore = (Post, docs) => {
 		const doc = findOne(filter);
 		if (!doc) return Promise.resolve(null);
 		const before = clone(doc);
-		applyUpdate(doc, update, filter);
+		applyUpdate(doc, update, filter, options);
 		return Promise.resolve(options.returnDocument === 'before' ? before : clone(doc));
 	});
-	Post.updateOne.mockImplementation((filter, update) => {
+	Post.updateOne.mockImplementation((filter, update, options = {}) => {
 		const doc = findOne(filter);
 		if (!doc) return Promise.resolve({ matchedCount: 0, modifiedCount: 0 });
-		applyUpdate(doc, update, filter);
+		applyUpdate(doc, update, filter, options);
 		return Promise.resolve({ matchedCount: 1, modifiedCount: 1 });
 	});
 	return collection;

@@ -6,6 +6,7 @@ const forumRoutes = require('../routes/forum');
 const Post = require('../models/Post');
 const ActivityFeed = require('../models/ActivityFeed');
 const User = require('../models/User');
+const { installPostStore, resetPostStore } = require('./helpers/inMemoryPostStore');
 
 jest.mock('../models/Post');
 jest.mock('../models/ActivityFeed');
@@ -70,7 +71,7 @@ describe('Community Hub Phase 7: Interactive Reactions, Who Reacted Modal & Badm
 				}
 			};
 
-			Post.findById.mockResolvedValue(mockPostInstance);
+			installPostStore(Post, mockPostInstance);
 			User.find.mockReturnValue({
 				select: jest.fn().mockReturnValue({
 					lean: jest.fn().mockResolvedValue([
@@ -88,7 +89,7 @@ describe('Community Hub Phase 7: Interactive Reactions, Who Reacted Modal & Badm
 			expect(res.status).toBe(200);
 			expect(mockPostInstance.reactions.length).toBe(1);
 			expect(mockPostInstance.reactions[0].emoji).toBe('💥');
-			expect(mockPostInstance.save).toHaveBeenCalled();
+			expect(Post.updateOne).toHaveBeenCalled();
 			expect(mockIo.emit).toHaveBeenCalledWith('reactionUpdated', expect.objectContaining({
 				postId: validPostId,
 				action: 'added',
@@ -113,7 +114,7 @@ describe('Community Hub Phase 7: Interactive Reactions, Who Reacted Modal & Badm
 				}
 			};
 
-			Post.findById.mockResolvedValue(mockPostInstance);
+			installPostStore(Post, mockPostInstance);
 			User.find.mockReturnValue({
 				select: jest.fn().mockReturnValue({
 					lean: jest.fn().mockResolvedValue([])
@@ -150,7 +151,7 @@ describe('Community Hub Phase 7: Interactive Reactions, Who Reacted Modal & Badm
 				}
 			};
 
-			Post.findById.mockResolvedValue(mockPostInstance);
+			installPostStore(Post, mockPostInstance);
 			User.find.mockReturnValue({
 				select: jest.fn().mockReturnValue({
 					lean: jest.fn().mockResolvedValue([])

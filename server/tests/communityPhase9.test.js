@@ -7,6 +7,7 @@ const Post = require('../models/Post');
 const ActivityFeed = require('../models/ActivityFeed');
 const User = require('../models/User');
 const feedCache = require('../utils/feedCache');
+const { installPostStore } = require('./helpers/inMemoryPostStore');
 
 jest.mock('../models/Post');
 jest.mock('../models/ActivityFeed');
@@ -70,20 +71,15 @@ describe('Community Hub Phase 9: Admin Safety Dashboard, Moderation Queue & Feed
 	describe('1. ActivityFeed Fallback ID Resolution & Immediate Sync', () => {
 		test('PUT /:postId/react succeeds when given an ActivityFeed _id by looking up referenceId', async () => {
 			// Mock: Post.findById(validFeedId) is null, but ActivityFeed.findById(validFeedId) finds referenceId
-			Post.findById.mockImplementation((id) => {
-				if (id === validFeedId) return null;
-				if (id === validPostId) {
-					return {
-						_id: validPostId,
-						authorId: '660000000000000000000002',
-						reactions: [],
-						likedBy: [],
-						toObject: () => ({ _id: validPostId, reactions: [{ userId: regularUserId, emoji: '💥', reactionType: 'smash' }] }),
-						save: jest.fn().mockResolvedValue(true)
-					};
-				}
-				return null;
-			});
+			const mockPost = {
+				_id: validPostId,
+				authorId: '660000000000000000000002',
+				reactions: [],
+				likedBy: [],
+				toObject() { return { _id: this._id, authorId: this.authorId, reactions: this.reactions, likedBy: this.likedBy }; },
+				save: jest.fn().mockResolvedValue(true)
+			};
+			installPostStore(Post, mockPost);
 
 			ActivityFeed.findById.mockResolvedValue({
 				_id: validFeedId,
@@ -113,20 +109,15 @@ describe('Community Hub Phase 9: Admin Safety Dashboard, Moderation Queue & Feed
 		});
 
 		test('PUT /:postId/like succeeds when given an ActivityFeed _id', async () => {
-			Post.findById.mockImplementation((id) => {
-				if (id === validFeedId) return null;
-				if (id === validPostId) {
-					return {
-						_id: validPostId,
-						authorId: '660000000000000000000002',
-						likedBy: [],
-						reactions: [],
-						toObject: () => ({ _id: validPostId, likedBy: [regularUserId] }),
-						save: jest.fn().mockResolvedValue(true)
-					};
-				}
-				return null;
-			});
+			const mockPost = {
+				_id: validPostId,
+				authorId: '660000000000000000000002',
+				likedBy: [],
+				reactions: [],
+				toObject() { return { _id: this._id, authorId: this.authorId, likedBy: this.likedBy, reactions: this.reactions }; },
+				save: jest.fn().mockResolvedValue(true)
+			};
+			installPostStore(Post, mockPost);
 
 			ActivityFeed.findById.mockResolvedValue({
 				_id: validFeedId,

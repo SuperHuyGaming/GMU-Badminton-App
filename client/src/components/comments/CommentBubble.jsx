@@ -24,6 +24,8 @@ import apiFetch from "../../utils/api";
 import { toast } from "react-hot-toast";
 import { ensureOk, errorMessage } from "../postRequest";
 import MemberHoverCard from "../MemberHoverCard";
+import { FacebookReactionIcon } from "../FacebookReactionTokens";
+import { normalizeReactionEmoji } from "../../constants/reactions";
 
 const actionButtonSx = {
 	minWidth: 0,
@@ -54,7 +56,26 @@ export default function CommentBubble({
 	const [editContent, setEditContent] = useState(comment.content);
 
 	const closeMenu = () => setMenuAnchor(null);
-	const isLiked = Boolean(comment.likedBy?.includes(currentUser?.id));
+	const currentUserId = String(currentUser?.id || currentUser?._id || "");
+	const commentReactions = Array.isArray(comment.reactions) ? comment.reactions : [];
+	const commentLikedBy = Array.isArray(comment.likedBy) ? comment.likedBy : [];
+	const combinedReactorIds = new Set([
+		...commentLikedBy.map((id) => String(id)),
+		...commentReactions.map((r) => (r && r.userId ? String(r.userId) : "")).filter(Boolean),
+	]);
+	const totalCommentReactions = combinedReactorIds.size;
+	const distinctCommentEmojis = [];
+	if (commentReactions.length > 0) {
+		const seen = new Set();
+		commentReactions.forEach((r) => {
+			const e = normalizeReactionEmoji(r?.emoji);
+			if (e && !seen.has(e)) {
+				seen.add(e);
+				distinctCommentEmojis.push(e);
+			}
+		});
+	}
+	const isLiked = Boolean(currentUserId && combinedReactorIds.has(currentUserId));
 
 	const handleSaveEdit = async () => {
 		if (!editContent.trim()) return;
@@ -258,16 +279,24 @@ export default function CommentBubble({
 						renderContentWithTags(comment.content)
 					)}
 
-					{comment.likedBy?.length > 0 && (
+					{totalCommentReactions > 0 && (
 						<Box
 							role="button"
 							tabIndex={0}
 							aria-label="View users who liked this comment"
-							onClick={(e) => openLikes(e, "Comment Likes", comment.likedByDetails)}
+							onClick={(e) =>
+								openLikes(e, "Comment Likes", comment.likedByDetails, commentReactions, "all", {
+									type: "comment",
+									commentId: comment._id,
+								})
+							}
 							onKeyDown={(e) => {
 								if (e.key === "Enter" || e.key === " ") {
 									e.preventDefault();
-									openLikes(e, "Comment Likes", comment.likedByDetails);
+									openLikes(e, "Comment Likes", comment.likedByDetails, commentReactions, "all", {
+										type: "comment",
+										commentId: comment._id,
+									});
 								}
 							}}
 							sx={{
@@ -287,20 +316,34 @@ export default function CommentBubble({
 								cursor: "pointer",
 							}}
 						>
-							<Box
-								aria-hidden="true"
-								sx={{
-									width: 16,
-									height: 16,
-									borderRadius: "50%",
-									bgcolor: "primary.main",
-									color: "primary.contrastText",
-									display: "grid",
-									placeItems: "center",
-								}}
-							>
-								<ThumbUpAltIcon sx={{ fontSize: 10 }} />
-							</Box>
+							{distinctCommentEmojis.length > 0 ? (
+								<Box sx={{ display: "inline-flex", alignItems: "center" }}>
+									{distinctCommentEmojis.slice(0, 3).map((emoji, idx) => (
+										<Box
+											key={`${emoji}-${idx}`}
+											component="span"
+											sx={{ display: "inline-flex", ml: idx > 0 ? "-4px" : 0 }}
+										>
+											<FacebookReactionIcon emoji={emoji} size={16} />
+										</Box>
+									))}
+								</Box>
+							) : (
+								<Box
+									aria-hidden="true"
+									sx={{
+										width: 16,
+										height: 16,
+										borderRadius: "50%",
+										bgcolor: "primary.main",
+										color: "primary.contrastText",
+										display: "grid",
+										placeItems: "center",
+									}}
+								>
+									<ThumbUpAltIcon sx={{ fontSize: 10 }} />
+								</Box>
+							)}
 							<Typography
 								variant="caption"
 								sx={{
@@ -309,7 +352,7 @@ export default function CommentBubble({
 									lineHeight: 1,
 								}}
 							>
-								{comment.likedBy.length}
+								{totalCommentReactions}
 							</Typography>
 						</Box>
 					)}
@@ -379,6 +422,7 @@ export default function CommentBubble({
 					<Button
 						size="small"
 						variant="text"
+						aria-pressed={isLiked}
 						onClick={() =>
 							handleToggleLike(
 								`/api/forum/${localPostId}/comments/${comment._id}/like`,
