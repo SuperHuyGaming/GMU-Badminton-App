@@ -28,6 +28,14 @@ const sanitizeCloudinaryMediaUrl = (value) => {
 	return url.startsWith(CLOUDINARY_MEDIA_PREFIX) ? url : "";
 };
 
+const sanitizeImageUrl = (value) => {
+	if (!value || typeof value !== "string") return "";
+	const trimmed = value.trim();
+	if (!trimmed) return "";
+	if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return xss(trimmed);
+	return sanitizeHttpUrl(trimmed);
+};
+
 const sanitizePreviewText = (value, maxLength) =>
 	typeof value === "string" ? xss(value.trim()).slice(0, maxLength) : "";
 
@@ -333,6 +341,7 @@ router.get("/trending-tags", async (req, res, next) => {
 				$match: {
 					status: { $nin: ["quarantined", "deleted"] },
 					isFlagged: { $ne: true },
+					$or: [{ visibility: "PUBLIC" }, { visibility: { $exists: false } }],
 					createdAt: { $gte: twoDaysAgo },
 					tags: { $exists: true, $ne: [] }
 				}
@@ -367,6 +376,7 @@ router.get("/trending-tags", async (req, res, next) => {
 					$match: {
 						status: { $nin: ["quarantined", "deleted"] },
 						isFlagged: { $ne: true },
+						$or: [{ visibility: "PUBLIC" }, { visibility: { $exists: false } }],
 						tags: { $exists: true, $ne: [] }
 					}
 				},
@@ -412,7 +422,9 @@ router.get("/share/:postId", async (req, res) => {
         }
 
         const post = await Post.findById(req.params.postId);
-        if (!post) return res.status(404).send("Post not found");
+        if (!post || !isPublicPost(post) || post.isFlagged || post.status === "quarantined" || post.status === "deleted") {
+            return res.status(404).send("Post not found");
+        }
         
         const frontendUrl = (process.env.FRONTEND_URL || "https://gmu-badminton-app.onrender.com").replace(/\/+$/, "");
         const rawTitle = post.authorName ? `${post.authorName} on GMU Badminton` : "GMU Badminton Post";
@@ -821,7 +833,7 @@ const parseChallengeMatch = (cm, authorInfo) => {
 const parseNewChallengeMatch = (cm, authorInfo) => {
 	const parsed = parseChallengeMatch(cm, authorInfo);
 	if (!parsed) return undefined;
-	return { ...parsed, matchStatus: 'open', acceptedBy: [], linkedMatchId: '' };
+	return { ...parsed, isEnabled: true, matchStatus: 'open', acceptedBy: [], linkedMatchId: '' };
 };
 
 // Edits may only touch the descriptive fields; the challenger team is frozen once accepted.
@@ -859,7 +871,7 @@ const parseQaDetails = (qa) => {
 const parseNewQaDetails = (qa) => {
 	const parsed = parseQaDetails(qa);
 	if (!parsed) return undefined;
-	return { ...parsed, isResolved: false, acceptedCommentId: '', acceptedBy: undefined };
+	return { ...parsed, isEnabled: true, isResolved: false, acceptedCommentId: '', acceptedBy: undefined };
 };
 
 const parseGearDetails = (gd) => {
@@ -875,7 +887,7 @@ const parseGearDetails = (gd) => {
 			currentString: gd.specs.currentString ? xss(String(gd.specs.currentString).trim()).slice(0, 60) : ''
 		} : {},
 		tradeType: gd.tradeType ? xss(String(gd.tradeType).trim()).slice(0, 50) : 'Review / Discussion',
-		price: typeof gd.price === 'number' && gd.price >= 0 ? gd.price : (Number(gd.price) || 0),
+		price: Number.isFinite(Number(gd.price)) && Number(gd.price) >= 0 ? Number(gd.price) : 0,
 		isEnabled: Boolean(gd.isEnabled)
 	};
 };
@@ -1112,8 +1124,8 @@ router.post("/", authMiddleware, postLimiter, async (req, res) => {
 		
 		const cleanTitle = xss(title.trim());
 		const cleanContent = xss(content.trim());
-		const cleanImageUrl = (imageUrl && typeof imageUrl === "string") ? xss(imageUrl.trim()) : "";
-		const cleanImageUrls = Array.isArray(imageUrls) ? imageUrls.map(url => typeof url === "string" ? xss(url.trim()) : "").filter(url => url) : [];
+		const cleanImageUrl = sanitizeImageUrl(imageUrl);
+		const cleanImageUrls = Array.isArray(imageUrls) ? imageUrls.map(sanitizeImageUrl).filter(Boolean) : [];
 		const cleanTags = Array.isArray(tags) ? tags.filter(t => typeof t === "string").map(t => xss(t.trim()).slice(0, 50)) : [];
 		
 		const isSpam = await checkSpam(cleanTitle) || await checkSpam(cleanContent);
@@ -1134,8 +1146,8 @@ router.post("/", authMiddleware, postLimiter, async (req, res) => {
 
 		const authorInfo = { userId: authorId, userName: authorName, avatarUrl: req.user.profilePic || "" };
 		const cleanPlayerMatchmaking = (cleanCategory === 'find_partner' || cleanCategory === 'meetup_rally') ? parsePlayerMatchmaking(playerMatchmaking) : undefined;
-		const cleanChallengeMatch = cleanCategory === 'challenge_match' ? parseNewChallengeMatch(challengeMatch, authorInfo) : undefined;
-		const cleanQaDetails = cleanCategory === 'qa_forum' ? parseNewQaDetails(qaDetails) : undefined;
+		const cleanChallengeMatch = cleanCategory === 'challenge_match' ? parseNewChallengeMatch(challengeMatch || {}, authorInfo) : undefined;
+		const cleanQaDetails = cleanCategory === 'qa_forum' ? parseNewQaDetails(qaDetails || {}) : undefined;
 		const cleanGearDetails = (cleanCategory === 'gear_exchange' || cleanCategory === 'gear_review') ? parseGearDetails(gearDetails) : undefined;
 
 		let cleanOriginalPostId = null;
@@ -1344,7 +1356,7 @@ router.post("/:postId/report", authMiddleware, async (req, res) => {
 
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();
 		const post = await findPostByIdOrActivityFeed(postId);
-		if (!post) {
+		if (!post || !(await canViewPost(post, req.user))) {
 			return res.status(404).json({ message: "Post not found." });
 		}
 
@@ -1361,9 +1373,11 @@ router.post("/:postId/report", authMiddleware, async (req, res) => {
 		}
 
 		const reason = req.body.reason ? xss(String(req.body.reason).trim()).slice(0, 200) : "Spam/Inappropriate";
+		const details = req.body.details ? xss(String(req.body.details).trim()).slice(0, 500) : "";
 		post.reports.push({
 			reportedBy: currentUserId,
 			reason,
+			details,
 			timestamp: new Date()
 		});
 		post.reportCount = post.reports.length;
@@ -1435,6 +1449,7 @@ router.put("/:postId", authMiddleware, async (req, res) => {
 			post.category = category;
 		}
 
+		const prevVisibility = post.visibility || "PUBLIC";
 		const wasPublic = isPublicPost(post);
 		const targetVis = visibility || req.body.privacy;
 		if (targetVis) {
@@ -1506,7 +1521,9 @@ router.put("/:postId", authMiddleware, async (req, res) => {
 		const aiAnalysis = await analyzeContent(cleanTitle + " " + cleanContent);
 		if (aiAnalysis.isFlagged || await checkSpam(cleanTitle) || await checkSpam(cleanContent)) {
 			post.isFlagged = true;
+			post.status = "quarantined";
 			await post.save();
+			feedCache.invalidateFeed();
 			if (req.io) req.io.emit("postDeleted", post._id);
 			return res
 				.status(200)
@@ -1548,7 +1565,8 @@ router.put("/:postId", authMiddleware, async (req, res) => {
 
 		const hydratedPost = await hydrateWithPictures(responsePost);
 		if (req.io) {
-			if (wasPublic && !isPublicPost(hydratedPost)) await emitPostHiddenFromOthers(req.io, hydratedPost);
+			const visibilityNarrowed = (wasPublic && !isPublicPost(hydratedPost)) || (prevVisibility === "FRIENDS_ONLY" && hydratedPost.visibility === "ONLY_ME");
+			if (visibilityNarrowed) await emitPostHiddenFromOthers(req.io, hydratedPost);
 			await emitForPost(req.io, hydratedPost, "postUpdated", hydratedPost);
 		}
 		res.json(hydratedPost);
@@ -1833,7 +1851,7 @@ router.get("/:postId", async (req, res) => {
 
 		const post = await findPostByIdOrActivityFeed(req.params.postId, { lean: true });
 		if (!post) return res.status(404).json({ message: "Post not found" });
-		if (post.status === "quarantined" || post.status === "deleted") {
+		if (post.isFlagged || post.status === "quarantined" || post.status === "deleted") {
 			return res.status(404).json({ message: "Post not available" });
 		}
 
@@ -1867,7 +1885,7 @@ router.get("/:postId/comments", async (req, res) => {
 
 		const post = await findPostByIdOrActivityFeed(req.params.postId, { lean: true });
 		if (!post) return res.status(404).json({ message: "Post not found" });
-		if (post.status === "quarantined" || post.status === "deleted") {
+		if (post.isFlagged || post.status === "quarantined" || post.status === "deleted") {
 			return res.status(404).json({ message: "Post not available" });
 		}
 
@@ -2943,7 +2961,13 @@ const buildChallengeMatchDoc = (post, acceptorId) => {
 		source: "community_challenge",
 		communityPostId: post._id,
 		stipulations: post.challengeMatch?.stipulations || "",
-		scheduledAt: post.targetDate ? new Date(post.targetDate) : new Date(),
+		scheduledAt: (() => {
+			if (post.targetDate) {
+				const parsed = new Date(post.targetDate);
+				if (!Number.isNaN(parsed.getTime()) && parsed.getFullYear() >= 2020) return parsed;
+			}
+			return new Date();
+		})(),
 		challengeMetadata: { postId: post._id, acceptedAt: new Date() }
 	});
 };
@@ -2973,6 +2997,9 @@ router.put("/:postId/accept-challenge", authMiddleware, async (req, res) => {
 		if (!post) return res.status(404).json({ message: "Post not found." });
 		if (!(await canViewPost(post, req.user))) {
 			return res.status(404).json({ message: "Post not found." });
+		}
+		if (post.isFlagged || post.status === "quarantined" || post.status === "deleted") {
+			return res.status(403).json({ message: "Cannot accept challenge on this post." });
 		}
 
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();

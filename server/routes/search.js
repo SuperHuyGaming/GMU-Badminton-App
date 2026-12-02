@@ -1,21 +1,110 @@
 const express = require('express');
 const router = express.Router();
 const axios = require('axios');
+const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
+const User = require('../models/User');
+const { JWT_SECRET } = require('../config/jwtSecret');
 
-const sanitizeResults = (data) => {
+const getOptionalUser = (req) => {
+    if (req.user) return req.user;
+    const authHeader = req.header('Authorization');
+    if (!authHeader) return null;
+    try {
+        const token = authHeader.split(' ')[1];
+        if (!token) return null;
+        const decoded = jwt.verify(token, JWT_SECRET);
+        if (decoded) {
+            const normalizedId = (decoded.userId || decoded.id || '').toString();
+            decoded.id = normalizedId;
+            decoded.userId = normalizedId;
+            return decoded;
+        }
+    } catch {
+        return null;
+    }
+    return null;
+};
+
+const isPostResult = (item) => Boolean(
+    item && typeof item === 'object' && (
+        item._index === 'posts' ||
+        item.visibility !== undefined ||
+        (item.authorId !== undefined && (item.title !== undefined || item.content !== undefined))
+    )
+);
+
+const filterAndSanitizeResults = async (data, req) => {
     if (!data || typeof data !== 'object') return data;
-    if (Array.isArray(data.results)) {
-        data.results = data.results.map((item) => {
-            if (!item || typeof item !== 'object') return item;
-            const sanitized = { ...item };
-            delete sanitized.password;
-            delete sanitized.email;
-            delete sanitized.pushSubscriptions;
-            delete sanitized.token;
-            delete sanitized.secret;
-            delete sanitized.jwt;
-            return sanitized;
-        });
+    if (!Array.isArray(data.results)) return data;
+
+    const currentUser = getOptionalUser(req);
+    const currentUserId = currentUser ? String(currentUser.id || currentUser.userId || currentUser._id || '') : '';
+    const isAdmin = Boolean(currentUser && currentUser.role === 'admin');
+
+    let callerFriendIds = null;
+    const loadCallerFriends = async () => {
+        if (callerFriendIds !== null) return callerFriendIds;
+        callerFriendIds = new Set();
+        if (!currentUserId || !mongoose.isValidObjectId(currentUserId)) return callerFriendIds;
+        try {
+            const u = await User.findById(currentUserId).select('friends').lean();
+            if (u && Array.isArray(u.friends)) {
+                u.friends.forEach((f) => callerFriendIds.add(String(f?._id || f)));
+            }
+        } catch {
+            // Fail closed on friend lookup error
+        }
+        return callerFriendIds;
+    };
+
+    const kept = [];
+    let removedCount = 0;
+
+    for (const item of data.results) {
+        if (!item || typeof item !== 'object') {
+            kept.push(item);
+            continue;
+        }
+        if (isPostResult(item)) {
+            if (item.isFlagged === true || item.status === 'quarantined' || item.status === 'deleted') {
+                removedCount += 1;
+                continue;
+            }
+            const vis = item.visibility || 'PUBLIC';
+            const authorId = item.authorId ? String(item.authorId) : '';
+            const isAuthor = Boolean(currentUserId && authorId && currentUserId === authorId);
+
+            if (vis === 'ONLY_ME' && !isAuthor && !isAdmin) {
+                removedCount += 1;
+                continue;
+            }
+            if (vis === 'FRIENDS_ONLY' && !isAuthor && !isAdmin) {
+                if (!currentUserId || !authorId) {
+                    removedCount += 1;
+                    continue;
+                }
+                const friends = await loadCallerFriends();
+                if (!friends.has(authorId)) {
+                    removedCount += 1;
+                    continue;
+                }
+            }
+        }
+
+        const sanitized = { ...item };
+        delete sanitized.password;
+        delete sanitized.email;
+        delete sanitized.pushSubscriptions;
+        delete sanitized.token;
+        delete sanitized.secret;
+        delete sanitized.jwt;
+        kept.push(sanitized);
+    }
+
+    data.results = kept;
+    if (typeof data.total === 'number' && removedCount > 0) {
+        data.total = Math.max(0, data.total - removedCount);
     }
     return data;
 };
@@ -41,7 +130,7 @@ router.get('/', searchLimiter, async (req, res) => {
             params: req.query,
             timeout: 5000,
         });
-        res.json(sanitizeResults(response.data));
+        res.json(await filterAndSanitizeResults(response.data, req));
     } catch (err) {
         console.error('Search proxy error:', err.message);
         // Fallback if search service is down

@@ -1,0 +1,172 @@
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import Profile from './Profile';
+import apiFetch from '../utils/api';
+import { AuthContext } from '../context/AuthContext';
+
+vi.mock('../utils/api', () => ({ default: vi.fn() }));
+
+const listenersByEvent = {};
+vi.mock('../utils/socket', () => ({
+	default: {
+		on: vi.fn((event, cb) => {
+			if (!listenersByEvent[event]) listenersByEvent[event] = new Set();
+			listenersByEvent[event].add(cb);
+		}),
+		off: vi.fn((event, cb) => {
+			if (!listenersByEvent[event]) return;
+			if (!cb) {
+				listenersByEvent[event].clear();
+			} else {
+				listenersByEvent[event].delete(cb);
+			}
+		}),
+		emit: vi.fn()
+	}
+}));
+
+vi.mock('../components/PostCard', () => ({
+	default: ({ post, onDelete }) => (
+		<div data-testid={`profile-post-${post._id}`}>
+			<span>{post.title}</span>
+			<button type="button" data-testid={`profile-delete-${post._id}`} onClick={() => onDelete && onDelete(post._id)}>
+				Delete
+			</button>
+		</div>
+	)
+}));
+
+const emitSocket = (event, payload) => {
+	(listenersByEvent[event] || new Set()).forEach((cb) => cb(payload));
+};
+
+const currentUser = { id: 'user-a', _id: 'user-a', name: 'Alice' };
+
+const renderProfile = (initialEntries) => {
+	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	return render(
+		<QueryClientProvider client={qc}>
+			<AuthContext.Provider value={{ user: currentUser, setUser: vi.fn(), setToastMessage: vi.fn() }}>
+				<MemoryRouter initialEntries={initialEntries}>
+					<Routes>
+						<Route path="/profile/:id?" element={<Profile />} />
+					</Routes>
+				</MemoryRouter>
+			</AuthContext.Provider>
+		</QueryClientProvider>
+	);
+};
+
+describe('Profile posts read path & live sync', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		Object.keys(listenersByEvent).forEach((k) => delete listenersByEvent[k]);
+	});
+
+	it('removes a post from the profile when deleted via PostCard onDelete and via live postDeleted socket event', async () => {
+		apiFetch.mockImplementation(async (url) => {
+			if (url === '/api/profile') {
+				return { ok: true, json: async () => ({ _id: 'user-a', name: 'Alice', friends: [] }) };
+			}
+			if (url === '/api/forum/user/user-a') {
+				return {
+					ok: true,
+					json: async () => ([
+						{ _id: 'p1', authorId: 'user-a', title: 'First Post', content: 'Body 1' },
+						{ _id: 'p2', authorId: 'user-a', title: 'Second Post', content: 'Body 2' }
+					])
+				};
+			}
+			return { ok: true, json: async () => ({}) };
+		});
+
+		renderProfile(['/profile']);
+
+		await waitFor(() => {
+			expect(screen.getByTestId('profile-post-p1')).toBeInTheDocument();
+			expect(screen.getByTestId('profile-post-p2')).toBeInTheDocument();
+		});
+
+		// 1. Author deletes p1 via PostCard onDelete callback
+		fireEvent.click(screen.getByTestId('profile-delete-p1'));
+		await waitFor(() => {
+			expect(screen.queryByTestId('profile-post-p1')).not.toBeInTheDocument();
+		});
+
+		// 2. Live socket postDeleted removes p2 (e.g. deleted from another tab or turned private)
+		act(() => {
+			emitSocket('postDeleted', 'p2');
+		});
+		await waitFor(() => {
+			expect(screen.queryByTestId('profile-post-p2')).not.toBeInTheDocument();
+		});
+	});
+
+	it('clears previous user posts when navigating to a profile with zero posts', async () => {
+		apiFetch.mockImplementation(async (url) => {
+			if (url === '/api/profile/user-b') {
+				return { ok: true, json: async () => ({ _id: 'user-b', name: 'Bob', friends: [] }) };
+			}
+			if (url === '/api/profile/user-c') {
+				return { ok: true, json: async () => ({ _id: 'user-c', name: 'Charlie', friends: [] }) };
+			}
+			if (url === '/api/forum/user/user-b') {
+				return { ok: true, json: async () => ([{ _id: 'pb1', authorId: 'user-b', title: 'Bob Post', content: 'Hi' }]) };
+			}
+			if (url === '/api/forum/user/user-c') {
+				return { ok: true, json: async () => ([]) };
+			}
+			return { ok: true, json: async () => ({}) };
+		});
+
+		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		let navTo;
+		const { useNavigate } = await import('react-router-dom');
+		const NavHelper = () => { navTo = useNavigate(); return null; };
+
+		render(
+			<QueryClientProvider client={qc}>
+				<AuthContext.Provider value={{ user: currentUser, setUser: vi.fn(), setToastMessage: vi.fn() }}>
+					<MemoryRouter initialEntries={['/profile/user-b']}>
+						<NavHelper />
+						<Routes>
+							<Route path="/profile/:id?" element={<Profile />} />
+						</Routes>
+					</MemoryRouter>
+				</AuthContext.Provider>
+			</QueryClientProvider>
+		);
+
+		await waitFor(() => {
+			expect(screen.getByTestId('profile-post-pb1')).toBeInTheDocument();
+		});
+
+		act(() => { navTo('/profile/user-c'); });
+
+		await waitFor(() => {
+			expect(screen.queryByTestId('profile-post-pb1')).not.toBeInTheDocument();
+			expect(screen.getByText(/No Recent Posts/i)).toBeInTheDocument();
+		});
+	});
+
+	it('unmounts without stripping other components postUpdated socket listeners', async () => {
+		const externalListener = vi.fn();
+		listenersByEvent.postUpdated = new Set([externalListener]);
+
+		apiFetch.mockImplementation(async (url) => {
+			if (url === '/api/profile') return { ok: true, json: async () => ({ _id: 'user-a', name: 'Alice', friends: [] }) };
+			if (url === '/api/forum/user/user-a') return { ok: true, json: async () => ([]) };
+			return { ok: true, json: async () => ({}) };
+		});
+
+		const { unmount } = renderProfile(['/profile']);
+		await waitFor(() => {
+			expect(screen.getByText(/No Recent Posts/i)).toBeInTheDocument();
+		});
+
+		unmount();
+		expect(listenersByEvent.postUpdated.has(externalListener)).toBe(true);
+	});
+});

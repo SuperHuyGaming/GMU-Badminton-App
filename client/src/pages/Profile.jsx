@@ -70,7 +70,7 @@ export default function Profile() {
 		enabled: Boolean(targetUserId)
 	});
 
-	const { data: postsQueryData = [], isLoading: isLoadingPosts } = useQuery({
+	const { data: postsQueryData, isLoading: isLoadingPosts } = useQuery({
 		queryKey: ['posts', 'user', targetUserId],
 		queryFn: async () => {
 			if (!targetUserId) return [];
@@ -108,7 +108,11 @@ export default function Profile() {
 	}, [profileQueryData, isOwnProfile, isProfileError]);
 
 	useEffect(() => {
-		if (postsQueryData.length > 0) {
+		setUserPosts([]);
+	}, [targetUserId]);
+
+	useEffect(() => {
+		if (Array.isArray(postsQueryData)) {
 			setUserPosts(postsQueryData);
 		}
 	}, [postsQueryData]);
@@ -117,18 +121,31 @@ export default function Profile() {
 
 	useEffect(() => {
 		if (!targetUserId) return;
-		socket.on("profileUpdated", (updatedUser) => {
-			if (updatedUser._id === targetUserId) setProfileData(updatedUser);
-		});
-		socket.on("postUpdated", (updatedPost) => {
+		const handleProfileUpdated = (updatedUser) => {
+			if (updatedUser && String(updatedUser._id) === String(targetUserId)) setProfileData(updatedUser);
+		};
+		const handlePostUpdated = (updatedPost) => {
+			if (!updatedPost || !updatedPost._id) return;
 			setUserPosts((prev) =>
-				prev.map((p) => (p._id === updatedPost._id ? updatedPost : p)),
+				prev.map((p) => (String(p._id) === String(updatedPost._id) ? updatedPost : p)),
 			);
-		});
-		socket.on("postCreated", (newPost) => {
-			if (newPost.authorId === targetUserId)
-				setUserPosts((prev) => [newPost, ...prev]);
-		});
+		};
+		const handlePostCreated = (newPost) => {
+			if (newPost && newPost._id && String(newPost.authorId) === String(targetUserId)) {
+				setUserPosts((prev) => (prev.some((p) => String(p._id) === String(newPost._id)) ? prev : [newPost, ...prev]));
+			}
+		};
+		const handlePostDeleted = (rawId) => {
+			const postId = rawId && typeof rawId === "object" ? (rawId.postId || rawId._id) : rawId;
+			if (!postId) return;
+			const idStr = String(postId);
+			setUserPosts((prev) => prev.filter((p) => String(p._id) !== idStr && String(p.referenceId || "") !== idStr));
+		};
+
+		socket.on("profileUpdated", handleProfileUpdated);
+		socket.on("postUpdated", handlePostUpdated);
+		socket.on("postCreated", handlePostCreated);
+		socket.on("postDeleted", handlePostDeleted);
 
 		const handleOnlineUsers = (users) => {
 			setIsOnline(users.includes(targetUserId));
@@ -165,9 +182,10 @@ export default function Profile() {
 		socket.on("friendRemoved", handleFriendRemoved);
 
 		return () => {
-			socket.off("profileUpdated");
-			socket.off("postUpdated");
-			socket.off("postCreated");
+			socket.off("profileUpdated", handleProfileUpdated);
+			socket.off("postUpdated", handlePostUpdated);
+			socket.off("postCreated", handlePostCreated);
+			socket.off("postDeleted", handlePostDeleted);
 			socket.off("onlineUsersUpdate", handleOnlineUsers);
 			socket.off("friendRequestReceived", handleFriendRequestReceived);
 			socket.off("friendRequestAccepted", handleFriendRequestAccepted);
@@ -453,7 +471,13 @@ export default function Profile() {
 						) : userPosts.length > 0 ? (
 							userPosts.map((post) => (
 								<Box key={post._id} sx={{ width: "100%" }}>
-									<PostCard post={post} />
+									<PostCard
+										post={post}
+										currentUser={user}
+										onDelete={(deletedId) =>
+											setUserPosts((prev) => prev.filter((p) => String(p._id) !== String(deletedId)))
+										}
+									/>
 								</Box>
 							))
 						) : (

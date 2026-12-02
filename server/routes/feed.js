@@ -61,6 +61,7 @@ router.get("/trending-tags", async (req, res, next) => {
 					status: { $nin: ["quarantined", "deleted"] },
 					isFlagged: { $ne: true },
 					pendingReview: { $ne: true },
+					$or: [{ visibility: "PUBLIC" }, { visibility: { $exists: false } }],
 					createdAt: { $gte: twoDaysAgo },
 					tags: { $exists: true, $ne: [] }
 				}
@@ -97,6 +98,7 @@ router.get("/trending-tags", async (req, res, next) => {
 						status: { $nin: ["quarantined", "deleted"] },
 						isFlagged: { $ne: true },
 						pendingReview: { $ne: true },
+						$or: [{ visibility: "PUBLIC" }, { visibility: { $exists: false } }],
 						tags: { $exists: true, $ne: [] }
 					}
 				},
@@ -302,10 +304,20 @@ router.get("/", authMiddleware, async (req, res, next) => {
 
 		if (tab === "latest") {
 			if (lastDoc) {
-				matchStage.createdAt = {
-					...(matchStage.createdAt || {}),
-					$lt: lastDoc.createdAt
-				};
+				if (lastDoc.isPinned) {
+					addAndCondition(matchStage, {
+						$or: [
+							{ isPinned: true, createdAt: { $lt: lastDoc.createdAt } },
+							{ isPinned: { $ne: true } }
+						]
+					});
+				} else {
+					matchStage.isPinned = { $ne: true };
+					matchStage.createdAt = {
+						...(matchStage.createdAt || {}),
+						$lt: lastDoc.createdAt
+					};
+				}
 			}
 			const feedItems = await ActivityFeed.find(matchStage).sort({ isPinned: -1, createdAt: -1 }).limit(limit + 1).lean();
 			const hasMore = feedItems.length > limit;
@@ -326,10 +338,21 @@ router.get("/", authMiddleware, async (req, res, next) => {
 
 		if (tab === "recent_activity" || tab === "activity" || tab === "recent") {
 			if (lastDoc) {
-				matchStage.lastActivityAt = {
-					...(matchStage.lastActivityAt || {}),
-					$lt: lastDoc.lastActivityAt || lastDoc.createdAt
-				};
+				const cursorActivity = lastDoc.lastActivityAt || lastDoc.createdAt;
+				if (lastDoc.isPinned) {
+					addAndCondition(matchStage, {
+						$or: [
+							{ isPinned: true, lastActivityAt: { $lt: cursorActivity } },
+							{ isPinned: { $ne: true } }
+						]
+					});
+				} else {
+					matchStage.isPinned = { $ne: true };
+					matchStage.lastActivityAt = {
+						...(matchStage.lastActivityAt || {}),
+						$lt: cursorActivity
+					};
+				}
 			}
 			const feedItems = await ActivityFeed.find(matchStage).sort({ isPinned: -1, lastActivityAt: -1, createdAt: -1 }).limit(limit + 1).lean();
 			const hasMore = feedItems.length > limit;
