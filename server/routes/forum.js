@@ -168,9 +168,35 @@ const checkSpam = async (text) => {
 };
 
 const hydrateWithPictures = async (data, options = {}) => {
-	const { includeReports = false, includeFlaggedComments = false } = options;
+	const { includeReports = false, includeFlaggedComments = false, viewer = null } = options;
 	const posts = Array.isArray(data) ? data : (data ? [data] : []);
 	const userIds = new Set();
+
+	const originalPostIds = posts
+		.map((p) => p && p.originalPostId)
+		.filter((id) => id && mongoose.isValidObjectId(id));
+	const originalPostMap = {};
+	if (originalPostIds.length > 0) {
+		try {
+			let origQuery = Post.find({ _id: { $in: originalPostIds } });
+			if (origQuery && typeof origQuery.select === "function") {
+				origQuery = origQuery.select("_id title content authorName authorId imageUrl imageUrls category createdAt tags visibility status isFlagged pendingReview");
+			}
+			if (origQuery && typeof origQuery.lean === "function") {
+				origQuery = origQuery.lean();
+			}
+			const originalPosts = (await origQuery) || [];
+			if (Array.isArray(originalPosts)) {
+				for (const op of originalPosts) {
+					if (!op || !op._id) continue;
+					if (!isPostInteractable(op)) continue;
+					if (!(await canViewPost(op, viewer))) continue;
+					originalPostMap[op._id.toString()] = op;
+					if (op.authorId) userIds.add(op.authorId.toString());
+				}
+			}
+		} catch (_) {}
+	}
 	
 	posts.forEach(post => {
 		if (!post) return;
@@ -225,28 +251,6 @@ const hydrateWithPictures = async (data, options = {}) => {
 			}),
 	);
 
-	const originalPostIds = posts
-		.map((p) => p && p.originalPostId)
-		.filter((id) => id && mongoose.isValidObjectId(id));
-	const originalPostMap = {};
-	if (originalPostIds.length > 0) {
-		try {
-			let origQuery = Post.find({ _id: { $in: originalPostIds } });
-			if (origQuery && typeof origQuery.select === "function") {
-				origQuery = origQuery.select("_id title content authorName authorId imageUrl imageUrls category createdAt tags");
-			}
-			if (origQuery && typeof origQuery.lean === "function") {
-				origQuery = origQuery.lean();
-			}
-			const originalPosts = (await origQuery) || [];
-			if (Array.isArray(originalPosts)) {
-				originalPosts.forEach((op) => {
-					if (op && op._id) originalPostMap[op._id.toString()] = op;
-				});
-			}
-		} catch (_) {}
-	}
-
 	const attach = (post) => {
 		if (!post) return post;
 		const authorInfo = userMap[post.authorId?.toString()];
@@ -254,8 +258,28 @@ const hydrateWithPictures = async (data, options = {}) => {
 		post.authorRole = authorInfo?.role || "user";
 		post.authorBadges = authorInfo?.badges || [];
 		post.authorStreak = authorInfo?.streak || 0;
-		if (post.originalPostId && originalPostMap[post.originalPostId.toString()]) {
-			post.originalPost = originalPostMap[post.originalPostId.toString()];
+		if (post.originalPostId) {
+			const orig = originalPostMap[post.originalPostId.toString()];
+			if (orig) {
+				const origAuthorInfo = orig.authorId ? userMap[orig.authorId.toString()] : null;
+				post.originalPost = {
+					_id: orig._id,
+					title: orig.title,
+					content: orig.content,
+					authorName: orig.authorName,
+					authorId: orig.authorId,
+					authorPic: origAuthorInfo?.profilePic || orig.authorPic || "",
+					imageUrl: orig.imageUrl,
+					imageUrls: orig.imageUrls,
+					category: orig.category,
+					createdAt: orig.createdAt,
+					tags: orig.tags,
+				};
+				post.originalPostUnavailable = false;
+			} else {
+				delete post.originalPost;
+				post.originalPostUnavailable = true;
+			}
 		}
 		const hydrateReactionList = (list) =>
 			Array.isArray(list)
@@ -492,12 +516,15 @@ router.get("/share/:postId", async (req, res) => {
             return res.status(404).send("Post not found");
         }
 
-        const post = await Post.findById(req.params.postId);
-        if (!post || !isPublicPost(post) || post.isFlagged || post.status === "quarantined" || post.status === "deleted") {
+        const post = await findPostByIdOrActivityFeed(req.params.postId);
+        if (!post || !isPublicPost(post) || !isPostInteractable(post)) {
             return res.status(404).send("Post not found");
         }
         
-        const frontendUrl = (process.env.FRONTEND_URL || "https://gmu-badminton-app.onrender.com").replace(/\/+$/, "");
+        const frontendUrl = (process.env.FRONTEND_URL || "https://gmu-badminton-app.onrender.com")
+            .split(",")
+            .map((s) => s.trim().replace(/\/+$/, ""))
+            .filter(Boolean)[0] || "https://gmu-badminton-app.onrender.com";
         const rawTitle = post.authorName ? `${post.authorName} on GMU Badminton` : "GMU Badminton Post";
         let rawDescription = post.content || "Check out this discussion on GMU Badminton!";
         if (rawDescription.length > 150) rawDescription = rawDescription.substring(0, 150) + "...";
@@ -510,7 +537,6 @@ router.get("/share/:postId", async (req, res) => {
         const safeDescription = escapeHtml(rawDescription);
         const safeImageUrl = escapeHtml(rawImageUrl);
         const safeTargetUrl = escapeHtml(targetUrl);
-        const jsonTargetUrl = JSON.stringify(targetUrl);
 
         const html = `<!DOCTYPE html>
 <html>
@@ -520,11 +546,8 @@ router.get("/share/:postId", async (req, res) => {
     <meta property="og:image" content="${safeImageUrl}" />
     <meta property="og:url" content="${safeTargetUrl}" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta http-equiv="refresh" content="0;url=${safeTargetUrl}" />
     <title>${safeTitle}</title>
-    <script>
-        // Redirect immediately to the frontend deep link
-        window.location.href = ${jsonTargetUrl};
-    </script>
 </head>
 <body style="background:#111; color:white; font-family:sans-serif; text-align:center; padding-top:20vh;">
     <h2>Redirecting you to the post...</h2>
@@ -840,6 +863,42 @@ const loadPostLean = async (postId) => {
 	let query = Post.findById(postId);
 	if (query && typeof query.lean === "function") query = query.lean();
 	return query;
+};
+
+const decrementOriginalShareCount = async (io, originalPostId) => {
+	if (!originalPostId || !mongoose.isValidObjectId(originalPostId)) return;
+	try {
+		const origBefore = await loadPostLean(originalPostId);
+		const prevCount = Math.max(0, Number(origBefore?.shareCount) || 0);
+		await Post.updateOne(
+			{ _id: originalPostId, shareCount: { $gt: 0 } },
+			{ $inc: { shareCount: -1 } }
+		);
+		try {
+			if (ActivityFeed && typeof ActivityFeed.updateOne === "function") {
+				await ActivityFeed.updateOne(
+					{ type: "post", referenceId: originalPostId, shareCount: { $gt: 0 } },
+					{ $inc: { shareCount: -1 } }
+				);
+			}
+		} catch (_) {}
+		feedCache.invalidateFeed();
+		if (io && origBefore) {
+			const refreshed = await loadPostLean(originalPostId);
+			const nextShareCount = (typeof refreshed?.shareCount === "number" && refreshed.shareCount < prevCount)
+				? Math.max(0, refreshed.shareCount)
+				: Math.max(0, prevCount - 1);
+			const origIdStr = String(origBefore._id);
+			await emitForPost(io, origBefore, "postUpdated", {
+				_id: origBefore._id,
+				postId: origIdStr,
+				referenceId: origIdStr,
+				shareCount: nextShareCount,
+			});
+		}
+	} catch (err) {
+		console.error("Error decrementing shareCount:", err?.message || err);
+	}
 };
 
 // Promotes waitlisted RSVPs in FIFO order while confirmed slots are free.
@@ -1259,7 +1318,7 @@ router.get("/", async (req, res) => {
 			});
 		}
 
-		res.json(await hydrateWithPictures(rawPosts));
+		res.json(await hydrateWithPictures(rawPosts, { viewer: currentUser }));
 	} catch (error) {
 		res.status(500).json({ message: "Error fetching posts" });
 	}
@@ -1338,30 +1397,38 @@ router.post("/", authMiddleware, postLimiter, async (req, res) => {
 
 		let cleanOriginalPostId = null;
 		let cleanSharedThought = "";
-		if (req.body.originalPostId && mongoose.isValidObjectId(req.body.originalPostId)) {
-			const originalPost = await Post.findById(req.body.originalPostId);
-			if (originalPost) {
-				const origAuthorId = (originalPost.authorId || "").toString();
-				const currentUserId = (req.user.id || req.user.userId || req.user._id || "").toString();
-				const isAuthor = Boolean(currentUserId && origAuthorId && origAuthorId === currentUserId);
-				const isAdmin = req.user.role === "admin";
-
-				if (originalPost.visibility === "ONLY_ME" && !isAuthor && !isAdmin) {
-					return res.status(403).json({ message: "Cannot repost a private post." });
-				}
-				if (originalPost.visibility === "FRIENDS_ONLY" && !isAuthor && !isAdmin) {
-					const authorUser = originalPost.authorId ? await User.findById(originalPost.authorId).select("friends").lean() : null;
-					const isFriend = authorUser && Array.isArray(authorUser.friends) &&
-						authorUser.friends.some(f => (f._id || f).toString() === currentUserId);
-					if (!isFriend) {
-						return res.status(403).json({ message: "Cannot repost a friends-only post." });
-					}
-				}
-
-				cleanOriginalPostId = originalPost._id;
-				cleanSharedThought = req.body.sharedThought ? xss(String(req.body.sharedThought).trim()) : "";
-				await Post.updateOne({ _id: originalPost._id }, { $inc: { shareCount: 1 } });
+		let originalPost = null;
+		const hasOriginalPostId = req.body.originalPostId !== undefined && req.body.originalPostId !== null && String(req.body.originalPostId).trim() !== "";
+		if (hasOriginalPostId) {
+			if (!mongoose.isValidObjectId(req.body.originalPostId)) {
+				return res.status(400).json({ message: "Invalid original post ID format." });
 			}
+			originalPost = await findPostByIdOrActivityFeed(req.body.originalPostId);
+			if (!originalPost || !isPostInteractable(originalPost)) {
+				return res.status(404).json({ message: "Original post not found." });
+			}
+			if (!isPublicPost(originalPost)) {
+				return res.status(403).json({ message: "Cannot repost a private post. Only public posts can be shared." });
+			}
+			// Unwrap repost-of-a-repost chains to the root original post
+			const visited = new Set([String(originalPost._id)]);
+			let hops = 0;
+			while (originalPost.originalPostId && hops < 5) {
+				const nextId = String(originalPost.originalPostId);
+				if (visited.has(nextId)) break;
+				visited.add(nextId);
+				const parentPost = await findPostByIdOrActivityFeed(nextId);
+				if (!parentPost || !isPostInteractable(parentPost)) {
+					return res.status(404).json({ message: "Original post not found." });
+				}
+				if (!isPublicPost(parentPost)) {
+					return res.status(403).json({ message: "Cannot repost a private post. Only public posts can be shared." });
+				}
+				originalPost = parentPost;
+				hops += 1;
+			}
+			cleanOriginalPostId = originalPost._id;
+			cleanSharedThought = req.body.sharedThought ? xss(String(req.body.sharedThought).trim()) : "";
 		}
 
 		const newPost = new Post({
@@ -1452,7 +1519,7 @@ router.post("/", authMiddleware, postLimiter, async (req, res) => {
 			// No socket broadcast: only the author learns about a quarantined post, via this response.
 			let pendingPost = { _id: newPost._id, status: newPost.status, isFlagged: newPost.isFlagged };
 			try {
-				pendingPost = await hydrateWithPictures(newPost.toObject ? newPost.toObject() : { ...pendingPost });
+				pendingPost = await hydrateWithPictures(newPost.toObject ? newPost.toObject() : { ...pendingPost }, { viewer: req.user });
 			} catch (_) { /* fall back to the minimal shape */ }
 			return res
 				.status(201)
@@ -1474,10 +1541,54 @@ router.post("/", authMiddleware, postLimiter, async (req, res) => {
 				});
 		}
 
-		const hydratedPost = await hydrateWithPictures(newPost.toObject());
+		let originalShareCount = null;
+		if (originalPost && cleanOriginalPostId) {
+			const prevShareCount = Math.max(0, Number(originalPost.shareCount) || 0);
+			await Post.updateOne({ _id: originalPost._id }, { $inc: { shareCount: 1 } });
+			try {
+				if (ActivityFeed && typeof ActivityFeed.updateOne === "function") {
+					await ActivityFeed.updateOne(
+						{ type: "post", referenceId: originalPost._id },
+						{ $inc: { shareCount: 1 } }
+					);
+				}
+			} catch (_) {}
+			feedCache.invalidateFeed();
+			const refreshedOrig = await loadPostLean(originalPost._id);
+			const nextShareCount = (typeof refreshedOrig?.shareCount === "number" && refreshedOrig.shareCount > prevShareCount)
+				? refreshedOrig.shareCount
+				: prevShareCount + 1;
+			originalShareCount = nextShareCount;
+			if (req.io) {
+				const origIdStr = String(originalPost._id);
+				await emitForPost(req.io, originalPost, "postUpdated", {
+					_id: originalPost._id,
+					postId: origIdStr,
+					referenceId: origIdStr,
+					shareCount: nextShareCount,
+				});
+			}
+			if (originalPost.authorId && String(originalPost.authorId) !== authorId) {
+				try {
+					await sendNotification(
+						req.io,
+						String(originalPost.authorId),
+						`${authorName} shared your post.`,
+						`/post/${newPost._id}`
+					);
+				} catch (_) { /* best-effort notification */ }
+			}
+		}
+
+		const hydratedPost = await hydrateWithPictures(newPost.toObject(), { viewer: isPublicPost(newPost) ? null : req.user });
 		hydratedPost.visibility = hydratedPost.visibility || "PUBLIC";
 		if (req.io) await emitForPost(req.io, hydratedPost, "postCreated", hydratedPost);
-		res.status(201).json({ ...hydratedPost, ...createdMatchIds, quarantined: false });
+		res.status(201).json({
+			...hydratedPost,
+			...createdMatchIds,
+			...(originalShareCount !== null ? { originalShareCount } : {}),
+			quarantined: false
+		});
 	} catch (error) {
 		console.error("Error creating post:", error);
 		res.status(500).json({ message: "Error creating post" });
@@ -1524,7 +1635,7 @@ router.get("/user/:userId", async (req, res) => {
 			.skip(skip)
 			.limit(limit)
 			.lean();
-		res.json(await hydrateWithPictures(rawPosts));
+		res.json(await hydrateWithPictures(rawPosts, { viewer: currentUser }));
 	} catch (error) {
 		res.status(500).json({ message: "Error fetching user posts" });
 	}
@@ -1568,6 +1679,7 @@ router.post("/:postId/report", authMiddleware, async (req, res) => {
 		});
 		post.reportCount = post.reports.length;
 
+		const wasInteractable = isPostInteractable(post);
 		let quarantined = false;
 		// 3-Report Auto-Quarantine Trigger
 		if (post.reportCount >= 3) {
@@ -1580,6 +1692,9 @@ router.post("/:postId/report", authMiddleware, async (req, res) => {
 
 		if (quarantined) {
 			const io = req.io || req.app?.get('io');
+			if (wasInteractable && post.originalPostId) {
+				await decrementOriginalShareCount(io, post.originalPostId);
+			}
 			if (io) {
 				io.emit("postQuarantined", { postId: post._id, reportCount: post.reportCount });
 				io.emit("postDeleted", post._id.toString());
@@ -1704,11 +1819,15 @@ router.put("/:postId", authMiddleware, async (req, res) => {
 		const cleanTitle = xss(title.trim());
 		const cleanContent = xss(content.trim());
 
+		const wasInteractableBeforeEdit = isPostInteractable(post);
 		const aiAnalysis = await analyzeContent(cleanTitle + " " + cleanContent);
 		if (aiAnalysis.isFlagged || await checkSpam(cleanTitle) || await checkSpam(cleanContent)) {
 			post.isFlagged = true;
 			post.status = "quarantined";
 			await post.save();
+			if (wasInteractableBeforeEdit && post.originalPostId) {
+				await decrementOriginalShareCount(req.io, post.originalPostId);
+			}
 			feedCache.invalidateFeed();
 			if (req.io) req.io.emit("postDeleted", post._id);
 			return res
@@ -1722,6 +1841,9 @@ router.put("/:postId", authMiddleware, async (req, res) => {
 
 		post.title = cleanTitle;
 		post.content = cleanContent;
+		if (post.originalPostId) {
+			post.sharedThought = cleanContent;
+		}
 		post.isEdited = true;
 		post.editedAt = new Date();
 		post.lastActivityAt = new Date();
@@ -1742,14 +1864,14 @@ router.put("/:postId", authMiddleware, async (req, res) => {
 			if (ActivityFeed && typeof ActivityFeed.updateOne === 'function') {
 				const p = ActivityFeed.updateOne(
 					{ referenceId: post._id },
-					{ $set: { title: post.title, content: post.content, category: post.category, visibility: post.visibility, isEdited: true, editedAt: post.editedAt, reactions: post.reactions, likes: post.likedBy?.length || 0, videoUrl: post.videoUrl || "", audioUrl: post.audioUrl || "", linkPreviews: post.linkPreviews || [] } }
+					{ $set: { title: post.title, content: post.content, ...(post.originalPostId ? { sharedThought: post.sharedThought } : {}), category: post.category, visibility: post.visibility, isEdited: true, editedAt: post.editedAt, reactions: post.reactions, likes: post.likedBy?.length || 0, videoUrl: post.videoUrl || "", audioUrl: post.audioUrl || "", linkPreviews: post.linkPreviews || [] } }
 				);
 				if (p && typeof p.catch === 'function') p.catch(() => {});
 			}
 		} catch (_) {}
 		feedCache.invalidateFeed();
 
-		const hydratedPost = await hydrateWithPictures(responsePost);
+		const hydratedPost = await hydrateWithPictures(responsePost, { viewer: isPublicPost(responsePost) ? null : req.user });
 		if (req.io) {
 			const visibilityNarrowed = (wasPublic && !isPublicPost(hydratedPost)) || (prevVisibility === "FRIENDS_ONLY" && hydratedPost.visibility === "ONLY_ME");
 			if (visibilityNarrowed) await emitPostHiddenFromOthers(req.io, hydratedPost);
@@ -1776,7 +1898,12 @@ router.delete("/:postId", authMiddleware, async (req, res) => {
 		if (post.authorId.toString() !== currentUserId && !isAdmin)
 			return res.status(403).json({ message: "Unauthorized" });
 
+		const wasInteractable = isPostInteractable(post);
 		await Post.findByIdAndDelete(req.params.postId);
+		if (wasInteractable && post.originalPostId) {
+			await decrementOriginalShareCount(req.io, post.originalPostId);
+		}
+		feedCache.invalidateFeed();
 		if (req.io) req.io.emit("postDeleted", req.params.postId);
 		res.json({ success: true });
 	} catch (error) {
@@ -1809,7 +1936,7 @@ router.get("/reports", authMiddleware, adminMiddleware, async (req, res) => {
 			.sort({ "reports.createdAt": -1, createdAt: -1 })
 			.lean();
 
-		res.json(await hydrateWithPictures(reportedPosts, { includeReports: true, includeFlaggedComments: true }));
+		res.json(await hydrateWithPictures(reportedPosts, { includeReports: true, includeFlaggedComments: true, viewer: req.user }));
 	} catch (error) {
 		res.status(500).json({ message: "Error fetching reported posts" });
 	}
@@ -1821,6 +1948,7 @@ router.put("/reports/:postId/resolve", authMiddleware, adminMiddleware, async (r
 		if (!post) return res.status(404).json({ message: "Post not found" });
 
 		const { action } = req.body;
+		const wasInteractable = isPostInteractable(post);
 
 		if (action === "approve") {
 			post.reports = [];
@@ -1828,8 +1956,29 @@ router.put("/reports/:postId/resolve", authMiddleware, adminMiddleware, async (r
 			post.isFlagged = false;
 			post.status = "active";
 			await post.save();
+			if (!wasInteractable && post.originalPostId) {
+				const orig = await loadPostLean(post.originalPostId);
+				if (orig && isPostInteractable(orig) && isPublicPost(orig)) {
+					const prevShareCount = Math.max(0, Number(orig.shareCount) || 0);
+					await Post.updateOne({ _id: orig._id }, { $inc: { shareCount: 1 } });
+					try {
+						if (ActivityFeed && typeof ActivityFeed.updateOne === "function") {
+							await ActivityFeed.updateOne({ type: "post", referenceId: orig._id }, { $inc: { shareCount: 1 } });
+						}
+					} catch (_) {}
+					if (req.io) {
+						const origIdStr = String(orig._id);
+						await emitForPost(req.io, orig, "postUpdated", {
+							_id: orig._id,
+							postId: origIdStr,
+							referenceId: origIdStr,
+							shareCount: prevShareCount + 1,
+						});
+					}
+				}
+			}
 			feedCache.invalidateFeed();
-			const hydrated = await hydrateWithPictures(post.toObject());
+			const hydrated = await hydrateWithPictures(post.toObject(), { viewer: isPublicPost(post) ? null : req.user });
 			if (req.io) await emitForPost(req.io, hydrated, "postCreated", hydrated);
 			return res.json({ message: "Post approved and reinstated.", post: hydrated });
 		}
@@ -1839,6 +1988,9 @@ router.put("/reports/:postId/resolve", authMiddleware, adminMiddleware, async (r
 			post.isFlagged = true;
 			await post.save();
 			await ActivityFeed.deleteOne({ type: "post", referenceId: post._id });
+			if (wasInteractable && post.originalPostId) {
+				await decrementOriginalShareCount(req.io, post.originalPostId);
+			}
 			feedCache.invalidateFeed();
 			if (req.io) req.io.emit("postDeleted", post._id.toString());
 			return res.json({ message: "Post moved to quarantine.", post });
@@ -1849,6 +2001,9 @@ router.put("/reports/:postId/resolve", authMiddleware, adminMiddleware, async (r
 			post.isFlagged = true;
 			await post.save();
 			await ActivityFeed.deleteOne({ type: "post", referenceId: post._id });
+			if (wasInteractable && post.originalPostId) {
+				await decrementOriginalShareCount(req.io, post.originalPostId);
+			}
 			feedCache.invalidateFeed();
 			if (req.io) req.io.emit("postDeleted", post._id.toString());
 			return res.json({ message: "Post deleted permanently from community.", post });
@@ -1879,7 +2034,7 @@ router.get("/saved", authMiddleware, async (req, res) => {
 			isFlagged: { $ne: true }
 		}).sort({ createdAt: -1, timestamp: -1 }).lean();
 
-		const hydrated = await hydrateWithPictures(posts);
+		const hydrated = await hydrateWithPictures(posts, { viewer: req.user });
 		res.json(hydrated);
 	} catch (error) {
 		console.error("Error fetching saved posts:", error);
@@ -2055,7 +2210,7 @@ router.get("/:postId", async (req, res) => {
 			});
 		}
 
-		const hydratedPost = await hydrateWithPictures(post);
+		const hydratedPost = await hydrateWithPictures(post, { viewer: currentUser });
 		res.json(hydratedPost);
 	} catch (error) {
 		console.error("Error fetching single post:", error);

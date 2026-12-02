@@ -456,15 +456,28 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 			});
 		};
 
+		const handlePostDeleted = (rawId) => {
+			const deletedId = rawId && typeof rawId === "object" ? (rawId.postId || rawId._id) : rawId;
+			if (!deletedId) return;
+			const delStr = String(deletedId);
+			setLocalPost((prev) => {
+				const origId = prev?.originalPost?._id || prev?.originalPostId;
+				if (!origId || String(origId) !== delStr) return prev;
+				return { ...prev, originalPost: null, originalPostUnavailable: true };
+			});
+		};
+
 		socket.on("postUpdated", handlePostUpdated);
 		socket.on("reactionUpdated", handleReactionUpdated);
 		socket.on("commentReactionUpdated", handleCommentReactionUpdated);
 		socket.on("rallyRsvpUpdated", handleRallyRsvpUpdated);
+		socket.on("postDeleted", handlePostDeleted);
 		return () => {
 			socket.off("postUpdated", handlePostUpdated);
 			socket.off("reactionUpdated", handleReactionUpdated);
 			socket.off("commentReactionUpdated", handleCommentReactionUpdated);
 			socket.off("rallyRsvpUpdated", handleRallyRsvpUpdated);
+			socket.off("postDeleted", handlePostDeleted);
 		};
 	}, [localPost._id, localPost.referenceId, localPost.postId]);
 
@@ -1781,111 +1794,132 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 								...(compact ? { display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' } : {}) 
 							}}
 						>
-							{localPost.content}
+							{localPost.sharedThought || localPost.content}
 						</Typography>
 
 						{/* QUOTE PREVIEW CARD ON REPOSTS */}
 						{Boolean(localPost.originalPost || localPost.originalPostId) && (
-							<Paper
-								variant="outlined"
-								data-testid="post-quote-card"
-								role="button"
-								tabIndex={0}
-								onClick={(e) => {
-									e.stopPropagation();
-									const origId = localPost.originalPost?._id || localPost.originalPostId;
-									if (origId) {
-										const targetEl = document.getElementById(`post-${origId}`);
-										if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
-										else navigate(`/community#post-${origId}`);
-									}
-								}}
-								onKeyDown={(e) => {
-									if (e.key === "Enter" || e.key === " ") {
-										e.preventDefault();
+							localPost.originalPost ? (
+								<Paper
+									variant="outlined"
+									data-testid="post-quote-card"
+									role="button"
+									tabIndex={0}
+									onClick={(e) => {
+										e.stopPropagation();
 										const origId = localPost.originalPost?._id || localPost.originalPostId;
 										if (origId) {
 											const targetEl = document.getElementById(`post-${origId}`);
 											if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
-											else navigate(`/community#post-${origId}`);
+											else navigate(`/post/${origId}`);
 										}
-									}
-								}}
-								sx={{
-									mt: 1.5,
-									mb: 1.5,
-									p: 1.5,
-									borderRadius: 2.5,
-									bgcolor: "action.hover",
-									borderColor: "divider",
-									cursor: "pointer",
-									transition: "all 0.2s ease",
-									"&:hover": {
-										borderColor: "primary.main",
-										bgcolor: "action.selected",
-									},
-								}}
-							>
-								<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
-									<Avatar
-										src={localPost.originalPost?.authorPic}
-										alt={localPost.originalPost?.authorName || "Original author"}
-										sx={{ width: 26, height: 26, bgcolor: "secondary.main", fontSize: "0.75rem" }}
-									>
-										{!localPost.originalPost?.authorPic && (localPost.originalPost?.authorName?.charAt(0).toUpperCase() || "A")}
-									</Avatar>
-									<Box>
-										<Typography variant="subtitle2" fontWeight="bold" sx={{ fontSize: "0.82rem", lineHeight: 1.2 }}>
-											{localPost.originalPost?.authorName || "Club Member"}
-										</Typography>
-										{localPost.originalPost?.category && (
-											<Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.7rem" }}>
-												• {CATEGORY_CONFIG[localPost.originalPost.category]?.label || localPost.originalPost.category}
+									}}
+									onKeyDown={(e) => {
+										if (e.key === "Enter" || e.key === " ") {
+											e.preventDefault();
+											const origId = localPost.originalPost?._id || localPost.originalPostId;
+											if (origId) {
+												const targetEl = document.getElementById(`post-${origId}`);
+												if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+												else navigate(`/post/${origId}`);
+											}
+										}
+									}}
+									sx={{
+										mt: 1.5,
+										mb: 1.5,
+										p: 1.5,
+										borderRadius: 2.5,
+										bgcolor: "action.hover",
+										borderColor: "divider",
+										cursor: "pointer",
+										transition: "all 0.2s ease",
+										"&:hover": {
+											borderColor: "primary.main",
+											bgcolor: "action.selected",
+										},
+									}}
+								>
+									<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+										<Avatar
+											src={localPost.originalPost?.authorPic}
+											alt={localPost.originalPost?.authorName || "Original author"}
+											sx={{ width: 26, height: 26, bgcolor: "secondary.main", fontSize: "0.75rem" }}
+										>
+											{!localPost.originalPost?.authorPic && (localPost.originalPost?.authorName?.charAt(0).toUpperCase() || "A")}
+										</Avatar>
+										<Box>
+											<Typography variant="subtitle2" fontWeight="bold" sx={{ fontSize: "0.82rem", lineHeight: 1.2 }}>
+												{localPost.originalPost?.authorName || "Club Member"}
 											</Typography>
+											{localPost.originalPost?.category && (
+												<Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.7rem" }}>
+													• {CATEGORY_CONFIG[localPost.originalPost.category]?.label || localPost.originalPost.category}
+												</Typography>
+											)}
+										</Box>
+									</Box>
+
+									{localPost.originalPost?.title && (
+										<Typography variant="body2" fontWeight="bold" sx={{ mb: 0.5, fontSize: "0.9rem", overflowWrap: "anywhere" }}>
+											{localPost.originalPost.title}
+										</Typography>
+									)}
+
+									<Box sx={{ display: "flex", gap: 1.5, alignItems: "flex-start" }}>
+										<Typography
+											variant="body2"
+											color="text.secondary"
+											sx={{
+												flex: 1,
+												minWidth: 0,
+												overflowWrap: "anywhere",
+												display: "-webkit-box",
+												WebkitLineClamp: 3,
+												WebkitBoxOrient: "vertical",
+												overflow: "hidden",
+												fontSize: "0.82rem",
+												lineHeight: 1.5,
+											}}
+										>
+											{localPost.originalPost?.content}
+										</Typography>
+										{(localPost.originalPost?.imageUrls?.[0] || localPost.originalPost?.imageUrl || localPost.originalPost?.mediaUrls?.[0]) && (
+											<Box
+												component="img"
+												src={localPost.originalPost?.imageUrls?.[0] || localPost.originalPost?.imageUrl || localPost.originalPost?.mediaUrls?.[0]}
+												alt="Original post thumbnail"
+												sx={{
+													width: 56,
+													height: 56,
+													borderRadius: 1.5,
+													objectFit: "cover",
+													flexShrink: 0,
+												}}
+											/>
 										)}
 									</Box>
-								</Box>
-
-								{localPost.originalPost?.title && (
-									<Typography variant="body2" fontWeight="bold" sx={{ mb: 0.5, fontSize: "0.9rem", overflowWrap: "anywhere" }}>
-										{localPost.originalPost.title}
+								</Paper>
+							) : (
+								<Paper
+									variant="outlined"
+									data-testid="post-quote-card"
+									onClick={(e) => e.stopPropagation()}
+									sx={{
+										mt: 1.5,
+										mb: 1.5,
+										p: 1.5,
+										borderRadius: 2.5,
+										bgcolor: "action.hover",
+										borderColor: "divider",
+										cursor: "default",
+									}}
+								>
+									<Typography variant="body2" color="text.secondary" sx={{ fontStyle: "italic", fontSize: "0.82rem" }}>
+										Original post is no longer available.
 									</Typography>
-								)}
-
-								<Box sx={{ display: "flex", gap: 1.5, alignItems: "flex-start" }}>
-									<Typography
-										variant="body2"
-										color="text.secondary"
-										sx={{
-											flex: 1,
-											minWidth: 0,
-											overflowWrap: "anywhere",
-											display: "-webkit-box",
-											WebkitLineClamp: 3,
-											WebkitBoxOrient: "vertical",
-											overflow: "hidden",
-											fontSize: "0.82rem",
-											lineHeight: 1.5,
-										}}
-									>
-										{localPost.originalPost?.content || "Click to view original discussion"}
-									</Typography>
-									{(localPost.originalPost?.imageUrls?.[0] || localPost.originalPost?.imageUrl || localPost.originalPost?.mediaUrls?.[0]) && (
-										<Box
-											component="img"
-											src={localPost.originalPost?.imageUrls?.[0] || localPost.originalPost?.imageUrl || localPost.originalPost?.mediaUrls?.[0]}
-											alt="Original post thumbnail"
-											sx={{
-												width: 56,
-												height: 56,
-												borderRadius: 1.5,
-												objectFit: "cover",
-												flexShrink: 0,
-											}}
-										/>
-									)}
-								</Box>
-							</Paper>
+								</Paper>
+							)
 						)}
 
                         {localPost.tags && localPost.tags.length > 0 && (
@@ -2160,8 +2194,8 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 					</Box>
 				)}
 
-				{/* STATS (Facebook-style Reactions & Comments Summary) */}
-				{(totalReactionsCount > 0 || totalCommentsCount > 0) && (
+				{/* STATS (Facebook-style Reactions, Comments & Shares Summary) */}
+				{(totalReactionsCount > 0 || totalCommentsCount > 0 || (Number(localPost.shareCount) || 0) > 0) && (
 					<Box
 						sx={{
 							display: "flex",
@@ -2289,32 +2323,48 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 							<Box />
 						)}
 
-						{/* COMMENTS COUNT */}
-						{totalCommentsCount > 0 && (
-							<Typography
-								role="button"
-								aria-label="View comments"
-								tabIndex={0}
-								variant="body2"
-								color="text.secondary"
-								sx={{
-									cursor: "pointer",
-									fontSize: "0.85rem",
-									fontWeight: 500,
-									"&:hover": { textDecoration: "underline" },
-								}}
-								onClick={handleToggleComments}
-								onKeyDown={(e) => {
-									if (e.key === "Enter" || e.key === " ") {
-										e.preventDefault();
-										handleToggleComments();
-									}
-								}}
-							>
-								{totalCommentsCount}{" "}
-								{totalCommentsCount === 1 ? "comment" : "comments"}
-							</Typography>
-						)}
+						{/* COMMENTS & SHARES COUNTS */}
+						<Box sx={{ display: "inline-flex", alignItems: "center", gap: 1.5 }}>
+							{totalCommentsCount > 0 && (
+								<Typography
+									role="button"
+									aria-label="View comments"
+									tabIndex={0}
+									variant="body2"
+									color="text.secondary"
+									sx={{
+										cursor: "pointer",
+										fontSize: "0.85rem",
+										fontWeight: 500,
+										"&:hover": { textDecoration: "underline" },
+									}}
+									onClick={handleToggleComments}
+									onKeyDown={(e) => {
+										if (e.key === "Enter" || e.key === " ") {
+											e.preventDefault();
+											handleToggleComments();
+										}
+									}}
+								>
+									{totalCommentsCount}{" "}
+									{totalCommentsCount === 1 ? "comment" : "comments"}
+								</Typography>
+							)}
+							{(Number(localPost.shareCount) || 0) > 0 && (
+								<Typography
+									data-testid="post-share-count"
+									variant="body2"
+									color="text.secondary"
+									sx={{
+										fontSize: "0.85rem",
+										fontWeight: 500,
+									}}
+								>
+									{Number(localPost.shareCount)}{" "}
+									{Number(localPost.shareCount) === 1 ? "share" : "shares"}
+								</Typography>
+							)}
+						</Box>
 					</Box>
 				)}
 
@@ -2532,6 +2582,17 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 				onClose={() => setIsShareModalOpen(false)}
 				post={localPost}
 				currentUser={currentUser}
+				onShareSuccess={(data) => {
+					if (
+						data &&
+						!data.quarantined &&
+						!data.pendingReview &&
+						typeof data.originalShareCount === "number" &&
+						(!data.originalPostId || String(data.originalPostId) === String(localPost._id))
+					) {
+						setLocalPost((prev) => ({ ...prev, shareCount: data.originalShareCount }));
+					}
+				}}
 			/>
 
 			{/* IMPORTED POST COMMENTS INLINE */}

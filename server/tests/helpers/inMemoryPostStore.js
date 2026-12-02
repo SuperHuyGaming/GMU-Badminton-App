@@ -122,6 +122,7 @@ const matchCondition = (doc, path, cond) => {
 	return Object.entries(cond).every(([op, arg]) => {
 		switch (op) {
 			case '$ne': return !values.some(v => eq(v, arg));
+			case '$gt': return values.some(v => typeof v === 'number' && v > arg);
 			case '$in': return arg.some(a => (a == null ? (values.length === 0 || values.some(v => v == null)) : values.some(v => eq(v, a))));
 			case '$exists': return arg ? values.length > 0 : values.length === 0;
 			case '$elemMatch': {
@@ -222,6 +223,11 @@ const applyUpdate = (doc, update, filter, options = {}) => {
 	for (const [op, path, value] of resolvedOps) {
 		switch (op) {
 			case '$set': setPath(doc, path, clone(value)); break;
+			case '$inc': {
+				const cur = Number(getPath(doc, path)) || 0;
+				setPath(doc, path, cur + Number(value));
+				break;
+			}
 			case '$push': ensureArray(doc, path).push(clone(value)); break;
 			case '$addToSet': {
 				const arr = ensureArray(doc, path);

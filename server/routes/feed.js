@@ -2,6 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const router = express.Router();
 const ActivityFeed = require("../models/ActivityFeed");
+const Post = require("../models/Post");
 const { authMiddleware } = require("../middleware/auth");
 const User = require("../models/User");
 const { parseDateRange } = require("../utils/dateRange");
@@ -17,37 +18,107 @@ const normalizeFeedItem = (item) => {
 	return normalized;
 };
 
-// Hydrate reactor avatars and current display names onto feed item reactions
-const hydrateFeedReactions = async (items) => {
+const isFeedOriginalInteractable = (post) =>
+	Boolean(post && !post.isFlagged && !post.pendingReview && post.status !== "quarantined" && post.status !== "deleted");
+
+const canFeedViewerSeeOriginal = (post, viewer) => {
+	if (!post) return false;
+	const vis = post.visibility || "PUBLIC";
+	if (vis === "PUBLIC") return true;
+	if (!viewer) return false;
+	if (viewer.role === "admin") return true;
+	const viewerId = viewer.id ? String(viewer.id) : "";
+	if (!viewerId) return false;
+	const postAuthor = post.authorId ? String(post.authorId) : "";
+	if (postAuthor && postAuthor === viewerId) return true;
+	if (vis === "ONLY_ME") return false;
+	if (vis === "FRIENDS_ONLY") {
+		return Array.isArray(viewer.friendIds) && viewer.friendIds.includes(postAuthor);
+	}
+	return false;
+};
+
+// Hydrate reactor avatars, current display names, and viewable originalPost previews onto feed items
+const hydrateFeedReactions = async (items, viewer = null) => {
 	if (!Array.isArray(items) || items.length === 0) return items;
 	const reactorIds = new Set();
+	const originalPostIds = [];
 	items.forEach((item) => {
 		if (Array.isArray(item?.reactions)) {
 			item.reactions.forEach((r) => {
 				if (r && r.userId) reactorIds.add(String(r.userId));
 			});
 		}
-	});
-	const validIds = Array.from(reactorIds).filter((id) => mongoose.isValidObjectId(id));
-	if (validIds.length === 0 || typeof User.find !== "function") {
-		return items.map(normalizeFeedItem);
-	}
-	const userMap = {};
-	try {
-		let query = User.find({ _id: { $in: validIds } });
-		if (query && typeof query.select === "function") query = query.select("_id name profilePic");
-		if (query && typeof query.lean === "function") query = query.lean();
-		const users = (await query) || [];
-		if (Array.isArray(users)) {
-			users.forEach((u) => {
-				if (u && u._id) {
-					userMap[String(u._id)] = { name: u.name, profilePic: u.profilePic || "" };
-				}
-			});
+		if (item?.originalPostId && mongoose.isValidObjectId(item.originalPostId)) {
+			originalPostIds.push(item.originalPostId);
 		}
-	} catch (_) { /* best-effort hydration */ }
+	});
+
+	const originalPostMap = {};
+	if (originalPostIds.length > 0 && typeof Post.find === "function") {
+		try {
+			let origQuery = Post.find({ _id: { $in: originalPostIds } });
+			if (origQuery && typeof origQuery.select === "function") {
+				origQuery = origQuery.select("_id title content authorName authorId imageUrl imageUrls category createdAt tags visibility status isFlagged pendingReview");
+			}
+			if (origQuery && typeof origQuery.lean === "function") {
+				origQuery = origQuery.lean();
+			}
+			const originalPosts = (await origQuery) || [];
+			if (Array.isArray(originalPosts)) {
+				originalPosts.forEach((op) => {
+					if (!op || !op._id) return;
+					if (!isFeedOriginalInteractable(op)) return;
+					if (!canFeedViewerSeeOriginal(op, viewer)) return;
+					originalPostMap[String(op._id)] = op;
+					if (op.authorId) reactorIds.add(String(op.authorId));
+				});
+			}
+		} catch (_) { /* best-effort hydration */ }
+	}
+
+	const validIds = Array.from(reactorIds).filter((id) => mongoose.isValidObjectId(id));
+	const userMap = {};
+	if (validIds.length > 0 && typeof User.find === "function") {
+		try {
+			let query = User.find({ _id: { $in: validIds } });
+			if (query && typeof query.select === "function") query = query.select("_id name profilePic");
+			if (query && typeof query.lean === "function") query = query.lean();
+			const users = (await query) || [];
+			if (Array.isArray(users)) {
+				users.forEach((u) => {
+					if (u && u._id) {
+						userMap[String(u._id)] = { name: u.name, profilePic: u.profilePic || "" };
+					}
+				});
+			}
+		} catch (_) { /* best-effort hydration */ }
+	}
 	return items.map((item) => {
 		const normalized = normalizeFeedItem(item);
+		if (normalized?.originalPostId) {
+			const orig = originalPostMap[String(normalized.originalPostId)];
+			if (orig) {
+				const origAuthorInfo = orig.authorId ? userMap[String(orig.authorId)] : null;
+				normalized.originalPost = {
+					_id: orig._id,
+					title: orig.title,
+					content: orig.content,
+					authorName: orig.authorName,
+					authorId: orig.authorId,
+					authorPic: origAuthorInfo?.profilePic || orig.authorPic || "",
+					imageUrl: orig.imageUrl,
+					imageUrls: orig.imageUrls,
+					category: orig.category,
+					createdAt: orig.createdAt,
+					tags: orig.tags,
+				};
+				normalized.originalPostUnavailable = false;
+			} else {
+				delete normalized.originalPost;
+				normalized.originalPostUnavailable = true;
+			}
+		}
 		if (Array.isArray(normalized?.reactions) && normalized.reactions.length > 0) {
 			normalized.reactions = normalized.reactions.map((r) => {
 				if (!r) return r;
@@ -220,6 +291,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 		}
 
 		const userId = req.user.id ? req.user.id.toString() : "";
+		const viewer = { id: userId, role: req.user?.role || "user", friendIds };
 		const userObjId = mongoose.isValidObjectId(userId) ? new mongoose.Types.ObjectId(userId) : null;
 		const friendObjIds = friendIds
 			.filter(id => mongoose.isValidObjectId(id))
@@ -336,7 +408,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 			if (hasMore) feedItems.pop();
 			const nextCursor = feedItems.length > 0 ? feedItems[feedItems.length - 1]._id : null;
 			const payload = {
-				feed: await hydrateFeedReactions(feedItems),
+				feed: await hydrateFeedReactions(feedItems, viewer),
 				hasMore,
 				nextCursor,
 				bookmarkedPosts: currentUser.bookmarkedPosts || [],
@@ -370,7 +442,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 			if (hasMore) feedItems.pop();
 			const nextCursor = feedItems.length > 0 ? feedItems[feedItems.length - 1]._id : null;
 			const payload = {
-				feed: await hydrateFeedReactions(feedItems),
+				feed: await hydrateFeedReactions(feedItems, viewer),
 				hasMore,
 				nextCursor,
 				bookmarkedPosts: currentUser.bookmarkedPosts || [],
@@ -405,7 +477,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 			if (hasMore) feedItems.pop();
 			const nextCursor = feedItems.length > 0 ? feedItems[feedItems.length - 1]._id : null;
 			const payload = {
-				feed: await hydrateFeedReactions(feedItems),
+				feed: await hydrateFeedReactions(feedItems, viewer),
 				hasMore,
 				nextCursor,
 				bookmarkedPosts: currentUser.bookmarkedPosts || [],
@@ -542,7 +614,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 			const nextCursor = feedItems.length > 0 ? feedItems[feedItems.length - 1]._id : null;
 
 			const payload = {
-				feed: await hydrateFeedReactions(feedItems),
+				feed: await hydrateFeedReactions(feedItems, viewer),
 				hasMore,
 				nextCursor,
 				bookmarkedPosts: currentUser.bookmarkedPosts || [],

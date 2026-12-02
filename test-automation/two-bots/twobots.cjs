@@ -249,6 +249,7 @@ async function cardMenu(page, text, itemName) {
 	const ctxA = await browser.newContext({ viewport: { width: 1366, height: 768 } });
 	const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
 		userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" });
+	await ctxB.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
 	A = await ctxA.newPage();
 	B = await ctxB.newPage();
 	await attach(A, "alice");
@@ -1031,6 +1032,186 @@ async function cardMenu(page, text, itemName) {
 				fail(`ONLY_ME post comments were mutated by Bob: ${postSummary(afterDoc)}`);
 			}
 			return `comment=${cRes.status}, reply=${rRes.status}, report=${repRes.status}, private content not leaked`;
+		});
+
+		// ===== Shares & Reposts =====
+		const PS = T("Alice public shareable post for repost check");
+		const QS = T("Bob quote reposting Alice's rally post");
+		const psOrigCard = (page) => page.locator('[data-testid^="post-card"]').filter({ hasText: PS }).filter({ hasNotText: QS }).first();
+		await step("bob_phone_share_dialog_layout_and_copy_link", async () => {
+			await gotoCommunity(A);
+			await createPost(A, { content: PS });
+			if (!(await visible(card(A, PS), 8000))) fail("setup: PS not visible on Alice's feed");
+			const psDoc = await dbPost(PS);
+			if (!psDoc || !psDoc._id) fail("setup: PS not found in DB");
+			const psId = String(psDoc._id);
+
+			await gotoCommunity(B);
+			const cB = card(B, PS).first();
+			if (!(await visible(cB, 8000))) fail("setup: PS not visible on Bob's phone feed");
+			await cB.getByRole("button", { name: /^Share$/i }).click();
+			const modal = B.getByTestId("share-modal");
+			if (!(await visible(modal, 6000))) fail("Share dialog did not open on Bob's phone");
+
+			const o = await overflow(B);
+			if (o.scrollWidth > 390) fail(`Share dialog overflowed phone width: scrollWidth ${o.scrollWidth} > 390`);
+
+			const btnCheck = await B.evaluate(() => {
+				const shareBtn = document.querySelector('[data-testid="share-to-feed-btn"]');
+				const cancelBtn = [...document.querySelectorAll('[data-testid="share-modal"] button')].find((el) => el.textContent?.trim() === "Cancel");
+				const check = (el) => {
+					if (!el) return "missing";
+					const rc = el.getBoundingClientRect();
+					if (rc.width <= 0 || rc.height <= 0 || rc.bottom > window.innerHeight + 1) return `offscreen(${Math.round(rc.bottom)}>${window.innerHeight})`;
+					const hit = document.elementFromPoint(rc.left + rc.width / 2, rc.top + rc.height / 2);
+					return hit && (el.contains(hit) || hit.contains(el)) ? "clear" : `covered(${hit?.tagName || "none"})`;
+				};
+				return { share: check(shareBtn), cancel: check(cancelBtn) };
+			});
+			if (btnCheck.share !== "clear" || btnCheck.cancel !== "clear") {
+				fail(`Share dialog buttons on phone: share=${btnCheck.share}, cancel=${btnCheck.cancel}`);
+			}
+
+			await B.getByTestId("copy-link-btn").click();
+			const copiedToast = await visible(B.getByText(/Post link copied/i), 6000);
+			const clipText = await B.evaluate(() => navigator.clipboard?.readText?.().catch(() => "")).catch(() => "");
+			if (!copiedToast) fail("Copy Direct Link did not show copied toast");
+			if (clipText && !clipText.includes(`/post/${psId}`)) {
+				fail(`Copied link mismatch: got "${clipText}", expected /post/${psId}`);
+			}
+
+			await B.goto(`${WEB}/post/${psId}`);
+			if (!(await visible(card(B, PS), 15000))) fail(`Navigating to copied /post/${psId} did not load PS`);
+			return `phone share modal clear (scrollWidth=${o.scrollWidth}), copied=${clipText || "toast-ok"}, /post/${psId} loaded`;
+		});
+
+		await step("bob_quote_reposts_ps_alice_sees_repost_share_count_and_notification_live", async () => {
+			await gotoCommunity(A);
+			await gotoCommunity(B);
+			await pacePosts(B);
+
+			const cB = card(B, PS).first();
+			await cB.getByRole("button", { name: /^Share$/i }).click();
+			const thoughts = B.getByTestId("share-thoughts-input");
+			await thoughts.waitFor({ state: "visible", timeout: 6000 });
+			await thoughts.fill(QS);
+			await B.getByTestId("share-to-feed-btn").click();
+			if (!(await gone(B.getByTestId("share-modal"), 8000))) fail("Share modal did not close after Share to Feed");
+
+			const bannerB = B.getByRole("button", { name: "Load new posts" });
+			await poll(async () => (await card(B, QS).count()) || (await bannerB.isVisible().catch(() => false)));
+			if (await bannerB.isVisible().catch(() => false)) await bannerB.click();
+			const repostCardB = card(B, QS).first();
+			if (!(await visible(repostCardB, 8000))) fail("Bob's repost card did not appear on Bob's feed");
+			const quoteB = repostCardB.getByTestId("post-quote-card");
+			if (!(await visible(quoteB, 5000)) || !(await visible(quoteB.getByText(PS), 4000))) {
+				fail("Bob's repost card did not render post-quote-card with PS content");
+			}
+
+			const aliceShareLive = await visible(psOrigCard(A).getByTestId("post-share-count").filter({ hasText: /1 share/i }), LIVE_MS);
+			if (!aliceShareLive) fail("Alice did not see PS share count increment to '1 share' live");
+
+			const aliceToken = await A.evaluate(() => localStorage.getItem("accessToken"));
+			const notifOk = await poll(async () => {
+				const r = await fetch(`${API}/api/forum/notifications/${ids.alice}`, {
+					headers: { Authorization: `Bearer ${aliceToken}` },
+				});
+				const list = await r.json().catch(() => []);
+				return Array.isArray(list) && list.some((n) => /shared your post/i.test(n?.message || ""));
+			}, LIVE_MS);
+			if (!notifOk) fail("Alice did not receive a notification when Bob reposted PS");
+
+			await gotoCommunity(A);
+			await gotoCommunity(B);
+			const aliceShareReload = await visible(psOrigCard(A).getByTestId("post-share-count").filter({ hasText: /1 share/i }), 8000);
+			const bobQuoteReload = await visible(card(B, QS).first().getByTestId("post-quote-card").getByText(PS), 8000);
+			if (!aliceShareReload || !bobQuoteReload) {
+				fail(`Reload check failed: aliceShareReload=${aliceShareReload}, bobQuoteReload=${bobQuoteReload}`);
+			}
+			return "quote card rendered, Alice saw '1 share' live + notification, and both persisted after reload";
+		});
+
+		await step("repost_privacy_private_refused_and_original_switched_to_only_me", async () => {
+			const pmDoc = await dbPost(PM);
+			const psDoc = await dbPost(PS);
+			const qsDoc = await dbPost(QS);
+			if (!pmDoc?._id || !psDoc?._id || !qsDoc?._id) fail("setup: missing PM, PS, or QS in DB");
+			const pmId = String(pmDoc._id);
+			const qsId = String(qsDoc._id);
+
+			const bobToken = await B.evaluate(() => localStorage.getItem("accessToken"));
+			const aliceToken = await A.evaluate(() => localStorage.getItem("accessToken"));
+
+			// 1. Reposting someone else's ONLY_ME post (and author escalating ONLY_ME to PUBLIC) must be refused
+			const bobPrivRes = await fetch(`${API}/api/forum`, {
+				method: "POST",
+				headers: { Authorization: `Bearer ${bobToken}`, "Content-Type": "application/json" },
+				body: JSON.stringify({ title: "Sneaky repost", content: "Leaking PM", originalPostId: pmId, visibility: "PUBLIC" }),
+			});
+			const alicePrivRes = await fetch(`${API}/api/forum`, {
+				method: "POST",
+				headers: { Authorization: `Bearer ${aliceToken}`, "Content-Type": "application/json" },
+				body: JSON.stringify({ title: "Self escalate", content: "Escalating PM", originalPostId: pmId, visibility: "PUBLIC" }),
+			});
+			if (![403, 404].includes(bobPrivRes.status) || ![403, 404].includes(alicePrivRes.status)) {
+				fail(`Reposting ONLY_ME was not refused: bob=${bobPrivRes.status}, alice=${alicePrivRes.status}`);
+			}
+			const pmAfter = await dbPost(PM);
+			if ((pmAfter?.shareCount || 0) !== 0) fail(`ONLY_ME shareCount mutated to ${pmAfter?.shareCount}`);
+
+			// 2. Alice switches PS to ONLY_ME -> Bob's existing repost must strip PS content live & after reload
+			await psOrigCard(A).getByRole("button", { name: "More options" }).click();
+			await A.getByRole("menuitem", { name: /Edit Post/ }).click();
+			const audienceCombo = A.getByText("Audience:").locator("xpath=..").getByRole("combobox");
+			await audienceCombo.waitFor({ state: "visible", timeout: 8000 });
+			await pickOption(A, audienceCombo, "Only Me");
+			await A.getByRole("button", { name: "Save Changes" }).click();
+
+			const bobRepost = card(B, QS).first();
+			const strippedLive = await gone(bobRepost.getByText(PS), LIVE_MS);
+			const unavailLive = await visible(bobRepost.getByText(/Original post is no longer available/i), LIVE_MS);
+			if (!strippedLive || !unavailLive) {
+				fail(`Bob's repost did not strip PS live after ONLY_ME: stripped=${strippedLive}, unavailNotice=${unavailLive}`);
+			}
+
+			await gotoCommunity(B);
+			const bobRepostReload = card(B, QS).first();
+			const unavailReload = await visible(bobRepostReload.getByText(/Original post is no longer available/i), 8000);
+			const leakedReload = await bobRepostReload.getByText(PS).isVisible().catch(() => false);
+			if (!unavailReload || leakedReload) {
+				fail(`After reload Bob's repost leaked PS=${leakedReload}, unavailNotice=${unavailReload}`);
+			}
+
+			const singleRes = await fetch(`${API}/api/forum/${qsId}`, { headers: { Authorization: `Bearer ${bobToken}` } });
+			const singleText = await singleRes.text();
+			const feedRes = await fetch(`${API}/api/feed?tab=latest`, { headers: { Authorization: `Bearer ${bobToken}` } });
+			const feedText = await feedRes.text();
+			if (singleText.includes(PS) || feedText.includes(PS)) {
+				fail(`API leaked ONLY_ME original content inside repost: single=${singleText.includes(PS)}, feed=${feedText.includes(PS)}`);
+			}
+			return `private repost refused (bob=${bobPrivRes.status}, alice=${alicePrivRes.status}); PS stripped from Bob's repost live, after reload, and on API`;
+		});
+
+		await step("delete_repost_decrements_share_count", async () => {
+			await cardMenu(B, QS, /Delete Post/);
+			await B.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+			const bobGone = await gone(card(B, QS), 8000);
+			if (!bobGone) fail("Deleted repost stayed on Bob's feed");
+
+			const aliceShareClearedLive = await gone(psOrigCard(A).getByTestId("post-share-count"), LIVE_MS);
+			if (!aliceShareClearedLive) fail("Alice's PS share count did not decrement to 0 live after Bob deleted his repost");
+
+			await gotoCommunity(A);
+			const aliceShareAfterReload = await psOrigCard(A).getByTestId("post-share-count").count();
+			const psDoc = await dbPost(PS);
+			const d = await db();
+			const feedRow = d && psDoc?._id
+				? await d.collection("activityfeeds").findOne({ type: "post", referenceId: psDoc._id })
+				: null;
+			if (aliceShareAfterReload > 0 || (psDoc?.shareCount || 0) !== 0 || (feedRow?.shareCount || 0) !== 0) {
+				fail(`Share count not 0 after delete: ui=${aliceShareAfterReload}, post=${psDoc?.shareCount}, feed=${feedRow?.shareCount}`);
+			}
+			return "repost deleted; PS shareCount dropped to 0 live, after reload, and in posts + activityfeeds";
 		});
 
 		// ===== Messages =====

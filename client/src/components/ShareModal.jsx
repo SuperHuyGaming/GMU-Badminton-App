@@ -25,6 +25,52 @@ import { toast } from "react-hot-toast";
 import apiFetch from "../utils/api";
 import { ensureOk, errorMessage } from "./postRequest";
 
+const CATEGORY_LABELS = {
+	general: "General",
+	match_result: "Match Result",
+	gear_review: "Gear Review",
+	meetup_rally: "Meetup Rally",
+	training: "Training",
+	find_partner: "Find Players",
+	challenge_match: "Match Challenge",
+	qa_forum: "Badminton Q&A",
+	gear_exchange: "Gear & Equipment",
+};
+
+const copyTextToClipboard = async (text) => {
+	if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+		await navigator.clipboard.writeText(text);
+		return true;
+	}
+	if (typeof document !== "undefined" && typeof document.execCommand === "function") {
+		const textarea = document.createElement("textarea");
+		textarea.value = text;
+		textarea.setAttribute("readonly", "");
+		textarea.style.position = "fixed";
+		textarea.style.opacity = "0";
+		document.body.appendChild(textarea);
+		textarea.select();
+		let copied;
+		try {
+			copied = Boolean(document.execCommand("copy"));
+		} catch {
+			copied = false;
+		} finally {
+			document.body.removeChild(textarea);
+		}
+		return copied;
+	}
+	return false;
+};
+
+const notifyPlain = (message) => {
+	if (typeof toast === "function") {
+		toast(message);
+	} else if (toast && typeof toast.error === "function") {
+		toast.error(message);
+	}
+};
+
 export default function ShareModal({
 	open,
 	onClose,
@@ -34,17 +80,32 @@ export default function ShareModal({
 }) {
 	const theme = useTheme();
 	const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
+	const [prevSession, setPrevSession] = useState({ open, postId: post?._id });
 	const [thoughts, setThoughts] = useState("");
 	const [isSharing, setIsSharing] = useState(false);
 
+	if (prevSession.open !== open || prevSession.postId !== post?._id) {
+		setPrevSession({ open, postId: post?._id });
+		if (thoughts !== "") setThoughts("");
+	}
+
 	if (!post) return null;
 
-	const postImages = post.imageUrls?.length > 0
-		? post.imageUrls
-		: (post.mediaUrls?.length > 0
-			? post.mediaUrls
-			: (post.imageUrl ? [post.imageUrl] : []));
+	const isRepostWrapper = Boolean(post.originalPostId);
+	const originalUnavailable = isRepostWrapper && !post.originalPost;
+	const targetPost = isRepostWrapper && post.originalPost ? post.originalPost : post;
+	const targetVisibility = targetPost?.visibility || post?.visibility || "PUBLIC";
+	const canRepostToFeed = !originalUnavailable && targetVisibility === "PUBLIC";
+
+	const postImages = targetPost.imageUrls?.length > 0
+		? targetPost.imageUrls
+		: (targetPost.mediaUrls?.length > 0
+			? targetPost.mediaUrls
+			: (targetPost.imageUrl ? [targetPost.imageUrl] : []));
 	const thumbnail = postImages[0] || null;
+	const categoryLabel = targetPost.category
+		? (CATEGORY_LABELS[targetPost.category] || targetPost.category)
+		: "Discussion";
 
 	// Canonical single-post link (served by the /post/:postId route).
 	const shareUrl = typeof window !== "undefined"
@@ -56,14 +117,25 @@ export default function ShareModal({
 			toast.error("Please log in to share posts.");
 			return;
 		}
+		if (!canRepostToFeed) {
+			toast.error(
+				originalUnavailable
+					? "Original post is unavailable and cannot be reposted."
+					: "Only public posts can be shared to the feed."
+			);
+			return;
+		}
 		setIsSharing(true);
 		try {
+			const trimmedThoughts = thoughts.trim();
+			const repostTitle = `Repost by ${currentUser.name || "Member"}`.slice(0, 200);
 			const res = await apiFetch("/api/forum", {
 				method: "POST",
 				body: JSON.stringify({
-					title: post.title ? `Repost: ${post.title}` : `Repost by ${currentUser.name || "Member"}`,
-					content: thoughts.trim() || `Shared a post by ${post.authorName || "a club member"}`,
-					originalPostId: post._id,
+					title: repostTitle,
+					content: trimmedThoughts || `Shared a post by ${targetPost.authorName || "a club member"}`,
+					sharedThought: trimmedThoughts,
+					originalPostId: targetPost._id,
 					isRepost: true,
 					visibility: "PUBLIC",
 				}),
@@ -71,7 +143,11 @@ export default function ShareModal({
 
 			await ensureOk(res, "Failed to share post.");
 			const data = await res.json().catch(() => ({}));
-			toast.success("Post shared to your feed.");
+			if (data?.quarantined || data?.pendingReview) {
+				notifyPlain(data.reviewMessage || data.message || "Your repost is being reviewed and will appear once approved.");
+			} else {
+				toast.success("Post shared to your feed.");
+			}
 			setThoughts("");
 			if (onShareSuccess) onShareSuccess(data);
 			onClose();
@@ -84,28 +160,32 @@ export default function ShareModal({
 
 	const handleCopyLink = async () => {
 		try {
-			if (navigator.clipboard) {
-				await navigator.clipboard.writeText(shareUrl);
+			const copied = await copyTextToClipboard(shareUrl);
+			if (copied) {
+				toast.success("Post link copied to clipboard.");
+			} else {
+				notifyPlain(shareUrl);
 			}
-			toast.success("Post link copied to clipboard.");
 			onClose();
 		} catch (err) {
 			console.error("Clipboard copy error:", err);
-			toast(shareUrl);
+			notifyPlain(shareUrl);
 			onClose();
 		}
 	};
 
 	const handleSendViaDm = async () => {
 		try {
-			if (navigator.clipboard) {
-				await navigator.clipboard.writeText(shareUrl);
+			const copied = await copyTextToClipboard(shareUrl);
+			if (copied) {
+				toast.success("Post link copied. Ready to paste into Direct Message.");
+			} else {
+				notifyPlain(shareUrl);
 			}
-			toast.success("Post link copied. Ready to paste into Direct Message.");
 			onClose();
 		} catch (err) {
 			console.error("DM share error:", err);
-			toast(shareUrl);
+			notifyPlain(shareUrl);
 			onClose();
 		}
 	};
@@ -119,6 +199,11 @@ export default function ShareModal({
 			fullScreen={fullScreen}
 			aria-labelledby="share-modal-title"
 			data-testid="share-modal"
+			slotProps={{
+				paper: {
+					sx: fullScreen ? { borderRadius: "0px" } : undefined,
+				},
+			}}
 		>
 			<DialogTitle
 				id="share-modal-title"
@@ -141,10 +226,16 @@ export default function ShareModal({
 				</IconButton>
 			</DialogTitle>
 
+			<Divider />
+
 			<DialogContent>
 				<Stack spacing={2}>
 					<Typography variant="body2" color="text.secondary">
-						Repost to the community feed with a note, or copy a link to share elsewhere.
+						{canRepostToFeed
+							? "Repost to the community feed with a note, or copy a link to share elsewhere."
+							: (originalUnavailable
+								? "The original post is no longer available to repost, but you can still copy a link."
+								: "Only public posts can be reposted to the feed. You can still copy a link to share.")}
 					</Typography>
 
 					{/* User thoughts input */}
@@ -165,6 +256,7 @@ export default function ShareModal({
 							placeholder="Say something about this post..."
 							value={thoughts}
 							onChange={(e) => setThoughts(e.target.value)}
+							disabled={!canRepostToFeed}
 							variant="outlined"
 							aria-label="Write your thoughts on this post"
 							slotProps={{
@@ -188,25 +280,25 @@ export default function ShareModal({
 					>
 						<Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 1 }}>
 							<Avatar
-								src={post.authorPic}
-								alt={post.authorName || "Author"}
+								src={targetPost.authorPic}
+								alt={targetPost.authorName || "Author"}
 								sx={{ width: 32, height: 32, flexShrink: 0 }}
 							>
-								{!post.authorPic && (post.authorName?.charAt(0).toUpperCase() || "A")}
+								{!targetPost.authorPic && (targetPost.authorName?.charAt(0).toUpperCase() || "A")}
 							</Avatar>
 							<Box sx={{ minWidth: 0 }}>
 								<Typography variant="subtitle2" noWrap>
-									{post.authorName || "Club Member"}
+									{targetPost.authorName || "Club Member"}
 								</Typography>
 								<Typography variant="caption" color="text.secondary">
-									{post.category ? post.category : "Discussion"}
+									{categoryLabel}
 								</Typography>
 							</Box>
 						</Box>
 
-						{post.title && (
+						{targetPost.title && (
 							<Typography variant="subtitle1" sx={{ mb: 0.5, overflowWrap: "anywhere" }}>
-								{post.title}
+								{targetPost.title}
 							</Typography>
 						)}
 
@@ -225,7 +317,7 @@ export default function ShareModal({
 									whiteSpace: "pre-wrap",
 								}}
 							>
-								{post.content}
+								{targetPost.content}
 							</Typography>
 
 							{thumbnail && (
@@ -273,7 +365,13 @@ export default function ShareModal({
 				</Stack>
 			</DialogContent>
 
-			<DialogActions>
+			<Divider />
+
+			<DialogActions
+				sx={{
+					pb: fullScreen ? "calc(16px + env(safe-area-inset-bottom))" : undefined,
+				}}
+			>
 				<Button onClick={onClose} color="inherit">
 					Cancel
 				</Button>
@@ -281,7 +379,7 @@ export default function ShareModal({
 					variant="contained"
 					color="primary"
 					data-testid="share-to-feed-btn"
-					disabled={isSharing}
+					disabled={isSharing || !canRepostToFeed}
 					onClick={handleShareToFeed}
 				>
 					{isSharing ? <CircularProgress size={18} color="inherit" /> : "Share to Feed"}

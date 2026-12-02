@@ -76,5 +76,9 @@ export const mergePostData = (prev, incoming) => {
 			next.commentCount = countCommentsTotal(incoming.comments);
 		}
 	}
+	if (incoming.originalPostUnavailable) {
+		next.originalPost = null;
+		next.originalPostUnavailable = true;
+	}
 	return next;
 };

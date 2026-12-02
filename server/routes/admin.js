@@ -132,12 +132,55 @@ router.delete("/posts/:id", async (req, res) => {
 			return res.status(400).json({ message: "Invalid post ID format." });
 		}
 
+		const prevPost = typeof Post.findById === "function" ? await Promise.resolve(Post.findById(req.params.id)).catch(() => null) : null;
+		const wasAlreadyHidden = Boolean(prevPost && (prevPost.isFlagged || prevPost.status === "quarantined" || prevPost.status === "deleted"));
+
 		const deletedPost = await Post.findByIdAndUpdate(req.params.id, { status: "deleted" }, { new: true });
 		if (!deletedPost)
 			return res.status(404).json({ message: "Post not found" });
 
 		const ActivityFeed = require("../models/ActivityFeed");
 		await ActivityFeed.deleteOne({ type: "post", referenceId: deletedPost._id });
+
+		if (!wasAlreadyHidden && deletedPost.originalPostId && mongoose.isValidObjectId(deletedPost.originalPostId)) {
+			try {
+				let origQuery = Post.findById(deletedPost.originalPostId);
+				if (origQuery && typeof origQuery.lean === "function") origQuery = origQuery.lean();
+				const origBefore = await origQuery;
+				const prevShareCount = Math.max(0, Number(origBefore?.shareCount) || 0);
+				await Post.updateOne(
+					{ _id: deletedPost.originalPostId, shareCount: { $gt: 0 } },
+					{ $inc: { shareCount: -1 } }
+				);
+				if (ActivityFeed && typeof ActivityFeed.updateOne === "function") {
+					await ActivityFeed.updateOne(
+						{ type: "post", referenceId: deletedPost.originalPostId, shareCount: { $gt: 0 } },
+						{ $inc: { shareCount: -1 } }
+					);
+				}
+				if (req.io && origBefore) {
+					let refQuery = Post.findById(deletedPost.originalPostId);
+					if (refQuery && typeof refQuery.lean === "function") refQuery = refQuery.lean();
+					const refreshedOrig = await refQuery;
+					const nextShareCount = (typeof refreshedOrig?.shareCount === "number" && refreshedOrig.shareCount < prevShareCount)
+						? Math.max(0, refreshedOrig.shareCount)
+						: Math.max(0, prevShareCount - 1);
+					const origIdStr = String(origBefore._id);
+					const updatePayload = {
+						_id: origBefore._id,
+						postId: origIdStr,
+						referenceId: origIdStr,
+						shareCount: nextShareCount,
+					};
+					if (!origBefore.visibility || origBefore.visibility === "PUBLIC") {
+						req.io.emit("postUpdated", updatePayload);
+					} else if (origBefore.authorId) {
+						req.io.to([String(origBefore.authorId)]).emit("postUpdated", updatePayload);
+					}
+				}
+			} catch (_) { /* best-effort shareCount sync */ }
+		}
+
 		feedCache.invalidateFeed();
 
 		// Broadcast to everyone's browser to remove post
