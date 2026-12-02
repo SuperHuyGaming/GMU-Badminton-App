@@ -242,6 +242,25 @@ async function cardMenu(page, text, itemName) {
 	await c.getByRole("button", { name: "More options" }).click();
 	await page.getByRole("menuitem", { name: itemName }).click();
 }
+async function openSavedTab(page) {
+	const leftRailBtn = page.getByRole("button", { name: "Saved Posts" }).filter({ visible: true }).first();
+	if (await leftRailBtn.isVisible().catch(() => false)) {
+		await leftRailBtn.click();
+		return "left-rail";
+	}
+	const chip = page.getByTestId("trending-tags-strip").getByRole("button", { name: /^Saved$/ }).filter({ visible: true }).first();
+	await chip.click();
+	return "filter-chip";
+}
+async function exitSavedTab(page) {
+	const leftRailBtn = page.getByRole("button", { name: "Community Feed" }).filter({ visible: true }).first();
+	if (await leftRailBtn.isVisible().catch(() => false)) {
+		await leftRailBtn.click();
+		return;
+	}
+	const chip = page.getByTestId("trending-tags-strip").getByRole("button", { name: /^Saved$/ }).filter({ visible: true }).first();
+	await chip.click();
+}
 
 // ---------------- main ----------------
 (async () => {
@@ -636,6 +655,29 @@ async function cardMenu(page, text, itemName) {
 			return `toast 'Post saved' shown=${toast}; still saved after reload`;
 		});
 
+		await step("saved_state_isolated_and_privacy_endpoints", async () => {
+			const entry = await openSavedTab(A);
+			const emptySeen = await visible(A.getByTestId("saved-posts-empty-state"), 8000);
+			const p1Count = await card(A, P1).count();
+			await exitSavedTab(A);
+			await visible(card(A, P1), 8000);
+			if (!emptySeen || p1Count > 0) {
+				fail(`Alice's Saved tab leaked Bob's saved post: emptySeen=${emptySeen}, p1Count=${p1Count}`);
+			}
+
+			const aliceToken = await A.evaluate(() => localStorage.getItem("accessToken"));
+			const headers = { Authorization: `Bearer ${aliceToken}` };
+			const bmRes = await fetch(`${API}/api/forum/bookmarks/${ids.bob}`, { headers });
+			if (bmRes.status !== 403) fail(`GET /api/forum/bookmarks/${ids.bob} returned ${bmRes.status}, expected 403`);
+
+			const profRes = await fetch(`${API}/api/profile/${ids.bob}`, { headers });
+			const profBody = await profRes.json().catch(() => ({}));
+			if (profRes.status !== 200 || profBody.bookmarkedPosts !== undefined || profBody.savedPosts !== undefined) {
+				fail(`GET /api/profile/${ids.bob} exposed saved lists: status=${profRes.status}, hasBookmarked=${profBody.bookmarkedPosts !== undefined}, hasSaved=${profBody.savedPosts !== undefined}`);
+			}
+			return `Alice Saved (${entry}) empty; bookmarks/${ids.bob}=403; profile/${ids.bob} stripped saved lists`;
+		});
+
 		const P2 = T("Alice: need 2 for doubles tonight at the RAC");
 		await step("alice_creates_rsvp_post_2_slots", async () => {
 			await createPost(A, { content: P2, rsvpSlots: 2 });
@@ -705,6 +747,63 @@ async function cardMenu(page, text, itemName) {
 				fail(`Comment count did not stay 0 after reload: alice=${aliceReloadZero}, bob=${bobReloadZero}`);
 			}
 			return "deleting last comment dropped Alice's count to 0 live with no zombie resurrection and persisted after reload";
+		});
+
+		await step("bob_saved_single_post_order_and_immediate_unsave", async () => {
+			const p2Doc = await dbPost(P2);
+			if (!p2Doc?._id) fail("setup: P2 not found in DB");
+			const p2Id = String(p2Doc._id);
+
+			// 1. Save P2 from single-post page /post/:id and confirm it survives reload
+			await B.goto(`${WEB}/post/${p2Id}`);
+			if (!(await visible(card(B, P2), 15000))) fail(`P2 not rendered on /post/${p2Id}`);
+			await cardMenu(B, P2, /Save Post/);
+			await visible(B.getByText(/Post saved/), 6000);
+			await B.reload();
+			await visible(card(B, P2), 15000);
+			await card(B, P2).first().getByRole("button", { name: "More options" }).click();
+			const p2SavedOnSingle = await visible(B.getByRole("menuitem", { name: /Unsave Post/ }), 4000);
+			await B.keyboard.press("Escape");
+			if (!p2SavedOnSingle) fail("/post/:id did not retain Unsave Post after reload");
+
+			// 2. Unsave then re-save older P1 so P1 is more recently saved than newer P2
+			await gotoCommunity(B);
+			await cardMenu(B, P1, /Unsave Post/);
+			await visible(B.getByText(/Removed from Saved Posts/), 6000);
+			await cardMenu(B, P1, /Save Post/);
+			await visible(B.getByText(/Post saved/), 6000);
+
+			// 3. Open Saved tab -> P1 (saved later) must appear ABOVE P2 (created later)
+			await openSavedTab(B);
+			if (!(await visible(card(B, P1), 8000)) || !(await visible(card(B, P2), 8000))) {
+				fail("Bob's Saved tab did not display both P1 and P2");
+			}
+			const order = await B.evaluate(([t1, t2]) => {
+				const txt = document.body.innerText;
+				return { p1Idx: txt.indexOf(t1), p2Idx: txt.indexOf(t2) };
+			}, [P1, P2]);
+			if (order.p1Idx < 0 || order.p2Idx < 0 || !(order.p1Idx < order.p2Idx)) {
+				fail(`Saved tab did not order most-recently-saved first: ${JSON.stringify(order)}`);
+			}
+
+			// 4. Unsave P1 -> disappears immediately; unsave P2 -> empty state with no 'You're all caught up'
+			await cardMenu(B, P1, /Unsave Post/);
+			if (!(await gone(card(B, P1), 6000))) fail("Unsaved P1 did not disappear immediately from Saved tab");
+			await cardMenu(B, P2, /Unsave Post/);
+			if (!(await gone(card(B, P2), 6000))) fail("Unsaved P2 did not disappear immediately from Saved tab");
+			const emptySeen = await visible(B.getByTestId("saved-posts-empty-state"), 6000);
+			const caughtUpSeen = await B.getByText(/You're all caught up/i).isVisible().catch(() => false);
+			if (!emptySeen || caughtUpSeen) {
+				fail(`Saved empty state wrong after unsaving final item: emptySeen=${emptySeen}, caughtUpSeen=${caughtUpSeen}`);
+			}
+
+			// 5. Confirm empty Saved list persists after reload, then return to Latest
+			await gotoCommunity(B);
+			await openSavedTab(B);
+			const stillEmpty = await visible(B.getByTestId("saved-posts-empty-state"), 8000);
+			await gotoCommunity(B);
+			if (!stillEmpty) fail("Unsaved posts reappeared in Saved tab after reload");
+			return "saved from /post/:id; most-recently-saved order verified (P1 before P2); unsave removed immediately & empty state clean";
 		});
 
 		const P1e = T("EDITED by Alice: doubles at 7pm, court 3");
@@ -900,6 +999,15 @@ async function cardMenu(page, text, itemName) {
 			}
 			return "friends-only post visible to Bob right after becoming friends";
 		});
+		await step("bob_saves_friends_only_post_before_only_me", async () => {
+			await cardMenu(B, PF, /Save Post/);
+			await visible(B.getByText(/Post saved/), 6000);
+			await openSavedTab(B);
+			const inSaved = await visible(card(B, PF), 8000);
+			await gotoCommunity(B);
+			if (!inSaved) fail("Bob's Saved tab did not show saved FRIENDS_ONLY post PF while friends");
+			return "Bob saved PF and saw it in Saved tab";
+		});
 		await step("friends_only_post_switched_to_only_me_removed_live_from_friend", async () => {
 			await gotoCommunity(A);
 			await cardMenu(A, PF, /Edit Post/);
@@ -913,6 +1021,23 @@ async function cardMenu(page, text, itemName) {
 			const afterReload = await card(B, PF).count();
 			if (afterReload) fail("PF reappeared on Bob's feed after reload");
 			return "switching FRIENDS_ONLY -> ONLY_ME removed post from friend Bob's feed live and after reload";
+		});
+		await step("saved_post_hidden_after_switched_to_only_me", async () => {
+			await openSavedTab(B);
+			await sleep(800);
+			const pfInSavedUi = await card(B, PF).count();
+			await gotoCommunity(B);
+			if (pfInSavedUi > 0) fail("PF still appeared in Bob's Saved tab UI after Alice switched it to ONLY_ME");
+
+			const bobToken = await B.evaluate(() => localStorage.getItem("accessToken"));
+			const headers = { Authorization: `Bearer ${bobToken}` };
+			const feedSavedText = await (await fetch(`${API}/api/feed?tab=saved`, { headers })).text();
+			const forumSavedText = await (await fetch(`${API}/api/forum/saved`, { headers })).text();
+			const bookmarksText = await (await fetch(`${API}/api/forum/bookmarks/${ids.bob}`, { headers })).text();
+			if (feedSavedText.includes(PF) || forumSavedText.includes(PF) || bookmarksText.includes(PF)) {
+				fail(`ONLY_ME post PF leaked in Bob's saved APIs: feed=${feedSavedText.includes(PF)}, forumSaved=${forumSavedText.includes(PF)}, bookmarks=${bookmarksText.includes(PF)}`);
+			}
+			return "PF hidden from Bob's Saved UI, /api/feed?tab=saved, /api/forum/saved, and /api/forum/bookmarks/:bobId";
 		});
 		const PC = T("Alice singles challenge at RAC court 1");
 		await step("challenge_match_post_created_and_accepted_live", async () => {
@@ -980,6 +1105,18 @@ async function cardMenu(page, text, itemName) {
 				fail(`ONLY_ME post was mutated by Bob: ${postSummary(afterDoc)}`);
 			}
 			return `react=${reactRes.status}, like=${likeRes.status}, content not leaked, reactions=0`;
+		});
+		await step("private_only_me_post_bookmark_rejected_for_other_user", async () => {
+			const pmDoc = await dbPost(PM);
+			if (!pmDoc?._id) fail("setup: PM not found in DB");
+			const pmId = String(pmDoc._id);
+			const bobToken = await B.evaluate(() => localStorage.getItem("accessToken"));
+			const headers = { Authorization: `Bearer ${bobToken}` };
+			const saveRes = await fetch(`${API}/api/forum/${pmId}/bookmark`, { method: "PUT", headers });
+			if (saveRes.status !== 404) fail(`PUT /api/forum/${pmId}/bookmark on ONLY_ME returned ${saveRes.status}, expected 404`);
+			const savedText = await (await fetch(`${API}/api/forum/saved`, { headers })).text();
+			if (savedText.includes(PM)) fail("ONLY_ME post PM leaked in Bob's /api/forum/saved after rejected bookmark");
+			return `bookmark on ONLY_ME refused (${saveRes.status}); PM absent from /api/forum/saved`;
 		});
 		await step("private_only_me_post_comment_reply_report_rejected_for_other_user", async () => {
 			const pmDoc = await dbPost(PM);
@@ -1131,6 +1268,20 @@ async function cardMenu(page, text, itemName) {
 			return "quote card rendered, Alice saw '1 share' live + notification, and both persisted after reload";
 		});
 
+		await step("bob_saves_repost_visible_in_saved_tab", async () => {
+			await cardMenu(B, QS, /Save Post/);
+			await visible(B.getByText(/Post saved/), 6000);
+			await openSavedTab(B);
+			const savedRepost = card(B, QS).first();
+			const repostVisible = await visible(savedRepost, 8000);
+			const quoteVisible = repostVisible && await visible(savedRepost.getByTestId("post-quote-card").getByText(PS), 6000);
+			await gotoCommunity(B);
+			if (!repostVisible || !quoteVisible) {
+				fail(`Saved repost check failed: repostVisible=${repostVisible}, quoteVisible=${quoteVisible}`);
+			}
+			return "Bob saved repost QS and saw both QS and quoted PS in Saved tab";
+		});
+
 		await step("repost_privacy_private_refused_and_original_switched_to_only_me", async () => {
 			const pmDoc = await dbPost(PM);
 			const psDoc = await dbPost(PS);
@@ -1195,6 +1346,21 @@ async function cardMenu(page, text, itemName) {
 			return `private repost refused (bob=${bobPrivRes.status}, alice=${alicePrivRes.status}); PS stripped from Bob's repost live, after reload, and on API`;
 		});
 
+		await step("saved_repost_hides_privatized_original_across_saved_apis", async () => {
+			const bobToken = await B.evaluate(() => localStorage.getItem("accessToken"));
+			const headers = { Authorization: `Bearer ${bobToken}` };
+			const feedSavedText = await (await fetch(`${API}/api/feed?tab=saved`, { headers })).text();
+			const forumSavedText = await (await fetch(`${API}/api/forum/saved`, { headers })).text();
+			const bookmarksText = await (await fetch(`${API}/api/forum/bookmarks/${ids.bob}`, { headers })).text();
+			if (feedSavedText.includes(PS) || forumSavedText.includes(PS) || bookmarksText.includes(PS)) {
+				fail(`Saved repost leaked ONLY_ME original PS: feed=${feedSavedText.includes(PS)}, forumSaved=${forumSavedText.includes(PS)}, bookmarks=${bookmarksText.includes(PS)}`);
+			}
+			if (!feedSavedText.includes(QS) || !forumSavedText.includes(QS) || !bookmarksText.includes(QS)) {
+				fail(`Saved repost QS missing from saved APIs: feed=${feedSavedText.includes(QS)}, forumSaved=${forumSavedText.includes(QS)}, bookmarks=${bookmarksText.includes(QS)}`);
+			}
+			return "saved repost QS retained across saved APIs with ONLY_ME original PS stripped";
+		});
+
 		await step("delete_repost_decrements_share_count", async () => {
 			await cardMenu(B, QS, /Delete Post/);
 			await B.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
@@ -1215,6 +1381,18 @@ async function cardMenu(page, text, itemName) {
 				fail(`Share count not 0 after delete: ui=${aliceShareAfterReload}, post=${psDoc?.shareCount}, feed=${feedRow?.shareCount}`);
 			}
 			return "repost deleted; PS shareCount dropped to 0 live, after reload, and in posts + activityfeeds";
+		});
+
+		await step("deleted_saved_post_absent_from_saved_apis", async () => {
+			const bobToken = await B.evaluate(() => localStorage.getItem("accessToken"));
+			const headers = { Authorization: `Bearer ${bobToken}` };
+			const feedSavedText = await (await fetch(`${API}/api/feed?tab=saved`, { headers })).text();
+			const forumSavedText = await (await fetch(`${API}/api/forum/saved`, { headers })).text();
+			const bookmarksText = await (await fetch(`${API}/api/forum/bookmarks/${ids.bob}`, { headers })).text();
+			if (feedSavedText.includes(QS) || forumSavedText.includes(QS) || bookmarksText.includes(QS)) {
+				fail(`Deleted repost QS still appeared in saved APIs: feed=${feedSavedText.includes(QS)}, forumSaved=${forumSavedText.includes(QS)}, bookmarks=${bookmarksText.includes(QS)}`);
+			}
+			return "deleted saved repost QS absent from /api/feed?tab=saved, /api/forum/saved, and /api/forum/bookmarks/:bobId";
 		});
 
 		// ===== Messages =====
@@ -1488,6 +1666,22 @@ async function cardMenu(page, text, itemName) {
 			const nameHeading = A.getByText("Bot Alice", { exact: false });
 			if (!(await visible(nameHeading, 15000))) fail("Alice's name not rendered on /profile");
 			return "Alice's profile rendered cleanly";
+		});
+		await step("alice_saves_post_from_profile_page", async () => {
+			if (!(await visible(card(A, PM), 8000))) fail("Alice's Only-Me post not visible on /profile");
+			await cardMenu(A, PM, /Save Post/);
+			await visible(A.getByText(/Post saved/), 6000);
+			await card(A, PM).first().getByRole("button", { name: "More options" }).click();
+			const unsaveNow = await visible(A.getByRole("menuitem", { name: /Unsave Post/ }), 4000);
+			await A.keyboard.press("Escape");
+			if (!unsaveNow) fail("Saving post on /profile did not flip menu label to 'Unsave Post'");
+			await A.reload();
+			await visible(card(A, PM), 15000);
+			await card(A, PM).first().getByRole("button", { name: "More options" }).click();
+			const unsaveAfterReload = await visible(A.getByRole("menuitem", { name: /Unsave Post/ }), 4000);
+			await A.keyboard.press("Escape");
+			if (!unsaveAfterReload) fail("Saved state on /profile did not persist after reload");
+			return "saving from /profile flipped menu to 'Unsave Post' immediately and persisted after reload";
 		});
 		await step("alice_deletes_post_on_own_profile_removed_immediately", async () => {
 			if (!(await visible(card(A, PM), 8000))) fail("Alice's Only-Me post not visible on /profile");

@@ -9,6 +9,7 @@ const Post = require('../models/Post');
 const User = require('../models/User');
 const ActivityFeed = require('../models/ActivityFeed');
 const Notification = require('../models/Notification');
+const { installPostStore } = require('./helpers/inMemoryPostStore');
 
 jest.mock('../models/Post');
 jest.mock('../models/User');
@@ -636,7 +637,8 @@ describe('Adversarial Stress Test: J4, J5, J6, J8 Backend Implementation', () =>
 				savedPosts: [],
 				save: jest.fn().mockResolvedValue(true),
 			};
-			User.findById.mockResolvedValue(mockUser);
+			installPostStore(User, mockUser);
+			Post.findById.mockResolvedValue({ _id: targetPostId, authorId, visibility: 'PUBLIC', status: 'active', isFlagged: false });
 
 			// 1. First save call
 			const resSave = await request(app)
@@ -668,7 +670,8 @@ describe('Adversarial Stress Test: J4, J5, J6, J8 Backend Implementation', () =>
 				savedPosts: [],
 				save: jest.fn().mockResolvedValue(true),
 			};
-			User.findById.mockResolvedValue(mockUser);
+			installPostStore(User, mockUser);
+			Post.findById.mockResolvedValue({ _id: targetPostId, authorId, visibility: 'PUBLIC', status: 'active', isFlagged: false });
 
 			const resPut = await request(app)
 				.put(`/api/forum/${targetPostId}/save`)

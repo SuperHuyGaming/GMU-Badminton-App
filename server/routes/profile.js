@@ -72,10 +72,13 @@ router.get("/:id", authMiddleware, async (req, res) => {
 		if (req.params.id === 'undefined' || req.params.id === 'null' || !req.params.id.match(/^[0-9a-fA-F]{24}$/)) {
 			return res.status(404).json({ message: "User not found" });
 		}
-		// Exclude password, email, and pushSubscriptions to protect user privacy
-		const user = await User.findById(req.params.id).select("-password -email -pushSubscriptions");
+		// Exclude password, email, pushSubscriptions, and private saved-post lists
+		const user = await User.findById(req.params.id).select("-password -email -pushSubscriptions -bookmarkedPosts -savedPosts");
 		if (!user) return res.status(404).json({ message: "User not found" });
-		res.json(user);
+		const safeUser = typeof user.toObject === "function" ? user.toObject() : { ...user };
+		delete safeUser.bookmarkedPosts;
+		delete safeUser.savedPosts;
+		res.json(safeUser);
 	} catch (err) {
 		res.status(500).json({ message: "Server error fetching profile" });
 	}
@@ -198,6 +201,8 @@ router.put("/", authMiddleware, profileLimiter, async (req, res) => {
 			delete publicUser.password;
 			delete publicUser.pushSubscriptions;
 			delete publicUser.email;
+			delete publicUser.bookmarkedPosts;
+			delete publicUser.savedPosts;
 			io.emit("profileUpdated", publicUser);
 		}
 

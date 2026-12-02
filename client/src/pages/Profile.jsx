@@ -34,6 +34,7 @@ export default function Profile() {
 	const [friendStatus, setFriendStatus] = useState("none");
 
 	const [userPosts, setUserPosts] = useState([]);
+	const [bookmarkedPosts, setBookmarkedPosts] = useState(new Set());
 
 	const [cropModalOpen, setCropModalOpen] = useState(false);
 	const [cropImageSrc, setCropImageSrc] = useState(null);
@@ -68,6 +69,17 @@ export default function Profile() {
 		},
 		retry: false,
 		enabled: Boolean(targetUserId)
+	});
+
+	const { data: ownProfileQueryData } = useQuery({
+		queryKey: ['profile', 'self', currentUserId],
+		queryFn: async () => {
+			const res = await apiFetch(`/api/profile`);
+			if (!res || !res.ok) return null;
+			return res.json();
+		},
+		retry: false,
+		enabled: Boolean(currentUserId && !isOwnProfile)
 	});
 
 	const { data: postsQueryData, isLoading: isLoadingPosts } = useQuery({
@@ -106,6 +118,18 @@ export default function Profile() {
 			setNotFound(true);
 		}
 	}, [profileQueryData, isOwnProfile, isProfileError]);
+
+	useEffect(() => {
+		const viewerProfile = isOwnProfile ? profileQueryData : ownProfileQueryData;
+		if (!viewerProfile) return;
+		const ids = [
+			...(Array.isArray(viewerProfile.bookmarkedPosts) ? viewerProfile.bookmarkedPosts : []),
+			...(Array.isArray(viewerProfile.savedPosts) ? viewerProfile.savedPosts : []),
+		]
+			.map((entry) => (entry && typeof entry === "object" && entry._id ? String(entry._id) : (entry ? String(entry) : "")))
+			.filter(Boolean);
+		setBookmarkedPosts(new Set(ids));
+	}, [isOwnProfile, profileQueryData, ownProfileQueryData]);
 
 	useEffect(() => {
 		setUserPosts([]);
@@ -484,6 +508,16 @@ export default function Profile() {
 									<PostCard
 										post={post}
 										currentUser={user}
+										isBookmarked={bookmarkedPosts.has(String(post._id))}
+										onBookmarkToggle={(saved) =>
+											setBookmarkedPosts((prev) => {
+												const next = new Set(prev);
+												const pid = String(post._id);
+												if (saved) next.add(pid);
+												else next.delete(pid);
+												return next;
+											})
+										}
 										onDelete={(deletedId) =>
 											setUserPosts((prev) => prev.filter((p) => String(p._id) !== String(deletedId)))
 										}

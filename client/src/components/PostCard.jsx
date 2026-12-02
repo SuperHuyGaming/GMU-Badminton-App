@@ -172,7 +172,14 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 	const leaveTimer = useRef(null);
 	const reactionBoxRef = useRef(null);
 	const isReactingRef = useRef(false);
+	const isBookmarkingRef = useRef(false);
 	const reactionVersionRef = useRef(0);
+	const [localBookmarkOverride, setLocalBookmarkOverride] = useState(null);
+	const effectiveIsBookmarked = isBookmarked !== undefined
+		? isBookmarked
+		: (localBookmarkOverride && localBookmarkOverride.postId === post?._id
+			? localBookmarkOverride.value
+			: Boolean(post?.isBookmarked));
 
 	const [isCommentModalOpen, setIsCommentModalOpen] = useState(false);
 	const [isCommentsLoading, setIsCommentsLoading] = useState(false);
@@ -861,16 +868,22 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 			toast.error("Log in to save posts.");
 			return;
 		}
+		if (isBookmarkingRef.current) return;
+		isBookmarkingRef.current = true;
 		try {
 			const res = await apiFetch(`/api/forum/${localPost._id}/bookmark`, {
 				method: "PUT",
 			});
 			await ensureOk(res, "Couldn't update saved posts. Please try again.");
 			const data = await res.json();
-			if (onBookmarkToggle) onBookmarkToggle(data.isBookmarked);
-			toast.success(data.isBookmarked ? "Post saved. Find it under Saved Posts." : "Removed from Saved Posts.");
+			const nextSaved = Boolean(data.isBookmarked);
+			setLocalBookmarkOverride({ postId: localPost._id, value: nextSaved });
+			if (onBookmarkToggle) onBookmarkToggle(nextSaved);
+			toast.success(nextSaved ? "Post saved. Find it under Saved Posts." : "Removed from Saved Posts.");
 		} catch (err) {
 			toast.error(errorMessage(err, "Couldn't update saved posts. Please try again."));
+		} finally {
+			isBookmarkingRef.current = false;
 		}
 	};
 
@@ -1266,7 +1279,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 										}}
 										
 									>
-										<ListItemIcon><BookmarkBorderIcon fontSize="small" /></ListItemIcon>{isBookmarked ? "Unsave Post" : "Save Post"}
+										<ListItemIcon><BookmarkBorderIcon fontSize="small" /></ListItemIcon>{effectiveIsBookmarked ? "Unsave Post" : "Save Post"}
 									</MenuItem>
 								)}
 								<MenuItem

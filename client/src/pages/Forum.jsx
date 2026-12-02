@@ -59,6 +59,15 @@ const DEFAULT_TRENDING_TAGS = [
 	{ tag: "Matchmaking" }
 ];
 
+const getCanonicalPostId = (item) => {
+	if (!item) return "";
+	const ref = item.referenceId && typeof item.referenceId === "object"
+		? item.referenceId._id
+		: item.referenceId;
+	const id = ref || item.postId || item._id;
+	return id != null ? String(id) : "";
+};
+
 const matchesCategory = (item, cat) => {
 	if (!cat || cat === "all") return true;
 	const itemCat = item.category || (item.type === "match" ? "match_result" : "general");
@@ -94,6 +103,8 @@ export default function Forum() {
 	const urlSearch = searchParams.get("search") || searchParams.get("q") || "";
 
 	const [tab, setTab] = useState("latest");
+	const tabRef = useRef(tab);
+	useEffect(() => { tabRef.current = tab; }, [tab]);
 	const tabsCacheRef = useRef({});
 	const [feedDensity] = useState(() => {
 		return typeof window !== 'undefined' ? (localStorage.getItem("mbc_feed_density") || "comfortable") : "comfortable";
@@ -304,7 +315,7 @@ export default function Forum() {
 	// Deep-link scroll, fetch, and highlight handler
 	useEffect(() => {
 		const targetId = deepLinkTargetId;
-		if (!targetId) return;
+		if (!targetId || tab === "saved") return;
 
 		// If post not present in active feed, fetch directly (once) and prepend
 		const exists = feedRef.current.some(p => String(p._id) === targetId || String(p.referenceId) === targetId);
@@ -321,8 +332,16 @@ export default function Forum() {
 				apiFetch(`/api/forum/${targetId}`)
 					.then(res => (res && res.ok ? res.json() : null))
 					.then(singlePost => {
+						if (tabRef.current === "saved") return;
 						if (singlePost && singlePost._id) {
 							deepLinkCacheRef.current.set(targetId, singlePost);
+							if (singlePost.isBookmarked) {
+								setBookmarkedPosts(prev => {
+									const next = new Set(prev);
+									next.add(String(singlePost._id));
+									return next;
+								});
+							}
 							prependPost(singlePost);
 						} else {
 							deepLinkCacheRef.current.set(targetId, null);
@@ -330,6 +349,7 @@ export default function Forum() {
 						}
 					})
 					.catch(err => {
+						if (tabRef.current === "saved") return;
 						console.error("Error fetching deep-linked post:", err);
 						deepLinkCacheRef.current.set(targetId, null);
 						setMissingPostId(targetId);
@@ -350,7 +370,7 @@ export default function Forum() {
 		}, 350);
 
 		return () => clearTimeout(timer);
-	}, [deepLinkTargetId, feed.length, isLoading]);
+	}, [deepLinkTargetId, feed.length, isLoading, tab]);
 
 	const [isModalOpen, setIsModalOpen] = useState(false);
 	const [isModQueueOpen, setIsModQueueOpen] = useState(false);
@@ -625,7 +645,15 @@ export default function Forum() {
 				cursorRef.current = nextCursor;
 				setHasMore(moreAvailable);
 				setFeedError(null);
-				if (Array.isArray(data.bookmarkedPosts)) setBookmarkedPosts(new Set(data.bookmarkedPosts));
+				if (Array.isArray(data.bookmarkedPosts) || Array.isArray(data.savedPosts)) {
+					const mergedIds = [
+						...(Array.isArray(data.bookmarkedPosts) ? data.bookmarkedPosts : []),
+						...(Array.isArray(data.savedPosts) ? data.savedPosts : []),
+					]
+						.map((id) => (id && typeof id === "object" && id._id ? String(id._id) : (id ? String(id) : "")))
+						.filter(Boolean);
+					setBookmarkedPosts(new Set(mergedIds));
+				}
 
 				if (isFirstPage) {
 					setFeed(pageItems);
@@ -670,7 +698,7 @@ export default function Forum() {
 	const displayedFeed = useMemo(() => {
 		return feed.filter(item => {
 			if (tab === "saved") {
-				const targetId = item.referenceId || item._id;
+				const targetId = getCanonicalPostId(item);
 				if (!bookmarkedPosts.has(targetId)) return false;
 			}
 			if (!matchesCategory(item, selectedCategory)) return false;
@@ -708,10 +736,22 @@ export default function Forum() {
 		});
 	}, [feed, searchInput, selectedCategory, tab, bookmarkedPosts]);
 
+	// When every loaded item on Saved Posts is unsaved while more pages exist on the server,
+	// immediately request the next page instead of stranding the user on an empty state.
+	const shouldRefillSavedPage = tab === "saved" && hasMore && !isLoading && !isFetchingMore && !feedError && displayedFeed.length === 0;
+	useEffect(() => {
+		if (!shouldRefillSavedPage) return undefined;
+		const timer = setTimeout(() => {
+			setPage((prevPage) => prevPage + 1);
+		}, 0);
+		return () => clearTimeout(timer);
+	}, [shouldRefillSavedPage]);
+
 	// Listen for real-time updates
 	useEffect(() => {
 		const handleNewPost = (post) => {
 			if (!post || !post._id) return;
+			if (tabRef.current === "saved") return;
 			if (!matchesCategory(post, selectedCategoryRef.current)) return;
 			const alreadyInFeed = feedRef.current.some(p => p._id === post._id || p.referenceId === post._id);
 			if (alreadyInFeed) return;
@@ -799,6 +839,24 @@ export default function Forum() {
 			});
 		};
 
+		const handleFriendRemoved = ({ friendId } = {}) => {
+			if (!friendId) return;
+			const fid = String(friendId);
+			const stripFriendsOnly = (list) => list.filter((item) => {
+				if (!item) return false;
+				const vis = item.visibility || item.post?.visibility || "PUBLIC";
+				return !(vis === "FRIENDS_ONLY" && String(item.authorId || "") === fid);
+			});
+			setFeed(stripFriendsOnly);
+			setNewPostsQueue(stripFriendsOnly);
+			Object.keys(tabsCacheRef.current).forEach((key) => {
+				const entry = tabsCacheRef.current[key];
+				if (entry && Array.isArray(entry.feed)) {
+					tabsCacheRef.current[key] = { ...entry, feed: stripFriendsOnly(entry.feed) };
+				}
+			});
+		};
+
 		socket.on("postCreated", handleNewPost);
 		socket.on("matchConfirmed", handleNewPost);
 		socket.on("postUpdated", handlePostUpdated); // For likes/comments
@@ -806,6 +864,7 @@ export default function Forum() {
 		socket.on("rallyRsvpUpdated", handleRallyRsvpUpdated);
 		// Server emits postDeleted (id) on delete, moderation removal, or when a post goes private.
 		socket.on("postDeleted", removePostFromFeed);
+		socket.on("friendRemoved", handleFriendRemoved);
 
 		return () => {
 			socket.off("postCreated", handleNewPost);
@@ -814,6 +873,7 @@ export default function Forum() {
 			socket.off("reactionUpdated", handleReactionUpdated);
 			socket.off("rallyRsvpUpdated", handleRallyRsvpUpdated);
 			socket.off("postDeleted", removePostFromFeed);
+			socket.off("friendRemoved", handleFriendRemoved);
 		};
 	}, [removePostFromFeed]);
 
@@ -908,6 +968,10 @@ export default function Forum() {
 				return;
 			}
 			toast.success("Post created successfully!");
+			if (tabRef.current === "saved") {
+				handleTabChange("latest");
+				return;
+			}
 			// Keep the audience the author picked even if the response leaves it out.
 			const createdPost = {
 				...data,
@@ -1105,7 +1169,17 @@ export default function Forum() {
 						<Button
 							fullWidth
 							startIcon={<BookmarkBorderIcon color="secondary" />}
-							onClick={() => handleTabChange('saved')}
+							onClick={() => {
+								const hadFilters = selectedCategory !== 'all' || Boolean(selectedTag);
+								setSelectedCategory('all');
+								setSelectedTag('');
+								if (tab !== 'saved') {
+									handleTabChange('saved');
+								} else if (hadFilters) {
+									resetFeedAndPagination();
+								}
+								window.scrollTo({ top: 0, behavior: 'smooth' });
+							}}
 							sx={{
 								justifyContent: 'flex-start',
 								borderRadius: 2,
@@ -1232,7 +1306,7 @@ export default function Forum() {
 				)}
 
 				{/* DEEP-LINKED POST NOT FOUND (deleted, private, or bad link) */}
-				{isDeepLinkedPostMissing && (
+				{isDeepLinkedPostMissing && tab !== 'saved' && (
 					<Box
 						data-testid="missing-post-banner"
 						role="alert"
@@ -1462,7 +1536,7 @@ export default function Forum() {
 				)}
 
 				{/* FEED */}
-				{isLoading ? (
+				{(isLoading || (tab === 'saved' && displayedFeed.length === 0 && (isFetchingMore || (hasMore && !feedError)))) ? (
 					[1, 2, 3, 4].map(n => (
 						<Paper key={n} elevation={0} sx={{ p: 3, borderRadius: 4, border: "1px solid", borderColor: "divider", mb: 2, width: '100%' }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
@@ -1489,38 +1563,7 @@ export default function Forum() {
 					</Box>
 				) : displayedFeed.length === 0 ? (
 					<Box sx={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', p: 4, gap: 1 }}>
-						{tab === 'saved' ? (
-							<Box
-								data-testid="saved-posts-empty-state"
-								sx={{
-									width: '100%',
-									display: 'flex',
-									flexDirection: 'column',
-									alignItems: 'center',
-									justifyContent: 'center',
-									py: 6,
-									px: 3,
-									textAlign: 'center',
-									gap: 1
-								}}
-							>
-								<BookmarkBorderIcon sx={{ fontSize: 40, color: 'text.disabled', mb: 1 }} aria-hidden="true" />
-								<Typography variant="h6" fontWeight="bold" color="text.primary">
-									No Saved Posts
-								</Typography>
-								<Typography variant="body2" color="text.secondary" sx={{ maxWidth: 360, mb: 2 }}>
-									Save interesting discussions to read or revisit them later.
-								</Typography>
-								<Button 
-									variant="outlined" 
-									size="small" 
-									onClick={() => handleTabChange('latest')}
-									sx={{ borderRadius: 2.5, fontWeight: 'bold', textTransform: 'none' }}
-								>
-									Explore Latest Posts
-								</Button>
-							</Box>
-						) : urlSearch ? (
+						{urlSearch ? (
 							<>
 								<Typography color="text.primary">No posts match &quot;{urlSearch}&quot;.</Typography>
 								<Button 
@@ -1559,6 +1602,37 @@ export default function Forum() {
 									Clear Tag
 								</Button>
 							</>
+						) : tab === 'saved' ? (
+							<Box
+								data-testid="saved-posts-empty-state"
+								sx={{
+									width: '100%',
+									display: 'flex',
+									flexDirection: 'column',
+									alignItems: 'center',
+									justifyContent: 'center',
+									py: 6,
+									px: 3,
+									textAlign: 'center',
+									gap: 1
+								}}
+							>
+								<BookmarkBorderIcon sx={{ fontSize: 40, color: 'text.disabled', mb: 1 }} aria-hidden="true" />
+								<Typography variant="h6" fontWeight="bold" color="text.primary">
+									No Saved Posts
+								</Typography>
+								<Typography variant="body2" color="text.secondary" sx={{ maxWidth: 360, mb: 2 }}>
+									Save interesting discussions to read or revisit them later.
+								</Typography>
+								<Button 
+									variant="outlined" 
+									size="small" 
+									onClick={() => handleTabChange('latest')}
+									sx={{ borderRadius: 2.5, fontWeight: 'bold', textTransform: 'none' }}
+								>
+									Explore Latest Posts
+								</Button>
+							</Box>
 						) : (
 							<Typography color="text.primary">No activity found.</Typography>
 						)}
@@ -1688,6 +1762,7 @@ export default function Forum() {
 									? item.comments.reduce((acc, c) => acc + (c && (c._id || c.text || c.content) ? 1 + (c.replies?.length || 0) : 0), 0)
 									: 0), 
 						};
+						const canonicalId = getCanonicalPostId(item);
 						return (
 							<Box key={item._id || item.referenceId || idx} sx={{ width: '100%' }}>
 								<PostCard 
@@ -1695,14 +1770,25 @@ export default function Forum() {
 									compact={feedDensity === "compact"} 
 									currentUser={currentUser} 
 									isAuthorOnline={onlineUserIds.has(String(mockPost.authorId))} 
-									isBookmarked={bookmarkedPosts.has(item.referenceId || item._id)} 
-									onBookmarkToggle={(isBookmarked) => setBookmarkedPosts(prev => { 
-										const n = new Set(prev); 
-										const targetId = item.referenceId || item._id; 
-										if (isBookmarked) n.add(targetId); 
-										else n.delete(targetId); 
-										return n; 
-									})} 
+									isBookmarked={bookmarkedPosts.has(canonicalId)} 
+									onBookmarkToggle={(isBookmarked) => {
+										setBookmarkedPosts(prev => { 
+											const n = new Set(prev); 
+											if (isBookmarked) n.add(canonicalId); 
+											else n.delete(canonicalId); 
+											return n; 
+										});
+										if (tab === 'saved' && !isBookmarked) {
+											const dropUnsaved = (list) => list.filter((it) => getCanonicalPostId(it) !== canonicalId);
+											setFeed(dropUnsaved);
+											if (tabsCacheRef.current.saved?.feed) {
+												tabsCacheRef.current.saved = {
+													...tabsCacheRef.current.saved,
+													feed: dropUnsaved(tabsCacheRef.current.saved.feed),
+												};
+											}
+										}
+									}} 
 									// PostCard calls this only after the server confirmed the delete.
 									onDelete={(deletedId) => removePostFromFeed(deletedId || mockPost._id)}
 								/>
@@ -1722,7 +1808,7 @@ export default function Forum() {
 						</Button>
 					</Box>
 				)}
-                {!isFetchingMore && !feedError && !hasMore && feed.length > 0 && (
+                {!isFetchingMore && !feedError && !hasMore && displayedFeed.length > 0 && (
                     <Typography variant="body2" color="text.primary" sx={{ fontWeight: 'bold' }}>
                         You're all caught up
                     </Typography>
