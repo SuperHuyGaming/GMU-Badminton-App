@@ -2773,11 +2773,6 @@ const ALLOWED_EMOJIS = [
 	"🔥", "💯", "👏", "😡", "🎉"
 ];
 
-const ALLOWED_REACTION_TYPES = new Set([
-	...Object.values(BADMINTON_REACTIONS_MAP).map((r) => r.reactionType),
-	"custom",
-]);
-
 const handleReactionRoute = async (req, res) => {
 	try {
 		const targetPostId = req.params.postId || req.params.id;
