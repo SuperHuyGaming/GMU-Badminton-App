@@ -268,15 +268,14 @@ describe("Milestone 3 Challenger 2: J10 Inline Mentions & J11 Viewport Prefetch 
 			expect(onMentionClick).toHaveBeenCalledTimes(3);
 		});
 
-		it("demonstrates 2-word greedy mention matching behavior without delimiter", () => {
-			// When a single-name mention is followed immediately by a space and another word without punctuation,
-			// the 2-word regex greedy match combines both words into the mention token
+		it("does not greedily swallow trailing lowercase words into a mention chip", () => {
 			render(
 				<div>
 					{renderContentWithMentions("Thanks @Bob for the match")}
 				</div>
 			);
-			expect(screen.getByTestId("mention-chip-bob-for")).toBeInTheDocument();
+			expect(screen.getByTestId("mention-chip-bob")).toBeInTheDocument();
+			expect(screen.queryByTestId("mention-chip-bob-for")).not.toBeInTheDocument();
 		});
 
 		it("supports profile navigation with userMap as both Map and Object", () => {

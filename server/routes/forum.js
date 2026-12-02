@@ -140,6 +140,26 @@ const postLimiter = rateLimit({
 	},
 });
 
+const commentLimiter = rateLimit({
+	windowMs: 15 * 60 * 1000,
+	max: 60,
+	skip: (req) => req.method === "OPTIONS",
+	message: {
+		message: "You are commenting too fast. Please wait a moment.",
+	},
+});
+
+const MAX_COMMENT_LENGTH = 2000;
+
+const sanitizePlainText = (value) => {
+	if (typeof value !== "string") return "";
+	return value
+		.replace(/<\s*(script|style)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
+		.replace(/<\s*(script|style)\b[\s\S]*$/gi, "")
+		.replace(/<\/?[a-zA-Z][^>]*>/g, "")
+		.trim();
+};
+
 
 // 2. THE UPGRADED AI SPAM ENGINE
 const checkSpam = async (text) => {
@@ -147,7 +167,8 @@ const checkSpam = async (text) => {
 	return result.isFlagged;
 };
 
-const hydrateWithPictures = async (data) => {
+const hydrateWithPictures = async (data, options = {}) => {
+	const { includeReports = false, includeFlaggedComments = false } = options;
 	const posts = Array.isArray(data) ? data : (data ? [data] : []);
 	const userIds = new Set();
 	
@@ -262,8 +283,15 @@ const hydrateWithPictures = async (data) => {
 		}
 
 		if (Array.isArray(post.comments)) {
-			post.comments.forEach((comment) => {
-				if (!comment) return;
+			const visibleComments = includeFlaggedComments
+				? post.comments
+				: post.comments.filter((c) => c && !c.isFlagged);
+			post.comments = visibleComments.map((rawComment) => {
+				if (!rawComment) return rawComment;
+				const comment = { ...rawComment };
+				if (!includeReports) {
+					delete comment.reports;
+				}
 				comment.authorPic =
 					userMap[comment.authorId?.toString()]?.profilePic || "";
 				comment.authorRole = userMap[comment.authorId?.toString()]?.role || "user";
@@ -281,8 +309,15 @@ const hydrateWithPictures = async (data) => {
 				}
 
 				if (Array.isArray(comment.replies)) {
-					comment.replies.forEach((reply) => {
-						if (!reply) return;
+					const visibleReplies = includeFlaggedComments
+						? comment.replies
+						: comment.replies.filter((r) => r && !r.isFlagged);
+					comment.replies = visibleReplies.map((rawReply) => {
+						if (!rawReply) return rawReply;
+						const reply = { ...rawReply };
+						if (!includeReports) {
+							delete reply.reports;
+						}
 						reply.authorPic =
 							userMap[reply.authorId?.toString()]?.profilePic || "";
 						reply.authorRole = userMap[reply.authorId?.toString()]?.role || "user";
@@ -299,8 +334,10 @@ const hydrateWithPictures = async (data) => {
 						if (Array.isArray(reply.reactions)) {
 							reply.reactions = hydrateReactionList(reply.reactions);
 						}
+						return reply;
 					});
 				}
+				return comment;
 			});
 		}
 		return post;
@@ -331,9 +368,9 @@ router.get("/online-users", (req, res) => {
 router.get("/mention-suggestions", authMiddleware, async (req, res) => {
 	try {
 		const query = (req.query.q || "").trim();
-		let filter = {};
+		const filter = { hideFromSearch: { $ne: true } };
 		if (query) {
-			filter = { name: { $regex: query, $options: "i" } };
+			filter.name = { $regex: escapeRegexStr(query), $options: "i" };
 		}
 		const users = await User.find(filter)
 			.select("_id name profilePic role badges")
@@ -626,6 +663,97 @@ const sendReactionNotification = async (io, targetUserId, actorName, message, li
 
 const isPostInteractable = (post) =>
 	Boolean(post && !post.isFlagged && !post.pendingReview && post.status !== "quarantined" && post.status !== "deleted");
+
+const extractMentionCandidates = (text) => {
+	if (!text || typeof text !== "string" || !text.includes("@")) return [];
+	const occurrences = [];
+	const pattern = /(?:^|[\s([{"'])@([^\s@]+(?:\s+[^\s@]+){0,3})/g;
+	let match;
+	while ((match = pattern.exec(text)) !== null) {
+		const words = match[1]
+			.split(/\s+/)
+			.map((w) => w.replace(/^[([{"']+|[.,!?;:)\]}"']+$/g, ""))
+			.filter(Boolean);
+		if (words.length === 0) continue;
+		const prefixes = [];
+		for (let len = Math.min(words.length, 4); len >= 1; len -= 1) {
+			const candidate = words.slice(0, len).join(" ").trim();
+			if (candidate.length >= 2 && candidate.length <= 60) {
+				prefixes.push(candidate);
+			}
+		}
+		if (prefixes.length > 0) occurrences.push(prefixes);
+	}
+	return occurrences;
+};
+
+const notifyMentionedUsers = async ({
+	io,
+	post,
+	authorId,
+	authorName,
+	content,
+	highlightId,
+	excludeUserIds = [],
+}) => {
+	const occurrences = extractMentionCandidates(content);
+	if (occurrences.length === 0) return;
+
+	const uniqueCandidates = Array.from(
+		new Set(occurrences.flat().map((p) => p.toLowerCase()))
+	).slice(0, 30);
+	if (uniqueCandidates.length === 0) return;
+
+	const orClauses = uniqueCandidates.map((cand) => ({
+		name: { $regex: `^${escapeRegexStr(cand)}$`, $options: "i" },
+	}));
+
+	let query = User.find({ $or: orClauses });
+	if (query && typeof query.select === "function") query = query.select("_id name role");
+	if (query && typeof query.lean === "function") query = query.lean();
+	const matchedUsers = (await query) || [];
+	if (!Array.isArray(matchedUsers) || matchedUsers.length === 0) return;
+
+	const byLowerName = new Map();
+	for (const u of matchedUsers) {
+		if (!u || !u._id || !u.name) continue;
+		const key = String(u.name).trim().toLowerCase();
+		if (!byLowerName.has(key)) byLowerName.set(key, []);
+		byLowerName.get(key).push(u);
+	}
+
+	const excluded = new Set([String(authorId), ...excludeUserIds.filter(Boolean).map(String)]);
+	const notifiedIds = new Set();
+	const targetLink = highlightId
+		? `/community?postId=${post._id}&highlight=${highlightId}`
+		: `/community?postId=${post._id}`;
+
+	for (const prefixes of occurrences) {
+		let chosen = null;
+		for (const prefix of prefixes) {
+			const hit = byLowerName.get(prefix.toLowerCase());
+			if (hit && hit.length > 0) {
+				chosen = hit;
+				break;
+			}
+		}
+		if (!chosen) continue;
+
+		for (const u of chosen) {
+			const targetId = String(u._id);
+			if (excluded.has(targetId) || notifiedIds.has(targetId)) continue;
+			const allowed = await canViewPost(post, { id: targetId, role: u.role || "user" });
+			if (!allowed) continue;
+			notifiedIds.add(targetId);
+			await sendNotification(
+				io,
+				targetId,
+				`${authorName} mentioned you in a badminton comment: "${truncateText(content)}"`,
+				targetLink
+			);
+		}
+	}
+};
 
 // ==========================================
 // POST VISIBILITY & SCOPED REAL-TIME HELPERS
@@ -1670,14 +1798,18 @@ router.get("/reports", authMiddleware, adminMiddleware, async (req, res) => {
 			$or: [
 				{ "reports.0": { $exists: true } },
 				{ isFlagged: true },
-				{ status: "quarantined" }
+				{ status: "quarantined" },
+				{ "comments.reports.0": { $exists: true } },
+				{ "comments.isFlagged": true },
+				{ "comments.replies.reports.0": { $exists: true } },
+				{ "comments.replies.isFlagged": true },
 			]
 		})
 			.populate("reports.reportedBy", "name profilePic email")
 			.sort({ "reports.createdAt": -1, createdAt: -1 })
 			.lean();
 
-		res.json(await hydrateWithPictures(reportedPosts));
+		res.json(await hydrateWithPictures(reportedPosts, { includeReports: true, includeFlaggedComments: true }));
 	} catch (error) {
 		res.status(500).json({ message: "Error fetching reported posts" });
 	}
@@ -1967,7 +2099,7 @@ router.get("/:postId/comments", async (req, res) => {
 			}
 		}
 
-		const hydratedPost = await hydrateWithPictures(post);
+		const hydratedPost = await hydrateWithPictures(post, { includeFlaggedComments: isAdmin });
 		res.json({ comments: hydratedPost.comments || [] });
 	} catch (error) {
 		console.error("Error fetching comments:", error);
@@ -1975,7 +2107,7 @@ router.get("/:postId/comments", async (req, res) => {
 	}
 });
 
-router.post("/:postId/comments", authMiddleware, postLimiter, async (req, res) => {
+router.post("/:postId/comments", authMiddleware, commentLimiter, async (req, res) => {
 	try {
 		if (!mongoose.isValidObjectId(req.params.postId)) {
 			return res.status(400).json({ message: "Invalid post ID format." });
@@ -1985,62 +2117,64 @@ router.post("/:postId/comments", authMiddleware, postLimiter, async (req, res) =
 		if (!content || typeof content !== "string" || !content.trim()) {
 			return res.status(400).json({ message: "Comment content cannot be empty." });
 		}
+		if (content.trim().length > MAX_COMMENT_LENGTH) {
+			return res.status(400).json({ message: `Comment cannot exceed ${MAX_COMMENT_LENGTH} characters.` });
+		}
 
 		const authorId = (req.user.id || req.user.userId).toString();
 		const authorName = req.user.name || req.body.authorName || "Member";
-		const cleanContent = xss(content.trim());
-		const cleanAuthorName = xss(authorName);
+		const cleanContent = sanitizePlainText(content);
+		if (!cleanContent) {
+			return res.status(400).json({ message: "Comment content cannot be empty." });
+		}
+		const cleanAuthorName = sanitizePlainText(authorName) || "Member";
 		const post = await findPostByIdOrActivityFeed(req.params.postId);
-		if (!post) return res.status(404).json({ message: "Post not found" });
+		if (!post || !(await canViewPost(post, req.user))) {
+			return res.status(404).json({ message: "Post not found" });
+		}
+		if (!isPostInteractable(post)) {
+			return res.status(403).json({ message: "Cannot interact with this post." });
+		}
 
-		const isSpam = await checkSpam(cleanContent);
 		const aiAnalysis = await analyzeContent(cleanContent);
-
-		if (isSpam || aiAnalysis.isFlagged)
+		if (aiAnalysis.isFlagged) {
 			return res
 				.status(400)
 				.json({ message: "Comment rejected: Spam or toxicity detected." });
+		}
 
 		post.comments.push({ authorId, authorName: cleanAuthorName, content: cleanContent });
+		const pushedComment = post.comments[post.comments.length - 1];
 		post.lastActivityAt = new Date();
 		await post.save();
 
 		const updatedPost = await findPostByIdOrActivityFeed(post._id, { lean: true });
 		const hydratedPost = await hydrateWithPictures(updatedPost);
+		const newCommentId = pushedComment?._id || updatedPost?.comments?.[updatedPost.comments.length - 1]?._id || "";
 
 		if (req.io) {
 			await emitForPost(req.io, hydratedPost, "postUpdated", hydratedPost);
-			if (post.authorId?.toString() !== authorId.toString()) {
-				const newComment =
-					updatedPost.comments[updatedPost.comments.length - 1];
-				await sendNotification(
-					req.io,
-					post.authorId.toString(),
-					`${authorName} commented: "${truncateText(content)}"`,
-					`/community?postId=${post._id}&highlight=${newComment._id}`,
-				);
-			}
-
-			// Phase 8: Mention Notifications
-			const mentionMatches = cleanContent.match(/@([a-zA-Z0-9_\s]{2,30})/g);
-			if (mentionMatches && mentionMatches.length > 0) {
-				const rawNames = mentionMatches.map((m) => m.substring(1).trim());
-				const mentionedUsers = await User.find({
-					name: { $in: rawNames }
-				}).select('_id name').lean();
-
-				for (const u of mentionedUsers) {
-					if (u._id.toString() !== authorId && u._id.toString() !== post.authorId?.toString()) {
-						await sendNotification(
-							req.io,
-							u._id.toString(),
-							`${authorName} mentioned you in a badminton comment: "${truncateText(content)}"`,
-							`/community?postId=${post._id}`
-						);
-					}
-				}
-			}
 		}
+
+		if (post.authorId?.toString() !== authorId.toString()) {
+			await sendNotification(
+				req.io,
+				post.authorId.toString(),
+				`${cleanAuthorName} commented: "${truncateText(cleanContent)}"`,
+				`/community?postId=${post._id}&highlight=${newCommentId}`,
+			);
+		}
+
+		await notifyMentionedUsers({
+			io: req.io,
+			post,
+			authorId,
+			authorName: cleanAuthorName,
+			content: cleanContent,
+			highlightId: newCommentId,
+			excludeUserIds: [post.authorId],
+		});
+
 		res.json(hydratedPost);
 	} catch (error) {
 		res.status(500).json({ message: "Error adding comment" });
@@ -2057,21 +2191,30 @@ router.put("/:postId/comments/:commentId", authMiddleware, async (req, res) => {
 		if (!content || typeof content !== "string" || !content.trim()) {
 			return res.status(400).json({ message: "Comment content cannot be empty." });
 		}
+		if (content.trim().length > MAX_COMMENT_LENGTH) {
+			return res.status(400).json({ message: `Comment cannot exceed ${MAX_COMMENT_LENGTH} characters.` });
+		}
 
 		const currentUserId = (req.user.id || req.user.userId).toString();
-		const cleanContent = xss(content.trim());
+		const cleanContent = sanitizePlainText(content);
+		if (!cleanContent) {
+			return res.status(400).json({ message: "Comment content cannot be empty." });
+		}
 		const post = await findPostByIdOrActivityFeed(req.params.postId);
-		if (!post) return res.status(404).json({ message: "Post not found" });
+		if (!post || !(await canViewPost(post, req.user))) {
+			return res.status(404).json({ message: "Post not found" });
+		}
+		if (!isPostInteractable(post)) {
+			return res.status(403).json({ message: "Cannot interact with this post." });
+		}
 		const comment = post.comments.id(req.params.commentId);
 		if (!comment) return res.status(404).json({ message: "Comment not found" });
 
-		if (comment.authorId.toString() !== currentUserId && req.user.role !== "admin")
+		if (comment.authorId?.toString() !== currentUserId && req.user.role !== "admin")
 			return res.status(403).json({ message: "Unauthorized" });
 		const aiAnalysis = await analyzeContent(cleanContent);
-		if (aiAnalysis.isFlagged || await checkSpam(cleanContent))
+		if (aiAnalysis.isFlagged)
 			return res.status(400).json({ message: "Comment rejected: Spam or toxicity detected." });
-		if (false)
-			return res.json(await hydrateWithPictures(post.toObject()));
 
 		comment.content = cleanContent;
 		comment.isEdited = true;
@@ -2093,14 +2236,25 @@ router.delete("/:postId/comments/:commentId", authMiddleware, async (req, res) =
 
 		const currentUserId = (req.user.id || req.user.userId).toString();
 		const post = await findPostByIdOrActivityFeed(req.params.postId);
-		if (!post) return res.status(404).json({ message: "Post not found" });
+		if (!post || !(await canViewPost(post, req.user))) {
+			return res.status(404).json({ message: "Post not found" });
+		}
+		if (!isPostInteractable(post)) {
+			return res.status(403).json({ message: "Cannot interact with this post." });
+		}
 		const comment = post.comments.id(req.params.commentId);
 		if (!comment) return res.status(404).json({ message: "Comment not found" });
 		const isAdmin = req.user.role === "admin";
 
 		// Author OR Admin
-		if (comment.authorId.toString() !== currentUserId && !isAdmin)
+		if (comment.authorId?.toString() !== currentUserId && !isAdmin)
 			return res.status(403).json({ message: "Unauthorized" });
+
+		if (post.qaDetails && String(post.qaDetails.acceptedCommentId) === String(req.params.commentId)) {
+			post.qaDetails.isResolved = false;
+			post.qaDetails.acceptedCommentId = "";
+			post.qaDetails.acceptedBy = undefined;
+		}
 
 		comment.deleteOne();
 		await post.save();
@@ -2115,7 +2269,7 @@ router.delete("/:postId/comments/:commentId", authMiddleware, async (req, res) =
 router.post(
 	"/:postId/comments/:commentId/replies",
 	authMiddleware,
-	postLimiter,
+	commentLimiter,
 	async (req, res) => {
 		try {
 			if (!mongoose.isValidObjectId(req.params.postId) || !mongoose.isValidObjectId(req.params.commentId)) {
@@ -2126,56 +2280,78 @@ router.post(
 			if (!content || typeof content !== "string" || !content.trim()) {
 				return res.status(400).json({ message: "Reply content cannot be empty." });
 			}
+			if (content.trim().length > MAX_COMMENT_LENGTH) {
+				return res.status(400).json({ message: `Reply cannot exceed ${MAX_COMMENT_LENGTH} characters.` });
+			}
 
 			const authorId = (req.user.id || req.user.userId).toString();
 			const authorName = req.user.name || req.body.authorName || "Member";
-			const cleanContent = xss(content.trim());
-			const cleanAuthorName = xss(authorName);
+			const cleanContent = sanitizePlainText(content);
+			if (!cleanContent) {
+				return res.status(400).json({ message: "Reply content cannot be empty." });
+			}
+			const cleanAuthorName = sanitizePlainText(authorName) || "Member";
 			const post = await findPostByIdOrActivityFeed(req.params.postId);
-			if (!post) return res.status(404).json({ message: "Post not found" });
+			if (!post || !(await canViewPost(post, req.user))) {
+				return res.status(404).json({ message: "Post not found" });
+			}
+			if (!isPostInteractable(post)) {
+				return res.status(403).json({ message: "Cannot interact with this post." });
+			}
 			const comment = post.comments.id(req.params.commentId);
 			if (!comment) return res.status(404).json({ message: "Comment not found" });
 
-			const isSpam = await checkSpam(cleanContent);
 			const aiAnalysis = await analyzeContent(cleanContent);
-
-			if (isSpam || aiAnalysis.isFlagged)
+			if (aiAnalysis.isFlagged) {
 				return res
 					.status(400)
 					.json({ message: "Reply rejected: Spam or toxicity detected." });
+			}
 
 			comment.replies.push({ authorId, authorName: cleanAuthorName, content: cleanContent });
+			const pushedReply = comment.replies[comment.replies.length - 1];
 			post.lastActivityAt = new Date();
 			await post.save();
 
 			const updatedPost = await findPostByIdOrActivityFeed(post._id, { lean: true });
 			const hydratedPost = await hydrateWithPictures(updatedPost);
+			const commentToReply = Array.isArray(updatedPost?.comments)
+				? updatedPost.comments.find(
+						(c) => c && c._id && c._id.toString() === req.params.commentId,
+					)
+				: null;
+			const newReplyId = pushedReply?._id
+				|| (Array.isArray(commentToReply?.replies) && commentToReply.replies.length > 0
+					? commentToReply.replies[commentToReply.replies.length - 1]?._id
+					: "")
+				|| "";
 
 			if (req.io) {
 				await emitForPost(req.io, hydratedPost, "postUpdated", hydratedPost);
-				const commentToReply = Array.isArray(updatedPost?.comments)
-					? updatedPost.comments.find(
-							(c) => c && c._id && c._id.toString() === req.params.commentId,
-						)
-					: null;
-				if (
-					commentToReply &&
-					commentToReply.authorId?.toString() !== authorId.toString() &&
-					Array.isArray(commentToReply.replies) &&
-					commentToReply.replies.length > 0
-				) {
-					const newReply =
-						commentToReply.replies[
-							commentToReply.replies.length - 1
-						];
-					await sendNotification(
-						req.io,
-						commentToReply.authorId.toString(),
-						`${authorName} replied: "${truncateText(content)}"`,
-						`/community?postId=${post._id}&highlight=${newReply?._id || ""}`,
-					);
-				}
 			}
+
+			if (
+				commentToReply &&
+				commentToReply.authorId?.toString() !== authorId.toString()
+			) {
+				await sendNotification(
+					req.io,
+					commentToReply.authorId.toString(),
+					`${cleanAuthorName} replied: "${truncateText(cleanContent)}"`,
+					`/community?postId=${post._id}&highlight=${newReplyId}`,
+				);
+			}
+
+			await notifyMentionedUsers({
+				io: req.io,
+				post,
+				authorId,
+				authorName: cleanAuthorName,
+				content: cleanContent,
+				highlightId: newReplyId,
+				excludeUserIds: [commentToReply?.authorId],
+			});
+
 			res.json(hydratedPost);
 		} catch (error) {
 			res.status(500).json({ message: "Error adding reply" });
@@ -2196,23 +2372,32 @@ router.put(
 			if (!content || typeof content !== "string" || !content.trim()) {
 				return res.status(400).json({ message: "Reply content cannot be empty." });
 			}
+			if (content.trim().length > MAX_COMMENT_LENGTH) {
+				return res.status(400).json({ message: `Reply cannot exceed ${MAX_COMMENT_LENGTH} characters.` });
+			}
 
 			const currentUserId = (req.user.id || req.user.userId).toString();
-			const cleanContent = xss(content.trim());
+			const cleanContent = sanitizePlainText(content);
+			if (!cleanContent) {
+				return res.status(400).json({ message: "Reply content cannot be empty." });
+			}
 			const post = await findPostByIdOrActivityFeed(req.params.postId);
-			if (!post) return res.status(404).json({ message: "Post not found" });
+			if (!post || !(await canViewPost(post, req.user))) {
+				return res.status(404).json({ message: "Post not found" });
+			}
+			if (!isPostInteractable(post)) {
+				return res.status(403).json({ message: "Cannot interact with this post." });
+			}
 			const comment = post.comments.id(req.params.commentId);
 			if (!comment) return res.status(404).json({ message: "Comment not found" });
 			const reply = comment.replies.id(req.params.replyId);
 			if (!reply) return res.status(404).json({ message: "Reply not found" });
 
-			if (reply.authorId.toString() !== currentUserId && req.user.role !== "admin")
+			if (reply.authorId?.toString() !== currentUserId && req.user.role !== "admin")
 				return res.status(403).json({ message: "Unauthorized" });
 			const aiAnalysis = await analyzeContent(cleanContent);
-		if (aiAnalysis.isFlagged || await checkSpam(cleanContent))
-			return res.status(400).json({ message: "Comment rejected: Spam or toxicity detected." });
-		if (false)
-				return res.json(await hydrateWithPictures(post.toObject()));
+			if (aiAnalysis.isFlagged)
+				return res.status(400).json({ message: "Reply rejected: Spam or toxicity detected." });
 
 			reply.content = cleanContent;
 			reply.isEdited = true;
@@ -2238,7 +2423,12 @@ router.delete(
 
 			const currentUserId = (req.user.id || req.user.userId).toString();
 			const post = await findPostByIdOrActivityFeed(req.params.postId);
-			if (!post) return res.status(404).json({ message: "Post not found" });
+			if (!post || !(await canViewPost(post, req.user))) {
+				return res.status(404).json({ message: "Post not found" });
+			}
+			if (!isPostInteractable(post)) {
+				return res.status(403).json({ message: "Cannot interact with this post." });
+			}
 			const comment = post.comments.id(req.params.commentId);
 			if (!comment) return res.status(404).json({ message: "Comment not found" });
 			const reply = comment.replies.id(req.params.replyId);
@@ -2246,7 +2436,7 @@ router.delete(
 			const isAdmin = req.user.role === "admin";
 
 			// Author OR Admin
-			if (reply.authorId.toString() !== currentUserId && !isAdmin)
+			if (reply.authorId?.toString() !== currentUserId && !isAdmin)
 				return res.status(403).json({ message: "Unauthorized" });
 
 			reply.deleteOne();
@@ -2270,8 +2460,13 @@ router.post("/:postId/comments/:commentId/report", authMiddleware, async (req, r
 			return res.status(400).json({ message: "Invalid post or comment ID format." });
 		}
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();
-		const post = await Post.findById(req.params.postId);
-		if (!post) return res.status(404).json({ message: "Post not found." });
+		const post = await findPostByIdOrActivityFeed(req.params.postId);
+		if (!post || !(await canViewPost(post, req.user))) {
+			return res.status(404).json({ message: "Post not found." });
+		}
+		if (!isPostInteractable(post)) {
+			return res.status(403).json({ message: "Cannot interact with this post." });
+		}
 
 		const comment = post.comments.id(req.params.commentId);
 		if (!comment) return res.status(404).json({ message: "Comment not found." });
@@ -2306,7 +2501,7 @@ router.post("/:postId/comments/:commentId/report", authMiddleware, async (req, r
 
 		await post.save();
 
-		const updatedPost = await Post.findById(req.params.postId).lean();
+		const updatedPost = await loadPostLean(post._id);
 		const hydratedPost = await hydrateWithPictures(updatedPost);
 		if (req.io) await emitForPost(req.io, hydratedPost, "postUpdated", hydratedPost);
 
@@ -2334,8 +2529,13 @@ router.post("/:postId/comments/:commentId/replies/:replyId/report", authMiddlewa
 			return res.status(400).json({ message: "Invalid post, comment, or reply ID format." });
 		}
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();
-		const post = await Post.findById(req.params.postId);
-		if (!post) return res.status(404).json({ message: "Post not found." });
+		const post = await findPostByIdOrActivityFeed(req.params.postId);
+		if (!post || !(await canViewPost(post, req.user))) {
+			return res.status(404).json({ message: "Post not found." });
+		}
+		if (!isPostInteractable(post)) {
+			return res.status(403).json({ message: "Cannot interact with this post." });
+		}
 
 		const comment = post.comments.id(req.params.commentId);
 		if (!comment) return res.status(404).json({ message: "Comment not found." });
@@ -2373,7 +2573,7 @@ router.post("/:postId/comments/:commentId/replies/:replyId/report", authMiddlewa
 
 		await post.save();
 
-		const updatedPost = await Post.findById(req.params.postId).lean();
+		const updatedPost = await loadPostLean(post._id);
 		const hydratedPost = await hydrateWithPictures(updatedPost);
 		if (req.io) await emitForPost(req.io, hydratedPost, "postUpdated", hydratedPost);
 
@@ -3318,6 +3518,12 @@ router.put("/:postId/comments/:commentId/accept-answer", authMiddleware, async (
 
 		const post = await findPostByIdOrActivityFeed(postId);
 		if (!post) return res.status(404).json({ message: "Post not found." });
+		if (!isPostInteractable(post)) {
+			return res.status(403).json({ message: "Cannot interact with this post." });
+		}
+		if (post.category !== "qa_forum") {
+			return res.status(400).json({ message: "Accepted answers are only supported on Q&A posts." });
+		}
 
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();
 		const isAdmin = req.user.role === "admin";
@@ -3327,6 +3533,9 @@ router.put("/:postId/comments/:commentId/accept-answer", authMiddleware, async (
 
 		const comment = post.comments.id(commentId);
 		if (!comment) return res.status(404).json({ message: "Comment not found." });
+		if (comment.isFlagged) {
+			return res.status(400).json({ message: "Cannot accept a flagged comment." });
+		}
 
 		if (!post.qaDetails) {
 			post.qaDetails = { subtopic: "General", isResolved: false };

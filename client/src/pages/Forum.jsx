@@ -1663,7 +1663,11 @@ export default function Forum() {
 							likedBy: Array.isArray(item.likedBy) ? item.likedBy : [],
 							recentLikerAvatars: item.recentLikerAvatars || [],
 							comments: Array.isArray(item.comments) ? item.comments : [],
-							commentCount: typeof item.comments === 'number' ? item.comments : (Array.isArray(item.comments) ? item.comments.length : 0), 
+							commentCount: typeof item.comments === 'number'
+								? item.comments
+								: (Array.isArray(item.comments)
+									? item.comments.reduce((acc, c) => acc + (c && (c._id || c.text || c.content) ? 1 + (c.replies?.length || 0) : 0), 0)
+									: 0), 
 						};
 						return (
 							<Box key={item._id || item.referenceId || idx} sx={{ width: '100%' }}>

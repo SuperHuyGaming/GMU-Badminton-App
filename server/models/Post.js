@@ -1,6 +1,6 @@
 // server/models/Post.js
 const mongoose = require("mongoose");
-const { computePostScore } = require("../utils/postScore");
+const { computePostScore, countVisibleComments } = require("../utils/postScore");
 
 const PostSchema = new mongoose.Schema({
 	title: { type: String, required: true },
@@ -335,7 +335,7 @@ PostSchema.post('save', async function(doc) {
 				reactions: doc.reactions || [],
 				likes: doc.likedBy?.length || 0,
 				recentLikerAvatars: recentLikerAvatars,
-				comments: doc.comments?.length || 0,
+				comments: countVisibleComments(doc.comments),
 				createdAt: doc.createdAt || doc.timestamp,
 				visibility: doc.visibility || 'PUBLIC',
 				pendingReview: isQuarantined,

@@ -73,6 +73,7 @@ import { ensureOk, errorMessage } from "./postRequest";
 const postCommentsMemoryCache = new Map();
 import {
 	hasPopulatedComments,
+	countCommentsTotal,
 	isSamePost,
 	resolveVisibility,
 	autoTitleFrom,
@@ -369,9 +370,12 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 			if (incomingReal) {
 				comments = post.comments;
 				postCommentsMemoryCache.set(post._id, post.comments);
+			} else if (post.commentCount === 0 && Array.isArray(post.comments) && post.comments.length === 0) {
+				comments = [];
+				postCommentsMemoryCache.set(post._id, []);
 			} else if (prevReal && samePost) {
 				comments = prev.comments;
-			} else if (cachedReal) {
+			} else if (cachedReal && post.commentCount !== 0) {
 				comments = cached;
 			}
 
@@ -403,7 +407,10 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 				reactionVersionRef.current += 1;
 			}
 			setLocalPost(prev => mergePostData(prev, updatedPost));
-			if (hasPopulatedComments(updatedPost.comments)) {
+			if (
+				Array.isArray(updatedPost.comments) &&
+				(updatedPost.comments.length === 0 || hasPopulatedComments(updatedPost.comments))
+			) {
 				postCommentsMemoryCache.set(localPost._id, updatedPost.comments);
 			}
 		};
@@ -463,7 +470,13 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 
 	useEffect(() => {
 		const isTargetPost = urlPostId === localPost._id;
-		const containsComment = highlightId && localPost?.comments?.some((c) => String(c?._id || c?.id) === String(highlightId));
+		const containsComment =
+			highlightId &&
+			localPost?.comments?.some(
+				(c) =>
+					String(c?._id || c?.id) === String(highlightId) ||
+					(Array.isArray(c?.replies) && c.replies.some((r) => String(r?._id || r?.id) === String(highlightId))),
+			);
 		if (isTargetPost || containsComment) {
 			const actionKey = `${localPost._id}_${urlPostId || ''}_${highlightId || ''}`;
 			if (highlightHandledRef.current === actionKey) {
@@ -510,7 +523,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 				if (isCancelled) return;
 				const commentsList = Array.isArray(data?.comments) ? data.comments : [];
 				postCommentsMemoryCache.set(targetPostId, commentsList);
-				setLocalPost(prev => ({ ...prev, comments: commentsList }));
+				setLocalPost(prev => ({ ...prev, comments: commentsList, commentCount: countCommentsTotal(commentsList) }));
 				setIsCommentsLoading(false);
 				setCommentsError(null);
 			})
@@ -2525,7 +2538,20 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 			<Collapse in={isCommentModalOpen}>
 				<PostCommentsInline
 					localPost={localPost}
-					setLocalPost={setLocalPost}
+					setLocalPost={(updater) => {
+						setLocalPost((prev) => {
+							const next = typeof updater === "function" ? updater(prev) : updater;
+							if (
+								next &&
+								next._id &&
+								Array.isArray(next.comments) &&
+								(next.comments.length === 0 || hasPopulatedComments(next.comments))
+							) {
+								postCommentsMemoryCache.set(next._id, next.comments);
+							}
+							return next;
+						});
+					}}
 					currentUser={currentUser}
 					highlightId={highlightId}
 					openLikes={openLikes}

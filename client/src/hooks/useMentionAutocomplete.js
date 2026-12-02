@@ -36,40 +36,82 @@ export const renderContentWithMentions = (content, options = {}) => {
 	if (!content.includes("@")) return content;
 	const { onMentionClick, navigate, userMap = new Map() } = options;
 
-	// Regex matching @ followed by 1 to 3 words (names like @John Doe or @Jane)
-	const mentionRegex = /(@[a-zA-Z0-9._-]+(?:\s+[a-zA-Z0-9._-]+)?)/g;
-	const parts = content.split(mentionRegex);
-	if (parts.length === 1 && !parts[0].startsWith("@")) return content;
+	const normalizedMap = new Map();
+	const entries = userMap instanceof Map
+		? Array.from(userMap.entries())
+		: Object.entries(userMap || {});
+	for (const [name, id] of entries) {
+		if (typeof name === "string" && name.trim()) {
+			normalizedMap.set(name.trim().toLowerCase(), { name: name.trim(), id });
+		}
+	}
 
-	return parts.map((part, idx) => {
-		if (part && part.startsWith("@")) {
-			const rawName = part.substring(1).trim();
-			const userId = userMap instanceof Map ? userMap.get(rawName) : userMap?.[rawName];
+	const knownNamesPattern = Array.from(normalizedMap.values())
+		.map((entry) => entry.name)
+		.sort((a, b) => b.length - a.length)
+		.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
 
-			const handleClick = (e) => {
-				e?.stopPropagation();
-				if (onMentionClick) {
-					onMentionClick(rawName, userId);
-				} else if (navigate && userId) {
-					navigate(`/profile/${userId}`);
-				}
-			};
+	// Require start-of-string or whitespace/opening delimiter before @ so emails (alice@gmu.edu) never match.
+	// Prefer exact known userMap names; otherwise match @Word plus an optional capitalized second word (e.g. @Alex Lee, not @Bob for).
+	const tokenPattern = knownNamesPattern.length > 0
+		? `@(?:${knownNamesPattern.join("|")})(?=$|[^a-zA-Z0-9_])|@[a-zA-Z0-9._-]+(?:\\s+[A-Z][a-zA-Z0-9._-]*)?`
+		: `@[a-zA-Z0-9._-]+(?:\\s+[A-Z][a-zA-Z0-9._-]*)?`;
+	const mentionRegex = new RegExp(`(^|[\\s([{"'])(${tokenPattern})`, "gi");
 
-			const handleKeyDown = (e) => {
-				if (e.key === "Enter" || e.key === " ") {
-					e.preventDefault();
-					handleClick(e);
-				}
-			};
+	const nodes = [];
+	let lastIndex = 0;
+	let match;
+	let idx = 0;
+	let matchedAny = false;
 
-			return React.createElement(
+	while ((match = mentionRegex.exec(content)) !== null) {
+		matchedAny = true;
+		const prefix = match[1];
+		let part = match[2];
+		const mentionStart = match.index + prefix.length;
+		if (mentionStart > lastIndex) {
+			nodes.push(content.slice(lastIndex, mentionStart));
+		}
+
+		let rawName = part.substring(1).trim();
+		let known = normalizedMap.get(rawName.toLowerCase());
+		if (!known && /\s/.test(part)) {
+			const [firstWord, secondWord] = part.split(/\s+/);
+			if (!secondWord || !/^[A-Z]/.test(secondWord)) {
+				part = firstWord;
+				rawName = part.substring(1).trim();
+				known = normalizedMap.get(rawName.toLowerCase());
+				mentionRegex.lastIndex = mentionStart + part.length;
+			}
+		}
+		const displayName = known?.name || rawName;
+		const userId = known?.id;
+
+		const handleClick = (e) => {
+			e?.stopPropagation();
+			if (onMentionClick) {
+				onMentionClick(displayName, userId);
+			} else if (navigate && userId) {
+				navigate(`/profile/${userId}`);
+			}
+		};
+
+		const handleKeyDown = (e) => {
+			if (e.key === "Enter" || e.key === " ") {
+				e.preventDefault();
+				handleClick(e);
+			}
+		};
+
+		nodes.push(
+			React.createElement(
 				"span",
 				{
-					key: idx,
+					key: idx++,
 					role: "link",
 					tabIndex: 0,
-					"data-testid": `mention-chip-${rawName.replace(/\s+/g, "-").toLowerCase()}`,
-					"aria-label": `Mentioned user ${rawName}`,
+					"data-testid": `mention-chip-${displayName.replace(/\s+/g, "-").toLowerCase()}`,
+					"aria-label": `Mentioned user ${displayName}`,
 					onClick: handleClick,
 					onKeyDown: handleKeyDown,
 					style: {
@@ -86,10 +128,16 @@ export const renderContentWithMentions = (content, options = {}) => {
 					},
 				},
 				part
-			);
-		}
-		return part;
-	});
+			)
+		);
+		lastIndex = mentionStart + part.length;
+	}
+
+	if (!matchedAny) return content;
+	if (lastIndex < content.length) {
+		nodes.push(content.slice(lastIndex));
+	}
+	return nodes;
 };
 
 /**

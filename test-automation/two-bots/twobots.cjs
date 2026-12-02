@@ -450,6 +450,179 @@ async function cardMenu(page, text, itemName) {
 			return "comment like synced live (badge=1), Comment Likes modal showed Bot Alice, unlike removed badge live";
 		});
 
+		const C1e = T("Count me in, Bob edited comment");
+		await step("bob_edits_comment_alice_sees_live", async () => {
+			const cB = card(B, P1).first();
+			const pB = commentsOf(cB);
+			const cA = card(A, P1).first();
+			const pA = commentsOf(cA);
+			if (!(await pB.getByText(C1).isVisible().catch(() => false))) await cB.getByRole("button", { name: /^Comment/ }).click();
+			if (!(await pA.getByText(C1).isVisible().catch(() => false))) await cA.getByRole("button", { name: /^Comment/ }).click();
+
+			await pB.getByRole("button", { name: "Comment options" }).first().click();
+			await B.getByRole("menuitem", { name: "Edit" }).click();
+			const editBox = pB.getByRole("textbox", { name: "Edit comment" });
+			await editBox.waitFor({ state: "visible", timeout: 6000 });
+			await editBox.fill(C1e);
+			await pB.getByRole("button", { name: "Save", exact: true }).click();
+
+			if (!(await visible(pB.getByText(C1e), 8000))) fail("Bob did not see his edited comment immediately");
+			const aliceLive = await visible(pA.getByText(C1e), LIVE_MS);
+			const aliceBadge = await visible(pA.getByTestId("comment-edited-badge").first(), 4000);
+			if (!aliceLive || !aliceBadge) fail(`Alice live edit check failed: text=${aliceLive}, badge=${aliceBadge}`);
+
+			// Re-open Edit on Bob's screen and confirm it holds the updated text, not stale C1
+			await pB.getByRole("button", { name: "Comment options" }).first().click();
+			await B.getByRole("menuitem", { name: "Edit" }).click();
+			const reopenedVal = await pB.getByRole("textbox", { name: "Edit comment" }).inputValue();
+			await pB.getByRole("button", { name: "Cancel", exact: true }).click();
+			if (reopenedVal !== C1e) fail(`reopened edit box held stale text: '${reopenedVal}'`);
+			return "Bob edited comment, Alice saw updated text + (Edited) live, reopened edit box kept current text";
+		});
+
+		const R1 = T("@Bot Bob awesome, see you on court 2");
+		await step("alice_replies_to_bobs_comment_counts_match_after_reload", async () => {
+			const cA = card(A, P1).first();
+			const pA = commentsOf(cA);
+			const cB = card(B, P1).first();
+			const pB = commentsOf(cB);
+			if (!(await pA.getByText(C1e).isVisible().catch(() => false))) await cA.getByRole("button", { name: /^Comment/ }).click();
+
+			await pA.getByRole("button", { name: "Reply to Bot Bob" }).first().click();
+			const replyBox = pA.getByRole("textbox", { name: "Reply to Bot Bob" });
+			await replyBox.waitFor({ state: "visible", timeout: 6000 });
+			await replyBox.fill(R1);
+			await replyBox.press("Enter");
+
+			if (!(await visible(pA.getByText(R1.replace("@Bot Bob ", "")), 8000))) fail("Alice's reply not visible under thread");
+			const bobCountLive = await visible(cB.getByRole("button", { name: /^Comment \(2\)$/ }), LIVE_MS);
+			const bobHeaderLive = await visible(pB.getByText("2 Comments", { exact: true }), 4000);
+			if (!bobCountLive || !bobHeaderLive) fail(`live reply count mismatch on Bob: card=${bobCountLive}, header=${bobHeaderLive}`);
+
+			// Reload both pages and confirm Comment (2) still includes the reply
+			await gotoCommunity(A);
+			await gotoCommunity(B);
+			const aliceAfter = await visible(card(A, P1).first().getByRole("button", { name: /^Comment \(2\)$/ }), 8000);
+			const bobAfter = await visible(card(B, P1).first().getByRole("button", { name: /^Comment \(2\)$/ }), 8000);
+			if (!aliceAfter || !bobAfter) fail(`Comment (2) dropped after reload: alice=${aliceAfter}, bob=${bobAfter}`);
+			return "reply updated Comment (2) and panel header live and persisted after reload on both sides";
+		});
+
+		const R2 = T("@Bot Alice bringing extra shuttles");
+		await step("bob_reply_mentions_alice_and_notifies_live", async () => {
+			const d = await db();
+			const beforeNotifCount = d
+				? await d.collection("notifications").countDocuments({ targetUserId: ids.alice, message: /mentioned you/i })
+				: 0;
+
+			const cB = card(B, P1).first();
+			const pB = commentsOf(cB);
+			await cB.getByRole("button", { name: /^Comment/ }).click();
+			await visible(pB.getByTestId("toggle-subthread-btn").first(), 8000);
+			await pB.getByTestId("toggle-subthread-btn").first().click();
+			await visible(pB.getByRole("button", { name: "Reply to Bot Alice" }).first(), 6000);
+			await pB.getByRole("button", { name: "Reply to Bot Alice" }).first().click();
+
+			const replyBox = pB.getByRole("textbox", { name: "Reply to Bot Bob" });
+			await replyBox.waitFor({ state: "visible", timeout: 6000 });
+			await replyBox.fill(R2);
+			await replyBox.press("Enter");
+
+			if (!(await visible(pB.getByText("bringing extra shuttles"), 8000))) fail("Bob's mention reply did not render");
+			const notifDoc = await poll(async () => {
+				if (!d) return null;
+				return d.collection("notifications").findOne(
+					{ targetUserId: ids.alice, message: /mentioned you/i },
+					{ sort: { _id: -1 } },
+				);
+			}, LIVE_MS);
+			const afterNotifCount = d
+				? await d.collection("notifications").countDocuments({ targetUserId: ids.alice, message: /mentioned you/i })
+				: 0;
+			if (!notifDoc || afterNotifCount <= beforeNotifCount) {
+				fail(`Alice was not notified for reply @mention (before=${beforeNotifCount}, after=${afterNotifCount})`);
+			}
+			if (!String(notifDoc.link || "").includes("&highlight=")) {
+				fail(`mention notification link missing &highlight=: '${notifDoc.link}'`);
+			}
+			const bell = A.getByRole("button", { name: "View notifications" });
+			const badgeVal = await poll(async () => {
+				const t = (await bell.locator(".MuiBadge-badge").textContent().catch(() => "")).trim();
+				return Number(t) > 0 ? t : null;
+			}, 6000);
+			if (!badgeVal) fail("Alice's notification bell badge did not increment live");
+			return `reply @mention notified Alice live (bell=${badgeVal}, link=${notifDoc.link})`;
+		});
+
+		const C2 = T("Second comment from Alice for sort check");
+		await step("comment_sort_newest_and_oldest_reorder_correctly", async () => {
+			const cA = card(A, P1).first();
+			const pA = commentsOf(cA);
+			if (!(await pA.getByRole("textbox", { name: "Write a comment" }).isVisible().catch(() => false))) {
+				await cA.getByRole("button", { name: /^Comment/ }).click();
+			}
+			await visible(pA.getByText(C1e), 8000);
+			const box = pA.getByRole("textbox", { name: "Write a comment" });
+			await box.fill(C2);
+			await box.press("Enter");
+			if (!(await visible(pA.getByText(C2), 8000))) fail("Alice's second comment did not appear");
+
+			const sortCombo = pA.getByTestId("comment-sort-select").getByRole("combobox");
+			await sortCombo.click();
+			await A.getByRole("option", { name: "Newest" }).click();
+			await sleep(300);
+			const newestOrder = await pA.evaluate((el, [a, b]) => {
+				const txt = el.innerText;
+				return { newerIdx: txt.indexOf(b), olderIdx: txt.indexOf(a) };
+			}, [C1e, C2]);
+
+			await sortCombo.click();
+			await A.getByRole("option", { name: "Oldest" }).click();
+			await sleep(300);
+			const oldestOrder = await pA.evaluate((el, [a, b]) => {
+				const txt = el.innerText;
+				return { newerIdx: txt.indexOf(b), olderIdx: txt.indexOf(a) };
+			}, [C1e, C2]);
+
+			if (newestOrder.newerIdx < 0 || newestOrder.olderIdx < 0 || !(newestOrder.newerIdx < newestOrder.olderIdx)) {
+				fail(`Newest sort did not put newer comment first: ${JSON.stringify(newestOrder)}`);
+			}
+			if (oldestOrder.newerIdx < 0 || oldestOrder.olderIdx < 0 || !(oldestOrder.olderIdx < oldestOrder.newerIdx)) {
+				fail(`Oldest sort did not put older comment first: ${JSON.stringify(oldestOrder)}`);
+			}
+			return `Newest put C2 before C1e; Oldest put C1e before C2`;
+		});
+
+		await step("comment_report_hides_reporter_identity_from_api", async () => {
+			const cA = card(A, P1).first();
+			const pA = commentsOf(cA);
+			// Open options on Bob's comment C1e (find its bubble via its text)
+			const bobCommentRow = pA.locator('[id^="comment-"]').filter({ hasText: C1e }).first();
+			await bobCommentRow.getByRole("button", { name: "Comment options" }).first().click();
+			const hasEdit = await A.getByRole("menuitem", { name: "Edit" }).isVisible().catch(() => false);
+			const hasDelete = await A.getByRole("menuitem", { name: "Delete" }).isVisible().catch(() => false);
+			if (hasEdit || hasDelete) {
+				await A.keyboard.press("Escape");
+				fail(`Alice saw Edit/Delete on Bob's comment (edit=${hasEdit}, delete=${hasDelete})`);
+			}
+			await A.getByRole("menuitem", { name: "Report comment" }).click();
+			const toastSeen = await visible(A.getByText(/Comment reported/i), 6000);
+			if (!toastSeen) fail("Comment reported toast did not appear");
+
+			const p1Doc = await dbPost(P1);
+			const bobToken = await B.evaluate(() => localStorage.getItem("accessToken"));
+			const res = await fetch(`${API}/api/forum/${p1Doc._id}/comments`, {
+				headers: { Authorization: `Bearer ${bobToken}` },
+			});
+			const bodyText = await res.text();
+			const parsed = JSON.parse(bodyText);
+			const leakedReports = (parsed.comments || []).some((c) => c && c.reports !== undefined);
+			if (leakedReports || bodyText.includes('"reportedBy"')) {
+				fail(`GET /comments exposed comment reports data to non-admin`);
+			}
+			return "Alice reported Bob's comment; non-admin GET /comments stripped reports & reporter identity";
+		});
+
 		await step("bob_saves_post", async () => {
 			await cardMenu(B, P1, /Save Post/);
 			const toast = await visible(B.getByText(/Post saved/), 6000);
@@ -486,6 +659,51 @@ async function cardMenu(page, text, itemName) {
 				fail(`Alice did not see 'Attendees (1/2)' live (Bob toast: ${bobOk}, Bob's own card 1/2: ${bobSees}); after reload Alice sees 1/2: ${afterReload}; ${dbs}`);
 			}
 			return `Bob toast confirmed=${bobOk}; Alice sees 1/2 live`;
+		});
+
+		const C_SOLO = T("Bob solo comment that will be deleted");
+		await step("bob_deletes_only_comment_alice_count_drops_live_and_after_reload", async () => {
+			const cB = card(B, P2).first();
+			const pB = commentsOf(cB);
+			await cB.getByRole("button", { name: /^Comment/ }).click();
+			const boxB = pB.getByRole("textbox", { name: "Write a comment" });
+			await boxB.waitFor({ state: "visible", timeout: 6000 });
+			await boxB.fill(C_SOLO);
+			await boxB.press("Enter");
+			if (!(await visible(pB.getByText(C_SOLO), 8000))) fail("Bob's solo comment did not appear on P2");
+
+			// Alice opens P2's comment panel so postCommentsMemoryCache is populated with C_SOLO
+			const cA = card(A, P2).first();
+			const pA = commentsOf(cA);
+			if (!(await visible(cA.getByRole("button", { name: /^Comment \(1\)$/ }), LIVE_MS))) {
+				fail("Alice did not see Comment (1) live on P2");
+			}
+			await cA.getByRole("button", { name: /^Comment \(1\)$/ }).click();
+			if (!(await visible(pA.getByText(C_SOLO), 8000))) fail("Alice did not see C_SOLO inside P2 comment panel");
+
+			// Bob deletes C_SOLO
+			await pB.getByRole("button", { name: "Comment options" }).first().click();
+			await B.getByRole("menuitem", { name: "Delete" }).click();
+			await B.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+
+			if (!(await gone(pB.getByText(C_SOLO), 8000))) fail("Deleted comment stayed on Bob's screen");
+			const aliceCountDropped = await visible(cA.getByRole("button", { name: /^Comment$/ }), LIVE_MS);
+			const aliceCommentGone = await gone(pA.getByText(C_SOLO), LIVE_MS);
+			// Wait 2.5s without reload to ensure no zombie resurrection from postCommentsMemoryCache
+			await sleep(2500);
+			const resurrected = await pA.getByText(C_SOLO).isVisible().catch(() => false);
+			if (!aliceCountDropped || !aliceCommentGone || resurrected) {
+				fail(`Alice live delete failed: countDropped=${aliceCountDropped}, gone=${aliceCommentGone}, resurrected=${resurrected}`);
+			}
+
+			await gotoCommunity(A);
+			await gotoCommunity(B);
+			const aliceReloadZero = await visible(card(A, P2).first().getByRole("button", { name: /^Comment$/ }), 8000);
+			const bobReloadZero = await visible(card(B, P2).first().getByRole("button", { name: /^Comment$/ }), 8000);
+			if (!aliceReloadZero || !bobReloadZero) {
+				fail(`Comment count did not stay 0 after reload: alice=${aliceReloadZero}, bob=${bobReloadZero}`);
+			}
+			return "deleting last comment dropped Alice's count to 0 live with no zombie resurrection and persisted after reload";
 		});
 
 		const P1e = T("EDITED by Alice: doubles at 7pm, court 3");
@@ -761,6 +979,58 @@ async function cardMenu(page, text, itemName) {
 				fail(`ONLY_ME post was mutated by Bob: ${postSummary(afterDoc)}`);
 			}
 			return `react=${reactRes.status}, like=${likeRes.status}, content not leaked, reactions=0`;
+		});
+		await step("private_only_me_post_comment_reply_report_rejected_for_other_user", async () => {
+			const pmDoc = await dbPost(PM);
+			if (!pmDoc || !pmDoc._id) fail("setup: PM not found in DB");
+			const pmId = String(pmDoc._id);
+			const aliceToken = await A.evaluate(() => localStorage.getItem("accessToken"));
+			const bobToken = await B.evaluate(() => localStorage.getItem("accessToken"));
+
+			// Alice leaves a private comment on her own ONLY_ME post so we can also test reply & report
+			const ownRes = await fetch(`${API}/api/forum/${pmId}/comments`, {
+				method: "POST",
+				headers: { Authorization: `Bearer ${aliceToken}`, "Content-Type": "application/json" },
+				body: JSON.stringify({ content: "Alice private self-note" }),
+			});
+			const ownData = await ownRes.json();
+			const ownCommentId = ownData?.comments?.[0]?._id;
+			if (ownRes.status !== 200 || !ownCommentId) fail(`setup: Alice could not comment on own ONLY_ME post (${ownRes.status})`);
+
+			const bobHeaders = { Authorization: `Bearer ${bobToken}`, "Content-Type": "application/json" };
+			const cRes = await fetch(`${API}/api/forum/${pmId}/comments`, {
+				method: "POST",
+				headers: bobHeaders,
+				body: JSON.stringify({ content: "Bob intrusion comment" }),
+			});
+			const cText = await cRes.text();
+			const rRes = await fetch(`${API}/api/forum/${pmId}/comments/${ownCommentId}/replies`, {
+				method: "POST",
+				headers: bobHeaders,
+				body: JSON.stringify({ content: "Bob intrusion reply" }),
+			});
+			const rText = await rRes.text();
+			const repRes = await fetch(`${API}/api/forum/${pmId}/comments/${ownCommentId}/report`, {
+				method: "POST",
+				headers: bobHeaders,
+				body: JSON.stringify({ reason: "Spam" }),
+			});
+			const repText = await repRes.text();
+
+			for (const [label, res, txt] of [
+				["POST /comments", cRes, cText],
+				["POST /replies", rRes, rText],
+				["POST /comments/:id/report", repRes, repText],
+			]) {
+				if (![403, 404].includes(res.status) || txt.includes(PM) || txt.includes("Alice private self-note")) {
+					fail(`${label} on ONLY_ME returned ${res.status}, leaked=${txt.includes(PM) || txt.includes("Alice private self-note")}`);
+				}
+			}
+			const afterDoc = await dbPost(PM);
+			if ((afterDoc?.comments || []).length !== 1 || (afterDoc?.comments?.[0]?.replies || []).length !== 0) {
+				fail(`ONLY_ME post comments were mutated by Bob: ${postSummary(afterDoc)}`);
+			}
+			return `comment=${cRes.status}, reply=${rRes.status}, report=${repRes.status}, private content not leaked`;
 		});
 
 		// ===== Messages =====

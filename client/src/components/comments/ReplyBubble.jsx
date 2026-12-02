@@ -43,6 +43,7 @@ export default function ReplyBubble({
 	highlightId,
 	openLikes,
 	handleToggleLike,
+	apiCall,
 	formatTime,
 	renderContentWithTags,
 	clickableStyle,
@@ -56,19 +57,36 @@ export default function ReplyBubble({
 
 	const closeMenu = () => setMenuAnchor(null);
 	const currentUserId = String(currentUser?.id || currentUser?._id || "");
+	const isOwnReply = Boolean(currentUserId && reply.authorId && String(reply.authorId) === currentUserId);
 	const isLiked = Boolean(
 		currentUserId && reply.likedBy?.some((id) => String(id) === currentUserId)
 	);
 
 	const handleSaveEdit = async () => {
 		if (!editContent.trim()) return;
+		if (typeof apiCall === "function") {
+			const res = await apiCall(
+				`/api/forum/${localPostId}/comments/${commentId}/replies/${reply._id}`,
+				"PUT",
+				{
+					userId: currentUserId,
+					content: editContent,
+				},
+				false,
+				"Couldn't save your edit. Please try again.",
+			);
+			if (res) {
+				setIsEditing(false);
+			}
+			return;
+		}
 		try {
 			const res = await apiFetch(
 				`/api/forum/${localPostId}/comments/${commentId}/replies/${reply._id}`,
 				{
 					method: "PUT",
 					body: JSON.stringify({
-						userId: currentUser.id,
+						userId: currentUserId,
 						content: editContent,
 					}),
 				},
@@ -272,7 +290,14 @@ export default function ReplyBubble({
 								<Button size="small" variant="contained" onClick={handleSaveEdit}>
 									Save
 								</Button>
-								<Button size="small" variant="outlined" onClick={() => setIsEditing(false)}>
+								<Button
+									size="small"
+									variant="outlined"
+									onClick={() => {
+										setEditContent(reply.content || "");
+										setIsEditing(false);
+									}}
+								>
 									Cancel
 								</Button>
 							</Box>
@@ -353,9 +378,10 @@ export default function ReplyBubble({
 					open={Boolean(menuAnchor)}
 					onClose={closeMenu}
 				>
-					{currentUser?.id === reply.authorId && (
+					{isOwnReply && (
 						<MenuItem
 							onClick={() => {
+								setEditContent(reply.content || "");
 								setIsEditing(true);
 								closeMenu();
 							}}
@@ -366,7 +392,7 @@ export default function ReplyBubble({
 							Edit
 						</MenuItem>
 					)}
-					{(currentUser?.id === reply.authorId || currentUser?.role === "admin") && (
+					{(isOwnReply || currentUser?.role === "admin") && (
 						<MenuItem
 							onClick={() => {
 								promptDelete();
@@ -380,7 +406,7 @@ export default function ReplyBubble({
 							Delete
 						</MenuItem>
 					)}
-					{currentUser && currentUser.id !== reply.authorId && (
+					{currentUser && !isOwnReply && (
 						<MenuItem
 							onClick={async () => {
 								closeMenu();
@@ -456,6 +482,7 @@ ReplyBubble.propTypes = {
 	highlightId: PropTypes.string,
 	openLikes: PropTypes.func,
 	handleToggleLike: PropTypes.func,
+	apiCall: PropTypes.func,
 	formatTime: PropTypes.func,
 	renderContentWithTags: PropTypes.func,
 	clickableStyle: PropTypes.object,
