@@ -1,21 +1,31 @@
 # UI Redesign Sprint — Design Notes
 
-## Final report (session stopped early: usage limit reached ~18:45)
+## Final report
 
-**Where:** every change is on `develop` (pushed after each verified step). Milestone "UI Redesign Sprint" (#6): 14 of 16 issues closed.
+**Where:** every change is on `develop`, pushed after each verified step. Milestone "UI Redesign Sprint" (#6): **16 of 16 issues closed.** Before/after captures: `docs/ui-redesign/before/` and `docs/ui-redesign/after/` (same 11 screens, 1440 and 390 side by side).
 
 **What changed per screen**
-- Theme + shell: one MUI theme (`client/src/theme`), white app bar, desktop side nav, phone bottom nav, PageHeader, plain EmptyState, skip link.
-- Community, Dashboard ("Home"), Tournaments, Players, Profile, Messages, Leaderboard, Search, Admin + Tournament approvals, Landing, Auth, 404: all on the theme, PageHeader, no emoji icons, no gradients/glass, checked in Chrome at 1440 and 390.
-- Last commit: dialogs/prompts (onboarding, report match, feedback, share, likes, confirm delete, install/pending prompts) and shared states (error boundary, skeletons, server warm-up, comments, reactions, lightbox, link preview).
+- **Theme + shell:** one MUI theme (`client/src/theme`): Mason green + neutral greys, 8px grid, 8/12px radius, light shadows, no glass or bouncy hovers. White app bar, desktop side nav (with unread badge and an Admin section), phone bottom nav, PageHeader, one EmptyState, skip link, route-keyed error boundary.
+- **Community:** neutral post tags, quiet cards, MUI icons in menus, Saved filter chip, comment panel on a card surface.
+- **Home (Dashboard):** PageHeader with Log match / Find players / Tournaments; court status, rating and recent matches beside a club-updates panel.
+- **Tournaments, Players, Profile, Messages, Leaderboard, Search, Admin + Tournament approvals, Landing, Auth, 404:** all on the theme and PageHeader; no emoji icons, gradients or giant heroes; checked in Chrome at 1440 and 390.
+- **Dialogs, prompts and shared states:** one dialog family (full screen on phones for forms); pending-match confirmations inline at the top of the page; floating controls clear the bottom nav and the iOS home indicator.
 
-**Checks:** client Vitest 70 files / 856 tests pass, lint and a11y lint clean, build passes, no horizontal overflow at 390 on 11 routes.
+**Checks**
+- Client Vitest 70 files / 856 tests pass; lint and a11y lint clean; production build passes.
+- Server Jest 82 suites / 1236 tests pass (after the date fix below).
+- Two-bot harness (real browser, in-memory DB): **67/67**.
+- No horizontal overflow at 390px on 11 routes; dark mode checked.
+- Code review (medium) over the sprint: 7 findings, all fixed in `83e9535`.
 
-**Not finished / needs your call**
-- #231 (states) and #232/#233 (mobile, a11y) are mostly done but left open: the last commit (dialogs + states) was not checked in Chrome, and the two-bot harness was not re-run after its selectors were fixed. Run: `cd test-automation/two-bots && npm run twobots`.
-- `CourtQueueViewer.jsx` and `UmpireDigitalPad.jsx` were not restyled (old Grid `item` props, colour literals).
-- CI is red for a backend date-dependent test (see "Things that need your call" below), not the UI work.
-- After GIFs, code-review and simplify were not run.
+**CI**
+- `develop` was red from a backend test with fixed dates that had passed (`challenger_m6_link_stress` 3.3). Fixed in `64e45ed` with relative dates.
+- That let CI reach the Playwright e2e step, where 5 specs still expected the old copy. Updated in `8f4d3fa`.
+
+**Not done**
+- `simplify` was not run (skipped to save quota; the code review covered correctness).
+- `CourtQueueViewer.jsx` and `UmpireDigitalPad.jsx` were not restyled. No page imports them, so users never see them.
+- Playwright e2e was not run locally (its config starts the API with `server/.env`); CI runs it.
 
 ## Setup
 
@@ -115,5 +125,5 @@ See GitHub milestone "UI Redesign Sprint". Order: theme → shell/navigation →
 
 ## Things that need your call
 
-- **CI is red on `develop`, but not because of the UI work.** `server/tests/challenger_m6_link_stress.test.js` › "3.3 Pre-flight socket hangup (ECONNRESET) preserves tournament candidate" (expected 1, got 0) started failing between `784ff83` (green) and this sprint's first, docs-only push `20574ba`. No server file was changed in this sprint. It looks like another date-dependent fixture (like the one PR #208 pinned). Needs a backend fix.
+- **CI on `develop` was red from a date-dependent backend test** (`challenger_m6_link_stress` 3.3), not the UI work. Fixed in `64e45ed` with your OK (relative fixture dates).
 - **`develop` has a "required status check: test" rule that this account bypasses on direct pushes.** You asked for direct pushes to develop, so I used them; GitHub logged each as a bypass.
