@@ -182,7 +182,7 @@ export default function FloatingChatPopup({
                 flexDirection: 'column',
                 borderRadius: '12px 12px 0 0',
                 overflow: 'hidden',
-                zIndex: 1250 + index,
+                zIndex: (t) => (isMobile ? t.zIndex.appBar + 10 : t.zIndex.speedDial + index), // phones: over the bottom nav; always below drawers and dialogs
                 bgcolor: 'background.paper',
                 borderTop: '1px solid',
                 borderLeft: isMobile ? 'none' : '1px solid',

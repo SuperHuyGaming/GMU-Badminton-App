@@ -553,7 +553,7 @@ export default function FloatingChatDock() {
                     position: 'fixed',
                     right: { xs: 16, sm: 20 },
                     bottom: { xs: aboveBottomNav(16), md: 24 },
-                    zIndex: 1260,
+                    zIndex: (t) => t.zIndex.speedDial + 10, // above page content, below drawers and dialogs
                     display: 'flex',
                     flexDirection: 'column-reverse',
                     gap: 1,

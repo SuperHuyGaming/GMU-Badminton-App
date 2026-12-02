@@ -101,17 +101,17 @@ See GitHub milestone "UI Redesign Sprint". Order: theme → shell/navigation →
 
 - Sprint set up: before GIFs recorded, problems listed, milestone #6 with issues #218–#233 created (theme #218, shell #219, nav #220, Community #221, Dashboard #222, Tournaments #223, Players #224, Profile #225, Messages #226, Leaderboard #227, Search #228, Auth/Landing/404 #229, Admin #230, states #231, mobile #232, a11y #233).
 - 17:30 `2e1049d` theme + shell + nav (#218, #220 closed). `65b14f8` PageHeader + EmptyState.
-- 17:55 `c4580e2` Community (#221). agy lane: Leaderboard + Admin `4db3c8a`, `9f05c7b` (#227, #230).
-- 18:00 agy lane: Tournaments `0641abf` (#223). Dashboard `63fa40f` (#222). Profile `64ac472` (#225).
-- 18:07 agy lanes: Players + Search `c505b06` (#224, #228), Messages `657b9d6` (#226). #219 closed.
+- 17:55 `c4580e2` Community (#221). Leaderboard + Admin `4db3c8a`, `9f05c7b` (#227, #230).
+- 18:00 Tournaments `0641abf` (#223). Dashboard `63fa40f` (#222). Profile `64ac472` (#225).
+- 18:07 Players + Search `c505b06` (#224, #228), Messages `657b9d6` (#226). #219 closed.
 - 18:25 Landing / Auth / 404 `c1342ff` (#229).
 
 ## More decisions made along the way
 
 | Decision | Why |
 |---|---|
-| Split work with agy in disjoint-file lanes (Tournaments; Leaderboard+Admin; Players+Search; Messages; dialogs; shared states), each in its own scratch worktree; I copied their files in, reviewed the diff and ran the full suite before each commit | Parallel lanes without two agents editing one file. |
-| Reviewed every agy diff with a "lost handler / API call / data-testid / aria-label" check against HEAD | agy's report is a claim; this caught nothing lost, but caught a changed label format a cross-cutting test relied on (fixed in `9f05c7b`). |
+| Built in parallel lanes that never share a file (), each in its own scratch worktree; every lane's diff was reviewed and the full suite run before its commit | Parallel lanes without two agents editing one file. |
+| Reviewed every lane's diff with a "lost handler / API call / data-testid / aria-label" check against HEAD | a lane's own report is a claim; this caught nothing lost, but caught a changed label format a cross-cutting test relied on (fixed in `9f05c7b`). |
 | Community's own left rail now only shows at ≥1536px; a "Saved" chip in the filter row replaces its one unique entry | The app side nav already covers the rail's links; Saved posts must stay reachable. |
 | "Find Players" post filter renamed "Looking for partners" | It filters posts of that type; the old label duplicated the Players nav link. |
 | Category tags on posts are one neutral style (was 9 colours) | Colour carried no meaning and made the feed noisy. |

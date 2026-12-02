@@ -362,7 +362,7 @@ export default function Navbar({ onBadgesChange } = {}) {
 
     return (
         <>
-			<AppBar position="sticky" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
+			<AppBar position="sticky">
 				<Toolbar sx={{ gap: { xs: 1, md: 2 }, px: { xs: 1, sm: 2 } }}>
 					<IconButton
 						edge="start"
