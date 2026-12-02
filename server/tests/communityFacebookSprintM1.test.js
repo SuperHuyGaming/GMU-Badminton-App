@@ -729,7 +729,8 @@ describe('Milestone 1 (M1): Backend Models, Indexes, & Facebook-Style Social Hub
 				savedPosts: [],
 				save: jest.fn().mockResolvedValue(true),
 			};
-			User.findById.mockResolvedValue(mockUser);
+			installPostStore(User, mockUser);
+			Post.findById.mockResolvedValue({ _id: postId, authorId, visibility: 'PUBLIC', status: 'active', isFlagged: false });
 
 			const res = await request(app)
 				.put(`/api/forum/${postId}/bookmark`)
@@ -740,7 +741,7 @@ describe('Milestone 1 (M1): Backend Models, Indexes, & Facebook-Style Social Hub
 			expect(res.body.isSaved).toBe(true);
 			expect(mockUser.bookmarkedPosts).toContain(postId);
 			expect(mockUser.savedPosts).toContain(postId);
-			expect(mockUser.save).toHaveBeenCalled();
+			expect(User.findOneAndUpdate).toHaveBeenCalled();
 		});
 
 		it('supports POST /api/forum/:postId/bookmark alias', async () => {
@@ -750,7 +751,8 @@ describe('Milestone 1 (M1): Backend Models, Indexes, & Facebook-Style Social Hub
 				savedPosts: [],
 				save: jest.fn().mockResolvedValue(true),
 			};
-			User.findById.mockResolvedValue(mockUser);
+			installPostStore(User, mockUser);
+			Post.findById.mockResolvedValue({ _id: postId, authorId, visibility: 'PUBLIC', status: 'active', isFlagged: false });
 
 			const res = await request(app)
 				.post(`/api/forum/${postId}/bookmark`)

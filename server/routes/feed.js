@@ -9,6 +9,42 @@ const { parseDateRange } = require("../utils/dateRange");
 const feedCache = require("../utils/feedCache");
 const crypto = require("crypto");
 
+const normalizeSavedIds = (list) =>
+	Array.isArray(list)
+		? list
+			.map((id) => (id && typeof id === "object" && id._id ? id._id.toString() : (id ? String(id) : "")))
+			.filter(Boolean)
+		: [];
+
+const getMergedSavedIds = (user) => {
+	const merged = [];
+	const seen = new Set();
+	for (const id of [...normalizeSavedIds(user?.bookmarkedPosts), ...normalizeSavedIds(user?.savedPosts)]) {
+		if (!seen.has(id)) {
+			seen.add(id);
+			merged.push(id);
+		}
+	}
+	return merged;
+};
+
+// Most-recently-saved first, deduplicated valid ObjectId strings
+const getOrderedSavedIds = (user) => {
+	const ordered = [];
+	const seen = new Set();
+	const sources = [
+		...normalizeSavedIds(user?.bookmarkedPosts).reverse(),
+		...normalizeSavedIds(user?.savedPosts).reverse(),
+	];
+	for (const id of sources) {
+		if (mongoose.isValidObjectId(id) && !seen.has(id)) {
+			seen.add(id);
+			ordered.push(id);
+		}
+	}
+	return ordered;
+};
+
 // Every feed item carries its post's visibility (legacy rows without the field are PUBLIC) and,
 // for post items, the underlying Post id so clients can match live socket updates.
 const normalizeFeedItem = (item) => {
@@ -266,6 +302,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 
 		const userDoc = await User.findById(req.user.id).select("skillLevel bookmarkedPosts savedPosts friends");
 		const currentUser = userDoc || { skillLevel: "Beginner", bookmarkedPosts: [], savedPosts: [], friends: [] };
+		const mergedSavedIds = getMergedSavedIds(currentUser);
 
 		const rawQuerySearch = typeof req.query.search === "string"
 			? req.query.search
@@ -390,29 +427,48 @@ router.get("/", authMiddleware, async (req, res, next) => {
 		}
 
 		if (tab === "saved") {
-			const savedIds = [
-				...(currentUser.savedPosts || []),
-				...(currentUser.bookmarkedPosts || [])
-			];
-			matchStage.referenceId = { $in: savedIds };
-			matchStage.type = "post";
-			if (lastDoc) {
-				matchStage.createdAt = {
-					...(matchStage.createdAt || {}),
-					$lt: lastDoc.createdAt
-				};
+			matchStage.pendingReview = { $ne: true };
+			const orderedSavedIds = getOrderedSavedIds(currentUser);
+			let candidateIds = orderedSavedIds;
+			if (cursor && cursor !== "null") {
+				const cursorPostId = lastDoc?.referenceId ? String(lastDoc.referenceId) : String(cursor);
+				const cursorIdx = orderedSavedIds.indexOf(cursorPostId);
+				if (cursorIdx !== -1) {
+					candidateIds = orderedSavedIds.slice(cursorIdx + 1);
+				}
 			}
 
-			const feedItems = await ActivityFeed.find(matchStage).sort({ createdAt: -1 }).limit(limit + 1).lean();
-			const hasMore = feedItems.length > limit;
-			if (hasMore) feedItems.pop();
+			let feedItems = [];
+			let hasMore = false;
+			if (candidateIds.length > 0) {
+				matchStage.referenceId = { $in: candidateIds };
+				matchStage.type = "post";
+
+				const rawItems = await ActivityFeed.find(matchStage)
+					.sort({ createdAt: -1 })
+					.limit(Math.max(candidateIds.length, limit + 1))
+					.lean();
+
+				const orderIndex = new Map(candidateIds.map((id, idx) => [id, idx]));
+				const sortedItems = (Array.isArray(rawItems) ? [...rawItems] : []).sort((a, b) => {
+					const aKey = String(a?.referenceId || a?._id || "");
+					const bKey = String(b?.referenceId || b?._id || "");
+					const aIdx = orderIndex.has(aKey) ? orderIndex.get(aKey) : Number.MAX_SAFE_INTEGER;
+					const bIdx = orderIndex.has(bKey) ? orderIndex.get(bKey) : Number.MAX_SAFE_INTEGER;
+					return aIdx - bIdx;
+				});
+
+				hasMore = sortedItems.length > limit;
+				feedItems = sortedItems.slice(0, limit);
+			}
+
 			const nextCursor = feedItems.length > 0 ? feedItems[feedItems.length - 1]._id : null;
 			const payload = {
 				feed: await hydrateFeedReactions(feedItems, viewer),
 				hasMore,
 				nextCursor,
-				bookmarkedPosts: currentUser.bookmarkedPosts || [],
-				savedPosts: currentUser.savedPosts || currentUser.bookmarkedPosts || []
+				bookmarkedPosts: mergedSavedIds,
+				savedPosts: mergedSavedIds
 			};
 			const etag = feedCache.set(cacheKey, payload, 30);
 			res.setHeader("ETag", etag);
@@ -445,8 +501,8 @@ router.get("/", authMiddleware, async (req, res, next) => {
 				feed: await hydrateFeedReactions(feedItems, viewer),
 				hasMore,
 				nextCursor,
-				bookmarkedPosts: currentUser.bookmarkedPosts || [],
-				savedPosts: currentUser.savedPosts || currentUser.bookmarkedPosts || []
+				bookmarkedPosts: mergedSavedIds,
+				savedPosts: mergedSavedIds
 			};
 			const etag = feedCache.set(cacheKey, payload, 30);
 			res.setHeader("ETag", etag);
@@ -480,8 +536,8 @@ router.get("/", authMiddleware, async (req, res, next) => {
 				feed: await hydrateFeedReactions(feedItems, viewer),
 				hasMore,
 				nextCursor,
-				bookmarkedPosts: currentUser.bookmarkedPosts || [],
-				savedPosts: currentUser.savedPosts || currentUser.bookmarkedPosts || []
+				bookmarkedPosts: mergedSavedIds,
+				savedPosts: mergedSavedIds
 			};
 			const etag = feedCache.set(cacheKey, payload, 30);
 			res.setHeader("ETag", etag);
@@ -617,8 +673,8 @@ router.get("/", authMiddleware, async (req, res, next) => {
 				feed: await hydrateFeedReactions(feedItems, viewer),
 				hasMore,
 				nextCursor,
-				bookmarkedPosts: currentUser.bookmarkedPosts || [],
-				savedPosts: currentUser.savedPosts || currentUser.bookmarkedPosts || []
+				bookmarkedPosts: mergedSavedIds,
+				savedPosts: mergedSavedIds
 			};
 			const etag = feedCache.set(cacheKey, payload, 30);
 			res.setHeader("ETag", etag);

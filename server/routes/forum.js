@@ -98,6 +98,72 @@ const getOptionalUser = (req) => {
 };
 
 
+const normalizeSavedIds = (list) =>
+	Array.isArray(list)
+		? list
+			.map((id) => (id && typeof id === "object" && id._id ? id._id.toString() : (id ? String(id) : "")))
+			.filter(Boolean)
+		: [];
+
+const mergeSavedIds = (user) => {
+	const merged = [];
+	const seen = new Set();
+	for (const id of [...normalizeSavedIds(user?.bookmarkedPosts), ...normalizeSavedIds(user?.savedPosts)]) {
+		if (!seen.has(id)) {
+			seen.add(id);
+			merged.push(id);
+		}
+	}
+	return merged;
+};
+
+// Most-recently-saved first, deduplicated valid ObjectId strings
+const getOrderedSavedIds = (user) => {
+	const ordered = [];
+	const seen = new Set();
+	const sources = [
+		...normalizeSavedIds(user?.bookmarkedPosts).reverse(),
+		...normalizeSavedIds(user?.savedPosts).reverse(),
+	];
+	for (const id of sources) {
+		if (mongoose.isValidObjectId(id) && !seen.has(id)) {
+			seen.add(id);
+			ordered.push(id);
+		}
+	}
+	return ordered;
+};
+
+const loadVisibleSavedPosts = async (userDoc, viewer) => {
+	const orderedSavedIds = getOrderedSavedIds(userDoc);
+	if (orderedSavedIds.length === 0) return [];
+
+	let query = Post.find({
+		_id: { $in: orderedSavedIds },
+		status: { $nin: ["quarantined", "deleted"] },
+		isFlagged: { $ne: true },
+	});
+	if (query && typeof query.sort === "function") query = query.sort({ createdAt: -1, timestamp: -1 });
+	if (query && typeof query.lean === "function") query = query.lean();
+	const posts = (await query) || [];
+
+	const visiblePosts = [];
+	for (const post of Array.isArray(posts) ? posts : []) {
+		if (!isPostInteractable(post)) continue;
+		if (!(await canViewPost(post, viewer))) continue;
+		visiblePosts.push(post);
+	}
+
+	const orderIndex = new Map(orderedSavedIds.map((id, idx) => [id, idx]));
+	visiblePosts.sort((a, b) => {
+		const aIdx = orderIndex.has(String(a._id)) ? orderIndex.get(String(a._id)) : Number.MAX_SAFE_INTEGER;
+		const bIdx = orderIndex.has(String(b._id)) ? orderIndex.get(String(b._id)) : Number.MAX_SAFE_INTEGER;
+		return aIdx - bIdx;
+	});
+
+	return hydrateWithPictures(visiblePosts, { viewer });
+};
+
 // Helper to look up post by either Post._id or ActivityFeed._id
 const findPostByIdOrActivityFeed = async (postId, options = {}) => {
 	if (!postId || !mongoose.isValidObjectId(postId)) return null;
@@ -1268,6 +1334,7 @@ router.get("/", async (req, res) => {
 		// Smart Feed Sorting & Tab Handling
 		const tab = (req.query.tab || req.query.sort || "latest").toString().toLowerCase();
 		let sortOption = { isPinned: -1, timestamp: -1, createdAt: -1 };
+		let savedOrderIndex = null;
 
 		if (tab === "top") {
 			sortOption = { isPinned: -1, score: -1, createdAt: -1 };
@@ -1278,21 +1345,20 @@ router.get("/", async (req, res) => {
 				return res.status(401).json({ message: "Authentication required to view saved posts" });
 			}
 			const userDoc = await User.findById(currentUser.id).select("savedPosts bookmarkedPosts").lean();
-			const savedIds = [
-				...(userDoc?.savedPosts || []),
-				...(userDoc?.bookmarkedPosts || [])
-			].map(id => id ? id.toString() : "").filter(Boolean);
-			const uniqueSavedIds = Array.from(new Set(savedIds)).filter(id => mongoose.isValidObjectId(id));
-			query._id = { $in: uniqueSavedIds };
+			const orderedSavedIds = getOrderedSavedIds(userDoc);
+			savedOrderIndex = new Map(orderedSavedIds.map((id, idx) => [id, idx]));
+			query._id = { $in: orderedSavedIds };
 			sortOption = { createdAt: -1, timestamp: -1 };
 		} else if (tab === "latest") {
 			sortOption = { isPinned: -1, createdAt: -1, timestamp: -1 };
 		}
 
+		const querySkip = tab === "saved" ? 0 : skip;
+		const queryLimit = tab === "saved" ? Math.max(savedOrderIndex ? savedOrderIndex.size : 0, limit) : limit;
 		let rawPosts = await Post.find(query)
 			.sort(sortOption)
-			.skip(skip)
-			.limit(limit)
+			.skip(querySkip)
+			.limit(queryLimit)
 			.lean();
 
 		if (Array.isArray(rawPosts)) {
@@ -1309,6 +1375,15 @@ router.get("/", async (req, res) => {
 				}
 				return true;
 			});
+		}
+
+		if (tab === "saved" && savedOrderIndex && Array.isArray(rawPosts)) {
+			rawPosts.sort((a, b) => {
+				const aIdx = savedOrderIndex.has(String(a._id)) ? savedOrderIndex.get(String(a._id)) : Number.MAX_SAFE_INTEGER;
+				const bIdx = savedOrderIndex.has(String(b._id)) ? savedOrderIndex.get(String(b._id)) : Number.MAX_SAFE_INTEGER;
+				return aIdx - bIdx;
+			});
+			rawPosts = rawPosts.slice(skip, skip + limit);
 		}
 
 		if (tab === "top" && Array.isArray(rawPosts)) {
@@ -2030,20 +2105,12 @@ router.put("/reports/:postId/resolve", authMiddleware, adminMiddleware, async (r
 router.get("/saved", authMiddleware, async (req, res) => {
 	try {
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();
-		const user = await User.findById(currentUserId).select("savedPosts bookmarkedPosts").lean();
-		const savedIds = [
-			...(user?.savedPosts || []),
-			...(user?.bookmarkedPosts || [])
-		].map(id => id ? id.toString() : "").filter(Boolean);
-		const uniqueSavedIds = Array.from(new Set(savedIds)).filter(id => mongoose.isValidObjectId(id));
+		let userQuery = User.findById(currentUserId);
+		if (userQuery && typeof userQuery.select === "function") userQuery = userQuery.select("savedPosts bookmarkedPosts");
+		if (userQuery && typeof userQuery.lean === "function") userQuery = userQuery.lean();
+		const user = await userQuery;
 
-		const posts = await Post.find({
-			_id: { $in: uniqueSavedIds },
-			status: { $nin: ['quarantined', 'deleted'] },
-			isFlagged: { $ne: true }
-		}).sort({ createdAt: -1, timestamp: -1 }).lean();
-
-		const hydrated = await hydrateWithPictures(posts, { viewer: req.user });
+		const hydrated = await loadVisibleSavedPosts(user, req.user);
 		res.json(hydrated);
 	} catch (error) {
 		console.error("Error fetching saved posts:", error);
@@ -2220,6 +2287,19 @@ router.get("/:postId", async (req, res) => {
 		}
 
 		const hydratedPost = await hydrateWithPictures(post, { viewer: currentUser });
+		const currentUserId = currentUser ? (currentUser.id || currentUser.userId || "").toString() : "";
+		if (currentUserId && mongoose.isValidObjectId(currentUserId)) {
+			try {
+				let viewerQuery = User.findById(currentUserId);
+				if (viewerQuery && typeof viewerQuery.select === "function") viewerQuery = viewerQuery.select("bookmarkedPosts savedPosts");
+				if (viewerQuery && typeof viewerQuery.lean === "function") viewerQuery = viewerQuery.lean();
+				const viewerDoc = await viewerQuery;
+				const savedIds = mergeSavedIds(viewerDoc);
+				hydratedPost.isBookmarked = savedIds.includes(String(hydratedPost._id));
+			} catch (_) {
+				hydratedPost.isBookmarked = false;
+			}
+		}
 		res.json(hydratedPost);
 	} catch (error) {
 		console.error("Error fetching single post:", error);
@@ -2766,34 +2846,59 @@ const handleBookmarkToggle = async (req, res) => {
 		}
 
 		const userId = (req.user.id || req.user.userId).toString();
-		const user = await User.findById(userId);
-		if (!user) return res.status(404).json({ message: "User not found" });
+		const post = await findPostByIdOrActivityFeed(targetPostId, { lean: true });
+		const canonicalId = post ? post._id : targetPostId;
+		const canonicalIdStr = String(canonicalId);
+		const rawIdStr = String(targetPostId);
+		const matchIds = canonicalIdStr === rawIdStr ? [canonicalId] : [canonicalId, targetPostId];
 
-		if (!user.bookmarkedPosts) user.bookmarkedPosts = [];
-		if (!user.savedPosts) user.savedPosts = [];
-		const postIndex = user.bookmarkedPosts.indexOf(targetPostId);
-		let isBookmarked = false;
+		// Try atomic unsave first so already-saved posts can always be removed even if deleted/private/quarantined.
+		const unsaveFilter = matchIds.length === 1
+			? { _id: userId, $or: [{ bookmarkedPosts: canonicalId }, { savedPosts: canonicalId }] }
+			: { _id: userId, $or: [{ bookmarkedPosts: { $in: matchIds } }, { savedPosts: { $in: matchIds } }] };
+		const unsaveUpdate = matchIds.length === 1
+			? { $pull: { bookmarkedPosts: canonicalId, savedPosts: canonicalId } }
+			: { $pull: { bookmarkedPosts: { $in: matchIds }, savedPosts: { $in: matchIds } } };
 
-		if (postIndex === -1) {
-			user.bookmarkedPosts.push(targetPostId);
-			if (!user.savedPosts.includes(targetPostId)) {
-				user.savedPosts.push(targetPostId);
-			}
-			isBookmarked = true;
-		} else {
-			user.bookmarkedPosts.splice(postIndex, 1);
-			const savedIdx = user.savedPosts.indexOf(targetPostId);
-			if (savedIdx !== -1) user.savedPosts.splice(savedIdx, 1);
+		const unsavedUser = await User.findOneAndUpdate(
+			unsaveFilter,
+			unsaveUpdate,
+			{ returnDocument: "after", new: true }
+		);
+		if (unsavedUser) {
+			const merged = mergeSavedIds(unsavedUser);
+			feedCache.invalidateFeed();
+			return res.json({
+				bookmarkedPosts: merged,
+				savedPosts: merged,
+				isBookmarked: false,
+				isSaved: false,
+			});
 		}
 
-		await user.save();
+		// Adding a new bookmark requires an existing, viewable, interactable post.
+		if (!post || !(await canViewPost(post, req.user))) {
+			return res.status(404).json({ message: "Post not found" });
+		}
+		if (!isPostInteractable(post)) {
+			return res.status(403).json({ message: "Cannot interact with this post." });
+		}
+
+		const savedUser = await User.findOneAndUpdate(
+			{ _id: userId },
+			{ $addToSet: { bookmarkedPosts: canonicalId, savedPosts: canonicalId } },
+			{ returnDocument: "after", new: true }
+		);
+		if (!savedUser) return res.status(404).json({ message: "User not found" });
+
+		const merged = mergeSavedIds(savedUser);
 		// Saved-tab feed responses are cached per user; drop them so the change shows up immediately.
 		feedCache.invalidateFeed();
 		res.json({
-			bookmarkedPosts: user.bookmarkedPosts,
-			savedPosts: user.savedPosts,
-			isBookmarked,
-			isSaved: isBookmarked
+			bookmarkedPosts: merged,
+			savedPosts: merged,
+			isBookmarked: true,
+			isSaved: true,
 		});
 	} catch (error) {
 		console.error(error);
@@ -2813,16 +2918,17 @@ router.get("/bookmarks/:userId", authMiddleware, async (req, res) => {
 		}
 
 		const currentUserId = (req.user.id || req.user.userId).toString();
-		if (req.user.role !== "admin" && currentUserId !== req.params.userId) {
+		if (currentUserId !== req.params.userId) {
 			return res.status(403).json({ message: "Unauthorized to access bookmarks." });
 		}
 
-		const user = await User.findById(req.params.userId).populate('bookmarkedPosts');
+		let userQuery = User.findById(req.params.userId);
+		if (userQuery && typeof userQuery.select === "function") userQuery = userQuery.select("bookmarkedPosts savedPosts");
+		if (userQuery && typeof userQuery.lean === "function") userQuery = userQuery.lean();
+		const user = await userQuery;
 		if (!user) return res.status(404).json({ message: "User not found" });
 
-		// Filter out nulls in case a post was deleted but still bookmarked
-		const validPosts = user.bookmarkedPosts.filter(p => p !== null);
-		const hydratedPosts = await hydrateWithPictures(validPosts.map(p => typeof p.toObject === 'function' ? p.toObject() : p));
+		const hydratedPosts = await loadVisibleSavedPosts(user, req.user);
 		res.json(hydratedPosts);
 	} catch (error) {
 		console.error(error);
