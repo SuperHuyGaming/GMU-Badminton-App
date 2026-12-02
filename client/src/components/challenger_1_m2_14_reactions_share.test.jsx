@@ -400,8 +400,7 @@ describe('Milestone 2 Challenger 1 Adversarial Suite (J1, J7, J9)', () => {
 
 			const quoteCard = screen.getByTestId('post-quote-card');
 			expect(quoteCard).toBeInTheDocument();
-			expect(within(quoteCard).getByText('Club Member')).toBeInTheDocument();
-			expect(within(quoteCard).getByText('Click to view original discussion')).toBeInTheDocument();
+			expect(within(quoteCard).getByText('Original post is no longer available.')).toBeInTheDocument();
 		});
 
 		it('handles navigation on click and keyboard accessibility (Enter/Space) on quote card', () => {
@@ -411,17 +410,17 @@ describe('Milestone 2 Challenger 1 Adversarial Suite (J1, J7, J9)', () => {
 
 			// Click
 			fireEvent.click(quoteCard);
-			expect(mockNavigate).toHaveBeenCalledWith('/community#post-orig-post-555');
+			expect(mockNavigate).toHaveBeenCalledWith('/post/orig-post-555');
 
 			// Keyboard Enter
 			mockNavigate.mockClear();
 			fireEvent.keyDown(quoteCard, { key: 'Enter' });
-			expect(mockNavigate).toHaveBeenCalledWith('/community#post-orig-post-555');
+			expect(mockNavigate).toHaveBeenCalledWith('/post/orig-post-555');
 
 			// Keyboard Space
 			mockNavigate.mockClear();
 			fireEvent.keyDown(quoteCard, { key: ' ' });
-			expect(mockNavigate).toHaveBeenCalledWith('/community#post-orig-post-555');
+			expect(mockNavigate).toHaveBeenCalledWith('/post/orig-post-555');
 		});
 
 		it('ShareModal: submits thoughts and originalPostId to /api/forum with toast feedback', async () => {
@@ -452,8 +451,9 @@ describe('Milestone 2 Challenger 1 Adversarial Suite (J1, J7, J9)', () => {
 				expect(apiFetch).toHaveBeenCalledWith('/api/forum', {
 					method: 'POST',
 					body: JSON.stringify({
-						title: `Repost: ${basePost.title}`,
+						title: `Repost by ${mockUser.name}`,
 						content: 'Incredible smash tips from Alex!',
+						sharedThought: 'Incredible smash tips from Alex!',
 						originalPostId: basePost._id,
 						isRepost: true,
 						visibility: 'PUBLIC',
@@ -490,8 +490,9 @@ describe('Milestone 2 Challenger 1 Adversarial Suite (J1, J7, J9)', () => {
 				expect(apiFetch).toHaveBeenCalledWith('/api/forum', {
 					method: 'POST',
 					body: JSON.stringify({
-						title: `Repost: ${basePost.title}`,
+						title: `Repost by ${mockUser.name}`,
 						content: `Shared a post by ${basePost.authorName}`,
+						sharedThought: '',
 						originalPostId: basePost._id,
 						isRepost: true,
 						visibility: 'PUBLIC',

@@ -54,6 +54,9 @@ async function seedFeedIfEmpty() {
                 comments: countVisibleComments(post.comments),
                 createdAt: post.createdAt,
                 lastActivityAt: post.lastActivityAt || post.createdAt,
+                originalPostId: post.originalPostId || null,
+                sharedThought: post.sharedThought || "",
+                shareCount: post.shareCount || 0,
                 score: computePostScore(post)
             }).catch((err) => console.error("Failed to seed post:", post._id, err.message));
         }

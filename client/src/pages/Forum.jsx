@@ -274,18 +274,27 @@ export default function Forum() {
 	// id -> fetched post (or null when the server said it is gone) so we never refetch on every feed change
 	const deepLinkCacheRef = useRef(new Map());
 
-	// Removes a post everywhere this page keeps it: feed, new-post queue, tab caches.
+	// Removes a post everywhere this page keeps it: feed, new-post queue, tab caches,
+	// and strips originalPost from any reposts referencing the removed/privatized post.
 	const removePostFromFeed = useCallback((rawId) => {
 		const postId = rawId && typeof rawId === 'object' ? (rawId.postId || rawId._id) : rawId;
 		if (!postId) return;
 		const id = String(postId);
-		const keep = (item) => item && String(item.referenceId || "") !== id && String(item._id || "") !== id;
-		setFeed(prev => prev.filter(keep));
-		setNewPostsQueue(prev => prev.filter(keep));
+		const applyRemoval = (list) => list
+			.filter((item) => item && String(item.referenceId || "") !== id && String(item._id || "") !== id)
+			.map((item) => {
+				const origId = item.originalPost?._id || item.originalPostId;
+				if (origId && String(origId) === id) {
+					return { ...item, originalPost: null, originalPostUnavailable: true };
+				}
+				return item;
+			});
+		setFeed(applyRemoval);
+		setNewPostsQueue(applyRemoval);
 		Object.keys(tabsCacheRef.current).forEach(key => {
 			const entry = tabsCacheRef.current[key];
 			if (entry && Array.isArray(entry.feed)) {
-				tabsCacheRef.current[key] = { ...entry, feed: entry.feed.filter(keep) };
+				tabsCacheRef.current[key] = { ...entry, feed: applyRemoval(entry.feed) };
 			}
 		});
 		if (deepLinkCacheRef.current.has(id)) deepLinkCacheRef.current.set(id, null);
@@ -763,6 +772,11 @@ export default function Forum() {
 				likedBy: Array.isArray(updatedPost.likedBy) ? updatedPost.likedBy : item.likedBy,
 				recentLikerAvatars: Array.isArray(updatedPost.recentLikerAvatars) ? updatedPost.recentLikerAvatars : item.recentLikerAvatars,
 				likes: updatedPost.likedBy?.length ?? item.likes,
+				shareCount: typeof updatedPost.shareCount === "number" ? updatedPost.shareCount : item.shareCount,
+				originalPostId: updatedPost.originalPostId !== undefined ? updatedPost.originalPostId : item.originalPostId,
+				originalPost: updatedPost.originalPost !== undefined ? updatedPost.originalPost : item.originalPost,
+				originalPostUnavailable: typeof updatedPost.originalPostUnavailable === "boolean" ? updatedPost.originalPostUnavailable : item.originalPostUnavailable,
+				sharedThought: updatedPost.sharedThought !== undefined ? updatedPost.sharedThought : item.sharedThought,
 				comments: Array.isArray(updatedPost.comments)
 					? updatedPost.comments.reduce((acc, c) => acc + 1 + (c?.replies?.length || 0), 0)
 					: item.comments,
@@ -1662,6 +1676,11 @@ export default function Forum() {
 							// Only real liker ids; the like count itself comes from `likes`.
 							likedBy: Array.isArray(item.likedBy) ? item.likedBy : [],
 							recentLikerAvatars: item.recentLikerAvatars || [],
+							originalPostId: item.originalPostId || null,
+							originalPost: item.originalPost || null,
+							originalPostUnavailable: Boolean(item.originalPostUnavailable),
+							sharedThought: item.sharedThought || "",
+							shareCount: typeof item.shareCount === "number" ? item.shareCount : 0,
 							comments: Array.isArray(item.comments) ? item.comments : [],
 							commentCount: typeof item.comments === 'number'
 								? item.comments

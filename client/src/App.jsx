@@ -103,6 +103,19 @@ export const RouteAwareFeedbackFAB = () => {
 	return <FeedbackFAB hideOnSmallScreens={isMessagesRoute(pathname)} />;
 };
 
+const getSafeReturnTo = (state) => {
+	const from = state?.from;
+	const candidate = typeof from === "string"
+		? from
+		: (from && typeof from.pathname === "string"
+			? `${from.pathname}${from.search || ""}${from.hash || ""}`
+			: "");
+	if (candidate && candidate.startsWith("/") && !candidate.startsWith("//") && !candidate.startsWith("/auth")) {
+		return candidate;
+	}
+	return "/";
+};
+
 const AnimatedRoutes = () => {
 	const location = useLocation();
 	const { user } = useAuth();
@@ -151,7 +164,7 @@ const AnimatedRoutes = () => {
                     opponentId={reportMatchId} 
                 />
 				<Routes location={location} key={location.pathname}>
-					<Route path="/auth" element={!user ? <Auth /> : <Navigate to="/" />} />
+					<Route path="/auth" element={!user ? <Auth /> : <Navigate to={getSafeReturnTo(location.state)} replace />} />
 					<Route
 						path="/leaderboard"
 						element={
@@ -190,7 +203,7 @@ const AnimatedRoutes = () => {
 									<Forum />
 								</motion.div>
 							) : (
-								<Navigate to="/auth" />
+								<Navigate to="/auth" state={{ from: location }} replace />
 							)
 						}
 					/>
@@ -202,7 +215,7 @@ const AnimatedRoutes = () => {
 									<Forum />
 								</motion.div>
 							) : (
-								<Navigate to="/auth" />
+								<Navigate to="/auth" state={{ from: location }} replace />
 							)
 						}
 					/>

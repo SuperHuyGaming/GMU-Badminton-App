@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
 	Paper, Typography, TextField, Button, Box,
 	Alert, Tabs, Tab, Stepper, Step, StepLabel, Grid, Card, CardContent,
@@ -7,9 +7,23 @@ import {
 } from "@mui/material";
 import { useAuth } from "../context/AuthContext";
 
+const getSafeReturnTo = (state) => {
+	const from = state?.from;
+	const candidate = typeof from === "string"
+		? from
+		: (from && typeof from.pathname === "string"
+			? `${from.pathname}${from.search || ""}${from.hash || ""}`
+			: "");
+	if (candidate && candidate.startsWith("/") && !candidate.startsWith("//") && !candidate.startsWith("/auth")) {
+		return candidate;
+	}
+	return "/";
+};
+
 export default function Auth() {
 	const [isLogin, setIsLogin] = useState(true);
 	const navigate = useNavigate();
+	const location = useLocation();
 	const { login } = useAuth();
 	const [error, setError] = useState(null);
 
@@ -102,7 +116,7 @@ export default function Auth() {
 
 			const welcomeMsg = isLogin ? `Welcome back, ${data.user.name}!` : `Welcome to the courts, ${data.user.name}!`;
 			login(data.user, data.accessToken, data.refreshToken, welcomeMsg);
-			navigate("/");
+			navigate(getSafeReturnTo(location.state), { replace: true });
 		} catch (err) {
 			setError(err.message);
 		} finally {

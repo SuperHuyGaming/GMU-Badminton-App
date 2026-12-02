@@ -478,9 +478,9 @@ describe('ADVERSARIAL STRESS-TEST SUITE: M1 Backend Social Features (J1, J7, J9,
 					sharedThought: 'Thought on non-existent post',
 				});
 
-			expect([200, 201]).toContain(res.status);
+			expect(res.status).toBe(404);
 			expect(Post.updateOne).not.toHaveBeenCalled();
-			expect(capturedPostInstance.originalPostId).toBeNull();
+			expect(capturedPostInstance).toBeNull();
 		});
 
 		it('rejects reposting an ONLY_ME post of another user with 403 Forbidden', async () => {
@@ -543,8 +543,8 @@ describe('ADVERSARIAL STRESS-TEST SUITE: M1 Backend Social Features (J1, J7, J9,
 					sharedThought: 'My thought',
 				});
 
-			expect([200, 201]).toContain(res.status);
-			expect(capturedPostInstance.originalPostId).toEqual(privatePost._id);
+			expect(res.status).toBe(403);
+			expect(capturedPostInstance).toBeNull();
 		});
 	});
 

@@ -127,7 +127,7 @@ export default function Profile() {
 		const handlePostUpdated = (updatedPost) => {
 			if (!updatedPost || !updatedPost._id) return;
 			setUserPosts((prev) =>
-				prev.map((p) => (String(p._id) === String(updatedPost._id) ? updatedPost : p)),
+				prev.map((p) => (String(p._id) === String(updatedPost._id) ? { ...p, ...updatedPost } : p)),
 			);
 		};
 		const handlePostCreated = (newPost) => {
@@ -139,7 +139,17 @@ export default function Profile() {
 			const postId = rawId && typeof rawId === "object" ? (rawId.postId || rawId._id) : rawId;
 			if (!postId) return;
 			const idStr = String(postId);
-			setUserPosts((prev) => prev.filter((p) => String(p._id) !== idStr && String(p.referenceId || "") !== idStr));
+			setUserPosts((prev) =>
+				prev
+					.filter((p) => String(p._id) !== idStr && String(p.referenceId || "") !== idStr)
+					.map((p) => {
+						const origId = p.originalPost?._id || p.originalPostId;
+						if (origId && String(origId) === idStr) {
+							return { ...p, originalPost: null, originalPostUnavailable: true };
+						}
+						return p;
+					}),
+			);
 		};
 
 		socket.on("profileUpdated", handleProfileUpdated);
