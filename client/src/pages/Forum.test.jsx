@@ -1456,19 +1456,25 @@ describe('Forum Page Component (Community Hub)', () => {
                 return { ok: true, json: async () => ({}) };
             });
 
-            renderWithProviders();
-            expect(await screen.findByText('First page')).toBeInTheDocument();
-
             Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 2000 });
             window.innerHeight = 800;
+            window.scrollY = 0;
+
+            renderWithProviders();
+            expect(await screen.findByText('First page')).toBeInTheDocument();
+            // Flush passive effects so the scroll listener from useEffect([canLoadMore]) is attached
+            await act(async () => {});
+
             window.scrollY = 1200;
-            await act(async () => {
+            await waitFor(() => {
                 fireEvent.scroll(window);
+                expect(feedAttempts).toBe(2);
             });
 
             expect(await screen.findByText("Couldn't load more posts.")).toBeInTheDocument();
             // First page is kept, and further scrolling does not hammer the server
             expect(screen.getByText('First page')).toBeInTheDocument();
+            await act(async () => {});
             await new Promise(r => setTimeout(r, 120));
             await act(async () => {
                 fireEvent.scroll(window);
