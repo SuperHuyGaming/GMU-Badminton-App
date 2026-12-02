@@ -59,8 +59,8 @@ test.describe('Matchmaking (Players page)', () => {
     await search.fill('nobody-matches-this');
     await search.press('Enter');
 
-    await expect(page.getByText('No players found!')).toBeVisible();
-    await page.getByRole('button', { name: 'Clear Filters' }).click();
+    await expect(page.getByText('No players found')).toBeVisible();
+    await page.getByRole('button', { name: 'Clear filters' }).click();
     await expect.poll(() => discoverUrls.at(-1)?.searchParams.get('search')).toBeNull();
   });
 

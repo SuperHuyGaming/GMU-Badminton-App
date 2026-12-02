@@ -41,8 +41,8 @@ test.describe('RAC court status (Dashboard)', () => {
     );
 
     await page.goto('/');
-    await expect(page.getByText('REAL-TIME COURT STATUS')).toBeVisible();
-    await expect(page.getByText('OPEN FOR PLAY', { exact: true })).toBeVisible();
+    await expect(page.getByText('Court status')).toBeVisible();
+    await expect(page.getByText('Open for play', { exact: true })).toBeVisible();
     await expect(page.getByText('Dedicated Drop-In Badminton (Open Play)')).toBeVisible();
     await expect(page.getByText('100% Dedicated')).toBeVisible();
   });
@@ -57,7 +57,7 @@ test.describe('RAC court status (Dashboard)', () => {
     );
 
     await page.goto('/');
-    await expect(page.getByText('PRACTICE IN SESSION', { exact: true })).toBeVisible();
+    await expect(page.getByText('Practice in session', { exact: true })).toBeVisible();
     await expect(page.getByText('Club Reserved')).toBeVisible();
   });
 
@@ -65,7 +65,7 @@ test.describe('RAC court status (Dashboard)', () => {
     await page.route(COURT_STATUS, (route) => route.abort('connectionrefused'));
 
     await page.goto('/');
-    await expect(page.getByText('REAL-TIME COURT STATUS')).toBeVisible();
+    await expect(page.getByText('Court status')).toBeVisible();
     await expect(page.getByText('RAC Linn Gym Court B')).toBeVisible();
     // The fallback lists the regular weekly sessions.
     await expect(page.getByText('Club Badminton Practice').first()).toBeVisible();

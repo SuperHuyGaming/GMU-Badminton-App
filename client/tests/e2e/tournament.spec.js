@@ -97,7 +97,7 @@ test.describe('Tournament Admin & Public Flow', () => {
     await listBtn.click();
 
     await page.getByRole('button', { name: /filters/i }).click();
-    await expect(page.getByText('Tournament Filters')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Filters', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Close filters' }).click();
 
     await page.getByText('DMV Collegiate Open 2027').first().click();
