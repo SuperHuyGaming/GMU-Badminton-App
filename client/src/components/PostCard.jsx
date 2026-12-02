@@ -978,6 +978,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 				drag="x"
 				dragListener={false}
 				dragControls={dragControls}
+				style={{ touchAction: "pan-y" }}
 				dragConstraints={{ left: 0, right: 0 }}
 				dragElastic={0.2}
 				onPointerDown={handleCardPointerDown}

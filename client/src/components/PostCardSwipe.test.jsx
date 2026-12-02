@@ -165,6 +165,8 @@ describe('PostCard swipe-to-save touch-only guard (Issue C3)', () => {
 		expect(dragStartCalls[0].pointerType).toBe('touch');
 
 		const cardMotion = capturedMotionProps.at(-1);
+		// Vertical page scrolling stays native; only horizontal touch swipes move the card.
+		expect(card.style.touchAction).toBe('pan-y');
 		const touchEnd = { type: 'pointerup', pointerType: 'touch' };
 		cardMotion.onDragEnd(touchEnd, { offset: { x: -150, y: 0 } });
 

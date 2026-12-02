@@ -210,3 +210,50 @@ describe('Profile posts read path & live sync', () => {
 		}
 	});
 });
+
+describe('Profile friend button keeps a just-taken action', () => {
+	it('does not revert "Request Sent" when the viewer\'s own profile refetches in the background', async () => {
+		let ownProfileLoads = 0;
+		apiFetch.mockImplementation(async (url) => {
+			if (url === '/api/profile/user-e') {
+				return { ok: true, json: async () => ({ _id: 'user-e', name: 'Eve', friendshipStatus: 'none' }) };
+			}
+			if (url === '/api/profile') {
+				ownProfileLoads += 1;
+				return { ok: true, json: async () => ({ _id: 'user-a', name: 'Alice', friends: [], loadNo: ownProfileLoads }) };
+			}
+			if (url === '/api/forum/user/user-e') {
+				return { ok: true, json: async () => ([]) };
+			}
+			return { ok: true, json: async () => ({}) };
+		});
+
+		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		render(
+			<QueryClientProvider client={qc}>
+				<AuthContext.Provider value={{ user: currentUser, setUser: vi.fn(), setToastMessage: vi.fn() }}>
+					<MemoryRouter initialEntries={['/profile/user-e']}>
+						<Routes>
+							<Route path="/profile/:id?" element={<Profile />} />
+						</Routes>
+					</MemoryRouter>
+				</AuthContext.Provider>
+			</QueryClientProvider>
+		);
+
+		fireEvent.click(await screen.findByRole('button', { name: 'Add friend for Eve' }));
+		expect(await screen.findByRole('button', { name: 'Request Sent for Eve' })).toBeInTheDocument();
+
+		const before = ownProfileLoads;
+		await act(async () => {
+			await qc.invalidateQueries({ queryKey: ['profile', 'self'] });
+		});
+		await waitFor(() => expect(ownProfileLoads).toBeGreaterThan(before));
+		// Wait until the refetched own-profile data has landed in the cache and re-rendered.
+		await waitFor(() => expect(qc.getQueryData(['profile', 'self', 'user-a'])?.loadNo).toBe(ownProfileLoads));
+		await act(async () => {});
+
+		expect(screen.getByRole('button', { name: 'Request Sent for Eve' })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add friend for Eve' })).not.toBeInTheDocument();
+	});
+});

@@ -23,6 +23,9 @@ describe('User user-events sanitization (Issue C1)', () => {
 			pushSubscriptions: [{ endpoint: 'https://push.example/sub1' }],
 			bookmarkedPosts: [new mongoose.Types.ObjectId()],
 			savedPosts: [new mongoose.Types.ObjectId()],
+			friendRequests: [new mongoose.Types.ObjectId()],
+			sentFriendRequests: [new mongoose.Types.ObjectId()],
+			rsvpedTournaments: [new mongoose.Types.ObjectId()],
 		});
 
 	it('strips bookmarkedPosts and savedPosts alongside password, email, and pushSubscriptions on user.updated', async () => {
@@ -40,6 +43,9 @@ describe('User user-events sanitization (Issue C1)', () => {
 		expect(event.payload.pushSubscriptions).toBeUndefined();
 		expect(event.payload.bookmarkedPosts).toBeUndefined();
 		expect(event.payload.savedPosts).toBeUndefined();
+		expect(event.payload.friendRequests).toBeUndefined();
+		expect(event.payload.sentFriendRequests).toBeUndefined();
+		expect(event.payload.rsvpedTournaments).toBeUndefined();
 		expect(event.payload.name).toBe('Alice Player');
 	});
 
@@ -58,5 +64,8 @@ describe('User user-events sanitization (Issue C1)', () => {
 		expect(event.payload.pushSubscriptions).toBeUndefined();
 		expect(event.payload.bookmarkedPosts).toBeUndefined();
 		expect(event.payload.savedPosts).toBeUndefined();
+		expect(event.payload.friendRequests).toBeUndefined();
+		expect(event.payload.sentFriendRequests).toBeUndefined();
+		expect(event.payload.rsvpedTournaments).toBeUndefined();
 	});
 });

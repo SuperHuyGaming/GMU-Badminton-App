@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 // client/src/pages/Profile.jsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
 import { ProfileSkeleton } from "../components/Skeletons";
 import {
@@ -228,14 +228,18 @@ export default function Profile() {
 		};
 	}, [targetUserId]);
 
+	const appliedServerStatusRef = useRef(null);
 	useEffect(() => {
 		if (profileData && user && !isOwnProfile) {
 			if (profileData.friendshipStatus) {
-				setFriendStatus(
-					profileData.friendshipStatus === "request_sent"
-						? "pending"
-						: profileData.friendshipStatus
-				);
+				// Apply the server status only when it changes, so a background refetch of the
+				// viewer's own profile can't undo a friend action taken since this profile loaded.
+				const serverStatus = profileData.friendshipStatus === "request_sent" ? "pending" : profileData.friendshipStatus;
+				const key = `${profileData._id}:${serverStatus}`;
+				if (appliedServerStatusRef.current !== key) {
+					appliedServerStatusRef.current = key;
+					setFriendStatus(serverStatus);
+				}
 				return;
 			}
 			const currentUid = (user.id || user._id)?.toString();
