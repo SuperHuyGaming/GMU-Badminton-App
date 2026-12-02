@@ -110,7 +110,7 @@ See GitHub milestone "UI Redesign Sprint". Order: theme → shell/navigation →
 
 | Decision | Why |
 |---|---|
-| Built in parallel lanes that never share a file (), each in its own scratch worktree; every lane's diff was reviewed and the full suite run before its commit | Parallel lanes without two agents editing one file. |
+| Built in parallel lanes that never share a file (Tournaments; Leaderboard + Admin; Players + Search; Messages; dialogs; shared states), each in its own scratch worktree; every lane's diff was reviewed and the full suite run before its commit | Parallel work without two lanes editing one file. |
 | Reviewed every lane's diff with a "lost handler / API call / data-testid / aria-label" check against HEAD | a lane's own report is a claim; this caught nothing lost, but caught a changed label format a cross-cutting test relied on (fixed in `9f05c7b`). |
 | Community's own left rail now only shows at ≥1536px; a "Saved" chip in the filter row replaces its one unique entry | The app side nav already covers the rail's links; Saved posts must stay reachable. |
 | "Find Players" post filter renamed "Looking for partners" | It filters posts of that type; the old label duplicated the Players nav link. |
