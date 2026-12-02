@@ -116,6 +116,7 @@ export function useMentionAutocomplete({
 	}, [customFetch]);
 
 	const latestRequestRef = useRef(0);
+	const mentionActiveRef = useRef(false);
 
 	// Detect mention under cursor whenever text changes
 	const updateMentionState = useCallback(() => {
@@ -124,8 +125,17 @@ export function useMentionAutocomplete({
 		const match = getMentionMatch(text, cursor);
 
 		if (match) {
-			setMentionMatch(match);
-		} else {
+			mentionActiveRef.current = true;
+			setMentionMatch((prev) =>
+				prev &&
+				prev.query === match.query &&
+				prev.atIndex === match.atIndex &&
+				prev.cursorPosition === match.cursorPosition
+					? prev
+					: match
+			);
+		} else if (mentionActiveRef.current) {
+			mentionActiveRef.current = false;
 			setMentionMatch(null);
 			setIsOpen(false);
 			setSuggestions([]);
@@ -200,6 +210,7 @@ export function useMentionAutocomplete({
 				setText(newText);
 			}
 
+			mentionActiveRef.current = false;
 			setIsOpen(false);
 			setSuggestions([]);
 			setMentionMatch(null);

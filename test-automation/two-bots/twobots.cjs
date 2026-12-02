@@ -221,12 +221,13 @@ async function pacePosts(page) {
 	}
 	postTimes.set(page, [...recent, Date.now()]);
 }
-async function createPost(page, { content, title, privacy, rsvpSlots }) {
+async function createPost(page, { content, title, privacy, category, rsvpSlots }) {
 	await pacePosts(page);
 	const dlg = await openComposer(page);
 	if (title) await dlg.getByLabel("Title (Optional)").fill(title);
 	await dlg.getByRole("textbox", { name: /What's on your mind/ }).fill(content);
 	if (privacy) await pickOption(page, dlg.getByRole("combobox", { name: "Post privacy" }), privacy);
+	if (category) await pickOption(page, dlg.getByRole("combobox", { name: "Post category" }), category);
 	if (rsvpSlots) {
 		await pickOption(page, dlg.getByRole("combobox", { name: "Post category" }), /Find players/i);
 		await dlg.getByRole("button", { name: "+ Add Details" }).click();
@@ -488,6 +489,49 @@ async function cardMenu(page, text, itemName) {
 			if (after) fail("Bob (not a friend) sees the friends-only post after reload");
 			return `not shown to Bob (live banner/cards seen before reload: ${live}; after reload: 0); ${postSummary(await dbPost(PF))}`;
 		});
+		await step("friends_only_post_hidden_on_all_read_paths_for_non_friend", async () => {
+			const pfDoc = await dbPost(PF);
+			if (!pfDoc || !pfDoc._id) fail("setup: PF not found in DB");
+			const pfId = String(pfDoc._id);
+			const bobToken = await B.evaluate(() => localStorage.getItem("accessToken"));
+			const headers = { Authorization: `Bearer ${bobToken}` };
+
+			// 1. Single post API (/api/forum/:id) must return 403
+			const singleRes = await fetch(`${API}/api/forum/${pfId}`, { headers });
+			if (singleRes.status !== 403) fail(`GET /api/forum/${pfId} returned ${singleRes.status}, expected 403`);
+
+			// 2. Public share preview (/api/forum/share/:id) must return 404 and never leak content
+			const shareRes = await fetch(`${API}/api/forum/share/${pfId}`);
+			const shareText = await shareRes.text();
+			if (shareRes.status !== 404 || shareText.includes(PF)) fail(`GET /api/forum/share/${pfId} returned ${shareRes.status}, leaked=${shareText.includes(PF)}`);
+
+			// 3. Profile posts API (/api/forum/user/:aliceId) must omit PF
+			const userPostsRes = await fetch(`${API}/api/forum/user/${ids.alice}`, { headers });
+			const userPosts = await userPostsRes.json();
+			if (Array.isArray(userPosts) && userPosts.some((p) => String(p._id) === pfId || String(p.content || "").includes(PF))) {
+				fail("GET /api/forum/user/:aliceId leaked FRIENDS_ONLY post to non-friend");
+			}
+
+			// 4. Forum & Feed search APIs must omit PF
+			const forumSearchRes = await fetch(`${API}/api/forum?search=${encodeURIComponent(PF)}`, { headers });
+			const forumSearch = await forumSearchRes.json();
+			if (Array.isArray(forumSearch) && forumSearch.some((p) => String(p._id) === pfId)) {
+				fail("GET /api/forum?search leaked FRIENDS_ONLY post to non-friend");
+			}
+			const feedSearchRes = await fetch(`${API}/api/feed?tab=latest&search=${encodeURIComponent(PF)}`, { headers });
+			const feedSearch = await feedSearchRes.json();
+			if (Array.isArray(feedSearch?.feed) && feedSearch.feed.some((p) => String(p.referenceId || p._id) === pfId)) {
+				fail("GET /api/feed?search leaked FRIENDS_ONLY post to non-friend");
+			}
+
+			// 5. Alice's profile UI must not show PF to Bob (non-friend)
+			await B.goto(`${WEB}/profile/${ids.alice}`);
+			await visible(B.getByText("Bot Alice", { exact: false }), 15000);
+			await sleep(800);
+			const profileCount = await card(B, PF).count();
+			if (profileCount) fail("Bob (non-friend) sees FRIENDS_ONLY post on Alice's profile page");
+			return `hidden across single-post(403), share(404), user-posts, forum-search, feed-search, and profile UI`;
+		});
 		await step("privacy_icon_matches_audience_friends_only", async () => {
 			await gotoCommunity(A);
 			const c = card(A, PF).first();
@@ -542,6 +586,37 @@ async function cardMenu(page, text, itemName) {
 				fail(`Bob (now a friend) cannot see the friends-only post right after accepting; after waiting 31s and reloading: ${later ? "VISIBLE (stale feed cache)" : "still hidden"}; ${postSummary(await dbPost(PF))}`);
 			}
 			return "friends-only post visible to Bob right after becoming friends";
+		});
+		await step("friends_only_post_switched_to_only_me_removed_live_from_friend", async () => {
+			await gotoCommunity(A);
+			await cardMenu(A, PF, /Edit Post/);
+			const audienceCombo = A.getByText("Audience:").locator("xpath=..").getByRole("combobox");
+			await audienceCombo.waitFor({ state: "visible", timeout: 8000 });
+			await pickOption(A, audienceCombo, "Only Me");
+			await A.getByRole("button", { name: "Save Changes" }).click();
+			const bobGoneLive = await gone(card(B, PF), LIVE_MS);
+			if (!bobGoneLive) fail("PF stayed visible on friend Bob's feed after Alice switched it from FRIENDS_ONLY to ONLY_ME");
+			await gotoCommunity(B);
+			const afterReload = await card(B, PF).count();
+			if (afterReload) fail("PF reappeared on Bob's feed after reload");
+			return "switching FRIENDS_ONLY -> ONLY_ME removed post from friend Bob's feed live and after reload";
+		});
+		const PC = T("Alice singles challenge at RAC court 1");
+		await step("challenge_match_post_created_and_accepted_live", async () => {
+			await gotoCommunity(A);
+			await createPost(A, { content: PC, category: /Challenge match/i });
+			if (!(await visible(card(A, PC), 8000))) fail("challenge post not shown on Alice's feed");
+			const banner = B.getByRole("button", { name: "Load new posts" });
+			await poll(async () => (await card(B, PC).count()) || (await banner.isVisible().catch(() => false)));
+			if (await banner.isVisible().catch(() => false)) await banner.click();
+			if (!(await visible(card(B, PC), 5000))) await gotoCommunity(B);
+			const acceptBtn = card(B, PC).first().getByRole("button", { name: /Accept Challenge/i });
+			if (!(await visible(acceptBtn, 6000))) fail("Bob does not see 'Accept Challenge' button on challenge post");
+			await acceptBtn.click();
+			const bobScheduled = await visible(card(B, PC).first().getByTestId("scheduled-match-badge"), 8000);
+			const aliceScheduled = await visible(card(A, PC).first().getByTestId("scheduled-match-badge"), LIVE_MS);
+			if (!bobScheduled || !aliceScheduled) fail(`Scheduled Match badge missing (bob=${bobScheduled}, aliceLive=${aliceScheduled})`);
+			return "challenge post created, accepted by Bob, and 'Scheduled Match' shown live on both feeds";
 		});
 		const PM = T("Alice ONLY-ME private note");
 		await step("only_me_post_hidden_from_friend", async () => {
@@ -833,6 +908,19 @@ async function cardMenu(page, text, itemName) {
 			const nameHeading = A.getByText("Bot Alice", { exact: false });
 			if (!(await visible(nameHeading, 15000))) fail("Alice's name not rendered on /profile");
 			return "Alice's profile rendered cleanly";
+		});
+		await step("alice_deletes_post_on_own_profile_removed_immediately", async () => {
+			if (!(await visible(card(A, PM), 8000))) fail("Alice's Only-Me post not visible on /profile");
+			await cardMenu(A, PM, /Delete Post/);
+			await A.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+			const removedNow = await gone(card(A, PM), 8000);
+			if (!removedNow) fail("deleted post remained visible on Alice's profile page");
+			await A.reload();
+			await visible(A.getByText("Bot Alice", { exact: false }), 15000);
+			await sleep(800);
+			const afterReload = await card(A, PM).count();
+			if (afterReload) fail("deleted post reappeared on Alice's profile after reload");
+			return "post deleted from /profile disappeared immediately and stayed gone after reload";
 		});
 		await step("alice_edits_profile_bio", async () => {
 			const editBtn = A.getByRole("button", { name: "Edit profile", exact: true });

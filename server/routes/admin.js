@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const User = require("../models/User");
 const Post = require("../models/Post");
 const Message = require("../models/Message");
+const feedCache = require("../utils/feedCache");
 const { authMiddleware, adminMiddleware } = require("../middleware/auth");
 
 const router = express.Router();
@@ -80,8 +81,26 @@ router.put("/flagged/:id/approve", async (req, res) => {
 		post.reportCount = 0;
 		post.reports = [];
 		await post.save();
+		feedCache.invalidateFeed();
 
-		if (req.io) req.io.emit("postCreated", post);
+		if (req.io) {
+			const isPublic = !post.visibility || post.visibility === "PUBLIC";
+			if (isPublic) {
+				req.io.emit("postCreated", post);
+			} else {
+				const rooms = [post.authorId].filter(Boolean).map(String);
+				if (post.visibility === "FRIENDS_ONLY" && post.authorId) {
+					try {
+						const author = await User.findById(post.authorId).select("friends").lean();
+						if (author && Array.isArray(author.friends)) {
+							author.friends.forEach((f) => rooms.push(String(f?._id || f)));
+						}
+					} catch (_) { /* fall back to author room */ }
+				}
+				const uniqueRooms = [...new Set(rooms)];
+				if (uniqueRooms.length > 0) req.io.to(uniqueRooms).emit("postCreated", post);
+			}
+		}
 
 		res.json({ message: "Post approved and reinstated.", post });
 	} catch (err) {
@@ -114,6 +133,7 @@ router.delete("/posts/:id", async (req, res) => {
 
 		const ActivityFeed = require("../models/ActivityFeed");
 		await ActivityFeed.deleteOne({ type: "post", referenceId: deletedPost._id });
+		feedCache.invalidateFeed();
 
 		// Broadcast to everyone's browser to remove post
 		if (req.io) {
