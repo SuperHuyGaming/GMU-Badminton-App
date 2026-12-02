@@ -1143,11 +1143,14 @@ async function cardMenu(page, text, itemName) {
 			const aliceToken = await A.evaluate(() => localStorage.getItem("accessToken"));
 
 			// 1. Reposting someone else's ONLY_ME post (and author escalating ONLY_ME to PUBLIC) must be refused
+			// Posting is rate limited (3/min per user): pace these like the UI steps do.
+			await pacePosts(B);
 			const bobPrivRes = await fetch(`${API}/api/forum`, {
 				method: "POST",
 				headers: { Authorization: `Bearer ${bobToken}`, "Content-Type": "application/json" },
 				body: JSON.stringify({ title: "Sneaky repost", content: "Leaking PM", originalPostId: pmId, visibility: "PUBLIC" }),
 			});
+			await pacePosts(A);
 			const alicePrivRes = await fetch(`${API}/api/forum`, {
 				method: "POST",
 				headers: { Authorization: `Bearer ${aliceToken}`, "Content-Type": "application/json" },
