@@ -654,7 +654,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
                 isValidDmvTournament: true,
                 tournamentName: '2026 NVBC Winter Smash',
                 hostLocation: 'Ashburn, VA',
-                startDate: '2026-12-19T09:00:00.000Z',
+                startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
                 registrationLink: 'https://novabadmintonacademy.com/slow-timeout-portal',
                 confidenceScore: 91
             };
@@ -705,7 +705,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
                 isValidDmvTournament: true,
                 tournamentName: '2026 Capital Badminton Summer Cup',
                 hostLocation: 'Columbia, MD',
-                startDate: '2026-11-28T09:00:00.000Z',
+                startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
                 registrationLink: 'https://capitalbadminton.com/hangup-link',
                 confidenceScore: 89
             };
@@ -931,7 +931,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
                         isValidDmvTournament: true,
                         tournamentName: '2026 NVBC Batch Event',
                         hostLocation: 'Ashburn, VA',
-                        startDate: '2026-12-19T09:00:00.000Z',
+                        startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
                         registrationLink: 'https://novabadmintonacademy.com/dead-link',
                         confidenceScore: 90
                     });
