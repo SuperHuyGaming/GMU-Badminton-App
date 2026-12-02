@@ -1,9 +1,11 @@
 // client/src/components/CommentThread.jsx
 import { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
-import { Box, Button, OutlinedInput, IconButton } from "@mui/material";
+import { Box, Button, OutlinedInput, IconButton, Paper, List, ListItemButton, Avatar, Typography } from "@mui/material";
 import SendIcon from "@mui/icons-material/Send";
 import SubdirectoryArrowRightIcon from "@mui/icons-material/SubdirectoryArrowRight";
+import { toast } from "react-hot-toast";
+import { useMentionAutocomplete } from "../hooks/useMentionAutocomplete";
 
 // Sub-components
 import CommentBubble from "./comments/CommentBubble";
@@ -45,14 +47,34 @@ export default function CommentThread({
 	}, [highlightId, comment.replies]);
 
 	const [isSubmittingReply, setIsSubmittingReply] = useState(false);
+	const currentUserId = currentUser?.id || currentUser?._id;
+	const replyMentions = useMentionAutocomplete({
+		text: nestedReplyText,
+		setText: setNestedReplyText,
+		inputRef: replyInputRef,
+	});
+
+	const openReplyBox = (prefillName) => {
+		if (!currentUser) {
+			toast.error("Log in to reply to comments.");
+			return;
+		}
+		setIsReplying(true);
+		setNestedReplyText(prefillName ? `@${prefillName} ` : "");
+	};
+
 	const handleSubmitNestedReply = async () => {
-		if (!nestedReplyText.trim() || !currentUser || isSubmittingReply) return;
+		if (!currentUser) {
+			toast.error("Log in to reply to comments.");
+			return;
+		}
+		if (!nestedReplyText.trim() || isSubmittingReply) return;
 		setIsSubmittingReply(true);
 		const res = await apiCall(
 			`/api/forum/${localPost._id}/comments/${comment._id}/replies`,
 			"POST",
 			{
-				authorId: currentUser.id,
+				authorId: currentUserId,
 				authorName: currentUser.name,
 				content: nestedReplyText.trim(),
 			},
@@ -75,7 +97,7 @@ export default function CommentThread({
 		await apiCall(
 			endpoint,
 			"DELETE",
-			{ userId: currentUser.id },
+			{ userId: currentUserId },
 			false,
 			deleteTarget.isReply ? "Couldn't delete the reply." : "Couldn't delete the comment.",
 		);
@@ -97,14 +119,12 @@ export default function CommentThread({
 				highlightId={highlightId}
 				openLikes={openLikes}
 				handleToggleLike={handleToggleLike}
+				apiCall={apiCall}
 				formatTime={formatTime}
 				renderContentWithTags={renderContentWithTags}
 				clickableStyle={clickableStyle}
 				promptDelete={() => setDeleteTarget({ isReply: false, replyId: null })}
-				onReply={() => {
-					setIsReplying(true);
-					setNestedReplyText(`@${comment.authorName} `);
-				}}
+				onReply={() => openReplyBox(comment.authorName)}
 			/>
 
 			{/* REPLIES TOGGLE */}
@@ -160,6 +180,7 @@ export default function CommentThread({
 							highlightId={highlightId}
 							openLikes={openLikes}
 							handleToggleLike={handleToggleLike}
+							apiCall={apiCall}
 							formatTime={formatTime}
 							renderContentWithTags={renderContentWithTags}
 							clickableStyle={clickableStyle}
@@ -169,10 +190,7 @@ export default function CommentThread({
 									replyId: reply._id,
 								})
 							}
-							onReply={() => {
-								setIsReplying(true);
-								setNestedReplyText(`@${reply.authorName} `);
-							}}
+							onReply={() => openReplyBox(reply.authorName)}
 						/>
 					))}
 				</Box>
@@ -182,6 +200,7 @@ export default function CommentThread({
 			{isReplying && (
 				<Box
 					sx={{
+						position: "relative",
 						display: "flex",
 						gap: 1,
 						mt: 1,
@@ -189,6 +208,42 @@ export default function CommentThread({
 						ml: 5,
 					}}
 				>
+					{replyMentions.isOpen && replyMentions.suggestions.length > 0 && (
+						<Paper
+							data-testid="reply-mention-autocomplete-menu"
+							sx={{
+								position: "absolute",
+								bottom: "100%",
+								left: 0,
+								right: 48,
+								mb: 0.75,
+								maxHeight: 160,
+								overflowY: "auto",
+								borderRadius: 1.5,
+								zIndex: 10,
+								border: 1,
+								borderColor: "divider",
+								boxShadow: 4,
+								bgcolor: "background.paper",
+							}}
+						>
+							<List disablePadding>
+								{replyMentions.suggestions.map((user, idx) => (
+									<ListItemButton
+										key={user.id || user._id || user.name}
+										selected={idx === replyMentions.selectedIndex}
+										onClick={() => replyMentions.selectSuggestion(user)}
+										sx={{ py: 0.75, px: 1.5, display: "flex", alignItems: "center", gap: 1 }}
+									>
+										<Avatar src={user.profilePic} sx={{ width: 22, height: 22, fontSize: "0.7rem" }}>
+											{user.name?.charAt(0)}
+										</Avatar>
+										<Typography variant="subtitle2">@{user.name}</Typography>
+									</ListItemButton>
+								))}
+							</List>
+						</Paper>
+					)}
 					<OutlinedInput
 						fullWidth
 						inputRef={replyInputRef}
@@ -200,6 +255,10 @@ export default function CommentThread({
 						value={nestedReplyText}
 						onChange={(e) => setNestedReplyText(e.target.value)}
 						onKeyDown={(e) => {
+							if (replyMentions.isOpen && replyMentions.suggestions.length > 0) {
+								replyMentions.handleKeyDown(e);
+								if (e.defaultPrevented) return;
+							}
 							if (e.key === "Enter" && !e.shiftKey) {
 								e.preventDefault();
 								handleSubmitNestedReply();

@@ -303,12 +303,89 @@ io.on("connection", (socket) => {
 			socket.leave(`post_${postId}`);
 		}
 	});
-	socket.on("commentTyping", (data) => {
-		socket.broadcast.emit("commentTyping", { ...data, socketId: socket.id });
+	const activeCommentTyping = new Map();
+
+	const resolveCommentTypingScope = async (rawPostId) => {
+		if (!socket.userId || !rawPostId || !mongoose.isValidObjectId(rawPostId)) return null;
+		const Post = require("./models/Post");
+		const User = require("./models/User");
+		let postQuery = Post.findById(rawPostId);
+		if (postQuery && typeof postQuery.lean === "function") postQuery = postQuery.lean();
+		const post = await postQuery;
+		if (!post || post.isFlagged || post.status === "quarantined" || post.status === "deleted") return null;
+
+		let userQuery = User.findById(socket.userId);
+		if (userQuery && typeof userQuery.select === "function") userQuery = userQuery.select("name role");
+		if (userQuery && typeof userQuery.lean === "function") userQuery = userQuery.lean();
+		const user = await userQuery;
+		const userName = user?.name || "Member";
+		const isAdmin = user?.role === "admin";
+		const postAuthorId = post.authorId ? String(post.authorId) : "";
+		const isAuthor = Boolean(postAuthorId && postAuthorId === String(socket.userId));
+
+		const isPublic = !post.visibility || post.visibility === "PUBLIC";
+		if (isPublic) {
+			return { postId: String(post._id), userName, isPublic: true, rooms: null };
+		}
+
+		if (post.visibility === "ONLY_ME") {
+			if (!isAuthor && !isAdmin) return null;
+			return { postId: String(post._id), userName, isPublic: false, rooms: [postAuthorId].filter(Boolean) };
+		}
+
+		// FRIENDS_ONLY
+		let authorQuery = User.findById(post.authorId);
+		if (authorQuery && typeof authorQuery.select === "function") authorQuery = authorQuery.select("friends");
+		if (authorQuery && typeof authorQuery.lean === "function") authorQuery = authorQuery.lean();
+		const authorUser = await authorQuery;
+		const friendIds = Array.isArray(authorUser?.friends)
+			? authorUser.friends.map((f) => String(f?._id || f))
+			: [];
+		const isFriend = friendIds.includes(String(socket.userId));
+		if (!isAuthor && !isAdmin && !isFriend) return null;
+		const rooms = [...new Set([postAuthorId, ...friendIds].filter(Boolean))];
+		return { postId: String(post._id), userName, isPublic: false, rooms };
+	};
+
+	const emitCommentTypingEvent = (scope, eventName) => {
+		if (!scope) return;
+		const payload = {
+			postId: scope.postId,
+			userId: socket.userId,
+			userName: scope.userName,
+			socketId: socket.id,
+		};
+		if (scope.isPublic) {
+			socket.broadcast.emit(eventName, payload);
+		} else if (Array.isArray(scope.rooms) && scope.rooms.length > 0) {
+			socket.to(scope.rooms).emit(eventName, payload);
+		}
+	};
+
+	socket.on("commentTyping", async (data) => {
+		try {
+			// Typing fires on every keystroke: reuse the access check from this typing burst
+			// (cleared on stop/disconnect) instead of querying the database each time.
+			const cachedScope = data?.postId ? activeCommentTyping.get(String(data.postId)) : null;
+			const scope = cachedScope || await resolveCommentTypingScope(data?.postId);
+			if (!scope) return;
+			activeCommentTyping.set(scope.postId, scope);
+			emitCommentTypingEvent(scope, "commentTyping");
+		} catch (err) {
+			console.error("Error handling commentTyping:", err?.message || err);
+		}
 	});
 
-	socket.on("commentStopTyping", (data) => {
-		socket.broadcast.emit("commentStopTyping", { ...data, socketId: socket.id });
+	socket.on("commentStopTyping", async (data) => {
+		try {
+			const rawPostId = data?.postId ? String(data.postId) : "";
+			const scope = activeCommentTyping.get(rawPostId) || await resolveCommentTypingScope(rawPostId);
+			if (!scope) return;
+			activeCommentTyping.delete(scope.postId);
+			emitCommentTypingEvent(scope, "commentStopTyping");
+		} catch (err) {
+			console.error("Error handling commentStopTyping:", err?.message || err);
+		}
 	});
 
 	socket.on("stopTyping", (receiverId) => {
@@ -318,6 +395,12 @@ io.on("connection", (socket) => {
 	});
 
 	socket.on("disconnect", async () => {
+		if (activeCommentTyping.size > 0) {
+			for (const scope of activeCommentTyping.values()) {
+				emitCommentTypingEvent(scope, "commentStopTyping");
+			}
+			activeCommentTyping.clear();
+		}
 		if (socket.userId) {
 			const userSockets = onlineUsers.get(socket.userId);
 			if (userSockets) {

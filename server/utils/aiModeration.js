@@ -54,8 +54,8 @@ classifier.train();
 const analyzeContent = async (text) => {
     if (!text || typeof text !== 'string') return { isFlagged: false, reason: "" };
 
-    // Prevent DOS attacks by limiting analysis to the first 1000 characters
-    const safeText = text.substring(0, 1000);
+    // Prevent DOS attacks by limiting analysis to the maximum allowed comment length (2000 characters)
+    const safeText = text.substring(0, 2000);
 
     let baseScore = 0;
     try {

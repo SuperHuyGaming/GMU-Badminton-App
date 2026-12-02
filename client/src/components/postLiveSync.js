@@ -4,6 +4,14 @@
 export const hasPopulatedComments = (arr) =>
 	Array.isArray(arr) && arr.length > 0 && arr.some((c) => c && (c._id || c.text || c.content));
 
+export const countCommentsTotal = (comments) => {
+	if (!Array.isArray(comments)) return 0;
+	return comments.reduce(
+		(acc, c) => acc + (c && (c._id || c.text || c.content) ? 1 + (c.replies?.length || 0) : 0),
+		0,
+	);
+};
+
 // Feed items carry their own ActivityFeed `_id` plus the underlying Post id in
 // `referenceId` (or `postId`, or a nested `post`). Socket payloads use the Post id,
 // so a card matches an event when any of these ids line up.
@@ -57,6 +65,16 @@ export const mergePostData = (prev, incoming) => {
 		hasPopulatedComments(prev?.comments)
 	) {
 		next.comments = prev.comments;
+	} else if (
+		Array.isArray(incoming.comments) &&
+		typeof incoming.commentCount !== "number" &&
+		typeof prev?.commentCount === "number"
+	) {
+		if (incoming.comments.length === 0) {
+			next.commentCount = 0;
+		} else if (hasPopulatedComments(incoming.comments)) {
+			next.commentCount = countCommentsTotal(incoming.comments);
+		}
 	}
 	return next;
 };

@@ -93,7 +93,7 @@ describe('PostCommentsInline Phase 8 QA Tests', () => {
 
 	it('renders comments header and comment sort dropdown', () => {
 		renderComments();
-		expect(screen.getByText('2 Comments')).toBeInTheDocument();
+		expect(screen.getByText('3 Comments')).toBeInTheDocument();
 		expect(screen.getByTestId('comment-sort-select')).toBeInTheDocument();
 	});
 

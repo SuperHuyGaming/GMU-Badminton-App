@@ -55,7 +55,12 @@ router.delete("/users/:id", async (req, res) => {
 router.get("/flagged", async (req, res) => {
 	try {
 		const flaggedPosts = await Post.find({
-			$or: [{ isFlagged: true }, { status: "quarantined" }]
+			$or: [
+				{ isFlagged: true },
+				{ status: "quarantined" },
+				{ "comments.isFlagged": true },
+				{ "comments.replies.isFlagged": true },
+			]
 		})
 			.populate("reports.reportedBy", "name profilePic email")
 			.sort({ timestamp: -1 });

@@ -44,6 +44,7 @@ export default function CommentBubble({
 	currentUser,
 	openLikes,
 	handleToggleLike,
+	apiCall,
 	formatTime,
 	renderContentWithTags,
 	clickableStyle,
@@ -57,6 +58,7 @@ export default function CommentBubble({
 
 	const closeMenu = () => setMenuAnchor(null);
 	const currentUserId = String(currentUser?.id || currentUser?._id || "");
+	const isOwnComment = Boolean(currentUserId && comment.authorId && String(comment.authorId) === currentUserId);
 	const commentReactions = Array.isArray(comment.reactions) ? comment.reactions : [];
 	const commentLikedBy = Array.isArray(comment.likedBy) ? comment.likedBy : [];
 	const combinedReactorIds = new Set([
@@ -79,13 +81,29 @@ export default function CommentBubble({
 
 	const handleSaveEdit = async () => {
 		if (!editContent.trim()) return;
+		if (typeof apiCall === "function") {
+			const res = await apiCall(
+				`/api/forum/${localPostId}/comments/${comment._id}`,
+				"PUT",
+				{
+					userId: currentUserId,
+					content: editContent,
+				},
+				false,
+				"Couldn't save your edit. Please try again.",
+			);
+			if (res) {
+				setIsEditing(false);
+			}
+			return;
+		}
 		try {
 			const res = await apiFetch(
 				`/api/forum/${localPostId}/comments/${comment._id}`,
 				{
 					method: "PUT",
 					body: JSON.stringify({
-						userId: currentUser.id,
+						userId: currentUserId,
 						content: editContent,
 					}),
 				},
@@ -270,7 +288,14 @@ export default function CommentBubble({
 								<Button size="small" variant="contained" onClick={handleSaveEdit}>
 									Save
 								</Button>
-								<Button size="small" variant="outlined" onClick={() => setIsEditing(false)}>
+								<Button
+									size="small"
+									variant="outlined"
+									onClick={() => {
+										setEditContent(comment.content || "");
+										setIsEditing(false);
+									}}
+								>
 									Cancel
 								</Button>
 							</Box>
@@ -363,9 +388,10 @@ export default function CommentBubble({
 					open={Boolean(menuAnchor)}
 					onClose={closeMenu}
 				>
-					{currentUser?.id === comment.authorId && (
+					{isOwnComment && (
 						<MenuItem
 							onClick={() => {
+								setEditContent(comment.content || "");
 								setIsEditing(true);
 								closeMenu();
 							}}
@@ -376,7 +402,7 @@ export default function CommentBubble({
 							Edit
 						</MenuItem>
 					)}
-					{(currentUser?.id === comment.authorId || currentUser?.role === "admin") && (
+					{(isOwnComment || currentUser?.role === "admin") && (
 						<MenuItem
 							onClick={() => {
 								promptDelete();
@@ -390,7 +416,7 @@ export default function CommentBubble({
 							Delete
 						</MenuItem>
 					)}
-					{currentUser && currentUser.id !== comment.authorId && (
+					{currentUser && !isOwnComment && (
 						<MenuItem
 							onClick={async () => {
 								closeMenu();
@@ -464,6 +490,7 @@ CommentBubble.propTypes = {
 	currentUser: PropTypes.object,
 	openLikes: PropTypes.func,
 	handleToggleLike: PropTypes.func,
+	apiCall: PropTypes.func,
 	formatTime: PropTypes.func,
 	renderContentWithTags: PropTypes.func,
 	clickableStyle: PropTypes.object,

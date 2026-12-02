@@ -1,7 +1,7 @@
 const Post = require("../models/Post");
 const Match = require("../models/Match");
 const ActivityFeed = require("../models/ActivityFeed");
-const { computePostScore } = require("./postScore");
+const { computePostScore, countVisibleComments } = require("./postScore");
 
 async function seedFeedIfEmpty() {
     try {
@@ -51,7 +51,7 @@ async function seedFeedIfEmpty() {
                 isEdited: Boolean(post.isEdited),
                 editedAt: post.editedAt || null,
                 likes: post.likedBy?.length || 0,
-                comments: post.comments?.length || 0,
+                comments: countVisibleComments(post.comments),
                 createdAt: post.createdAt,
                 lastActivityAt: post.lastActivityAt || post.createdAt,
                 score: computePostScore(post)
