@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 // client/src/pages/Profile.jsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
 import { ProfileSkeleton } from "../components/Skeletons";
 import {
@@ -228,12 +228,31 @@ export default function Profile() {
 		};
 	}, [targetUserId]);
 
+	const appliedServerStatusRef = useRef(null);
 	useEffect(() => {
 		if (profileData && user && !isOwnProfile) {
+			if (profileData.friendshipStatus) {
+				// Apply the server status only when it changes, so a background refetch of the
+				// viewer's own profile can't undo a friend action taken since this profile loaded.
+				const serverStatus = profileData.friendshipStatus === "request_sent" ? "pending" : profileData.friendshipStatus;
+				const key = `${profileData._id}:${serverStatus}`;
+				if (appliedServerStatusRef.current !== key) {
+					appliedServerStatusRef.current = key;
+					setFriendStatus(serverStatus);
+				}
+				return;
+			}
 			const currentUid = (user.id || user._id)?.toString();
-			const hasFriend = profileData.friends?.some(f => (f?._id || f)?.toString() === currentUid);
-			const hasSentRequest = profileData.friendRequests?.some(f => (f?._id || f)?.toString() === currentUid);
-			const hasReceivedRequest = profileData.sentFriendRequests?.some(f => (f?._id || f)?.toString() === currentUid);
+			const targetUid = (profileData._id || targetUserId)?.toString();
+			const hasFriend =
+				profileData.friends?.some(f => (f?._id || f)?.toString() === currentUid) ||
+				ownProfileQueryData?.friends?.some(f => (f?._id || f)?.toString() === targetUid);
+			const hasSentRequest =
+				profileData.friendRequests?.some(f => (f?._id || f)?.toString() === currentUid) ||
+				ownProfileQueryData?.sentFriendRequests?.some(f => (f?._id || f)?.toString() === targetUid);
+			const hasReceivedRequest =
+				profileData.sentFriendRequests?.some(f => (f?._id || f)?.toString() === currentUid) ||
+				ownProfileQueryData?.friendRequests?.some(f => (f?._id || f)?.toString() === targetUid);
 
 			if (hasFriend) {
 				setFriendStatus("friends");
@@ -245,7 +264,7 @@ export default function Profile() {
 				setFriendStatus("none");
 			}
 		}
-	}, [profileData, user, isOwnProfile]);
+	}, [profileData, ownProfileQueryData, user, isOwnProfile, targetUserId]);
 
 	const handleFriendAction = async () => {
 		try {

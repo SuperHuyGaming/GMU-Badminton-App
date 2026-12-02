@@ -1,0 +1,23 @@
+import { describe, it, expect } from "vitest";
+import { render, screen } from "@testing-library/react";
+import ProfileIntro from "./ProfileIntro";
+
+const base = { _id: "u1", name: "Alice" };
+
+describe("ProfileIntro friends count", () => {
+	it("shows the count when the friends list is visible", () => {
+		render(<ProfileIntro profileData={{ ...base, friends: ["a", "b"] }} isOwnProfile={false} onFriendsClick={() => {}} />);
+		expect(screen.getByText("2")).toBeInTheDocument();
+	});
+
+	it("shows 'None yet' for a visible but empty friends list", () => {
+		render(<ProfileIntro profileData={{ ...base, friends: [] }} isOwnProfile={false} onFriendsClick={() => {}} />);
+		expect(screen.getByText("None yet")).toBeInTheDocument();
+	});
+
+	it("shows 'Hidden' when the owner's privacy setting hides the friends list", () => {
+		render(<ProfileIntro profileData={{ ...base }} isOwnProfile={false} onFriendsClick={() => {}} />);
+		expect(screen.getByText("Hidden")).toBeInTheDocument();
+		expect(screen.queryByText("None yet")).not.toBeInTheDocument();
+	});
+});

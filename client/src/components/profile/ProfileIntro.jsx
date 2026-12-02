@@ -38,7 +38,7 @@ export default function ProfileIntro({
 					{(profileData.friends?.length || 0) > 0 ? (
 						<Typography variant="h5" color="text.primary">{profileData.friends.length}</Typography>
 					) : (
-						<Typography variant="body2" color="text.secondary" sx={{ my: 0.5, fontWeight: 500 }}>None yet</Typography>
+						<Typography variant="body2" color="text.secondary" sx={{ my: 0.5, fontWeight: 500 }}>{Array.isArray(profileData.friends) ? "None yet" : "Hidden"}</Typography>
 					)}
 					<Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', fontWeight: 'bold', display: 'block' }}>Friends</Typography>
 				</Box>
