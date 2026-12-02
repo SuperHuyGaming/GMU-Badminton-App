@@ -8,6 +8,13 @@ const Match = require("../models/Match");
 const { sendPushToUser } = require("../utils/pushNotifications");
 const { authMiddleware, adminMiddleware } = require("../middleware/auth");
 const rateLimit = require("express-rate-limit");
+const { ipKeyGenerator } = require("express-rate-limit");
+
+// Limit per signed-in user, not per IP: many students share one campus IP address.
+const perUserKey = (req) => {
+	const uid = req.user && (req.user.id || req.user.userId || req.user._id);
+	return uid ? `user:${uid}` : ipKeyGenerator(req.ip);
+};
 const xss = require("xss");
 const { analyzeContent } = require("../utils/aiModeration");
 const { evaluateSpamHeuristics } = require("../utils/spamDetector");
@@ -134,6 +141,7 @@ const truncateText = (text, maxLength = 40) => {
 const postLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
 	max: 10,
+	keyGenerator: perUserKey,
 	skip: (req) => req.method === "OPTIONS",
 	message: {
 		message: "You are posting too fast. Please wait a few minutes.",
@@ -143,6 +151,7 @@ const postLimiter = rateLimit({
 const commentLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
 	max: 60,
+	keyGenerator: perUserKey,
 	skip: (req) => req.method === "OPTIONS",
 	message: {
 		message: "You are commenting too fast. Please wait a moment.",
