@@ -267,6 +267,8 @@ export default function TournamentApprovals() {
 	};
 
 	const handleRunHunter = async () => {
+		// The empty-state action can't be disabled, so guard here against a second scrape.
+		if (hunting) return;
 		try {
 			setHunting(true);
 			const res = await apiFetch("/api/admin/tournaments/discovery-queue/run-hunt", {

@@ -269,9 +269,9 @@ async function cardMenu(page, text, itemName) {
 		await gotoCommunity(A);
 		await gotoCommunity(B);
 		await step("both_on_community_and_socket_connected", async () => {
-			const ok = await poll(async () => diag.alice.sockets.some((u) => u.includes(":5199")) && diag.bob.sockets.some((u) => u.includes(":5199")), 10000);
+			const ok = await poll(async () => diag.alice.sockets.some((u) => u.includes(new URL(API).host)) && diag.bob.sockets.some((u) => u.includes(new URL(API).host)), 10000);
 			if (!ok) fail(`websockets: alice=${JSON.stringify(diag.alice.sockets)} bob=${JSON.stringify(diag.bob.sockets)}`);
-			return `both pages opened a websocket to localhost:5199`;
+			return `both pages opened a websocket to ${new URL(API).host}`;
 		});
 		await step("bob_phone_community_no_horizontal_overflow", async () => {
 			const o = await overflow(B);
@@ -583,6 +583,11 @@ async function cardMenu(page, text, itemName) {
 				const el = p.getByRole("link", { name }).or(p.getByRole("button", { name })).first();
 				if (await el.isVisible().catch(() => false)) out[name] = (await el.locator(".MuiBadge-badge").first().textContent().catch(() => "")).trim();
 			}
+			// Phones show Messages in the bottom navigation instead of the app-bar icon.
+			// (The desktop side nav is also in the DOM but hidden on phones, so pick the visible link.)
+			for (const link of await p.locator('nav[aria-label="Primary"] a[href="/messages"]').all()) {
+				if (await link.isVisible().catch(() => false)) out["Bottom nav Messages"] = (await link.locator(".MuiBadge-badge").first().textContent().catch(() => "")).trim();
+			}
 			return out;
 		}
 
@@ -597,7 +602,8 @@ async function cardMenu(page, text, itemName) {
 		await step("empty_message_is_blocked", async () => {
 			const sendBtn = composer(A).getByRole("button", { name: "Send message" });
 			await composer(A).getByRole("textbox", { name: "Type a message" }).fill("   ");
-			const disabled = await sendBtn.isDisabled();
+			// Since PR #196 the Send button only appears once there is text; an absent button also blocks sending.
+			const disabled = (await sendBtn.count()) === 0 ? true : await sendBtn.isDisabled();
 			await composer(A).getByRole("textbox", { name: "Type a message" }).press("Enter");
 			await sleep(1000);
 			await composer(A).getByRole("textbox", { name: "Type a message" }).fill("");
@@ -684,6 +690,8 @@ async function cardMenu(page, text, itemName) {
 			return `all 6 in order after reload; duplicates after reload: ${dups ? JSON.stringify({ alice: da, bob: dbb }) : "none"}`;
 		});
 		await step("bob_phone_message_box_and_send_not_covered", async () => {
+			// The Send button only renders when there is text, so type a character first.
+			await composer(B).getByRole("textbox", { name: "Type a message" }).fill("x");
 			const r = await B.evaluate(() => {
 				const box = document.querySelector('[aria-label="Type a message"] textarea, textarea[aria-label="Type a message"], input[aria-label="Type a message"]');
 				const btn = document.querySelector('form button[aria-label="Send message"]');
@@ -696,6 +704,7 @@ async function cardMenu(page, text, itemName) {
 				};
 				return { input: check(box), send: check(btn) };
 			});
+			await composer(B).getByRole("textbox", { name: "Type a message" }).fill("");
 			if (r.input !== "clear" || r.send !== "clear") fail(`on the phone /messages page: message box ${r.input}; Send button ${r.send}`);
 			return r;
 		});
@@ -744,7 +753,7 @@ async function cardMenu(page, text, itemName) {
 			return `search input ready; Bob card visible=${seen}`;
 		});
 		await step("players_tab_keyboard_focus_search", async () => {
-			await A.locator("body").click({ position: { x: 50, y: 150 } });
+			await A.getByRole("heading", { level: 1 }).first().click(); // a neutral spot: (50,150) is now inside the side nav
 			await sleep(300);
 			await A.keyboard.press("/");
 			await sleep(300);

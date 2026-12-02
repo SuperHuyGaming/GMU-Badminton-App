@@ -266,11 +266,11 @@ export default function SearchResults() {
         setHasMore(true);
     };
 
-    const renderFilterFields = () => (
+    const renderFilterFields = (idPrefix = "filter") => (
         <>
             <FormControl component="fieldset" sx={{ width: '100%' }}>
                 <FormLabel
-                    id="filter-type-label"
+                    id={`${idPrefix}-type-label`}
                     component="legend"
                     sx={{
                         fontWeight: 600,
@@ -283,7 +283,7 @@ export default function SearchResults() {
                     Type
                 </FormLabel>
                 <RadioGroup
-                    aria-labelledby="filter-type-label"
+                    aria-labelledby={`${idPrefix}-type-label`}
                     value={searchType}
                     onChange={(e) => handleTypeChange(e.target.value)}
                     row
@@ -306,7 +306,7 @@ export default function SearchResults() {
 
             <FormControl component="fieldset" sx={{ width: '100%' }}>
                 <FormLabel
-                    id="filter-skill-label"
+                    id={`${idPrefix}-skill-label`}
                     component="legend"
                     sx={{
                         fontWeight: 600,
@@ -318,7 +318,7 @@ export default function SearchResults() {
                 >
                     Skill Level
                 </FormLabel>
-                <FormGroup aria-labelledby="filter-skill-label" aria-label="Filter by skill level">
+                <FormGroup aria-labelledby={`${idPrefix}-skill-label`} aria-label="Filter by skill level">
                     {Object.keys(skillLevel).map((level) => (
                         <FormControlLabel
                             key={level}
@@ -341,7 +341,7 @@ export default function SearchResults() {
 
             <FormControl component="fieldset" sx={{ width: '100%' }}>
                 <FormLabel
-                    id="filter-uni-label"
+                    id={`${idPrefix}-uni-label`}
                     component="legend"
                     sx={{
                         fontWeight: 600,
@@ -353,7 +353,7 @@ export default function SearchResults() {
                 >
                     Home University
                 </FormLabel>
-                <FormGroup aria-labelledby="filter-uni-label" aria-label="Filter by home university">
+                <FormGroup aria-labelledby={`${idPrefix}-uni-label`} aria-label="Filter by home university">
                     {Object.keys(homeUniversity).map((uni) => (
                         <FormControlLabel
                             key={uni}
@@ -762,7 +762,7 @@ export default function SearchResults() {
                         </IconButton>
                     </Stack>
                 </Box>
-                {renderFilterFields()}
+                {renderFilterFields("drawer-filter")}
                 <Button
                     variant="contained"
                     color="primary"

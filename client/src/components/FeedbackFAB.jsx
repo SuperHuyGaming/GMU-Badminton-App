@@ -2,6 +2,7 @@
 import { Fab, Tooltip, Box, Badge } from "@mui/material";
 import BugReportOutlinedIcon from "@mui/icons-material/BugReportOutlined";
 import { useFeedback } from "../context/FeedbackContext";
+import { aboveBottomNav } from '../theme';
 
 // hideOnSmallScreens: hide below the md breakpoint (used on /messages, where the chat input
 // runs along the bottom of the screen and the FAB covered it).
@@ -29,7 +30,7 @@ export default function FeedbackFAB({ hideOnSmallScreens = false } = {}) {
 			sx={{
 				display: hideOnSmallScreens ? { xs: "none", md: "block" } : "block",
 				position: "fixed",
-				bottom: { xs: 72 + 8, md: 24 },
+				bottom: { xs: aboveBottomNav(24), md: 24 },
 				right: { xs: 72, sm: 80 },
 				zIndex: 1050,
 			}}

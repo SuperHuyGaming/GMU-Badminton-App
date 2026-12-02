@@ -34,6 +34,7 @@ import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
 import { useFeedback } from "../context/FeedbackContext";
 import apiFetch from "../utils/api";
+import { aboveBottomNav } from '../theme';
 
 const CATEGORIES = [
 	{ id: "bug", label: "Bug Report", icon: BugReportIcon, colorKey: "error" },
@@ -420,7 +421,7 @@ export default function FeedbackModal() {
 				}}
 				sx={{
 					position: "fixed",
-					bottom: { xs: 72 + 8, md: 24 },
+					bottom: { xs: aboveBottomNav(24), md: 24 },
 					right: { xs: 16, md: 24 },
 					zIndex: 1350,
 					cursor: "pointer",

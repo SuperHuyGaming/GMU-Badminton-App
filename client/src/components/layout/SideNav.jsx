@@ -33,11 +33,11 @@ const NavItem = ({ item, active, badge, onNavigate }) => {
 };
 
 // The navigation list; rendered inside the desktop side nav and the mobile drawer.
-export const NavList = ({ onNavigate, badges = {} }) => {
+export const NavList = ({ onNavigate, badges = {}, ariaLabel = "Primary" }) => {
 	const { user } = useAuth();
 	const { pathname } = useLocation();
 	return (
-		<Box component="nav" aria-label="Primary">
+		<Box component="nav" aria-label={ariaLabel}>
 			<List disablePadding>
 				{visibleNav(user).map((item) => (
 					<NavItem key={item.path} item={item} active={isNavActive(item, pathname)} badge={badges[item.path]} onNavigate={onNavigate} />

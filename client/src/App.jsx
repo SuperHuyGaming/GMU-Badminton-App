@@ -82,6 +82,20 @@ export const RouteAwareChatDock = () => {
 	return <FloatingChatDock />;
 };
 
+// Pending match confirmations sit inline at the top of the page; Home has its own card for them.
+export const RouteAwarePendingMatches = () => {
+	const { user } = useAuth();
+	const { pathname } = useLocation();
+	if (!user || pathname === "/") return null;
+	return <PendingMatchesPrompt />;
+};
+
+// A fresh boundary per route, so leaving a page that crashed clears the error screen.
+const RouteErrorBoundary = ({ children }) => {
+	const { pathname } = useLocation();
+	return <ErrorBoundary key={pathname}>{children}</ErrorBoundary>;
+};
+
 // On /messages the chat input runs along the bottom of small screens, so the feedback FAB
 // is hidden there below the md breakpoint; everywhere else it stays bottom-left.
 export const RouteAwareFeedbackFAB = () => {
@@ -288,6 +302,8 @@ function App() {
 	// eslint-disable-next-line no-unused-vars
 	const { user, toastMessage, setToastMessage } = useAuth();
 	const [mode, setMode] = useState(localStorage.getItem("themeMode") || "light");
+	// Unread counts reported by the Navbar (which owns the notifications hook) for the desktop side nav.
+	const [navBadges, setNavBadges] = useState({});
 
 	const colorMode = useMemo(() => ({
 		toggleColorMode: () => {
@@ -317,7 +333,7 @@ function App() {
 		window.addEventListener("offline", handleOffline);
 		
 		const handleBadgeUnlocked = (badge) => {
-			setToastMessage(`🏆 Achievement Unlocked: ${badge.name}!`);
+			setToastMessage(`Achievement unlocked: ${badge.name}`);
 		};
 		socket.on("badgeUnlocked", handleBadgeUnlocked);
 
@@ -338,7 +354,7 @@ function App() {
 						<SkipLink />
 						<FeedbackModal />
 						<RouteAwareFeedbackFAB />
-					<Navbar />
+					<Navbar onBadgesChange={setNavBadges} />
 
 					<Toaster 
 						position="top-center" 
@@ -356,7 +372,7 @@ function App() {
 					/>
 
 					<Box sx={{ display: 'flex', flex: 1, alignItems: 'stretch', minWidth: 0 }}>
-						{user && <SideNav />}
+						{user && <SideNav badges={navBadges} />}
 						{/* The page's single <main> landmark; pages render inside it. */}
 						<Box
 							component="main"
@@ -366,14 +382,14 @@ function App() {
 								minWidth: 0,
 								px: { xs: 2, sm: 3 },
 								pt: { xs: 2, md: 3 },
-								pb: { xs: user ? `${layout.bottomNavHeight + 24}px` : 3, md: 6 },
+								pb: { xs: user ? `calc(${layout.bottomNavHeight + 24}px + env(safe-area-inset-bottom))` : 3, md: 6 },
 							}}
 						>
 							<Box sx={{ maxWidth: layout.pageWidth, mx: 'auto', width: '100%' }}>
-								{user && <PendingMatchesPrompt />}
-								<ErrorBoundary>
+								<RouteAwarePendingMatches />
+								<RouteErrorBoundary>
 									<AnimatedRoutes />
-								</ErrorBoundary>
+								</RouteErrorBoundary>
 							</Box>
 							{user && <PushNotificationPrompt />}
 							<PWAInstallPrompt />

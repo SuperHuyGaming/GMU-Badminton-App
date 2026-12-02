@@ -120,7 +120,7 @@ describe("FeedbackFAB Component", () => {
 		const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n").replace(/\s+/g, "");
 		expect(css).toContain(`position:fixed;`);
 		expect(css).toMatch(new RegExp(`\\.${cls}\\{[^}]*right:72px`));
-		expect(css).toMatch(new RegExp(`\\.${cls}\\{[^}]*bottom:80px`));
+		expect(css).toContain("bottom:calc(80px+env(safe-area-inset-bottom))");
 		expect(css).toMatch(new RegExp(`@media\\(min-width:600px\\)\\{\\.${cls}\\{[^}]*right:80px;`));
 		expect(css).toMatch(new RegExp(`@media\\(min-width:900px\\)\\{\\.${cls}\\{[^}]*bottom:24px;`));
 		expect(css).not.toContain(`left:16px`);

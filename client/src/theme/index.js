@@ -1,7 +1,7 @@
 import { createTheme, alpha } from "@mui/material/styles";
 import { brand, gold, grey, radius } from "./tokens";
 
-export { brand, gold, grey, radius, layout } from "./tokens";
+export { brand, gold, grey, radius, layout, aboveBottomNav } from "./tokens";
 
 const FONT = '"Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif';
 

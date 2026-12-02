@@ -8,6 +8,7 @@ import {
 	IconButton,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
+import { aboveBottomNav } from '../theme';
 
 export default function PWAInstallPrompt() {
 	const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -61,7 +62,7 @@ export default function PWAInstallPrompt() {
 			open={open}
 			anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
 			sx={{
-				bottom: { xs: 72 + 8, md: 24 },
+				bottom: { xs: aboveBottomNav(24), md: 24 },
 				zIndex: 1200,
 				width: { xs: "calc(100% - 32px)", sm: 420 },
 				maxWidth: "100%",

@@ -303,13 +303,17 @@ const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
     );
 };
 
-export default function Navbar() {
+export default function Navbar({ onBadgesChange } = {}) {
     const theme = useTheme();
     const colorMode = useContext(ColorModeContext);
     const { user, logout } = useAuth();
     const { openFeedbackModal } = useFeedback();
     useTranslation();
     const { notifications, unreadCount, unreadMessages, markAsRead, markSingleAsRead, clearNotifications } = useNotifications();
+    // The desktop side nav lives outside the Navbar; hand it the unread-messages count.
+    useEffect(() => {
+        onBadgesChange?.({ "/messages": unreadMessages });
+    }, [onBadgesChange, unreadMessages]);
     const navigate = useNavigate();
     const location = useLocation();
     const [anchorEl, setAnchorEl] = useState(null);
@@ -615,7 +619,7 @@ export default function Navbar() {
 				{user && (<Box sx={{ px: 1, pb: 2 }}>
 					<GlobalSearch onCloseMobile={handleDrawerToggle} />
 				</Box>)}
-				<NavList onNavigate={handleDrawerToggle} badges={{ "/messages": unreadMessages }} />
+				<NavList ariaLabel="Main menu" onNavigate={handleDrawerToggle} badges={{ "/messages": unreadMessages }} />
 				<Divider sx={{ my: 2 }} />
 				<ListItemButton
 					onClick={() => {

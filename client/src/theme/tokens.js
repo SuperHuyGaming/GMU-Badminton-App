@@ -47,3 +47,6 @@ export const layout = {
 	pageWidth: 1120,
 	sidePanelWidth: 300,
 };
+
+// Bottom offset for floating controls on phones: clears the bottom nav and the iOS home indicator.
+export const aboveBottomNav = (gap = 16) => `calc(${layout.bottomNavHeight + gap}px + env(safe-area-inset-bottom))`;

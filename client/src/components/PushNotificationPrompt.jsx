@@ -3,6 +3,7 @@ import { Snackbar, Button, Box, Typography, CircularProgress } from '@mui/materi
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import apiFetch from '../utils/api';
 import { urlB64ToUint8Array } from '../utils/pushUtils';
+import { aboveBottomNav } from '../theme';
 
 const PushNotificationPrompt = () => {
     const [open, setOpen] = useState(false);
@@ -94,7 +95,7 @@ const PushNotificationPrompt = () => {
             anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
             onClose={handleDismiss}
             sx={{
-                mb: { xs: 9, md: 3 },
+                mb: { xs: aboveBottomNav(16), md: 3 },
                 zIndex: 1200,
                 maxWidth: { xs: 'calc(100vw - 32px)', sm: 460 },
                 width: '100%'

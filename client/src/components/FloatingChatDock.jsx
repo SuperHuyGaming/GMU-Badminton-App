@@ -9,6 +9,7 @@ import socket from '../utils/socket';
 import { CHAT_READ_EVENT, idOf, mergeMessage, notifyChatRead } from '../utils/chatState';
 import FloatingChatPopup from './FloatingChatPopup';
 import FloatingChatBubble from './FloatingChatBubble';
+import { aboveBottomNav } from '../theme';
 
 const getPartner = (c) => (c && (c.friend || c.partner || c.user)) || c || {};
 
@@ -551,7 +552,7 @@ export default function FloatingChatDock() {
                 sx={{
                     position: 'fixed',
                     right: { xs: 16, sm: 20 },
-                    bottom: { xs: 72, md: 24 },
+                    bottom: { xs: aboveBottomNav(16), md: 24 },
                     zIndex: 1260,
                     display: 'flex',
                     flexDirection: 'column-reverse',

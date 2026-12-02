@@ -78,68 +78,51 @@ export default function PendingMatchesPrompt() {
 	if (!pendingMatches || pendingMatches.length === 0) return null;
 
 	return (
-		<Box
+		<Paper
+			variant="outlined"
 			role="alert"
 			aria-label="Pending match score verifications"
-			sx={{
-				position: "fixed",
-				bottom: { xs: 72 + 8, md: 24 },
-				left: "50%",
-				transform: "translateX(-50%)",
-				width: { xs: "calc(100% - 32px)", sm: 440 },
-				maxWidth: "100%",
-				zIndex: 1200,
-				display: "flex",
-				flexDirection: "column",
-				gap: 1.5,
-			}}
+			sx={{ mb: 3, p: 2, borderColor: "warning.main" }}
 		>
-			{pendingMatches.map((match) => {
-				const submitter = match.submittedBy?.name || "A player";
-				const isBusy = loadingId !== null;
-				const isThisMatchLoading = loadingId === match._id;
-				return (
-					<Paper
-						key={match._id}
-						sx={{
-							p: 2,
-							boxShadow: 6,
-							border: 1,
-							borderColor: "divider",
-							bgcolor: "background.paper",
-						}}
-					>
-						<Typography variant="subtitle2" color="text.primary">
-							Match Score Verification
-						</Typography>
-						<Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-							{submitter} reported a {match.type} match score against you ({match.team1Score} - {match.team2Score}). Please verify this result.
-						</Typography>
-						<Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1, mt: 1.5 }}>
-							<Button
-								color="inherit"
-								size="small"
-								variant="outlined"
-								onClick={() => handleDispute(match._id)}
-								disabled={isBusy}
-								sx={{ minHeight: 40 }}
-							>
-								Dispute
-							</Button>
-							<Button
-								color="primary"
-								size="small"
-								variant="contained"
-								onClick={() => handleConfirm(match._id)}
-								disabled={isBusy}
-								sx={{ minHeight: 40 }}
-							>
-								{isThisMatchLoading ? <CircularProgress size={16} color="inherit" /> : "Accept"}
-							</Button>
+			<Typography variant="subtitle2" component="h2" color="text.primary">
+				Match Score Verification{pendingMatches.length > 1 ? ` (${pendingMatches.length})` : ""}
+			</Typography>
+			<Box component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>
+				{pendingMatches.map((match, i) => {
+					const submitter = match.submittedBy?.name || "A player";
+					const isBusy = loadingId !== null;
+					const isThisMatchLoading = loadingId === match._id;
+					return (
+						<Box
+							component="li"
+							key={match._id}
+							sx={{
+								display: "flex",
+								flexWrap: "wrap",
+								alignItems: "center",
+								justifyContent: "space-between",
+								gap: 1.5,
+								pt: 1.5,
+								mt: i === 0 ? 0.5 : 1.5,
+								borderTop: i === 0 ? 0 : 1,
+								borderColor: "divider",
+							}}
+						>
+							<Typography variant="body2" color="text.secondary" sx={{ flex: "1 1 260px" }}>
+								{submitter} reported a {match.type} match score against you ({match.team1Score} - {match.team2Score}). Please verify this result.
+							</Typography>
+							<Box sx={{ display: "flex", gap: 1 }}>
+								<Button color="inherit" size="small" variant="outlined" onClick={() => handleDispute(match._id)} disabled={isBusy} sx={{ minHeight: 40 }}>
+									Dispute
+								</Button>
+								<Button size="small" variant="contained" onClick={() => handleConfirm(match._id)} disabled={isBusy} sx={{ minHeight: 40 }}>
+									{isThisMatchLoading ? <CircularProgress size={16} color="inherit" /> : "Accept"}
+								</Button>
+							</Box>
 						</Box>
-					</Paper>
-				);
-			})}
-		</Box>
+					);
+				})}
+			</Box>
+		</Paper>
 	);
 }
