@@ -9,6 +9,7 @@ const Post = require('../models/Post');
 const User = require('../models/User');
 const ActivityFeed = require('../models/ActivityFeed');
 const Notification = require('../models/Notification');
+const { installPostStore } = require('./helpers/inMemoryPostStore');
 
 jest.mock('../models/Post');
 jest.mock('../models/User');
@@ -160,7 +161,7 @@ describe('Milestone 1 (M1): Backend Models, Indexes, & Facebook-Style Social Hub
 						return { _id: this._id, authorId: this.authorId, reactions: this.reactions };
 					},
 				};
-				Post.findById.mockResolvedValue(mockDoc);
+				installPostStore(Post, mockDoc);
 
 				const res = await request(app)
 					.post(`/api/forum/${postId}/react`)
@@ -168,7 +169,7 @@ describe('Milestone 1 (M1): Backend Models, Indexes, & Facebook-Style Social Hub
 					.send({ emoji });
 
 				expect(res.status).toBe(200);
-				expect(mockDoc.save).toHaveBeenCalled();
+				expect(Post.updateOne).toHaveBeenCalled();
 				expect(mockDoc.reactions.length).toBe(1);
 				expect(mockDoc.reactions[0]).toMatchObject({
 					userId: friendId,
@@ -196,7 +197,7 @@ describe('Milestone 1 (M1): Backend Models, Indexes, & Facebook-Style Social Hub
 					return { _id: this._id, authorId: this.authorId, reactions: this.reactions };
 				},
 			};
-			Post.findById.mockResolvedValue(mockDoc);
+			installPostStore(Post, mockDoc);
 
 			const res = await request(app)
 				.post(`/api/forum/${postId}/react`)
@@ -222,7 +223,7 @@ describe('Milestone 1 (M1): Backend Models, Indexes, & Facebook-Style Social Hub
 					return { _id: this._id, authorId: this.authorId, reactions: this.reactions };
 				},
 			};
-			Post.findById.mockResolvedValue(mockDoc);
+			installPostStore(Post, mockDoc);
 
 			const res = await request(app)
 				.post(`/api/forum/${postId}/react`)

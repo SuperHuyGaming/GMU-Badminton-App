@@ -17,6 +17,52 @@ const normalizeFeedItem = (item) => {
 	return normalized;
 };
 
+// Hydrate reactor avatars and current display names onto feed item reactions
+const hydrateFeedReactions = async (items) => {
+	if (!Array.isArray(items) || items.length === 0) return items;
+	const reactorIds = new Set();
+	items.forEach((item) => {
+		if (Array.isArray(item?.reactions)) {
+			item.reactions.forEach((r) => {
+				if (r && r.userId) reactorIds.add(String(r.userId));
+			});
+		}
+	});
+	const validIds = Array.from(reactorIds).filter((id) => mongoose.isValidObjectId(id));
+	if (validIds.length === 0 || typeof User.find !== "function") {
+		return items.map(normalizeFeedItem);
+	}
+	const userMap = {};
+	try {
+		let query = User.find({ _id: { $in: validIds } });
+		if (query && typeof query.select === "function") query = query.select("_id name profilePic");
+		if (query && typeof query.lean === "function") query = query.lean();
+		const users = (await query) || [];
+		if (Array.isArray(users)) {
+			users.forEach((u) => {
+				if (u && u._id) {
+					userMap[String(u._id)] = { name: u.name, profilePic: u.profilePic || "" };
+				}
+			});
+		}
+	} catch (_) { /* best-effort hydration */ }
+	return items.map((item) => {
+		const normalized = normalizeFeedItem(item);
+		if (Array.isArray(normalized?.reactions) && normalized.reactions.length > 0) {
+			normalized.reactions = normalized.reactions.map((r) => {
+				if (!r) return r;
+				const info = r.userId ? userMap[String(r.userId)] : null;
+				return {
+					...r,
+					userName: info?.name || r.userName || "Player",
+					profilePic: info?.profilePic || r.profilePic || "",
+				};
+			});
+		}
+		return normalized;
+	});
+};
+
 // Short fingerprint of the friend list: a friendship change produces a new feed cache key even if
 // the explicit invalidation in routes/friends.js ran on another server instance.
 const friendsFingerprint = (friendIds) => {
@@ -290,7 +336,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 			if (hasMore) feedItems.pop();
 			const nextCursor = feedItems.length > 0 ? feedItems[feedItems.length - 1]._id : null;
 			const payload = {
-				feed: feedItems.map(normalizeFeedItem),
+				feed: await hydrateFeedReactions(feedItems),
 				hasMore,
 				nextCursor,
 				bookmarkedPosts: currentUser.bookmarkedPosts || [],
@@ -324,7 +370,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 			if (hasMore) feedItems.pop();
 			const nextCursor = feedItems.length > 0 ? feedItems[feedItems.length - 1]._id : null;
 			const payload = {
-				feed: feedItems.map(normalizeFeedItem),
+				feed: await hydrateFeedReactions(feedItems),
 				hasMore,
 				nextCursor,
 				bookmarkedPosts: currentUser.bookmarkedPosts || [],
@@ -359,7 +405,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 			if (hasMore) feedItems.pop();
 			const nextCursor = feedItems.length > 0 ? feedItems[feedItems.length - 1]._id : null;
 			const payload = {
-				feed: feedItems.map(normalizeFeedItem),
+				feed: await hydrateFeedReactions(feedItems),
 				hasMore,
 				nextCursor,
 				bookmarkedPosts: currentUser.bookmarkedPosts || [],
@@ -431,27 +477,56 @@ router.get("/", authMiddleware, async (req, res, next) => {
 			];
 
 			if (lastDoc) {
-				// We must recalculate the last document's exact velocityScore relative to the SAME sessionTime
-				const lastDocAgeHours = Math.max(0, (sessionTime - new Date(lastDoc.createdAt)) / (1000 * 60 * 60));
-				let lastDocBoost = 1;
 				if (isForYou) {
+					// We must recalculate the last document's exact velocityScore relative to the SAME sessionTime
+					const lastDocAgeHours = Math.max(0, (sessionTime - new Date(lastDoc.createdAt)) / (1000 * 60 * 60));
 					const skillB = lastDoc.authorSkillLevel === currentUser.skillLevel ? 1.5 : 1;
 					const freshB = lastDocAgeHours < 1 ? 5 : 1;
-					lastDocBoost = skillB * freshB;
-				}
+					const lastDocBoost = skillB * freshB;
 
-				const lastDocNumerator = Math.max(lastDoc.score || 0, 0) + 1;
-				const lastDocDenominator = Math.pow(lastDocAgeHours + 2, 1.5);
-				const lastDocVelocityScore = (lastDocNumerator / lastDocDenominator) * lastDocBoost;
+					const lastDocNumerator = Math.max(lastDoc.score || 0, 0) + 1;
+					const lastDocDenominator = Math.pow(lastDocAgeHours + 2, 1.5);
+					const lastDocVelocityScore = (lastDocNumerator / lastDocDenominator) * lastDocBoost;
 
-				pipeline.push({
-					$match: {
+					pipeline.push({
+						$match: {
+							$or: [
+								{ velocityScore: { $lt: lastDocVelocityScore } },
+								{ velocityScore: lastDocVelocityScore, _id: { $lt: lastDoc._id } }
+							]
+						}
+					});
+				} else {
+					// "top" tab sorts by { isPinned: -1, score: -1, createdAt: -1, _id: -1 }
+					const lastScore = lastDoc.score || 0;
+					const lastCreatedAt = lastDoc.createdAt ? new Date(lastDoc.createdAt) : new Date(0);
+					const afterScoreCursor = {
 						$or: [
-							{ velocityScore: { $lt: lastDocVelocityScore } },
-							{ velocityScore: lastDocVelocityScore, _id: { $lt: lastDoc._id } }
+							{ score: { $lt: lastScore } },
+							{ score: lastScore, createdAt: { $lt: lastCreatedAt } },
+							{ score: lastScore, createdAt: lastCreatedAt, _id: { $lt: lastDoc._id } }
 						]
+					};
+					if (lastDoc.isPinned) {
+						pipeline.push({
+							$match: {
+								$or: [
+									{ isPinned: true, ...afterScoreCursor },
+									{ isPinned: { $ne: true } }
+								]
+							}
+						});
+					} else {
+						pipeline.push({
+							$match: {
+								$and: [
+									{ isPinned: { $ne: true } },
+									afterScoreCursor
+								]
+							}
+						});
 					}
-				});
+				}
 			}
 
 			if (isForYou) {
@@ -467,7 +542,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 			const nextCursor = feedItems.length > 0 ? feedItems[feedItems.length - 1]._id : null;
 
 			const payload = {
-				feed: feedItems.map(normalizeFeedItem),
+				feed: await hydrateFeedReactions(feedItems),
 				hasMore,
 				nextCursor,
 				bookmarkedPosts: currentUser.bookmarkedPosts || [],

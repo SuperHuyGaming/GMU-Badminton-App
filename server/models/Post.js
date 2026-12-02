@@ -1,5 +1,6 @@
 // server/models/Post.js
 const mongoose = require("mongoose");
+const { computePostScore } = require("../utils/postScore");
 
 const PostSchema = new mongoose.Schema({
 	title: { type: String, required: true },
@@ -143,6 +144,7 @@ likedBy: { type: [String], default: [] },
 	],
 	tags: { type: [String], default: [] }, // NEW: Post categorization tags
 	isPinned: { type: Boolean, default: false }, // NEW: Pinned megathread by admins
+	score: { type: Number, default: 0 },
 	reactions: [
 		{
 			userId: { type: String, required: true },
@@ -253,6 +255,7 @@ PostSchema.pre('save', function (next) {
 			}
 		});
 	}
+	this.score = computePostScore(this);
 	if (typeof next === 'function') {
 		next();
 	}
@@ -336,7 +339,7 @@ PostSchema.post('save', async function(doc) {
 				createdAt: doc.createdAt || doc.timestamp,
 				visibility: doc.visibility || 'PUBLIC',
 				pendingReview: isQuarantined,
-				score: (doc.reactions?.length || 0) + (doc.comments?.length || 0) * 2 + (doc.likedBy?.length || 0) * 2 + (doc.isPinned ? 1000 : 0),
+				score: computePostScore(doc),
 				lastActivityAt: doc.lastActivityAt || doc.createdAt || doc.timestamp,
 				originalPostId: doc.originalPostId || null,
 				sharedThought: doc.sharedThought || "",

@@ -1,6 +1,7 @@
 const Post = require("../models/Post");
 const Match = require("../models/Match");
 const ActivityFeed = require("../models/ActivityFeed");
+const { computePostScore } = require("./postScore");
 
 async function seedFeedIfEmpty() {
     try {
@@ -53,7 +54,7 @@ async function seedFeedIfEmpty() {
                 comments: post.comments?.length || 0,
                 createdAt: post.createdAt,
                 lastActivityAt: post.lastActivityAt || post.createdAt,
-                score: (post.likedBy?.length || 0) * 2 + (post.comments?.length || 0) * 3 + (post.isPinned ? 1000 : 0)
+                score: computePostScore(post)
             }).catch((err) => console.error("Failed to seed post:", post._id, err.message));
         }
 

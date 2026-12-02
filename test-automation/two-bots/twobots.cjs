@@ -356,6 +356,100 @@ async function cardMenu(page, text, itemName) {
 			return `Alice's card shows 2 reactions without reload (Bob's: '${bobSide}')`;
 		});
 
+		await step("alice_switches_reaction_live_and_bobs_open_modal_updates", async () => {
+			// Bob opens the "Who Reacted" modal while both reactions are 👍
+			await card(B, P1).first().getByTestId("view-reactions-btn").click();
+			const modal = B.getByTestId("likes-modal");
+			if (!(await visible(modal, 6000))) fail("Bob's LikesModal did not open");
+			const beforeAll = await modal.getByTestId("likes-modal-tab-all").textContent().catch(() => "");
+			if (!/All \(2\)/.test(beforeAll)) fail(`expected 'All (2)' in Bob's LikesModal, got '${beforeAll}'`);
+
+			// Alice hovers React to post and switches her reaction from 👍 to ❤️ Love
+			const aliceReactBtn = card(A, P1).first().getByRole("button", { name: "React to post" });
+			await aliceReactBtn.hover();
+			const loveBtn = card(A, P1).first().getByRole("button", { name: "React with Love" });
+			if (!(await visible(loveBtn, 4000))) fail("Alice's hover reaction dock did not appear");
+			await loveBtn.click();
+			await A.mouse.move(5, 760);
+
+			// Verify Alice's button changes to Love and count stays 2 (no double counting)
+			if (!(await visible(aliceReactBtn.getByText("Love"), 6000))) fail("Alice's button did not update to 'Love'");
+			const aliceCountLabel = await card(A, P1).first().getByTestId("view-reactions-btn").getAttribute("aria-label").catch(() => "none");
+			if (aliceCountLabel !== "View 2 reactions") fail(`Alice reaction count drifted after switch: '${aliceCountLabel}'`);
+
+			// Verify Bob's ALREADY-OPEN LikesModal updates live with a ❤️ 1 tab
+			const loveTab = modal.getByTestId("likes-modal-tab-love");
+			if (!(await visible(loveTab, LIVE_MS))) fail("Bob's open LikesModal did not update live with ❤️ Love tab");
+			const loveTabText = await loveTab.textContent().catch(() => "");
+			const likeTabText = await modal.getByTestId("likes-modal-tab-like").textContent().catch(() => "");
+			await loveTab.click();
+			const aliceInLove = await visible(modal.getByText("Bot Alice"), 4000);
+			const bobInLove = await modal.getByText("Bot Bob").isVisible().catch(() => false);
+			await modal.getByTestId("likes-modal-close-btn").click();
+			await gone(modal, 5000);
+
+			const d = await dbPost(P1);
+			if (!aliceInLove || bobInLove) fail(`Love tab filter wrong: alice=${aliceInLove}, bob=${bobInLove}`);
+			if (!d || (d.reactions || []).length !== 2) fail(`DB reaction count != 2 after switch: ${postSummary(d)}`);
+			return `switched to Love without double counting; open modal live tabs: '${likeTabText.trim()}', '${loveTabText.trim()}'; ${postSummary(d)}`;
+		});
+
+		await step("bob_unreacts_alice_sees_live_and_persists_after_reload", async () => {
+			await card(B, P1).first().getByRole("button", { name: "React to post" }).click();
+			const aliceLive = await visible(card(A, P1).first().getByRole("button", { name: "View 1 reactions" }), LIVE_MS);
+			if (!aliceLive) {
+				const aLabel = await card(A, P1).first().getByTestId("view-reactions-btn").getAttribute("aria-label").catch(() => "none");
+				fail(`Alice did not see 'View 1 reactions' live after Bob unreacted (shows '${aLabel}')`);
+			}
+			await gotoCommunity(A);
+			await gotoCommunity(B);
+			const aAfter = await card(A, P1).first().getByTestId("view-reactions-btn").getAttribute("aria-label").catch(() => "none");
+			const bAfter = await card(B, P1).first().getByTestId("view-reactions-btn").getAttribute("aria-label").catch(() => "none");
+			const d = await dbPost(P1);
+			const dbInstance = await db();
+			const feedRow = dbInstance && d?._id ? await dbInstance.collection("activityfeeds").findOne({ referenceId: d._id }) : null;
+			if (aAfter !== "View 1 reactions" || bAfter !== "View 1 reactions") {
+				fail(`reaction count mismatch after reload: alice='${aAfter}', bob='${bAfter}', ${postSummary(d)}`);
+			}
+			if (feedRow && (feedRow.reactions || []).length !== 1) {
+				fail(`ActivityFeed reactions out of sync: feed=${(feedRow.reactions || []).length}, post=${(d.reactions || []).length}`);
+			}
+			return `unreact synced live & persisted after reload (alice='${aAfter}', bob='${bAfter}', feedReactions=${feedRow ? (feedRow.reactions || []).length : "n/a"}, feedScore=${feedRow?.score ?? "n/a"})`;
+		});
+
+		await step("alice_likes_bobs_comment_live_and_who_liked_modal", async () => {
+			const cA = card(A, P1).first();
+			const pA = commentsOf(cA);
+			if (!(await pA.getByText(C1).isVisible().catch(() => false))) await cA.getByRole("button", { name: /^Comment/ }).click();
+			if (!(await visible(pA.getByText(C1), 8000))) fail("setup: Bob's comment C1 not visible on Alice's card");
+
+			const cB = card(B, P1).first();
+			const pB = commentsOf(cB);
+			if (!(await pB.getByText(C1).isVisible().catch(() => false))) await cB.getByRole("button", { name: /^Comment/ }).click();
+			if (!(await visible(pB.getByText(C1), 8000))) fail("setup: Bob's comment C1 not visible on Bob's card");
+
+			// Alice likes Bob's comment
+			await pA.getByRole("button", { name: "Like", exact: true }).first().click();
+			const bobBadge = pB.getByRole("button", { name: "View users who liked this comment" }).first();
+			if (!(await visible(bobBadge, LIVE_MS))) fail("Bob never saw comment like badge live");
+			const badgeText = (await bobBadge.textContent().catch(() => "")).trim();
+			if (badgeText !== "1") fail(`expected comment like badge '1', got '${badgeText}'`);
+
+			// Bob opens Comment Likes modal and verifies Bot Alice is listed
+			await bobBadge.click();
+			const modal = B.getByTestId("likes-modal");
+			if (!(await visible(modal, 6000))) fail("Comment Likes modal did not open on Bob's screen");
+			const aliceListed = await visible(modal.getByText("Bot Alice"), 4000);
+			await modal.getByTestId("likes-modal-close-btn").click();
+			await gone(modal, 5000);
+			if (!aliceListed) fail("Bot Alice not listed in Comment Likes modal");
+
+			// Alice unlikes Bob's comment and Bob sees the badge disappear live
+			await pA.getByRole("button", { name: "Like", exact: true }).first().click();
+			if (!(await gone(bobBadge, LIVE_MS))) fail("comment like badge did not disappear live after Alice unliked");
+			return "comment like synced live (badge=1), Comment Likes modal showed Bot Alice, unlike removed badge live";
+		});
+
 		await step("bob_saves_post", async () => {
 			await cardMenu(B, P1, /Save Post/);
 			const toast = await visible(B.getByText(/Post saved/), 6000);
@@ -635,6 +729,38 @@ async function cardMenu(page, text, itemName) {
 			const label = await c.getByTestId("post-privacy-icon").first().getAttribute("aria-label").catch(() => "none");
 			if (!/Only Me/i.test(label || "")) fail(`Alice's Only-Me post shows privacy icon '${label}'; ${postSummary(await dbPost(PM))}`);
 			return `icon '${label}'`;
+		});
+		await step("private_only_me_post_reaction_rejected_for_other_user", async () => {
+			const pmDoc = await dbPost(PM);
+			if (!pmDoc || !pmDoc._id) fail("setup: PM not found in DB");
+			const pmId = String(pmDoc._id);
+			const bobToken = await B.evaluate(() => localStorage.getItem("accessToken"));
+			const headers = { Authorization: `Bearer ${bobToken}`, "Content-Type": "application/json" };
+
+			const reactRes = await fetch(`${API}/api/forum/${pmId}/react`, {
+				method: "POST",
+				headers,
+				body: JSON.stringify({ emoji: "👍" }),
+			});
+			const reactText = await reactRes.text();
+			const likeRes = await fetch(`${API}/api/forum/${pmId}/like`, {
+				method: "PUT",
+				headers,
+				body: JSON.stringify({}),
+			});
+			const likeText = await likeRes.text();
+
+			const afterDoc = await dbPost(PM);
+			if (![403, 404].includes(reactRes.status) || reactText.includes(PM)) {
+				fail(`POST /react on ONLY_ME returned ${reactRes.status}, leaked=${reactText.includes(PM)}`);
+			}
+			if (![403, 404].includes(likeRes.status) || likeText.includes(PM)) {
+				fail(`PUT /like on ONLY_ME returned ${likeRes.status}, leaked=${likeText.includes(PM)}`);
+			}
+			if ((afterDoc?.reactions || []).length > 0 || (afterDoc?.likedBy || []).length > 0) {
+				fail(`ONLY_ME post was mutated by Bob: ${postSummary(afterDoc)}`);
+			}
+			return `react=${reactRes.status}, like=${likeRes.status}, content not leaked, reactions=0`;
 		});
 
 		// ===== Messages =====

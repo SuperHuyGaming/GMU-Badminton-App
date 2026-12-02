@@ -188,7 +188,7 @@ describe('Community Hub Phase 10: Master End-to-End Regression & Quality Gate Su
 				save: jest.fn().mockResolvedValue(true)
 			};
 
-			Post.findById.mockImplementation((id) => (id === validPostId ? mockPost : null));
+			installPostStore(Post, mockPost);
 			ActivityFeed.findById.mockResolvedValue(null);
 			ActivityFeed.updateOne.mockResolvedValue({ modifiedCount: 1 });
 
@@ -199,7 +199,7 @@ describe('Community Hub Phase 10: Master End-to-End Regression & Quality Gate Su
 				.send({ emoji: '🔥' });
 
 			expect(res.status).toBe(200);
-			expect(mockPost.save).toHaveBeenCalled();
+			expect(Post.updateOne).toHaveBeenCalled();
 			expect(feedCache.invalidateFeed).toHaveBeenCalled();
 			expect(mockIo.emit).toHaveBeenCalledWith('reactionUpdated', expect.objectContaining({
 				postId: validPostId,

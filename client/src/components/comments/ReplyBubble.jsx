@@ -55,7 +55,10 @@ export default function ReplyBubble({
 	const [editContent, setEditContent] = useState(reply.content);
 
 	const closeMenu = () => setMenuAnchor(null);
-	const isLiked = Boolean(reply.likedBy?.includes(currentUser?.id));
+	const currentUserId = String(currentUser?.id || currentUser?._id || "");
+	const isLiked = Boolean(
+		currentUserId && reply.likedBy?.some((id) => String(id) === currentUserId)
+	);
 
 	const handleSaveEdit = async () => {
 		if (!editContent.trim()) return;
@@ -283,11 +286,21 @@ export default function ReplyBubble({
 							role="button"
 							tabIndex={0}
 							aria-label="View users who liked this reply"
-							onClick={(e) => openLikes(e, "Reply Likes", reply.likedByDetails)}
+							onClick={(e) =>
+								openLikes(e, "Reply Likes", reply.likedByDetails, reply.reactions || [], "all", {
+									type: "reply",
+									commentId,
+									replyId: reply._id,
+								})
+							}
 							onKeyDown={(e) => {
 								if (e.key === "Enter" || e.key === " ") {
 									e.preventDefault();
-									openLikes(e, "Reply Likes", reply.likedByDetails);
+									openLikes(e, "Reply Likes", reply.likedByDetails, reply.reactions || [], "all", {
+										type: "reply",
+										commentId,
+										replyId: reply._id,
+									});
 								}
 							}}
 							sx={{
@@ -399,6 +412,7 @@ export default function ReplyBubble({
 					<Button
 						size="small"
 						variant="text"
+						aria-pressed={isLiked}
 						onClick={() =>
 							handleToggleLike(
 								`/api/forum/${localPostId}/comments/${commentId}/replies/${reply._id}/like`,

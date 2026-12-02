@@ -169,6 +169,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 	const touchTimer = useRef(null);
 	const hoverTimer = useRef(null);
 	const leaveTimer = useRef(null);
+	const reactionBoxRef = useRef(null);
+	const isReactingRef = useRef(false);
+	const reactionVersionRef = useRef(0);
 
 	const [isCommentModalOpen, setIsCommentModalOpen] = useState(false);
 	const [isCommentsLoading, setIsCommentsLoading] = useState(false);
@@ -239,8 +242,8 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 		list: [],
 		reactions: [],
 		initialTab: "all",
+		target: null,
 	});
-	const [isLiking, setIsLiking] = useState(false);
 	const [isRsvping, setIsRsvping] = useState(false);
 	const [isAcceptingChallenge, setIsAcceptingChallenge] = useState(false);
 
@@ -396,6 +399,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 
 		const handlePostUpdated = (updatedPost) => {
 			if (!updatedPost || !isSamePost(updatedPost, local)) return;
+			if (Array.isArray(updatedPost.reactions)) {
+				reactionVersionRef.current += 1;
+			}
 			setLocalPost(prev => mergePostData(prev, updatedPost));
 			if (hasPopulatedComments(updatedPost.comments)) {
 				postCommentsMemoryCache.set(localPost._id, updatedPost.comments);
@@ -406,7 +412,25 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 			if (!payload || !isSamePost({ postId: payload.postId }, local)) return;
 			// Only a real list replaces the reactions; a partial payload keeps the current count.
 			if (!Array.isArray(payload.reactions)) return;
+			reactionVersionRef.current += 1;
 			setLocalPost(prev => ({ ...prev, reactions: payload.reactions }));
+		};
+
+		const handleCommentReactionUpdated = (payload) => {
+			if (!payload || !isSamePost({ postId: payload.postId }, local)) return;
+			if (!payload.commentId || !Array.isArray(payload.reactions)) return;
+			setLocalPost((prev) => {
+				if (!Array.isArray(prev.comments)) return prev;
+				const nextComments = prev.comments.map((c) =>
+					c && String(c._id) === String(payload.commentId)
+						? { ...c, reactions: payload.reactions }
+						: c
+				);
+				if (hasPopulatedComments(nextComments)) {
+					postCommentsMemoryCache.set(localPost._id, nextComments);
+				}
+				return { ...prev, comments: nextComments };
+			});
 		};
 
 		const handleRallyRsvpUpdated = (payload) => {
@@ -427,10 +451,12 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 
 		socket.on("postUpdated", handlePostUpdated);
 		socket.on("reactionUpdated", handleReactionUpdated);
+		socket.on("commentReactionUpdated", handleCommentReactionUpdated);
 		socket.on("rallyRsvpUpdated", handleRallyRsvpUpdated);
 		return () => {
 			socket.off("postUpdated", handlePostUpdated);
 			socket.off("reactionUpdated", handleReactionUpdated);
+			socket.off("commentReactionUpdated", handleCommentReactionUpdated);
 			socket.off("rallyRsvpUpdated", handleRallyRsvpUpdated);
 		};
 	}, [localPost._id, localPost.referenceId, localPost.postId]);
@@ -513,15 +539,40 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 			: (typeof localPost.commentCount === 'number'
 				? localPost.commentCount
 				: (Array.isArray(localPost.comments) ? localPost.comments.length : 0));
-	const currentUserReaction = (localPost.reactions || []).find(
+	const effectiveReactions = useMemo(() => {
+		const base = Array.isArray(localPost.reactions) ? [...localPost.reactions] : [];
+		const seen = new Set(
+			base.map((r) => (r && (r.userId || r._id || r.id) ? String(r.userId || r._id || r.id) : "")).filter(Boolean)
+		);
+		const likedDetailsMap = new Map();
+		(Array.isArray(localPost.likedByDetails) ? localPost.likedByDetails : []).forEach((u) => {
+			if (u && (u.id || u._id)) likedDetailsMap.set(String(u.id || u._id), u);
+		});
+		(Array.isArray(localPost.likedBy) ? localPost.likedBy : []).forEach((rawId) => {
+			const id = rawId ? String(rawId) : "";
+			if (!id || seen.has(id)) return;
+			seen.add(id);
+			const detail = likedDetailsMap.get(id);
+			base.push({
+				userId: id,
+				userName: detail?.name || "Player",
+				profilePic: detail?.profilePic || "",
+				emoji: "👍",
+				reactionType: "like",
+			});
+		});
+		return base;
+	}, [localPost.reactions, localPost.likedBy, localPost.likedByDetails]);
+
+	const currentUserReaction = effectiveReactions.find(
 		(r) => r && String(r.userId) === String(currentUserId)
 	)?.emoji;
 
-	const totalReactionsCount = localPost.reactions?.length || 0;
+	const totalReactionsCount = effectiveReactions.length;
 	const distinctReactionEmojis = useMemo(() => {
 		const emojis = [];
 		const seen = new Set();
-		(localPost.reactions || []).forEach((r) => {
+		effectiveReactions.forEach((r) => {
 			const rawEmoji = typeof r === 'string' ? r : r?.emoji;
 			const emoji = normalizeReactionEmoji(rawEmoji);
 			if (emoji && !seen.has(emoji)) {
@@ -530,7 +581,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 			}
 		});
 		return emojis;
-	}, [localPost.reactions]);
+	}, [effectiveReactions]);
 
 	const [showHeart, setShowHeart] = useState(false);
 	const [showReactions, setShowReactions] = useState(false);
@@ -556,6 +607,26 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 	};
 
 	useEffect(() => {
+		if (!showReactions) return undefined;
+		const handleOutsidePointerDown = (event) => {
+			if (reactionBoxRef.current && !reactionBoxRef.current.contains(event.target)) {
+				setShowReactions(false);
+			}
+		};
+		const handleKeyDown = (event) => {
+			if (event.key === "Escape") {
+				setShowReactions(false);
+			}
+		};
+		document.addEventListener("pointerdown", handleOutsidePointerDown);
+		document.addEventListener("keydown", handleKeyDown);
+		return () => {
+			document.removeEventListener("pointerdown", handleOutsidePointerDown);
+			document.removeEventListener("keydown", handleKeyDown);
+		};
+	}, [showReactions]);
+
+	useEffect(() => {
 		return () => {
 			if (hoverTimer.current) clearTimeout(hoverTimer.current);
 			if (leaveTimer.current) clearTimeout(leaveTimer.current);
@@ -572,37 +643,10 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 		setTimeout(() => setShowHeart(false), 1000);
 	};
 
-	const openLikes = (e, title, list = [], reactions = [], initialTab = "all") => {
+	const openLikes = (e, title, list = [], reactions = [], initialTab = "all", target = null) => {
 		e?.stopPropagation();
 		if ((list && list.length > 0) || (reactions && reactions.length > 0)) {
-			setLikesModal({ open: true, title, list: list || [], reactions: reactions || [], initialTab });
-		}
-	};
-
-	const handleLike = async () => {
-		const targetPostId = localPost._id || localPost.referenceId;
-		if (!currentUser) {
-			toast.error("Log in to like posts.");
-			return;
-		}
-		if (isLiking) return;
-
-		setIsLiking(true);
-		try {
-			const res = await apiFetch(`/api/forum/${targetPostId}/like`, {
-				method: "PUT",
-				body: JSON.stringify({
-					userId: currentUserId,
-					userName: currentUser.name,
-				}),
-			});
-			await ensureOk(res, "Couldn't like this post. Please try again.");
-			const updated = await res.json();
-			setLocalPost(prev => mergePostData(prev, updated));
-		} catch (err) {
-			toast.error(errorMessage(err, "Couldn't like this post. Please try again."));
-		} finally {
-			setIsLiking(false);
+			setLikesModal({ open: true, title, list: list || [], reactions: reactions || [], initialTab, target });
 		}
 	};
 
@@ -612,13 +656,18 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 			toast.error("Log in to react to posts.");
 			return;
 		}
+		if (isReactingRef.current) return;
+		isReactingRef.current = true;
 		setShowReactions(false);
 
+		const reqVersion = ++reactionVersionRef.current;
+
 		// Optimistic reaction update
-		const prevReactions = localPost.reactions || [];
+		const prevReactions = effectiveReactions;
 		const existingIndex = prevReactions.findIndex(
 			(r) => r && String(r.userId || r._id || r.id) === String(currentUserId)
 		);
+		const myPrevEntry = existingIndex > -1 ? prevReactions[existingIndex] : null;
 		let updatedReactions = [...prevReactions];
 		const reactionMeta = getReactionMeta(emoji);
 		if (existingIndex > -1) {
@@ -643,7 +692,13 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 				createdAt: new Date(),
 			});
 		}
-		setLocalPost((prev) => ({ ...prev, reactions: updatedReactions }));
+		setLocalPost((prev) => ({
+			...prev,
+			reactions: updatedReactions,
+			likedBy: Array.isArray(prev.likedBy)
+				? prev.likedBy.filter((id) => String(id) !== String(currentUserId))
+				: prev.likedBy,
+		}));
 
 		try {
 			const res = await apiFetch(`/api/forum/${targetPostId}/react`, {
@@ -652,18 +707,30 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 			});
 			await ensureOk(res, "Couldn't save your reaction. Please try again.");
 			const updated = await res.json();
-			if (updated) {
+			if (updated && reactionVersionRef.current === reqVersion) {
 				const reactionsList = updated.reactions || updated.post?.reactions;
-				setLocalPost(prev => ({
-					...prev,
-					...(updated.post || (updated._id ? updated : {})),
-					_id: prev._id,
-					reactions: reactionsList || prev.reactions
-				}));
+				const incomingPost = updated.post || (updated._id ? updated : null);
+				setLocalPost((prev) => {
+					const merged = incomingPost ? mergePostData(prev, incomingPost) : { ...prev };
+					return {
+						...merged,
+						_id: prev._id,
+						reactions: Array.isArray(reactionsList) ? reactionsList : merged.reactions,
+					};
+				});
 			}
 		} catch (err) {
-			setLocalPost((prev) => ({ ...prev, reactions: prevReactions }));
+			setLocalPost((prev) => {
+				const currentList = Array.isArray(prev.reactions) ? prev.reactions : [];
+				const withoutMe = currentList.filter(
+					(r) => !(r && String(r.userId || r._id || r.id) === String(currentUserId))
+				);
+				if (myPrevEntry) withoutMe.push(myPrevEntry);
+				return { ...prev, reactions: withoutMe };
+			});
 			toast.error(errorMessage(err, "Couldn't save your reaction. Please try again."));
+		} finally {
+			isReactingRef.current = false;
 		}
 	};
 
@@ -819,8 +886,8 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 	const handleDragEnd = (event, info) => {
 		const threshold = 100;
 		if (info.offset.x > threshold) {
-			if (currentUser && !localPost.likedBy?.includes(currentUserId)) {
-				handleLike();
+			if (currentUser && !currentUserReaction) {
+				handleReaction("👍");
 			}
 		} else if (info.offset.x < -threshold) {
 			toggleBookmark();
@@ -2074,7 +2141,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 									alignItems: 'center'
 								}}
 							>
-								<FacebookReactionIcon emoji="👍" size={88} />
+								<FacebookReactionIcon emoji="❤️" size={88} />
 							</Box>
 						)}
 					</Box>
@@ -2103,8 +2170,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 										e,
 										"Post Reactions",
 										[],
-										localPost.reactions,
-										"all"
+										effectiveReactions,
+										"all",
+										{ type: "post" }
 									)
 								}
 								onKeyDown={(e) => {
@@ -2114,8 +2182,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 											e,
 											"Post Reactions",
 											[],
-											localPost.reactions,
-											"all"
+											effectiveReactions,
+											"all",
+											{ type: "post" }
 										);
 									}
 								}}
@@ -2162,8 +2231,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 														e,
 														"Post Reactions",
 														[],
-														localPost.reactions,
-														tab
+														effectiveReactions,
+														tab,
+														{ type: "post" }
 													);
 												}}
 												sx={{
@@ -2246,6 +2316,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 					}}
 				>
 					<Box 
+						ref={reactionBoxRef}
 						onMouseEnter={handleReactionBoxMouseEnter} 
 						onMouseLeave={handleReactionBoxMouseLeave}
 						onTouchStart={() => {
@@ -2404,16 +2475,43 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 			</Paper>
 
 			{/* MODALS */}
-			<LikesModal
-				open={likesModal.open}
-				title={likesModal.title}
-				list={likesModal.list}
-				reactions={likesModal.reactions}
-				initialTab={likesModal.initialTab}
-				onClose={() =>
-					setLikesModal({ open: false, title: "", list: [], reactions: [], initialTab: "all" })
+			{(() => {
+				let liveList = likesModal.list;
+				let liveReactions = likesModal.reactions;
+				if (likesModal.open && likesModal.target) {
+					if (likesModal.target.type === "post") {
+						liveList = [];
+						liveReactions = effectiveReactions;
+					} else if (likesModal.target.type === "comment") {
+						const c = (localPost.comments || []).find(
+							(item) => item && String(item._id) === String(likesModal.target.commentId)
+						);
+						liveList = c?.likedByDetails || [];
+						liveReactions = c?.reactions || [];
+					} else if (likesModal.target.type === "reply") {
+						const c = (localPost.comments || []).find(
+							(item) => item && String(item._id) === String(likesModal.target.commentId)
+						);
+						const rp = (c?.replies || []).find(
+							(item) => item && String(item._id) === String(likesModal.target.replyId)
+						);
+						liveList = rp?.likedByDetails || [];
+						liveReactions = rp?.reactions || [];
+					}
 				}
-			/>
+				return (
+					<LikesModal
+						open={likesModal.open}
+						title={likesModal.title}
+						list={liveList}
+						reactions={liveReactions}
+						initialTab={likesModal.initialTab}
+						onClose={() =>
+							setLikesModal({ open: false, title: "", list: [], reactions: [], initialTab: "all", target: null })
+						}
+					/>
+				);
+			})()}
 
 			{/* SHARE / REPOST MODAL */}
 			<ShareModal

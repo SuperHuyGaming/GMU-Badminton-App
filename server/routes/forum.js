@@ -13,6 +13,7 @@ const { analyzeContent } = require("../utils/aiModeration");
 const { evaluateSpamHeuristics } = require("../utils/spamDetector");
 const { parseDateRange } = require("../utils/dateRange");
 const feedCache = require("../utils/feedCache");
+const { computePostScore, computeFeedItemScore } = require("../utils/postScore");
 const { scrapeLinkPreview, sanitizeHttpUrl } = require("../utils/linkPreviewScraper");
 const router = express.Router();
 
@@ -165,12 +166,22 @@ const hydrateWithPictures = async (data) => {
 				if (!comment) return;
 				if (comment.authorId) userIds.add(comment.authorId.toString());
 				if (Array.isArray(comment.likedBy)) comment.likedBy.forEach(id => userIds.add(id.toString()));
+				if (Array.isArray(comment.reactions)) {
+					comment.reactions.forEach(r => {
+						if (r && r.userId) userIds.add(r.userId.toString());
+					});
+				}
 				
 				if (Array.isArray(comment.replies)) {
 					comment.replies.forEach(reply => {
 						if (!reply) return;
 						if (reply.authorId) userIds.add(reply.authorId.toString());
 						if (Array.isArray(reply.likedBy)) reply.likedBy.forEach(id => userIds.add(id.toString()));
+						if (Array.isArray(reply.reactions)) {
+							reply.reactions.forEach(r => {
+								if (r && r.userId) userIds.add(r.userId.toString());
+							});
+						}
 					});
 				}
 			});
@@ -225,6 +236,20 @@ const hydrateWithPictures = async (data) => {
 		if (post.originalPostId && originalPostMap[post.originalPostId.toString()]) {
 			post.originalPost = originalPostMap[post.originalPostId.toString()];
 		}
+		const hydrateReactionList = (list) =>
+			Array.isArray(list)
+				? list.map((r) => {
+						if (!r) return r;
+						const uid = r.userId ? r.userId.toString() : "";
+						const info = uid ? userMap[uid] : null;
+						return {
+							...r,
+							userName: info?.name || r.userName || "Player",
+							profilePic: info?.profilePic || r.profilePic || "",
+						};
+					})
+				: list;
+
 		post.likedByDetails = Array.isArray(post.likedBy)
 			? post.likedBy.map((id) => ({
 					id,
@@ -232,6 +257,9 @@ const hydrateWithPictures = async (data) => {
 					profilePic: userMap[id.toString()]?.profilePic || "",
 				}))
 			: [];
+		if (Array.isArray(post.reactions)) {
+			post.reactions = hydrateReactionList(post.reactions);
+		}
 
 		if (Array.isArray(post.comments)) {
 			post.comments.forEach((comment) => {
@@ -248,6 +276,9 @@ const hydrateWithPictures = async (data) => {
 							profilePic: userMap[id.toString()]?.profilePic || "",
 						}))
 					: [];
+				if (Array.isArray(comment.reactions)) {
+					comment.reactions = hydrateReactionList(comment.reactions);
+				}
 
 				if (Array.isArray(comment.replies)) {
 					comment.replies.forEach((reply) => {
@@ -265,6 +296,9 @@ const hydrateWithPictures = async (data) => {
 										userMap[id.toString()]?.profilePic || "",
 								}))
 							: [];
+						if (Array.isArray(reply.reactions)) {
+							reply.reactions = hydrateReactionList(reply.reactions);
+						}
 					});
 				}
 			});
@@ -568,6 +602,30 @@ const sendNotification = async (io, targetUserId, message, link) => {
 	await notif.save();
 	if (io) io.to(targetUserId.toString()).emit("newNotification", notif);
 };
+
+const escapeRegexStr = (str) => String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const sendReactionNotification = async (io, targetUserId, actorName, message, link) => {
+	if (!targetUserId || targetUserId === "000000000000000000000000") return;
+	try {
+		if (typeof Notification.findOne === "function") {
+			const tenMinsAgo = new Date(Date.now() - 10 * 60 * 1000);
+			let q = Notification.findOne({
+				targetUserId: targetUserId.toString(),
+				link,
+				message: { $regex: new RegExp(`^${escapeRegexStr(actorName)}\\s`) },
+				time: { $gte: tenMinsAgo },
+			});
+			if (q && typeof q.lean === "function") q = q.lean();
+			const existing = await q;
+			if (existing) return;
+		}
+	} catch (_) { /* best-effort deduplication */ }
+	await sendNotification(io, targetUserId, message, link);
+};
+
+const isPostInteractable = (post) =>
+	Boolean(post && !post.isFlagged && !post.pendingReview && post.status !== "quarantined" && post.status !== "deleted");
 
 // ==========================================
 // POST VISIBILITY & SCOPED REAL-TIME HELPERS
@@ -1064,10 +1122,10 @@ router.get("/", async (req, res) => {
 				if (aPinned !== bPinned) return bPinned - aPinned;
 				const aScore = (a.score !== undefined && a.score !== null)
 					? a.score
-					: ((a.reactions?.length || 0) + (a.comments?.length || 0) * 2);
+					: computePostScore(a);
 				const bScore = (b.score !== undefined && b.score !== null)
 					? b.score
-					: ((b.reactions?.length || 0) + (b.comments?.length || 0) * 2);
+					: computePostScore(b);
 				if (aScore !== bScore) return bScore - aScore;
 				return new Date(b.createdAt || b.timestamp || 0) - new Date(a.createdAt || a.timestamp || 0);
 			});
@@ -2419,43 +2477,80 @@ router.put("/:postId/like", authMiddleware, async (req, res) => {
 
 		const userId = (req.user.id || req.user.userId).toString();
 		const userName = req.user.name || req.body.userName || "Player";
-		const post = await findPostByIdOrActivityFeed(req.params.postId);
-		if (!post) return res.status(404).json({ message: "Post not found" });
-
-		const hasLiked = post.likedBy.some(
-			(id) => id.toString() === userId.toString(),
-		);
-		if (hasLiked) {
-			post.likedBy = post.likedBy.filter(
-				(id) => id.toString() !== userId.toString(),
-			);
-		} else {
-			post.likedBy.push(userId);
+		const post = await findPostByIdOrActivityFeed(req.params.postId, { lean: true });
+		if (!post || !(await canViewPost(post, req.user))) {
+			return res.status(404).json({ message: "Post not found" });
 		}
-		await post.save();
+		if (!isPostInteractable(post)) {
+			return res.status(403).json({ message: "Cannot interact with this post." });
+		}
 
-		try {
-			if (ActivityFeed && typeof ActivityFeed.updateOne === 'function') {
-				const p = ActivityFeed.updateOne(
-					{ referenceId: post._id },
-					{ $set: { reactions: post.reactions, likes: post.likedBy?.length || 0 } }
+		const postObjectId = post._id;
+		let hasLiked = false;
+		const unliked = await Post.updateOne(
+			{ _id: postObjectId, likedBy: userId },
+			{ $pull: { likedBy: userId, reactions: { userId } } }
+		);
+		if (unliked?.modifiedCount) {
+			hasLiked = true;
+		} else {
+			const liked = await Post.updateOne(
+				{ _id: postObjectId, likedBy: { $ne: userId } },
+				{ $addToSet: { likedBy: userId } }
+			);
+			if (liked?.modifiedCount) {
+				await Post.updateOne(
+					{ _id: postObjectId, "reactions.userId": { $ne: userId } },
+					{
+						$push: {
+							reactions: {
+								userId,
+								userName,
+								emoji: "👍",
+								reactionType: "like",
+								createdAt: new Date(),
+							},
+						},
+					}
 				);
-				if (p && typeof p.catch === 'function') p.catch(() => {});
+			}
+		}
+
+		const freshPost = (await loadPostLean(postObjectId)) || post;
+		const plainPost = typeof freshPost.toObject === "function" ? freshPost.toObject() : freshPost;
+		const nextScore = computePostScore(plainPost);
+		plainPost.score = nextScore;
+		try {
+			await Post.updateOne({ _id: postObjectId }, { $set: { score: nextScore } });
+		} catch (_) {}
+		try {
+			if (ActivityFeed && typeof ActivityFeed.updateOne === "function") {
+				await ActivityFeed.updateOne(
+					{ referenceId: postObjectId },
+					{ $set: { reactions: plainPost.reactions || [], likes: plainPost.likedBy?.length || 0, score: nextScore } }
+				);
 			}
 		} catch (_) {}
 		feedCache.invalidateFeed();
 
-		const hydratedPost = await hydrateWithPictures(post.toObject());
+		const hydratedPost = await hydrateWithPictures(plainPost);
 		if (req.io) {
 			await emitForPost(req.io, hydratedPost, "postUpdated", hydratedPost);
-			if (!hasLiked && post.authorId?.toString() !== userId.toString()) {
-				await sendNotification(
-					req.io,
-					post.authorId.toString(),
-					`${userName} liked your post.`,
-					`/community?postId=${post._id}`,
-				);
-			}
+			await emitForPost(req.io, hydratedPost, "reactionUpdated", {
+				postId: postObjectId.toString(),
+				reactions: hydratedPost.reactions || [],
+				action: hasLiked ? "removed" : "added",
+				userId,
+			});
+		}
+		if (!hasLiked && post.authorId?.toString() !== userId.toString()) {
+			await sendReactionNotification(
+				req.io,
+				post.authorId.toString(),
+				userName,
+				`${userName} liked your post.`,
+				`/community?postId=${postObjectId}`,
+			);
 		}
 		res.json(hydratedPost);
 	} catch (error) {
@@ -2472,37 +2567,48 @@ router.put("/:postId/comments/:commentId/like", authMiddleware, async (req, res)
 
 		const userId = (req.user.id || req.user.userId).toString();
 		const userName = req.user.name || req.body.userName || "Player";
-		const post = await Post.findById(req.params.postId);
-		if (!post) return res.status(404).json({ message: "Post not found" });
-		const comment = post.comments.id(req.params.commentId);
+		const post = await findPostByIdOrActivityFeed(req.params.postId, { lean: true });
+		if (!post || !(await canViewPost(post, req.user))) {
+			return res.status(404).json({ message: "Post not found" });
+		}
+		if (!isPostInteractable(post)) {
+			return res.status(403).json({ message: "Cannot interact with this post." });
+		}
+		const comment = Array.isArray(post.comments)
+			? post.comments.find((c) => c && String(c._id) === String(req.params.commentId))
+			: null;
 		if (!comment) return res.status(404).json({ message: "Comment not found" });
 
-		const hasLiked = comment.likedBy.some(
-			(id) => id.toString() === userId.toString(),
+		const postObjectId = post._id;
+		const commentObjectId = new mongoose.Types.ObjectId(req.params.commentId);
+		let hasLiked = false;
+		const unliked = await Post.updateOne(
+			{ _id: postObjectId, comments: { $elemMatch: { _id: commentObjectId, likedBy: userId } } },
+			{ $pull: { "comments.$.likedBy": userId } }
 		);
-		if (hasLiked) {
-			comment.likedBy = comment.likedBy.filter(
-				(id) => id.toString() !== userId.toString(),
-			);
+		if (unliked?.modifiedCount) {
+			hasLiked = true;
 		} else {
-			comment.likedBy.push(userId);
+			await Post.updateOne(
+				{ _id: postObjectId, comments: { $elemMatch: { _id: commentObjectId, likedBy: { $ne: userId } } } },
+				{ $addToSet: { "comments.$.likedBy": userId } }
+			);
 		}
-		await post.save();
 
-		const hydratedPost = await hydrateWithPictures(post.toObject());
+		const freshPost = (await loadPostLean(postObjectId)) || post;
+		const plainPost = typeof freshPost.toObject === "function" ? freshPost.toObject() : freshPost;
+		const hydratedPost = await hydrateWithPictures(plainPost);
 		if (req.io) {
 			await emitForPost(req.io, hydratedPost, "postUpdated", hydratedPost);
-			if (
-				!hasLiked &&
-				comment.authorId?.toString() !== userId.toString()
-			) {
-				await sendNotification(
-					req.io,
-					comment.authorId.toString(),
-					`${userName} liked your comment.`,
-					`/community?postId=${post._id}&highlight=${comment._id}`,
-				);
-			}
+		}
+		if (!hasLiked && comment.authorId?.toString() !== userId.toString()) {
+			await sendReactionNotification(
+				req.io,
+				comment.authorId.toString(),
+				userName,
+				`${userName} liked your comment.`,
+				`/community?postId=${postObjectId}&highlight=${comment._id}`,
+			);
 		}
 		res.json(hydratedPost);
 	} catch (error) {
@@ -2521,39 +2627,72 @@ router.put(
 
 			const userId = (req.user.id || req.user.userId).toString();
 			const userName = req.user.name || req.body.userName || "Player";
-			const post = await Post.findById(req.params.postId);
-			if (!post) return res.status(404).json({ message: "Post not found" });
-			const comment = post.comments.id(req.params.commentId);
+			const post = await findPostByIdOrActivityFeed(req.params.postId, { lean: true });
+			if (!post || !(await canViewPost(post, req.user))) {
+				return res.status(404).json({ message: "Post not found" });
+			}
+			if (!isPostInteractable(post)) {
+				return res.status(403).json({ message: "Cannot interact with this post." });
+			}
+			const comment = Array.isArray(post.comments)
+				? post.comments.find((c) => c && String(c._id) === String(req.params.commentId))
+				: null;
 			if (!comment) return res.status(404).json({ message: "Comment not found" });
-			const reply = comment.replies.id(req.params.replyId);
+			const reply = Array.isArray(comment.replies)
+				? comment.replies.find((r) => r && String(r._id) === String(req.params.replyId))
+				: null;
 			if (!reply) return res.status(404).json({ message: "Reply not found" });
 
-			const hasLiked = reply.likedBy.some(
-				(id) => id.toString() === userId.toString(),
+			const postObjectId = post._id;
+			const commentObjectId = new mongoose.Types.ObjectId(req.params.commentId);
+			const replyObjectId = new mongoose.Types.ObjectId(req.params.replyId);
+			const arrayFilters = [{ "c._id": commentObjectId }, { "r._id": replyObjectId }];
+			let hasLiked = false;
+			const unliked = await Post.updateOne(
+				{
+					_id: postObjectId,
+					comments: {
+						$elemMatch: {
+							_id: commentObjectId,
+							replies: { $elemMatch: { _id: replyObjectId, likedBy: userId } },
+						},
+					},
+				},
+				{ $pull: { "comments.$[c].replies.$[r].likedBy": userId } },
+				{ arrayFilters }
 			);
-			if (hasLiked) {
-				reply.likedBy = reply.likedBy.filter(
-					(id) => id.toString() !== userId.toString(),
-				);
+			if (unliked?.modifiedCount) {
+				hasLiked = true;
 			} else {
-				reply.likedBy.push(userId);
+				await Post.updateOne(
+					{
+						_id: postObjectId,
+						comments: {
+							$elemMatch: {
+								_id: commentObjectId,
+								replies: { $elemMatch: { _id: replyObjectId, likedBy: { $ne: userId } } },
+							},
+						},
+					},
+					{ $addToSet: { "comments.$[c].replies.$[r].likedBy": userId } },
+					{ arrayFilters }
+				);
 			}
-			await post.save();
 
-			const hydratedPost = await hydrateWithPictures(post.toObject());
+			const freshPost = (await loadPostLean(postObjectId)) || post;
+			const plainPost = typeof freshPost.toObject === "function" ? freshPost.toObject() : freshPost;
+			const hydratedPost = await hydrateWithPictures(plainPost);
 			if (req.io) {
 				await emitForPost(req.io, hydratedPost, "postUpdated", hydratedPost);
-				if (
-					!hasLiked &&
-					reply.authorId?.toString() !== userId.toString()
-				) {
-					await sendNotification(
-						req.io,
-						reply.authorId.toString(),
-						`${userName} liked your reply.`,
-						`/community?postId=${post._id}&highlight=${reply._id}`,
-					);
-				}
+			}
+			if (!hasLiked && reply.authorId?.toString() !== userId.toString()) {
+				await sendReactionNotification(
+					req.io,
+					reply.authorId.toString(),
+					userName,
+					`${userName} liked your reply.`,
+					`/community?postId=${postObjectId}&highlight=${reply._id}`,
+				);
 			}
 			res.json(hydratedPost);
 		} catch (error) {
@@ -2655,15 +2794,21 @@ const handleReactionRoute = async (req, res) => {
 			return res.status(400).json({ message: `Invalid emoji. Allowed: ${ALLOWED_EMOJIS.join(" ")}` });
 		}
 
-		const resolvedReactionType = reactionType || BADMINTON_REACTIONS_MAP[emoji]?.reactionType || "custom";
+		const resolvedReactionType = BADMINTON_REACTIONS_MAP[emoji]?.reactionType || "custom";
 
 		const userId = (req.user.id || req.user.userId || req.user._id).toString();
 		const userName = req.user.name || "Player";
-		let post = await findPostByIdOrActivityFeed(targetPostId);
+		let post = await findPostByIdOrActivityFeed(targetPostId, { lean: true });
 
 		if (!post) {
 			const feedItem = await ActivityFeed.findById(targetPostId);
 			if (feedItem) {
+				if (!(await canViewPost(feedItem, req.user))) {
+					return res.status(404).json({ message: "Post not found." });
+				}
+				if (!isPostInteractable(feedItem)) {
+					return res.status(403).json({ message: "Cannot interact with this post." });
+				}
 				if (!Array.isArray(feedItem.reactions)) feedItem.reactions = [];
 				const existingIndex = feedItem.reactions.findIndex(
 					(r) => r.userId && r.userId.toString() === userId.toString()
@@ -2688,10 +2833,11 @@ const handleReactionRoute = async (req, res) => {
 						createdAt: new Date(),
 					});
 				}
+				feedItem.score = computeFeedItemScore(feedItem);
 				await feedItem.save();
 				feedCache.invalidateFeed();
 				if (req.io) {
-					req.io.emit("reactionUpdated", {
+					await emitForPost(req.io, feedItem, "reactionUpdated", {
 						postId: feedItem._id.toString(),
 						reactions: feedItem.reactions,
 						action: feedAction,
@@ -2703,75 +2849,108 @@ const handleReactionRoute = async (req, res) => {
 			return res.status(404).json({ message: "Post not found." });
 		}
 
-		if (!Array.isArray(post.reactions)) {
-			post.reactions = [];
+		if (!(await canViewPost(post, req.user))) {
+			return res.status(404).json({ message: "Post not found." });
+		}
+		if (!isPostInteractable(post)) {
+			return res.status(403).json({ message: "Cannot interact with this post." });
 		}
 
-		const existingReactionIndex = post.reactions.findIndex(
-			(r) => r.userId && r.userId.toString() === userId.toString()
-		);
-
-		let action = "added";
-		if (existingReactionIndex !== -1) {
-			if (post.reactions[existingReactionIndex].emoji === emoji) {
-				// Same emoji clicked -> remove reaction (toggle off)
-				post.reactions.splice(existingReactionIndex, 1);
+		const postObjectId = post._id;
+		let action = null;
+		for (let attempt = 0; attempt < 3 && !action; attempt += 1) {
+			// 1) Same emoji already present -> toggle off (also clear likedBy so systems stay unified)
+			const removed = await Post.updateOne(
+				{ _id: postObjectId, reactions: { $elemMatch: { userId, emoji } } },
+				{ $pull: { reactions: { userId }, likedBy: userId } }
+			);
+			if (removed?.modifiedCount) {
 				action = "removed";
-			} else {
-				// Different emoji clicked -> replace reaction
-				post.reactions[existingReactionIndex].emoji = emoji;
-				post.reactions[existingReactionIndex].reactionType = resolvedReactionType;
-				post.reactions[existingReactionIndex].createdAt = new Date();
-				action = "updated";
+				break;
 			}
-		} else {
-			// New reaction
-			post.reactions.push({
-				userId,
-				userName,
-				emoji,
-				reactionType: resolvedReactionType,
-				createdAt: new Date(),
-			});
-			action = "added";
+
+			// 2) Different emoji present -> replace in place
+			const changed = await Post.updateOne(
+				{ _id: postObjectId, reactions: { $elemMatch: { userId, emoji: { $ne: emoji } } } },
+				{
+					$set: {
+						"reactions.$.emoji": emoji,
+						"reactions.$.reactionType": resolvedReactionType,
+						"reactions.$.userName": userName,
+						"reactions.$.createdAt": new Date(),
+					},
+				}
+			);
+			if (changed?.modifiedCount) {
+				action = "updated";
+				break;
+			}
+
+			// 3) No reaction from this user yet -> guarded push
+			const added = await Post.updateOne(
+				{ _id: postObjectId, "reactions.userId": { $ne: userId } },
+				{
+					$push: {
+						reactions: {
+							userId,
+							userName,
+							emoji,
+							reactionType: resolvedReactionType,
+							createdAt: new Date(),
+						},
+					},
+				}
+			);
+			if (added?.modifiedCount) {
+				action = "added";
+			}
 		}
 
-		await post.save();
+		if (!action) {
+			return res.status(409).json({ message: "Reaction changed concurrently. Please retry." });
+		}
 
+		const freshPost = (await loadPostLean(postObjectId)) || post;
+		const plainPost = typeof freshPost.toObject === "function" ? freshPost.toObject() : freshPost;
+		const nextScore = computePostScore(plainPost);
+		plainPost.score = nextScore;
 		try {
-			if (ActivityFeed && typeof ActivityFeed.updateOne === 'function') {
-				const p = ActivityFeed.updateOne(
-					{ referenceId: post._id },
-					{ $set: { reactions: post.reactions, likes: post.likedBy?.length || 0 } }
+			await Post.updateOne({ _id: postObjectId }, { $set: { score: nextScore } });
+		} catch (_) {}
+		try {
+			if (ActivityFeed && typeof ActivityFeed.updateOne === "function") {
+				await ActivityFeed.updateOne(
+					{ referenceId: postObjectId },
+					{ $set: { reactions: plainPost.reactions || [], likes: plainPost.likedBy?.length || 0, score: nextScore } }
 				);
-				if (p && typeof p.catch === 'function') p.catch(() => {});
 			}
 		} catch (_) {}
 		feedCache.invalidateFeed();
 
-		const hydratedPost = await hydrateWithPictures(post.toObject());
+		const hydratedPost = await hydrateWithPictures(plainPost);
 		if (req.io) {
 			await emitForPost(req.io, hydratedPost, "postUpdated", hydratedPost);
 			await emitForPost(req.io, hydratedPost, "reactionUpdated", {
-				postId: post._id.toString(),
+				postId: postObjectId.toString(),
 				reactions: hydratedPost.reactions || [],
 				action,
 				userId,
 			});
-			if (action === "added" && post.authorId?.toString() !== userId.toString()) {
-				const notificationSuffix = BADMINTON_REACTIONS_MAP[emoji]?.notificationText || `reacted with ${emoji} to your post.`;
-				await sendNotification(
-					req.io,
-					post.authorId.toString(),
-					`${userName} ${notificationSuffix}`,
-					`/community?postId=${post._id}`
-				);
-			}
+		}
+		if (action === "added" && post.authorId?.toString() !== userId.toString()) {
+			const notificationSuffix = BADMINTON_REACTIONS_MAP[emoji]?.notificationText || `reacted with ${emoji} to your post.`;
+			await sendReactionNotification(
+				req.io,
+				post.authorId.toString(),
+				userName,
+				`${userName} ${notificationSuffix}`,
+				`/community?postId=${postObjectId}`
+			);
 		}
 
 		const reactionCounts = {};
 		ALLOWED_EMOJIS.forEach((e) => { reactionCounts[e] = 0; });
-		(hydratedPost.reactions || post.reactions || []).forEach((r) => {
+		(hydratedPost.reactions || []).forEach((r) => {
 			if (r && r.emoji) {
 				reactionCounts[r.emoji] = (reactionCounts[r.emoji] || 0) + 1;
 			}
@@ -2780,7 +2959,7 @@ const handleReactionRoute = async (req, res) => {
 		const userReaction = action !== "removed" ? emoji : null;
 
 		const reactionObj = action !== "removed"
-			? (post.reactions[existingReactionIndex !== -1 ? existingReactionIndex : post.reactions.length - 1] || null)
+			? ((hydratedPost.reactions || []).find((r) => r && String(r.userId) === userId) || null)
 			: null;
 
 		const responseData = {
@@ -2790,7 +2969,7 @@ const handleReactionRoute = async (req, res) => {
 			userReaction,
 			reactionCounts,
 			reaction: reactionObj,
-			reactions: hydratedPost.reactions || post.reactions || [],
+			reactions: hydratedPost.reactions || [],
 			post: hydratedPost,
 			...hydratedPost,
 		};
@@ -3240,12 +3419,15 @@ const handleCommentReaction = async (req, res) => {
 		if (typeof emoji !== "string" || !ALLOWED_EMOJIS.includes(emoji)) {
 			return res.status(400).json({ message: `Invalid emoji. Allowed: ${ALLOWED_EMOJIS.join(" ")}` });
 		}
-		const resolvedReactionType = (typeof reactionType === "string" && ALLOWED_REACTION_TYPES.has(reactionType))
-			? reactionType
-			: (BADMINTON_REACTIONS_MAP[emoji]?.reactionType || "custom");
+		const resolvedReactionType = BADMINTON_REACTIONS_MAP[emoji]?.reactionType || "custom";
 
 		const post = await findPostByIdOrActivityFeed(postId, { lean: true });
-		if (!post) return res.status(404).json({ message: "Post not found." });
+		if (!post || !(await canViewPost(post, req.user))) {
+			return res.status(404).json({ message: "Post not found." });
+		}
+		if (!isPostInteractable(post)) {
+			return res.status(403).json({ message: "Cannot interact with this post." });
+		}
 
 		const commentExists = Array.isArray(post.comments) &&
 			post.comments.some((c) => c && String(c._id) === String(commentId));
@@ -3315,12 +3497,12 @@ const handleCommentReaction = async (req, res) => {
 		}
 		feedCache.invalidateFeed();
 
-		const freshPost = await Post.findById(postObjectId).lean();
+		const freshPost = await loadPostLean(postObjectId);
 		if (!freshPost) return res.status(404).json({ message: "Post not found." });
-		const freshComment = (freshPost.comments || []).find((c) => c && String(c._id) === String(commentId));
-		const reactions = freshComment?.reactions || [];
-
-		const hydratedPost = await hydrateWithPictures(freshPost);
+		const plainFreshPost = typeof freshPost.toObject === "function" ? freshPost.toObject() : freshPost;
+		const hydratedPost = await hydrateWithPictures(plainFreshPost);
+		const hydratedComment = (hydratedPost.comments || []).find((c) => c && String(c._id) === String(commentId));
+		const reactions = hydratedComment?.reactions || [];
 		if (req.io) {
 			await emitForPost(req.io, hydratedPost, "postUpdated", hydratedPost);
 			await emitForPost(req.io, hydratedPost, "commentReactionUpdated", {
@@ -3330,6 +3512,15 @@ const handleCommentReaction = async (req, res) => {
 				action,
 				userId,
 			});
+		}
+		if (action === "added" && hydratedComment?.authorId && String(hydratedComment.authorId) !== userId) {
+			await sendReactionNotification(
+				req.io,
+				hydratedComment.authorId.toString(),
+				userName,
+				`${userName} reacted ${emoji} to your comment.`,
+				`/community?postId=${postObjectId}&highlight=${commentId}`
+			);
 		}
 
 		return res.json({

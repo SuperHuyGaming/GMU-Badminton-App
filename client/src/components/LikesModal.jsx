@@ -94,30 +94,22 @@ export default function LikesModal({
 			angry: 0,
 		};
 		allItems.forEach((item) => {
-			if (item.type === "like" || item.emoji === "👍") res.like += 1;
-			else if (item.type === "love" || item.emoji === "❤️") res.love += 1;
-			else if (item.type === "haha" || item.emoji === "😂") res.haha += 1;
-			else if (item.type === "wow" || item.emoji === "😮") res.wow += 1;
-			else if (item.type === "sad" || item.emoji === "😢") res.sad += 1;
-			else if (item.type === "angry" || item.emoji === "😡") res.angry += 1;
+			if (res[item.type] !== undefined) res[item.type] += 1;
 			else res.like += 1;
 		});
 		return res;
 	}, [allItems]);
 
+	const safeActiveTab =
+		activeTab === "all" || (counts[activeTab] && counts[activeTab] > 0)
+			? activeTab
+			: "all";
+
 	// Filtered list based on active tab
 	const filteredList = useMemo(() => {
-		if (activeTab === "all") return allItems;
-		return allItems.filter((item) => {
-			if (activeTab === "like") return item.type === "like" || item.emoji === "👍";
-			if (activeTab === "love") return item.type === "love" || item.emoji === "❤️";
-			if (activeTab === "haha") return item.type === "haha" || item.emoji === "😂";
-			if (activeTab === "wow") return item.type === "wow" || item.emoji === "😮";
-			if (activeTab === "sad") return item.type === "sad" || item.emoji === "😢";
-			if (activeTab === "angry") return item.type === "angry" || item.emoji === "😡";
-			return true;
-		});
-	}, [allItems, activeTab]);
+		if (safeActiveTab === "all") return allItems;
+		return allItems.filter((item) => item.type === safeActiveTab);
+	}, [allItems, safeActiveTab]);
 
 	const hasSpecificReactions =
 		counts.like > 0 ||
@@ -164,7 +156,7 @@ export default function LikesModal({
 			{hasSpecificReactions && (
 				<Box sx={{ borderBottom: 1, borderColor: "divider", px: 2 }}>
 					<Tabs
-						value={activeTab}
+						value={safeActiveTab}
 						onChange={(e, val) => setActiveTab(val)}
 						variant="scrollable"
 						scrollButtons="auto"

@@ -66,6 +66,7 @@ export const normalizeReactionEmoji = (emoji) => {
 		case "🔥":
 		case "💯":
 		case "👏":
+		case "🎉":
 			return "👍";
 		case "👍":
 		case "❤️":
@@ -75,7 +76,7 @@ export const normalizeReactionEmoji = (emoji) => {
 		case "😡":
 			return emoji;
 		default:
-			return emoji || "👍";
+			return "👍";
 	}
 };
 
@@ -83,15 +84,18 @@ export const normalizeReactionEmoji = (emoji) => {
  * Normalizes reaction types
  */
 export const normalizeReactionType = (type, emoji) => {
+	if (emoji) {
+		const normEmoji = normalizeReactionEmoji(emoji);
+		const emojiMatch = FACEBOOK_REACTIONS.find((r) => r.emoji === normEmoji);
+		if (emojiMatch) return emojiMatch.type;
+	}
 	if (type === "smash" || type === "ice_drop" || type === "clutch") {
 		return "like";
 	}
 	if (type && ["like", "love", "haha", "wow", "sad", "angry"].includes(type)) {
 		return type;
 	}
-	const normEmoji = normalizeReactionEmoji(emoji);
-	const match = FACEBOOK_REACTIONS.find((r) => r.emoji === normEmoji);
-	return match ? match.type : "like";
+	return "like";
 };
 
 /**
