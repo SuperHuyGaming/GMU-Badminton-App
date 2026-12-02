@@ -230,10 +230,25 @@ export default function Profile() {
 
 	useEffect(() => {
 		if (profileData && user && !isOwnProfile) {
+			if (profileData.friendshipStatus) {
+				setFriendStatus(
+					profileData.friendshipStatus === "request_sent"
+						? "pending"
+						: profileData.friendshipStatus
+				);
+				return;
+			}
 			const currentUid = (user.id || user._id)?.toString();
-			const hasFriend = profileData.friends?.some(f => (f?._id || f)?.toString() === currentUid);
-			const hasSentRequest = profileData.friendRequests?.some(f => (f?._id || f)?.toString() === currentUid);
-			const hasReceivedRequest = profileData.sentFriendRequests?.some(f => (f?._id || f)?.toString() === currentUid);
+			const targetUid = (profileData._id || targetUserId)?.toString();
+			const hasFriend =
+				profileData.friends?.some(f => (f?._id || f)?.toString() === currentUid) ||
+				ownProfileQueryData?.friends?.some(f => (f?._id || f)?.toString() === targetUid);
+			const hasSentRequest =
+				profileData.friendRequests?.some(f => (f?._id || f)?.toString() === currentUid) ||
+				ownProfileQueryData?.sentFriendRequests?.some(f => (f?._id || f)?.toString() === targetUid);
+			const hasReceivedRequest =
+				profileData.sentFriendRequests?.some(f => (f?._id || f)?.toString() === currentUid) ||
+				ownProfileQueryData?.friendRequests?.some(f => (f?._id || f)?.toString() === targetUid);
 
 			if (hasFriend) {
 				setFriendStatus("friends");
@@ -245,7 +260,7 @@ export default function Profile() {
 				setFriendStatus("none");
 			}
 		}
-	}, [profileData, user, isOwnProfile]);
+	}, [profileData, ownProfileQueryData, user, isOwnProfile, targetUserId]);
 
 	const handleFriendAction = async () => {
 		try {

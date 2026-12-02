@@ -78,6 +78,40 @@ router.get("/:id", authMiddleware, async (req, res) => {
 		const safeUser = typeof user.toObject === "function" ? user.toObject() : { ...user };
 		delete safeUser.bookmarkedPosts;
 		delete safeUser.savedPosts;
+
+		const viewerId = String(req.user?.id || req.user?.userId || "");
+		const targetId = String(safeUser._id || req.params.id);
+		const isOwner = Boolean(viewerId && viewerId === targetId);
+
+		if (!isOwner) {
+			const containsViewer = (arr) =>
+				Array.isArray(arr) && arr.some((entry) => String(entry?._id || entry) === viewerId);
+
+			const isFriend = containsViewer(safeUser.friends);
+			const hasSentRequest = containsViewer(safeUser.friendRequests);
+			const hasReceivedRequest = containsViewer(safeUser.sentFriendRequests);
+
+			safeUser.friendshipStatus = isFriend
+				? "friends"
+				: hasSentRequest
+					? "request_sent"
+					: hasReceivedRequest
+						? "request_received"
+						: "none";
+
+			delete safeUser.friendRequests;
+			delete safeUser.sentFriendRequests;
+			delete safeUser.rsvpedTournaments;
+
+			const visibility = safeUser.friendsListVisibility || "Public";
+			const canViewFriends =
+				visibility === "Public" ||
+				(visibility === "Friends Only" && isFriend);
+			if (!canViewFriends) {
+				delete safeUser.friends;
+			}
+		}
+
 		res.json(safeUser);
 	} catch (err) {
 		res.status(500).json({ message: "Server error fetching profile" });

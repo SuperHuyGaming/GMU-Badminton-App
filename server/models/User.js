@@ -140,6 +140,8 @@ const sanitizeUserForEvent = (doc) => {
 	delete userObj.password;
 	delete userObj.email;
 	delete userObj.pushSubscriptions;
+	delete userObj.bookmarkedPosts;
+	delete userObj.savedPosts;
 	return userObj;
 };
 

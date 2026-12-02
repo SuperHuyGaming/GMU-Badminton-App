@@ -169,4 +169,44 @@ describe('Profile posts read path & live sync', () => {
 		unmount();
 		expect(listenersByEvent.postUpdated.has(externalListener)).toBe(true);
 	});
+
+	it('derives friend action button state from friendshipStatus when friends and request arrays are omitted', async () => {
+		const cases = [
+			{ id: 'user-b', name: 'Bob', friendshipStatus: 'friends', buttonLabel: 'Friends for Bob', hasMessage: true },
+			{ id: 'user-c', name: 'Charlie', friendshipStatus: 'request_sent', buttonLabel: 'Request Sent for Charlie', hasMessage: false },
+			{ id: 'user-d', name: 'Dave', friendshipStatus: 'request_received', buttonLabel: 'Accept Request for Dave', hasMessage: false },
+			{ id: 'user-e', name: 'Eve', friendshipStatus: 'none', buttonLabel: 'Add friend for Eve', hasMessage: false },
+		];
+
+		for (const c of cases) {
+			apiFetch.mockImplementation(async (url) => {
+				if (url === `/api/profile/${c.id}`) {
+					return {
+						ok: true,
+						json: async () => ({
+							_id: c.id,
+							name: c.name,
+							friendshipStatus: c.friendshipStatus,
+						}),
+					};
+				}
+				if (url === '/api/profile') {
+					return { ok: true, json: async () => ({ _id: 'user-a', name: 'Alice', friends: [] }) };
+				}
+				if (url === `/api/forum/user/${c.id}`) {
+					return { ok: true, json: async () => ([]) };
+				}
+				return { ok: true, json: async () => ({}) };
+			});
+
+			const { unmount } = renderProfile([`/profile/${c.id}`]);
+			expect(await screen.findByRole('button', { name: c.buttonLabel })).toBeInTheDocument();
+			if (c.hasMessage) {
+				expect(screen.getByRole('button', { name: 'Message' })).toBeInTheDocument();
+			} else {
+				expect(screen.queryByRole('button', { name: 'Message' })).not.toBeInTheDocument();
+			}
+			unmount();
+		}
+	});
 });

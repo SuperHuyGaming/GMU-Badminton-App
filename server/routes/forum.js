@@ -2867,7 +2867,11 @@ const handleBookmarkToggle = async (req, res) => {
 		);
 		if (unsavedUser) {
 			const merged = mergeSavedIds(unsavedUser);
-			feedCache.invalidateFeed();
+			if (typeof feedCache.invalidateUserFeeds === "function") {
+				feedCache.invalidateUserFeeds(userId);
+			} else {
+				feedCache.invalidateFeed();
+			}
 			return res.json({
 				bookmarkedPosts: merged,
 				savedPosts: merged,
@@ -2893,7 +2897,11 @@ const handleBookmarkToggle = async (req, res) => {
 
 		const merged = mergeSavedIds(savedUser);
 		// Saved-tab feed responses are cached per user; drop them so the change shows up immediately.
-		feedCache.invalidateFeed();
+		if (typeof feedCache.invalidateUserFeeds === "function") {
+			feedCache.invalidateUserFeeds(userId);
+		} else {
+			feedCache.invalidateFeed();
+		}
 		res.json({
 			bookmarkedPosts: merged,
 			savedPosts: merged,

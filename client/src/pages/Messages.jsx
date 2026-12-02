@@ -615,7 +615,9 @@ const Messages = () => {
 			setProfileData(data);
 			
 			let status = "none";
-			if (data.friends?.includes(user.id)) status = "friends";
+			if (data.friendshipStatus) {
+				status = data.friendshipStatus === "pending" ? "request_sent" : data.friendshipStatus;
+			} else if (data.friends?.includes(user.id)) status = "friends";
 			else if (data.friendRequests?.includes(user.id)) status = "request_sent";
 			else if (data.sentFriendRequests?.includes(user.id)) status = "request_received";
 			setProfileFriendStatus(status);

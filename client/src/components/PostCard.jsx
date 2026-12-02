@@ -1,7 +1,7 @@
 // client/src/components/PostCard.jsx
 // eslint-disable-next-line no-unused-vars
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { motion, useAnimation, AnimatePresence } from "framer-motion";
+import { motion, useAnimation, useDragControls, AnimatePresence } from "framer-motion";
 import socket from "../utils/socket";
 import apiFetch from "../utils/api";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
@@ -167,6 +167,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 	const currentUser = propUser || (typeof window !== "undefined" && localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : null);
 	const currentUserId = currentUser?.id || currentUser?._id;
     const controls = useAnimation();
+    const dragControls = useDragControls();
 	const touchTimer = useRef(null);
 	const hoverTimer = useRef(null);
 	const leaveTimer = useRef(null);
@@ -922,7 +923,28 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 			: (localPost.imageUrl ? [localPost.imageUrl] : []));
 	const [activeLightboxIndex, setActiveLightboxIndex] = useState(0);
 
+	const isTouchEvent = (event) => {
+		if (!event) return false;
+		if (typeof event.pointerType === "string") {
+			return event.pointerType === "touch";
+		}
+		if (typeof event.type === "string" && event.type.startsWith("touch")) {
+			return true;
+		}
+		return "touches" in event || "changedTouches" in event;
+	};
+
+	const handleCardPointerDown = (event) => {
+		if (isTouchEvent(event)) {
+			dragControls.start(event);
+		}
+	};
+
 	const handleDragEnd = (event, info) => {
+		if (!isTouchEvent(event)) {
+			controls.start({ x: 0 });
+			return;
+		}
 		const threshold = 100;
 		if (info.offset.x > threshold) {
 			if (currentUser && !currentUserReaction) {
@@ -954,8 +976,11 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 			<Paper
 				component={motion.div}
 				drag="x"
+				dragListener={false}
+				dragControls={dragControls}
 				dragConstraints={{ left: 0, right: 0 }}
 				dragElastic={0.2}
+				onPointerDown={handleCardPointerDown}
 				onDragEnd={handleDragEnd}
 				animate={controls}
 				id={`post-${localPost._id}`}
