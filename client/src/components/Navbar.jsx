@@ -2,7 +2,6 @@ import { useState, useContext, useEffect, useMemo, useRef } from 'react';
 import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import { AppBar, Toolbar, Typography, Button, Box, Divider, Avatar, Menu, MenuItem, IconButton, Drawer, ListItemButton, ListItemIcon, ListItemText, Badge, useTheme, Autocomplete, TextField, InputAdornment, CircularProgress, ClickAwayListener, Tabs, Tab, Tooltip } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
-import SportsTennisIcon from '@mui/icons-material/SportsTennis';
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlineOutlined';
@@ -390,19 +389,12 @@ export default function Navbar({ onBadgesChange } = {}) {
 						}}
 					>
 						<Box
+							component="img"
+							src="/logo-mark.svg"
+							alt=""
 							aria-hidden="true"
-							sx={{
-								width: 32,
-								height: 32,
-								borderRadius: 1,
-								bgcolor: "primary.main",
-								color: "primary.contrastText",
-								display: "grid",
-								placeItems: "center",
-							}}
-						>
-							<SportsTennisIcon sx={{ fontSize: 20 }} />
-						</Box>
+							sx={{ width: 32, height: 32, display: "block" }}
+						/>
 						<Typography component="span" sx={{ fontWeight: 700, fontSize: "1rem", whiteSpace: "nowrap", letterSpacing: "-0.01em" }}>
 							GMU Badminton
 						</Typography>

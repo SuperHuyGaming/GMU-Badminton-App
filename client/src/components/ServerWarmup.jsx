@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { Box, Typography, LinearProgress } from '@mui/material';
-import SportsTennisIcon from '@mui/icons-material/SportsTennis';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
 
@@ -90,19 +89,12 @@ export default function ServerWarmup({ children }) {
                 }}
             >
                 <Box
+                    component="img"
+                    src="/logo-mark.svg"
+                    alt=""
                     aria-hidden="true"
-                    sx={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: 1,
-                        bgcolor: 'primary.main',
-                        color: 'primary.contrastText',
-                        display: 'grid',
-                        placeItems: 'center',
-                    }}
-                >
-                    <SportsTennisIcon fontSize="small" />
-                </Box>
+                    sx={{ width: 40, height: 40, display: 'block' }}
+                />
 
                 <Typography variant="subtitle1" color="text.primary">
                     GMU Badminton
