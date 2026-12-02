@@ -1,6 +1,6 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useParams } from 'react-router-dom';
 import SearchResults from './SearchResults';
 import apiFetch from '../utils/api';
 import analytics from '../utils/analytics';
@@ -459,5 +459,65 @@ describe('SearchResults Page Component', () => {
         } finally {
             window.matchMedia = originalMatchMedia;
         }
+    });
+
+    it('navigates to /post/:id when clicking a post card or pressing Enter/Space while focused', async () => {
+        const PostRouteProbe = () => {
+            const { postId } = useParams();
+            return <div data-testid="post-route">{`/post/${postId}`}</div>;
+        };
+
+        const renderWithPostRoute = () =>
+            render(
+                <MemoryRouter initialEntries={['/search?q=Smash']}>
+                    <Routes>
+                        <Route path="/search" element={<SearchResults />} />
+                        <Route path="/post/:postId" element={<PostRouteProbe />} />
+                    </Routes>
+                </MemoryRouter>
+            );
+
+        const mockPost = {
+            _id: 'post-42',
+            title: 'Backhand Clear Guide',
+            content: 'Footwork tips for deep clears.',
+            authorName: 'Coach Lee',
+            timestamp: '2026-09-28T12:00:00Z',
+        };
+
+        const openPostCard = async () => {
+            apiFetch.mockImplementation(async (url) => ({
+                ok: true,
+                json: async () => ({ results: url.includes('type=post') ? [mockPost] : [] }),
+            }));
+            const rendered = renderWithPostRoute();
+            fireEvent.click(screen.getByLabelText('Posts'));
+            const card = await screen.findByRole('article', {
+                name: 'Post: Backhand Clear Guide by Coach Lee',
+            });
+            return { ...rendered, card };
+        };
+
+        // 1. Click
+        const first = await openPostCard();
+        fireEvent.click(first.card);
+        expect(await screen.findByTestId('post-route')).toHaveTextContent('/post/post-42');
+        first.unmount();
+
+        // 2. Enter while focused
+        const second = await openPostCard();
+        second.card.focus();
+        expect(document.activeElement).toBe(second.card);
+        fireEvent.keyDown(second.card, { key: 'Enter' });
+        expect(await screen.findByTestId('post-route')).toHaveTextContent('/post/post-42');
+        second.unmount();
+
+        // 3. Space while focused
+        const third = await openPostCard();
+        third.card.focus();
+        expect(document.activeElement).toBe(third.card);
+        fireEvent.keyDown(third.card, { key: ' ' });
+        expect(await screen.findByTestId('post-route')).toHaveTextContent('/post/post-42');
+        third.unmount();
     });
 });
