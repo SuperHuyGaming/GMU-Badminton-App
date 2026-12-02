@@ -351,7 +351,7 @@ export default function PostCommentsInline({
 			: "Just now";
 
 	return (
-		<Box sx={{ borderTop: 1, borderColor: "divider", mt: 2, pt: 1.5 }}>
+		<Box sx={{ mt: 1, px: 2, pt: 1.5, pb: 2, bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: 1.5 }}>
 			{/* COMMENT SORT & HEADER STRIP */}
 			<Box
 				sx={{
