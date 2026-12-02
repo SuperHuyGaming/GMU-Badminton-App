@@ -661,7 +661,18 @@ export default function SearchResults() {
                                     component="article"
                                     tabIndex={0}
                                     aria-label={`Post: ${result.title} by ${authorName}`}
-                                    sx={{ p: 2 }}
+                                    onClick={() => navigate(`/post/${result._id}`)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            navigate(`/post/${result._id}`);
+                                        }
+                                    }}
+                                    sx={{
+                                        p: 2,
+                                        cursor: 'pointer',
+                                        '&:hover': { bgcolor: 'action.hover' },
+                                    }}
                                 >
                                     <Typography
                                         variant="subtitle1"
