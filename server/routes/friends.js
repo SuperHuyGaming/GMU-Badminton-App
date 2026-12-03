@@ -5,6 +5,7 @@ const User = require("../models/User");
 const { authMiddleware } = require("../middleware/auth");
 const Notification = require("../models/Notification");
 const { executeWithTransactionOrFallback } = require("../utils/transactionHelper");
+const { writeFriendPair, FriendStateChangedError, isWriteConflict } = require("../utils/friendPairWrite");
 const feedCache = require("../utils/feedCache");
 const {
 	getIdempotentResult,
@@ -64,13 +65,51 @@ const invalidateFriendFeeds = (...userIds) => {
 	}
 };
 
+// Two people acting on the same request at once: answer cleanly instead of with a 500.
+const respondToFriendRace = (error, res) => {
+	if (error instanceof FriendStateChangedError) {
+		res.status(error.status).json({ message: error.message });
+		return true;
+	}
+	if (isWriteConflict(error)) {
+		res.status(409).json({ message: "That changed a moment ago. Please refresh and try again." });
+		return true;
+	}
+	return false;
+};
+
+const FRIEND_REQUEST_NOTIFICATION = "friend_request";
+
+// Both users' writes for one friend change, inside a transaction when the database has them.
+// MongoDB asks for a transaction to be retried after a write conflict (two changes to the same
+// user at once): try up to 3 times; each retry re-checks the claim, so it can't double-apply.
+const FRIEND_CHANGE_ATTEMPTS = 3;
+const writeFriendChange = async (plan) => {
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await executeWithTransactionOrFallback({
+				transactionFn: (session) => writeFriendPair(User, { ...plan, session }),
+				fallbackFn: () => writeFriendPair(User, plan),
+			});
+		} catch (err) {
+			if (attempt < FRIEND_CHANGE_ATTEMPTS && isWriteConflict(err)) continue;
+			throw err;
+		}
+	}
+};
+
 // When a request is cancelled, take its notification back and tell both sides' open tabs.
-const removeFriendRequestNotifications = async (req, requesterId, recipientId) => {
+const removeFriendRequestNotifications = async (req, requesterId, recipientId, cancelledAt = new Date()) => {
 	try {
+		// Only notifications created before this cancel: a quick re-send keeps its own.
 		const notifs = (await Notification.find({
 			targetUserId: recipientId,
-			link: `/profile/${requesterId}`,
-			message: { $regex: /sent you a friend request\.$/ },
+			time: { $lte: cancelledAt },
+			$or: [
+				{ type: FRIEND_REQUEST_NOTIFICATION, actorId: requesterId },
+				// Notifications saved before they carried a type.
+				{ link: `/profile/${requesterId}`, message: { $regex: /sent you a friend request\.$/ } },
+			],
 		})) || [];
 		const ids = notifs.map((n) => n._id);
 		if (ids.length) {
@@ -168,34 +207,22 @@ router.post("/request", authMiddleware, async (req, res, next) => {
 
 		// If they already sent YOU a request, just accept it
 		if (safeIncludesId(requester.friendRequests, recipientId)) {
-			await executeWithTransactionOrFallback({
-				transactionFn: async (session) => {
-					clearBidirectionalRequests(requester, recipient);
-					safePushUnique(requester.friends, recipientId);
-					safePushUnique(recipient.friends, requesterId);
-					await requester.save({ session });
-					await recipient.save({ session });
+			// Claim: their request to us must still be pending (they may have just cancelled it).
+			await writeFriendChange({
+				first: {
+					filter: { _id: requesterId, friendRequests: recipientId },
+					update: { $pull: { friendRequests: recipientId, sentFriendRequests: recipientId }, $addToSet: { friends: recipientId } },
+					undo: { $pull: { friends: recipientId }, $addToSet: { friendRequests: recipientId } },
+					claim: true,
 				},
-				fallbackFn: async () => {
-					clearBidirectionalRequests(requester, recipient);
-					safePushUnique(requester.friends, recipientId);
-					safePushUnique(recipient.friends, requesterId);
-					if (typeof User.updateOne === "function") {
-						await User.updateOne(
-							{ _id: requesterId },
-							{ $pull: { friendRequests: recipientId, sentFriendRequests: recipientId }, $addToSet: { friends: recipientId } }
-						);
-						await User.updateOne(
-							{ _id: recipientId },
-							{ $pull: { friendRequests: requesterId, sentFriendRequests: requesterId }, $addToSet: { friends: requesterId } }
-						);
-					} else {
-						// No atomic update available (test doubles): fall back to whole-document saves.
-						if (typeof requester.save === "function") await requester.save();
-						if (typeof recipient.save === "function") await recipient.save();
-					}
-				}
+				second: {
+					filter: { _id: recipientId },
+					update: { $pull: { friendRequests: requesterId, sentFriendRequests: requesterId }, $addToSet: { friends: requesterId } },
+				},
 			});
+			clearBidirectionalRequests(requester, recipient);
+			safePushUnique(requester.friends, recipientId);
+			safePushUnique(recipient.friends, requesterId);
 			invalidateFriendFeeds(requesterId, recipientId);
 
 			const io = req.app?.get("io") || req.io;
@@ -221,46 +248,45 @@ router.post("/request", authMiddleware, async (req, res, next) => {
 			return res.status(400).json({ message: "Request already sent" });
 		}
 
-		await executeWithTransactionOrFallback({
-			transactionFn: async (session) => {
-				safePushUnique(recipient.friendRequests, requesterId);
-				safePushUnique(requester.sentFriendRequests, recipientId);
-				await recipient.save({ session });
-				await requester.save({ session });
+		// Claim: they must not have become friends in the meantime.
+		await writeFriendChange({
+			first: {
+				filter: { _id: recipientId, friends: { $ne: requesterId } },
+				update: { $addToSet: { friendRequests: requesterId } },
+				undo: { $pull: { friendRequests: requesterId } },
+				claim: true,
+				lostMessage: "Already friends",
+				lostStatus: 400,
 			},
-			fallbackFn: async () => {
-				safePushUnique(recipient.friendRequests, requesterId);
-				safePushUnique(requester.sentFriendRequests, recipientId);
-				if (typeof User.updateOne === "function") {
-					await User.updateOne(
-						{ _id: recipientId },
-						{ $addToSet: { friendRequests: requesterId } }
-					);
-					await User.updateOne(
-						{ _id: requesterId },
-						{ $addToSet: { sentFriendRequests: recipientId } }
-					);
-				} else {
-					// No atomic update available (test doubles): fall back to whole-document saves.
-					if (typeof recipient.save === "function") await recipient.save();
-					if (typeof requester.save === "function") await requester.save();
-				}
-			}
+			second: {
+				filter: { _id: requesterId },
+				update: { $addToSet: { sentFriendRequests: recipientId } },
+			},
 		});
+		safePushUnique(recipient.friendRequests, requesterId);
+		safePushUnique(requester.sentFriendRequests, recipientId);
 
 		// Notify the recipient right away; cancelling removes the notification again.
 		const addNotification = async () => {
 			try {
-				// Re-verify the request is still pending (a fast cancel or accept may have won the race)
-				const checkRecipient = await User.findById(recipientId);
-				if (!checkRecipient || !safeIncludesId(checkRecipient.friendRequests, requesterId)) return;
-
 				const notif = new Notification({
 					targetUserId: recipientId,
 					message: `${requester.name} sent you a friend request.`,
 					link: `/profile/${requesterId}`,
+					type: FRIEND_REQUEST_NOTIFICATION,
+					actorId: requesterId,
 				});
 				await notif.save();
+
+				// Checked after saving: a cancel that ran while we saved could not see this notification,
+				// so take it back here instead of leaving an orphan "sent you a friend request".
+				const checkRecipient = await User.findById(recipientId);
+				if (!checkRecipient || !safeIncludesId(checkRecipient.friendRequests, requesterId)) {
+					if (notif._id && typeof Notification.deleteOne === "function") {
+						await Notification.deleteOne({ _id: notif._id, targetUserId: recipientId });
+					}
+					return;
+				}
 
 				const io = req.app?.get("io") || req.io;
 				if (io) {
@@ -289,6 +315,7 @@ router.post("/request", authMiddleware, async (req, res, next) => {
 		res.json(responseBody);
 	} catch (error) {
 		if (idempotencyKey) await clearIdempotentKey(idempotencyKey).catch(() => {});
+		if (respondToFriendRace(error, res)) return;
 		next(error);
 	}
 });
@@ -331,32 +358,33 @@ router.post("/cancel", authMiddleware, async (req, res, next) => {
 			return res.status(400).json({ message: "No pending request to cancel." });
 		}
 
-		await executeWithTransactionOrFallback({
-			transactionFn: async (session) => {
-				clearBidirectionalRequests(requester, recipient);
-				await recipient.save({ session });
-				await requester.save({ session });
-			},
-			fallbackFn: async () => {
-				clearBidirectionalRequests(requester, recipient);
-				if (typeof User.updateOne === "function") {
-					await User.updateOne(
-						{ _id: recipientId },
-						{ $pull: { friendRequests: requesterId, sentFriendRequests: requesterId } }
-					);
-					await User.updateOne(
-						{ _id: requesterId },
-						{ $pull: { friendRequests: recipientId, sentFriendRequests: recipientId } }
-					);
-				} else {
-					// No atomic update available (test doubles): fall back to whole-document saves.
-					if (typeof recipient.save === "function") await recipient.save();
-					if (typeof requester.save === "function") await requester.save();
-				}
+		const cancelledAt = new Date();
+		try {
+			// Claim: the request must still be pending on their side (they may have just accepted it).
+			await writeFriendChange({
+				first: {
+					filter: { _id: recipientId, friendRequests: requesterId },
+					update: { $pull: { friendRequests: requesterId, sentFriendRequests: requesterId } },
+					undo: { $addToSet: { friendRequests: requesterId } },
+					claim: true,
+					lostMessage: "No pending request to cancel.",
+					lostStatus: 400,
+				},
+				second: {
+					filter: { _id: requesterId },
+					update: { $pull: { friendRequests: recipientId, sentFriendRequests: recipientId } },
+				},
+			});
+		} catch (claimError) {
+			if (claimError instanceof FriendStateChangedError) {
+				// Nothing pending on their side any more: just tidy our own stale "sent" entry.
+				await User.updateOne({ _id: requesterId }, { $pull: { sentFriendRequests: recipientId } });
 			}
-		});
+			throw claimError;
+		}
+		clearBidirectionalRequests(requester, recipient);
 
-		await removeFriendRequestNotifications(req, requesterId, recipientId);
+		await removeFriendRequestNotifications(req, requesterId, recipientId, cancelledAt);
 
 		const responseBody = { message: "Friend request cancelled successfully" };
 		if (idempotencyKey) {
@@ -365,6 +393,7 @@ router.post("/cancel", authMiddleware, async (req, res, next) => {
 		res.json(responseBody);
 	} catch (error) {
 		if (idempotencyKey) await clearIdempotentKey(idempotencyKey).catch(() => {});
+		if (respondToFriendRace(error, res)) return;
 		next(error);
 	}
 });
@@ -410,34 +439,24 @@ router.post("/accept", authMiddleware, async (req, res, next) => {
 			return res.status(400).json({ message: "No pending friend request from this user" });
 		}
 
-		await executeWithTransactionOrFallback({
-			transactionFn: async (session) => {
-				clearBidirectionalRequests(user, requester);
-				safePushUnique(user.friends, requesterId);
-				safePushUnique(requester.friends, userId);
-				await user.save({ session });
-				await requester.save({ session });
+		// Claim: the request must still be pending (the sender may have just cancelled it).
+		await writeFriendChange({
+			first: {
+				filter: { _id: userId, friendRequests: requesterId },
+				update: { $pull: { friendRequests: requesterId, sentFriendRequests: requesterId }, $addToSet: { friends: requesterId } },
+				undo: { $pull: { friends: requesterId }, $addToSet: { friendRequests: requesterId } },
+				claim: true,
+				lostMessage: "No pending friend request from this user",
+				lostStatus: 400,
 			},
-			fallbackFn: async () => {
-				clearBidirectionalRequests(user, requester);
-				safePushUnique(user.friends, requesterId);
-				safePushUnique(requester.friends, userId);
-				if (typeof User.updateOne === "function") {
-					await User.updateOne(
-						{ _id: userId },
-						{ $pull: { friendRequests: requesterId, sentFriendRequests: requesterId }, $addToSet: { friends: requesterId } }
-					);
-					await User.updateOne(
-						{ _id: requesterId },
-						{ $pull: { friendRequests: userId, sentFriendRequests: userId }, $addToSet: { friends: userId } }
-					);
-				} else {
-					// No atomic update available (test doubles): fall back to whole-document saves.
-					if (typeof user.save === "function") await user.save();
-					if (typeof requester.save === "function") await requester.save();
-				}
-			}
+			second: {
+				filter: { _id: requesterId },
+				update: { $pull: { friendRequests: userId, sentFriendRequests: userId }, $addToSet: { friends: userId } },
+			},
 		});
+		clearBidirectionalRequests(user, requester);
+		safePushUnique(user.friends, requesterId);
+		safePushUnique(requester.friends, userId);
 		invalidateFriendFeeds(userId, requesterId);
 
 		// Add Notification
@@ -468,6 +487,7 @@ router.post("/accept", authMiddleware, async (req, res, next) => {
 		res.json(responseBody);
 	} catch (error) {
 		if (idempotencyKey) await clearIdempotentKey(idempotencyKey).catch(() => {});
+		if (respondToFriendRace(error, res)) return;
 		next(error);
 	}
 });
@@ -511,30 +531,18 @@ const handleDeclineOrReject = async (req, res, next) => {
 			return res.status(404).json({ message: "User not found" });
 		}
 
-		await executeWithTransactionOrFallback({
-			transactionFn: async (session) => {
-				clearBidirectionalRequests(user, target);
-				await user.save({ session });
-				await target.save({ session });
+		// No claim or undo: declining only removes pending requests, so a retry is always safe.
+		await writeFriendChange({
+			first: {
+				filter: { _id: userId },
+				update: { $pull: { friendRequests: targetId, sentFriendRequests: targetId } },
 			},
-			fallbackFn: async () => {
-				clearBidirectionalRequests(user, target);
-				if (typeof User.updateOne === "function") {
-					await User.updateOne(
-						{ _id: userId },
-						{ $pull: { friendRequests: targetId, sentFriendRequests: targetId } }
-					);
-					await User.updateOne(
-						{ _id: targetId },
-						{ $pull: { friendRequests: userId, sentFriendRequests: userId } }
-					);
-				} else {
-					// No atomic update available (test doubles): fall back to whole-document saves.
-					if (typeof user.save === "function") await user.save();
-					if (typeof target.save === "function") await target.save();
-				}
-			}
+			second: {
+				filter: { _id: targetId },
+				update: { $pull: { friendRequests: userId, sentFriendRequests: userId } },
+			},
 		});
+		clearBidirectionalRequests(user, target);
 
 		const io = req.app?.get("io") || req.io;
 		if (io) {
@@ -549,6 +557,7 @@ const handleDeclineOrReject = async (req, res, next) => {
 		res.json(responseBody);
 	} catch (error) {
 		if (idempotencyKey) await clearIdempotentKey(idempotencyKey).catch(() => {});
+		if (respondToFriendRace(error, res)) return;
 		next(error);
 	}
 };
@@ -593,34 +602,23 @@ router.post("/remove", authMiddleware, async (req, res, next) => {
 			return res.status(404).json({ message: "User not found" });
 		}
 
-		await executeWithTransactionOrFallback({
-			transactionFn: async (session) => {
-				if (user.friends) user.friends.pull(friendId);
-				if (friend.friends) friend.friends.pull(userId);
-				clearBidirectionalRequests(user, friend);
-				await user.save({ session });
-				await friend.save({ session });
+		// If the second write fails, put our friend entry back: a one-way friendship would let one of
+		// them keep seeing the other's FRIENDS_ONLY posts. The undo only runs if they were friends.
+		const wereFriends = safeIncludesId(user.friends, friendId);
+		await writeFriendChange({
+			first: {
+				filter: { _id: userId },
+				update: { $pull: { friends: friendId, friendRequests: friendId, sentFriendRequests: friendId } },
+				undo: wereFriends ? { $addToSet: { friends: friendId } } : undefined,
 			},
-			fallbackFn: async () => {
-				if (user.friends) user.friends.pull(friendId);
-				if (friend.friends) friend.friends.pull(userId);
-				clearBidirectionalRequests(user, friend);
-				if (typeof User.updateOne === "function") {
-					await User.updateOne(
-						{ _id: userId },
-						{ $pull: { friends: friendId, friendRequests: friendId, sentFriendRequests: friendId } }
-					);
-					await User.updateOne(
-						{ _id: friendId },
-						{ $pull: { friends: userId, friendRequests: userId, sentFriendRequests: userId } }
-					);
-				} else {
-					// No atomic update available (test doubles): fall back to whole-document saves.
-					if (typeof user.save === "function") await user.save();
-					if (typeof friend.save === "function") await friend.save();
-				}
-			}
+			second: {
+				filter: { _id: friendId },
+				update: { $pull: { friends: userId, friendRequests: userId, sentFriendRequests: userId } },
+			},
 		});
+		if (user.friends) user.friends.pull(friendId);
+		if (friend.friends) friend.friends.pull(userId);
+		clearBidirectionalRequests(user, friend);
 		invalidateFriendFeeds(userId, friendId);
 
 		const io = req.app?.get("io") || req.io;
@@ -636,6 +634,7 @@ router.post("/remove", authMiddleware, async (req, res, next) => {
 		res.json(responseBody);
 	} catch (error) {
 		if (idempotencyKey) await clearIdempotentKey(idempotencyKey).catch(() => {});
+		if (respondToFriendRace(error, res)) return;
 		next(error);
 	}
 });

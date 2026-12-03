@@ -256,7 +256,8 @@ describe('Friends Backend Routes', () => {
             expect(res.statusCode).toBe(200);
             // One atomic $addToSet per user; a whole-document save afterwards would push the id again.
             expect(User.updateOne).toHaveBeenCalledTimes(2);
-            expect(User.updateOne).toHaveBeenCalledWith({ _id: userId2 }, { $addToSet: { friendRequests: userId1 } });
+            // The recipient write is a claim: it only applies if they have not become friends meanwhile.
+            expect(User.updateOne).toHaveBeenCalledWith({ _id: userId2, friends: { $ne: userId1 } }, { $addToSet: { friendRequests: userId1 } });
             expect(User.updateOne).toHaveBeenCalledWith({ _id: userId1 }, { $addToSet: { sentFriendRequests: userId2 } });
             expect(requester.save).not.toHaveBeenCalled();
             expect(recipient.save).not.toHaveBeenCalled();
@@ -345,8 +346,11 @@ describe('Friends Backend Routes', () => {
             expect(res.statusCode).toBe(200);
             expect(Notification.find).toHaveBeenCalledWith(expect.objectContaining({
                 targetUserId: userId2,
-                link: `/profile/${userId1}`,
-                message: expect.objectContaining({ $regex: expect.any(RegExp) }),
+                $or: expect.arrayContaining([
+                    { type: 'friend_request', actorId: userId1 },
+                    // Older notifications saved before they carried a type.
+                    expect.objectContaining({ link: `/profile/${userId1}`, message: expect.objectContaining({ $regex: expect.any(RegExp) }) }),
+                ]),
             }));
             // Scoped to the recipient as well, so an id can never reach someone else's notification.
             expect(Notification.deleteMany).toHaveBeenCalledWith({ _id: { $in: ['notif-1'] }, targetUserId: userId2 });
@@ -516,6 +520,154 @@ describe('Friends Backend Routes', () => {
             expect(res.body.message).toBe('Friend request declined');
             // One atomic write per user, no extra whole-document save.
             expect(User.updateOne).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    describe('two people acting at once, and half-finished writes (#268)', () => {
+        afterEach(() => { User.updateOne.mockReset(); });
+
+        it('accept after the sender already cancelled: answers 400 and never makes them friends', async () => {
+            // Bob still sees the request (stale read), but Alice's cancel won: the claim matches nothing.
+            const bob = createMockUser({ _id: userId1, name: 'Bob', friendRequests: [userId2] });
+            const alice = createMockUser({ _id: userId2, name: 'Alice', sentFriendRequests: [userId1] });
+            User.findById.mockResolvedValueOnce(bob).mockResolvedValueOnce(alice);
+            User.updateOne.mockResolvedValueOnce({ matchedCount: 0, modifiedCount: 0 });
+
+            const res = await request(app)
+                .post('/api/friends/accept')
+                .set('Authorization', `Bearer ${tokenUser1}`)
+                .send({ requesterId: userId2 });
+
+            expect(res.statusCode).toBe(400);
+            expect(res.body.message).toBe('No pending friend request from this user');
+            expect(User.updateOne).toHaveBeenCalledTimes(1);
+            expect(User.updateOne).toHaveBeenCalledWith(
+                { _id: userId1, friendRequests: userId2 },
+                expect.objectContaining({ $addToSet: { friends: userId2 } })
+            );
+            expect(mockIo.emit).not.toHaveBeenCalledWith('friendRequestAccepted', expect.anything());
+        });
+
+        it('cancel after the request was already accepted: answers 400 and only tidies the sender side', async () => {
+            const alice = createMockUser({ _id: userId1, sentFriendRequests: [userId2] });
+            const bob = createMockUser({ _id: userId2, friendRequests: [userId1] });
+            User.findById.mockResolvedValueOnce(alice).mockResolvedValueOnce(bob);
+            User.updateOne
+                .mockResolvedValueOnce({ matchedCount: 0, modifiedCount: 0 })
+                .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 0 });
+
+            const res = await request(app)
+                .post('/api/friends/cancel')
+                .set('Authorization', `Bearer ${tokenUser1}`)
+                .send({ recipientId: userId2 });
+
+            expect(res.statusCode).toBe(400);
+            expect(res.body.message).toBe('No pending request to cancel.');
+            expect(User.updateOne).toHaveBeenNthCalledWith(1, { _id: userId2, friendRequests: userId1 }, expect.anything());
+            expect(User.updateOne).toHaveBeenNthCalledWith(2, { _id: userId1 }, { $pull: { sentFriendRequests: userId2 } });
+            expect(mockIo.emit).not.toHaveBeenCalledWith('friendRequestCancelled', expect.anything());
+        });
+
+        it('remove friend where the second write fails: puts the first user back so neither sees a one-way friendship', async () => {
+            const user = createMockUser({ _id: userId1, friends: [userId2] });
+            const friend = createMockUser({ _id: userId2, friends: [userId1] });
+            User.findById.mockResolvedValueOnce(user).mockResolvedValueOnce(friend);
+            User.updateOne
+                .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 })
+                .mockRejectedValueOnce(new Error('connection reset'))
+                .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 });
+            const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+            const res = await request(app)
+                .post('/api/friends/remove')
+                .set('Authorization', `Bearer ${tokenUser1}`)
+                .send({ friendId: userId2 });
+
+            errSpy.mockRestore();
+            expect(res.statusCode).toBe(500);
+            expect(User.updateOne).toHaveBeenNthCalledWith(3, { _id: userId1 }, { $addToSet: { friends: userId2 } });
+            expect(mockIo.emit).not.toHaveBeenCalledWith('friendRemoved', expect.anything());
+        });
+
+        it('two transactions colliding on the same user: answers 409 "try again" instead of a server error', async () => {
+            const bob = createMockUser({ _id: userId1, friendRequests: [userId2] });
+            const alice = createMockUser({ _id: userId2, sentFriendRequests: [userId1] });
+            User.findById.mockResolvedValueOnce(bob).mockResolvedValueOnce(alice);
+            const conflict = () => Object.assign(new Error('Write conflict'), { code: 112 });
+            User.updateOne
+                .mockRejectedValueOnce(conflict())
+                .mockRejectedValueOnce(conflict())
+                .mockRejectedValueOnce(conflict());
+
+            const res = await request(app)
+                .post('/api/friends/accept')
+                .set('Authorization', `Bearer ${tokenUser1}`)
+                .send({ requesterId: userId2 });
+
+            // Retried automatically first (MongoDB asks for that); only a persistent conflict reaches the user.
+            expect(User.updateOne).toHaveBeenCalledTimes(3);
+            expect(res.statusCode).toBe(409);
+            expect(res.body.message).toMatch(/try again/i);
+        });
+
+        it('a one-off write conflict is retried automatically and the accept goes through', async () => {
+            const bob = createMockUser({ _id: userId1, name: 'Bob', friendRequests: [userId2] });
+            const alice = createMockUser({ _id: userId2, name: 'Alice', sentFriendRequests: [userId1] });
+            User.findById.mockResolvedValueOnce(bob).mockResolvedValueOnce(alice);
+            User.updateOne
+                .mockRejectedValueOnce(Object.assign(new Error('Write conflict'), { code: 112 }))
+                .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 })
+                .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 });
+
+            const res = await request(app)
+                .post('/api/friends/accept')
+                .set('Authorization', `Bearer ${tokenUser1}`)
+                .send({ requesterId: userId2 });
+
+            expect(res.statusCode).toBe(200);
+            expect(User.updateOne).toHaveBeenCalledTimes(3);
+        });
+
+        it('a request cancelled while its notification was being saved takes the notification back', async () => {
+            const alice = createMockUser({ _id: userId1, name: 'Alice' });
+            const bob = createMockUser({ _id: userId2, name: 'Bob' });
+            const bobAfterCancel = createMockUser({ _id: userId2, name: 'Bob', friendRequests: [] });
+            User.findById
+                .mockResolvedValueOnce(alice)
+                .mockResolvedValueOnce(bob)
+                .mockResolvedValueOnce(bobAfterCancel);
+            Notification.deleteOne = jest.fn().mockResolvedValueOnce({ deletedCount: 1 });
+            Notification.mockImplementationOnce((data) => ({ ...data, _id: 'notif-new', save: jest.fn().mockResolvedValue(data) }));
+
+            const res = await request(app)
+                .post('/api/friends/request')
+                .set('Authorization', `Bearer ${tokenUser1}`)
+                .send({ recipientId: userId2 });
+
+            expect(res.statusCode).toBe(200);
+            expect(Notification).toHaveBeenCalledWith(expect.objectContaining({ type: 'friend_request', actorId: userId1 }));
+            expect(Notification.deleteOne).toHaveBeenCalledWith({ _id: 'notif-new', targetUserId: userId2 });
+            expect(mockIo.emit).not.toHaveBeenCalledWith('newNotification', expect.anything());
+            expect(mockIo.emit).not.toHaveBeenCalledWith('friendRequestReceived', expect.anything());
+        });
+
+        it('cancel only removes friend-request notifications created before the cancel (a quick re-send keeps its own)', async () => {
+            const alice = createMockUser({ _id: userId1, sentFriendRequests: [userId2] });
+            const bob = createMockUser({ _id: userId2, friendRequests: [userId1] });
+            User.findById.mockResolvedValueOnce(alice).mockResolvedValueOnce(bob);
+            Notification.find = jest.fn().mockResolvedValueOnce([]);
+            const before = Date.now();
+
+            await request(app)
+                .post('/api/friends/cancel')
+                .set('Authorization', `Bearer ${tokenUser1}`)
+                .send({ recipientId: userId2 });
+
+            const filter = Notification.find.mock.calls[0][0];
+            expect(filter.targetUserId).toBe(userId2);
+            expect(filter.time.$lte).toBeInstanceOf(Date);
+            expect(filter.time.$lte.getTime()).toBeGreaterThanOrEqual(before);
+            expect(filter.$or).toEqual(expect.arrayContaining([{ type: 'friend_request', actorId: userId1 }]));
         });
     });
 
