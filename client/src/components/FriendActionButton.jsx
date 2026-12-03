@@ -49,7 +49,7 @@ export default function FriendActionButton({
 
   const handleAction = async (e) => {
     if (e?.stopPropagation) e.stopPropagation();
-    if (disabled || isLoading || isSubmittingRef.current || status === 'pending' || status === 'friends') return;
+    if (disabled || isLoading || isSubmittingRef.current || status === 'friends') return;
 
     isSubmittingRef.current = true;
     setIsLoading(true);
@@ -216,7 +216,8 @@ export default function FriendActionButton({
     buttonVariant = variant || 'outlined';
     buttonColor = 'inherit';
     buttonIcon = <CheckIcon fontSize="small" />;
-    isDisabled = true;
+    // Tapping it again takes the request back; locked only while a request is in flight.
+    isDisabled = disabled || isLoading;
   } else if (status === 'friends') {
     label = 'Friends';
     buttonVariant = variant || 'outlined';
@@ -248,7 +249,7 @@ export default function FriendActionButton({
       onPointerDown={(e) => e.stopPropagation()}
       onTouchStart={(e) => e.stopPropagation()}
       startIcon={buttonIcon}
-      aria-label={`${label} for ${targetUserName}`}
+      aria-label={status === 'pending' ? `Cancel friend request to ${targetUserName}` : `${label} for ${targetUserName}`}
       sx={{
         whiteSpace: 'nowrap',
         minHeight: { xs: 40, sm: undefined },

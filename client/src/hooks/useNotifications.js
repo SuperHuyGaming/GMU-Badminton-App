@@ -160,6 +160,13 @@ export const useNotifications = () => {
 			}
 		};
 
+		// The server took a notification back (e.g. a cancelled friend request): drop it.
+		const handleNotificationRemoved = (payload) => {
+			const notifId = payload?.notifId || payload?.id || payload?._id;
+			if (!notifId) return;
+			setNotifications((prev) => prev.filter((n) => String(n._id || n.id) !== String(notifId)));
+		};
+
 		const seenMessageIds = new Set();
 		const handlePrivateMessage = (msg) => {
 			const receiverId = idOf(msg?.receiver);
@@ -181,6 +188,7 @@ export const useNotifications = () => {
 		socket.on("notificationsMarkedRead", handleNotificationsMarkedRead);
 		socket.on("notificationsCleared", handleNotificationsCleared);
 		socket.on("notificationRead", handleNotificationRead);
+		socket.on("notificationRemoved", handleNotificationRemoved);
 		socket.on("privateMessage", handlePrivateMessage);
 		
 		return () => {
@@ -192,6 +200,7 @@ export const useNotifications = () => {
 			socket.off("notificationsMarkedRead", handleNotificationsMarkedRead);
 			socket.off("notificationsCleared", handleNotificationsCleared);
 			socket.off("notificationRead", handleNotificationRead);
+			socket.off("notificationRemoved", handleNotificationRemoved);
 			socket.off("privateMessage", handlePrivateMessage);
 			window.removeEventListener(CHAT_READ_EVENT, handleChatRead);
 		};

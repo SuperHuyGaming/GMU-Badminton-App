@@ -216,6 +216,22 @@ describe('useNotifications hook', () => {
 		expect(result.current.unreadCount).toBe(1);
 	});
 
+	it('drops a notification the server took back (cancelled friend request) and recomputes unreadCount', async () => {
+		const { result } = renderHook(() => useNotifications());
+
+		await waitFor(() => {
+			expect(result.current.unreadCount).toBe(2);
+		});
+
+		act(() => {
+			mockSocketListeners['notificationRemoved']({ notifId: 'n1' });
+		});
+
+		expect(result.current.notifications.find((n) => n._id === 'n1')).toBeUndefined();
+		expect(result.current.notifications).toHaveLength(2);
+		expect(result.current.unreadCount).toBe(1);
+	});
+
 	it('action markAsRead optimistically updates local notifications to read, zeroes unreadCount, and calls PUT endpoint', async () => {
 		const { result } = renderHook(() => useNotifications());
 

@@ -172,7 +172,7 @@ describe('Adversarial Challenge Suite — Milestone 4 (challenger_2_m4_10)', () 
                 expect(toast.success).toHaveBeenCalledWith('Friend request sent to Dave!', expect.anything());
             });
 
-            expect(btn).toBeDisabled();
+            expect(btn).not.toBeDisabled(); // tappable again: it now cancels the request
             expect(btn).toHaveTextContent('Request Sent');
             expect(container.querySelector('.MuiCircularProgress-root')).toBeNull();
             expect(apiFetch).toHaveBeenCalledTimes(1);
