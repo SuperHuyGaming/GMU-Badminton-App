@@ -127,8 +127,8 @@ router.post("/request", authMiddleware, async (req, res, next) => {
 			return res.status(400).json({ message: "Cannot add yourself" });
 		}
 
-		const requester = await User.findById(requesterId);
-		const recipient = await User.findById(recipientId);
+		// Both lookups are independent: run them together to save a database round trip.
+		const [requester, recipient] = await Promise.all([User.findById(requesterId), User.findById(recipientId)]);
 
 		if (!requester || !recipient) {
 			if (idempotencyKey) await clearIdempotentKey(idempotencyKey);
@@ -292,8 +292,8 @@ router.post("/cancel", authMiddleware, async (req, res, next) => {
 			return res.status(400).json({ message: "Valid recipient ID is required." });
 		}
 
-		const requester = await User.findById(requesterId);
-		const recipient = await User.findById(recipientId);
+		// Both lookups are independent: run them together to save a database round trip.
+		const [requester, recipient] = await Promise.all([User.findById(requesterId), User.findById(recipientId)]);
 
 		if (!requester || !recipient) {
 			if (idempotencyKey) await clearIdempotentKey(idempotencyKey);
@@ -365,8 +365,8 @@ router.post("/accept", authMiddleware, async (req, res, next) => {
 			return res.status(400).json({ message: "Valid requester ID is required." });
 		}
 
-		const user = await User.findById(userId);
-		const requester = await User.findById(requesterId);
+		// Both lookups are independent: run them together to save a database round trip.
+		const [user, requester] = await Promise.all([User.findById(userId), User.findById(requesterId)]);
 
 		if (!user || !requester) {
 			if (idempotencyKey) await clearIdempotentKey(idempotencyKey);
@@ -471,8 +471,8 @@ const handleDeclineOrReject = async (req, res, next) => {
 			return res.status(400).json({ message: "Cannot decline yourself" });
 		}
 
-		const user = await User.findById(userId);
-		const target = await User.findById(targetId);
+		// Both lookups are independent: run them together to save a database round trip.
+		const [user, target] = await Promise.all([User.findById(userId), User.findById(targetId)]);
 
 		if (!user || !target) {
 			if (idempotencyKey) await clearIdempotentKey(idempotencyKey);
@@ -551,8 +551,8 @@ router.post("/remove", authMiddleware, async (req, res, next) => {
 			return res.status(400).json({ message: "Valid friend ID is required." });
 		}
 
-		const user = await User.findById(userId);
-		const friend = await User.findById(friendId);
+		// Both lookups are independent: run them together to save a database round trip.
+		const [user, friend] = await Promise.all([User.findById(userId), User.findById(friendId)]);
 
 		if (!user || !friend) {
 			if (idempotencyKey) await clearIdempotentKey(idempotencyKey);

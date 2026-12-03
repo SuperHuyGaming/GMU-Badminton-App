@@ -138,11 +138,38 @@ describe('FriendActionButton Component', () => {
           }),
         })
       );
-      expect(toast.success).toHaveBeenCalledWith('Friend request sent to Bob!');
+      expect(toast.success).toHaveBeenCalledWith('Friend request sent to Bob!', expect.anything());
     });
 
     expect(screen.getByRole('button')).toHaveTextContent('Request Sent');
     expect(screen.getByRole('button')).toBeDisabled();
+  });
+
+  it('confirms a sent request instantly, before the server answers', () => {
+    apiFetch.mockImplementation(() => new Promise(() => {}));
+
+    const { container } = renderWithAuth(
+      <FriendActionButton targetUserId="target_user_456" targetUserName="Bob" />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /add friend for bob/i }));
+
+    expect(toast.success).toHaveBeenCalledWith(
+      'Friend request sent to Bob!',
+      expect.objectContaining({ id: expect.any(String) })
+    );
+    expect(container.querySelector('.MuiCircularProgress-root')).toBeNull();
+  });
+
+  it('replaces the instant confirmation with the error when sending fails', async () => {
+    apiFetch.mockRejectedValueOnce(new Error('Server error occurred'));
+
+    renderWithAuth(<FriendActionButton targetUserId="target_user_456" targetUserName="Bob" />);
+    fireEvent.click(screen.getByRole('button', { name: /add friend for bob/i }));
+
+    const toastId = toast.success.mock.calls[0][1].id;
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('Server error occurred', { id: toastId });
+    });
   });
 
   it('rolls back to "Add Friend" on API error and shows toast error', async () => {
@@ -168,7 +195,7 @@ describe('FriendActionButton Component', () => {
       expect(onStatusChange).toHaveBeenCalledWith('pending', 'target_user_456');
       expect(screen.getByRole('button')).toHaveTextContent('Add friend');
       expect(screen.getByRole('button')).not.toBeDisabled();
-      expect(toast.error).toHaveBeenCalledWith('Server error occurred');
+      expect(toast.error).toHaveBeenCalledWith('Server error occurred', expect.anything());
     });
   });
 
