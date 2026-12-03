@@ -159,10 +159,17 @@ export default function FriendActionButton({
 
         toast.success(`You and ${targetUserName} are now friends!`);
       } catch (err) {
-        // Rollback on failure
-        setStatus(prevStatus);
-        if (onStatusChange) onStatusChange(prevStatus, targetUserId);
-        toast.error(err.message || 'Failed to accept friend request');
+        if (err.message === 'No pending friend request from this user') {
+          // They cancelled it a moment ago: there is nothing left to accept.
+          setStatus('none');
+          if (onStatusChange) onStatusChange('none', targetUserId);
+          toast.success(`${targetUserName} cancelled that request.`);
+        } else {
+          // Rollback on failure
+          setStatus(prevStatus);
+          if (onStatusChange) onStatusChange(prevStatus, targetUserId);
+          toast.error(err.message || 'Failed to accept friend request');
+        }
       } finally {
         isSubmittingRef.current = false;
         setIsLoading(false);

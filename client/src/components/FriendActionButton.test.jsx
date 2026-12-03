@@ -335,6 +335,19 @@ describe('FriendActionButton Component', () => {
     });
   });
 
+  it('shows "Add friend" when accepting a request the sender cancelled a moment ago', async () => {
+    apiFetch.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ message: 'No pending friend request from this user' }) });
+    const onStatusChange = vi.fn();
+    renderWithAuth(<FriendActionButton targetUserId="target_user_456" targetUserName="Bob" initialStatus="request_received" onStatusChange={onStatusChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /accept request for bob/i }));
+
+    await waitFor(() => expect(screen.getByRole('button')).toHaveTextContent('Add friend'));
+    expect(onStatusChange).toHaveBeenLastCalledWith('none', 'target_user_456');
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith('Bob cancelled that request.');
+  });
+
   it('rolls back to "request_received" when accept API call fails', async () => {
     apiFetch.mockRejectedValueOnce(new Error('Network disconnected'));
 

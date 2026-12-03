@@ -608,7 +608,7 @@ export default function Navbar({ onBadgesChange } = {}) {
 										minWidth: 0,
 										px: { xs: 1, sm: 2 },
 										py: { xs: 0.5, sm: undefined },
-										minHeight: { xs: 32, sm: 38 },
+										minHeight: { xs: 44, sm: 38 }, // 44px: comfortable thumb target on phones
 										fontSize: { xs: "0.8125rem", sm: "0.875rem" },
 									}}
 								>
@@ -623,7 +623,7 @@ export default function Navbar({ onBadgesChange } = {}) {
 										minWidth: 0,
 										px: { xs: 1, sm: 2 },
 										py: { xs: 0.5, sm: undefined },
-										minHeight: { xs: 32, sm: 38 },
+										minHeight: { xs: 44, sm: 38 }, // 44px: comfortable thumb target on phones
 										fontSize: { xs: "0.8125rem", sm: "0.875rem" },
 									}}
 								>
