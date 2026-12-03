@@ -4,12 +4,7 @@ import { Box, Typography, LinearProgress } from '@mui/material';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
 
-const STATUS_MESSAGES = [
-    'Connecting to the server…',
-    'Waking up the server…',
-    'Still connecting, please wait…',
-    'Almost ready…',
-];
+const WARMUP_MESSAGE = 'Waking up the server, this can take up to a minute';
 
 /**
  * ServerWarmup Component
@@ -19,8 +14,6 @@ const STATUS_MESSAGES = [
  */
 export default function ServerWarmup({ children }) {
     const [serverReady, setServerReady] = useState(false);
-    const [attempt, setAttempt] = useState(0);
-    const [message, setMessage] = useState(STATUS_MESSAGES[0]);
 
     useEffect(() => {
         let cancelled = false;
@@ -46,11 +39,6 @@ export default function ServerWarmup({ children }) {
             }
 
             if (!cancelled) {
-                setAttempt((prev) => {
-                    const next = prev + 1;
-                    setMessage(STATUS_MESSAGES[Math.min(next, STATUS_MESSAGES.length - 1)]);
-                    return next;
-                });
                 timeoutId = setTimeout(pingServer, 3000);
             }
         };
@@ -108,14 +96,8 @@ export default function ServerWarmup({ children }) {
                 />
 
                 <Typography variant="caption" color="text.secondary">
-                    {message}
+                    {WARMUP_MESSAGE}
                 </Typography>
-
-                {attempt > 3 && (
-                    <Typography variant="caption" color="text.secondary">
-                        Free-tier servers take up to 60 seconds to wake up after inactivity.
-                    </Typography>
-                )}
             </Box>
         </Box>
     );

@@ -429,6 +429,21 @@ describe('Navbar Component & Global Search UI', () => {
         expect(screen.queryByText(/marketplace/i)).not.toBeInTheDocument();
     });
 
+    it('shows Sign up and Login links when logged out and hides them when logged in', () => {
+        const { unmount } = renderNavbar(null);
+
+        const signUpLink = screen.getByRole('link', { name: /^Sign up$/i });
+        const loginLink = screen.getByRole('link', { name: /^Login$/i });
+        expect(signUpLink).toHaveAttribute('href', '/auth?mode=signup');
+        expect(loginLink).toHaveAttribute('href', '/auth');
+
+        unmount();
+
+        renderNavbar(mockUser);
+        expect(screen.queryByRole('link', { name: /^Sign up$/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /^Login$/i })).not.toBeInTheDocument();
+    });
+
     // Primary destinations live in the shared side/bottom navigation (layout/SideNav.test.jsx);
     // the app bar keeps brand, search and account actions.
     it('renders the bottom navigation destinations for a signed-in user', () => {

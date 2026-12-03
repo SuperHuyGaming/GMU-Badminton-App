@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import {
 	Paper, Typography, TextField, Button, Box,
 	Alert, Tabs, Tab, Stepper, Step, StepLabel, Grid, Card, CardContent,
@@ -14,14 +14,22 @@ const getSafeReturnTo = (state) => {
 		: (from && typeof from.pathname === "string"
 			? `${from.pathname}${from.search || ""}${from.hash || ""}`
 			: "");
-	if (candidate && candidate.startsWith("/") && !candidate.startsWith("//") && !candidate.startsWith("/auth")) {
+	if (
+		candidate &&
+		candidate.startsWith("/") &&
+		!candidate.startsWith("//") &&
+		!candidate.startsWith("/auth") &&
+		!candidate.startsWith("/signup") &&
+		!candidate.startsWith("/register")
+	) {
 		return candidate;
 	}
 	return "/";
 };
 
 export default function Auth() {
-	const [isLogin, setIsLogin] = useState(true);
+	const [searchParams, setSearchParams] = useSearchParams();
+	const isLogin = searchParams.get("mode")?.toLowerCase() !== "signup";
 	const navigate = useNavigate();
 	const location = useLocation();
 	const { login } = useAuth();
@@ -216,9 +224,16 @@ export default function Auth() {
 					<Tabs
 						value={isLogin ? 0 : 1}
 						onChange={(e, newValue) => {
-							setIsLogin(newValue === 0);
+							const nextIsLogin = newValue === 0;
+							const nextParams = new URLSearchParams(searchParams);
+							if (nextIsLogin) {
+								nextParams.delete("mode");
+							} else {
+								nextParams.set("mode", "signup");
+							}
+							setSearchParams(nextParams, { replace: true, state: location.state });
 							setError(null);
-							if (newValue === 1) setActiveStep(0); // Reset wizard on switch
+							if (!nextIsLogin) setActiveStep(0); // Reset wizard on switch
 						}}
 						variant="fullWidth"
 						textColor="primary"
