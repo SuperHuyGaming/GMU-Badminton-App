@@ -110,7 +110,14 @@ const getSafeReturnTo = (state) => {
 		: (from && typeof from.pathname === "string"
 			? `${from.pathname}${from.search || ""}${from.hash || ""}`
 			: "");
-	if (candidate && candidate.startsWith("/") && !candidate.startsWith("//") && !candidate.startsWith("/auth")) {
+	if (
+		candidate &&
+		candidate.startsWith("/") &&
+		!candidate.startsWith("//") &&
+		!candidate.startsWith("/auth") &&
+		!candidate.startsWith("/signup") &&
+		!candidate.startsWith("/register")
+	) {
 		return candidate;
 	}
 	return "/";
@@ -165,6 +172,14 @@ const AnimatedRoutes = () => {
                 />
 				<Routes location={location} key={location.pathname}>
 					<Route path="/auth" element={!user ? <Auth /> : <Navigate to={getSafeReturnTo(location.state)} replace />} />
+					<Route
+						path="/signup"
+						element={!user ? <Navigate to="/auth?mode=signup" state={location.state} replace /> : <Navigate to={getSafeReturnTo(location.state)} replace />}
+					/>
+					<Route
+						path="/register"
+						element={!user ? <Navigate to="/auth?mode=signup" state={location.state} replace /> : <Navigate to={getSafeReturnTo(location.state)} replace />}
+					/>
 					<Route
 						path="/leaderboard"
 						element={
