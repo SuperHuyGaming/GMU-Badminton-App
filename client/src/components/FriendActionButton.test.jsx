@@ -45,7 +45,7 @@ describe('FriendActionButton Component', () => {
     expect(button).toHaveTextContent('Add friend');
   });
 
-  it('renders "Request Sent" and is disabled when initialStatus is "pending"', () => {
+  it('renders "Request Sent" (tappable to cancel) when initialStatus is "pending"', () => {
     renderWithAuth(
       <FriendActionButton
         targetUserId="target_user_456"
@@ -56,7 +56,7 @@ describe('FriendActionButton Component', () => {
 
     const button = screen.getByRole('button');
     expect(button).toBeInTheDocument();
-    expect(button).toBeDisabled();
+    expect(button).not.toBeDisabled();
     expect(button).toHaveTextContent('Request Sent');
   });
 
@@ -142,6 +142,80 @@ describe('FriendActionButton Component', () => {
     });
 
     expect(screen.getByRole('button')).toHaveTextContent('Request Sent');
+    expect(screen.getByRole('button')).not.toBeDisabled();
+  });
+
+  it('cancels a sent request when "Request Sent" is tapped', async () => {
+    apiFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ message: 'Friend request cancelled successfully' }) });
+    const onStatusChange = vi.fn();
+
+    renderWithAuth(
+      <FriendActionButton targetUserId="target_user_456" targetUserName="Bob" initialStatus="pending" onStatusChange={onStatusChange} />
+    );
+    const sent = screen.getByRole('button', { name: /cancel friend request to bob/i });
+    expect(sent).toHaveTextContent('Request Sent');
+    expect(sent).not.toBeDisabled();
+
+    fireEvent.click(sent);
+
+    expect(screen.getByRole('button')).toHaveTextContent('Add friend');
+    expect(onStatusChange).toHaveBeenCalledWith('none', 'target_user_456');
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith('/api/friends/cancel', expect.objectContaining({ method: 'POST' }));
+      expect(toast.success).toHaveBeenCalledWith('Friend request to Bob cancelled.', { id: 'friend-request-target_user_456' });
+    });
+  });
+
+  it('names the button with its visible text so voice control can find it', () => {
+    renderWithAuth(<FriendActionButton targetUserId="target_user_456" targetUserName="Bob" initialStatus="pending" />);
+    expect(screen.getByRole('button', { name: /^Request Sent/ })).toHaveAccessibleName('Request Sent, tap to cancel friend request to Bob');
+  });
+
+  it('ignores a fast second tap right after sending, so a double-tap does not cancel', async () => {
+    apiFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ message: 'Friend request sent' }) });
+    renderWithAuth(<FriendActionButton targetUserId="target_user_456" targetUserName="Bob" />);
+
+    fireEvent.click(screen.getByRole('button', { name: /add friend for bob/i }));
+    await waitFor(() => expect(screen.getByRole('button')).not.toBeDisabled());
+    fireEvent.click(screen.getByRole('button'));
+
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button')).toHaveTextContent('Request Sent');
+  });
+
+  it('shows "Add friend" when the request was already gone (declined or cancelled elsewhere)', async () => {
+    apiFetch.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ message: 'No pending request to cancel.' }) });
+    const onStatusChange = vi.fn();
+    renderWithAuth(<FriendActionButton targetUserId="target_user_456" targetUserName="Bob" initialStatus="pending" onStatusChange={onStatusChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /cancel friend request to bob/i }));
+
+    await waitFor(() => expect(apiFetch).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole('button')).not.toBeDisabled());
+    expect(screen.getByRole('button')).toHaveTextContent('Add friend');
+    expect(onStatusChange).not.toHaveBeenCalledWith('pending', 'target_user_456');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('replaces the "sent" toast with the "cancelled" one instead of stacking them', async () => {
+    apiFetch.mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    renderWithAuth(<FriendActionButton targetUserId="target_user_456" targetUserName="Bob" initialStatus="pending" />);
+
+    fireEvent.click(screen.getByRole('button', { name: /cancel friend request to bob/i }));
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith('Friend request to Bob cancelled.', { id: 'friend-request-target_user_456' });
+    });
+  });
+
+  it('keeps "Request Sent" locked while the send is still in flight', () => {
+    apiFetch.mockImplementation(() => new Promise(() => {}));
+    renderWithAuth(<FriendActionButton targetUserId="target_user_456" targetUserName="Bob" />);
+
+    fireEvent.click(screen.getByRole('button', { name: /add friend for bob/i }));
+    fireEvent.click(screen.getByRole('button'));
+
+    expect(apiFetch).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button')).toBeDisabled();
   });
 

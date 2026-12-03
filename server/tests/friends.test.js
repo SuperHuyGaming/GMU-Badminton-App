@@ -211,8 +211,8 @@ describe('Friends Backend Routes', () => {
             expect(res.body.message).toBe('Friend request accepted automatically');
             expect(requester.friends).toContain(userId2);
             expect(recipient.friends).toContain(userId1);
-            expect(requester.save).toHaveBeenCalled();
-            expect(recipient.save).toHaveBeenCalled();
+            // One atomic write per user, no extra whole-document save.
+            expect(User.updateOne).toHaveBeenCalledTimes(2);
             expect(mockIo.emit).toHaveBeenCalledWith('friendRequestAccepted', expect.objectContaining({ userId: userId1 }));
         });
 
@@ -240,6 +240,28 @@ describe('Friends Backend Routes', () => {
             expect(lookupsStartedBeforeFirstFinished).toBe(2);
         });
 
+        it('writes each user exactly once when the database has no transactions (no duplicate ids)', async () => {
+            const requester = createMockUser({ _id: userId1, name: 'Alice' });
+            const recipient = createMockUser({ _id: userId2, name: 'Bob' });
+            User.findById
+                .mockResolvedValueOnce(requester)
+                .mockResolvedValueOnce(recipient)
+                .mockResolvedValueOnce(recipient);
+
+            const res = await request(app)
+                .post('/api/friends/request')
+                .set('Authorization', `Bearer ${tokenUser1}`)
+                .send({ recipientId: userId2 });
+
+            expect(res.statusCode).toBe(200);
+            // One atomic $addToSet per user; a whole-document save afterwards would push the id again.
+            expect(User.updateOne).toHaveBeenCalledTimes(2);
+            expect(User.updateOne).toHaveBeenCalledWith({ _id: userId2 }, { $addToSet: { friendRequests: userId1 } });
+            expect(User.updateOne).toHaveBeenCalledWith({ _id: userId1 }, { $addToSet: { sentFriendRequests: userId2 } });
+            expect(requester.save).not.toHaveBeenCalled();
+            expect(recipient.save).not.toHaveBeenCalled();
+        });
+
         it('successfully sends friend request, saves notification, and emits socket events', async () => {
             const requester = createMockUser({ _id: userId1, name: 'Alice' });
             const recipient = createMockUser({ _id: userId2, name: 'Bob' });
@@ -258,8 +280,8 @@ describe('Friends Backend Routes', () => {
             expect(res.body.message).toBe('Friend request sent');
             expect(recipient.friendRequests).toContain(userId1);
             expect(requester.sentFriendRequests).toContain(userId2);
-            expect(requester.save).toHaveBeenCalled();
-            expect(recipient.save).toHaveBeenCalled();
+            // One atomic write per user, no extra whole-document save.
+            expect(User.updateOne).toHaveBeenCalledTimes(2);
             expect(mockIo.to).toHaveBeenCalledWith(userId2);
             expect(mockIo.emit).toHaveBeenCalledWith('friendRequestReceived', expect.objectContaining({ requesterId: userId1 }));
         });
@@ -279,6 +301,81 @@ describe('Friends Backend Routes', () => {
 
             expect(res.statusCode).toBe(200);
             expect(res.body.message).toBe('Friend request sent');
+        });
+    });
+
+    describe('friend request notification timing', () => {
+        const realEnv = process.env.NODE_ENV;
+        afterEach(() => {
+            if (realEnv === undefined) delete process.env.NODE_ENV;
+            else process.env.NODE_ENV = realEnv;
+        });
+
+        it('notifies the recipient right away outside tests too (no 5-second delay)', async () => {
+            process.env.NODE_ENV = 'development';
+            const requester = createMockUser({ _id: userId1, name: 'Alice' });
+            const recipient = createMockUser({ _id: userId2, name: 'Bob' });
+            User.findById
+                .mockResolvedValueOnce(requester)
+                .mockResolvedValueOnce(recipient)
+                .mockResolvedValueOnce(recipient);
+
+            const res = await request(app)
+                .post('/api/friends/request')
+                .set('Authorization', `Bearer ${tokenUser1}`)
+                .send({ recipientId: userId2 });
+
+            expect(res.statusCode).toBe(200);
+            expect(mockIo.to).toHaveBeenCalledWith(userId2);
+            expect(mockIo.emit).toHaveBeenCalledWith('friendRequestReceived', expect.objectContaining({ requesterId: userId1 }));
+        });
+
+        it('removes the friend-request notification from the recipient when the sender cancels', async () => {
+            const requester = createMockUser({ _id: userId1, sentFriendRequests: [userId2] });
+            const recipient = createMockUser({ _id: userId2, friendRequests: [userId1] });
+            User.findById.mockResolvedValueOnce(requester).mockResolvedValueOnce(recipient);
+            Notification.find = jest.fn().mockResolvedValueOnce([{ _id: 'notif-1' }]);
+            Notification.deleteMany = jest.fn().mockResolvedValueOnce({ deletedCount: 1 });
+
+            const res = await request(app)
+                .post('/api/friends/cancel')
+                .set('Authorization', `Bearer ${tokenUser1}`)
+                .send({ recipientId: userId2 });
+
+            expect(res.statusCode).toBe(200);
+            expect(Notification.find).toHaveBeenCalledWith(expect.objectContaining({
+                targetUserId: userId2,
+                link: `/profile/${userId1}`,
+                message: expect.objectContaining({ $regex: expect.any(RegExp) }),
+            }));
+            // Scoped to the recipient as well, so an id can never reach someone else's notification.
+            expect(Notification.deleteMany).toHaveBeenCalledWith({ _id: { $in: ['notif-1'] }, targetUserId: userId2 });
+            expect(mockIo.to).toHaveBeenCalledWith(userId2);
+            expect(mockIo.emit).toHaveBeenCalledWith('notificationRemoved', { notifId: 'notif-1' });
+            expect(mockIo.emit).toHaveBeenCalledWith('friendRequestCancelled', { requesterId: userId1 });
+            // The sender's other open tabs flip back to 'Add friend' too.
+            expect(mockIo.to).toHaveBeenCalledWith(userId1);
+            expect(mockIo.emit).toHaveBeenCalledWith('friendRequestCancelled', { recipientId: userId2 });
+        });
+
+        it('still tells both sides about the cancel when notification cleanup fails', async () => {
+            const requester = createMockUser({ _id: userId1, sentFriendRequests: [userId2] });
+            const recipient = createMockUser({ _id: userId2, friendRequests: [userId1] });
+            User.findById.mockResolvedValueOnce(requester).mockResolvedValueOnce(recipient);
+            Notification.find = jest.fn().mockRejectedValueOnce(new Error('db hiccup'));
+            Notification.deleteMany = jest.fn();
+            const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+            const res = await request(app)
+                .post('/api/friends/cancel')
+                .set('Authorization', `Bearer ${tokenUser1}`)
+                .send({ recipientId: userId2 });
+
+            errSpy.mockRestore();
+            expect(res.statusCode).toBe(200);
+            expect(Notification.deleteMany).not.toHaveBeenCalled();
+            expect(mockIo.emit).toHaveBeenCalledWith('friendRequestCancelled', { requesterId: userId1 });
+            expect(mockIo.emit).toHaveBeenCalledWith('friendRequestCancelled', { recipientId: userId2 });
         });
     });
 
@@ -344,8 +441,8 @@ describe('Friends Backend Routes', () => {
             expect(requester.sentFriendRequests.pull).toHaveBeenCalledWith(userId1);
             expect(user.friends).toContain(userId2);
             expect(requester.friends).toContain(userId1);
-            expect(user.save).toHaveBeenCalled();
-            expect(requester.save).toHaveBeenCalled();
+            // One atomic write per user, no extra whole-document save.
+            expect(User.updateOne).toHaveBeenCalledTimes(2);
             expect(mockIo.to).toHaveBeenCalledWith(userId2);
             expect(mockIo.to).toHaveBeenCalledWith(userId1);
             expect(mockIo.emit).toHaveBeenCalledWith('friendRequestAccepted', expect.objectContaining({ userId: userId1 }));
@@ -396,8 +493,8 @@ describe('Friends Backend Routes', () => {
             expect(user.friendRequests.pull).toHaveBeenCalledWith(userId2);
             expect(target.sentFriendRequests.pull).toHaveBeenCalledWith(userId1);
             expect(user.friends).not.toContain(userId2);
-            expect(user.save).toHaveBeenCalled();
-            expect(target.save).toHaveBeenCalled();
+            // One atomic write per user, no extra whole-document save.
+            expect(User.updateOne).toHaveBeenCalledTimes(2);
             expect(mockIo.to).toHaveBeenCalledWith(userId2);
             expect(mockIo.emit).toHaveBeenCalledWith('friendRequestDeclined', { userId: userId1 });
         });
@@ -417,8 +514,8 @@ describe('Friends Backend Routes', () => {
 
             expect(res.statusCode).toBe(200);
             expect(res.body.message).toBe('Friend request declined');
-            expect(user.save).toHaveBeenCalled();
-            expect(target.save).toHaveBeenCalled();
+            // One atomic write per user, no extra whole-document save.
+            expect(User.updateOne).toHaveBeenCalledTimes(2);
         });
     });
 
@@ -440,8 +537,8 @@ describe('Friends Backend Routes', () => {
             expect(res.body.message).toBe('Friend removed');
             expect(user.friends.pull).toHaveBeenCalledWith(userId2);
             expect(friend.friends.pull).toHaveBeenCalledWith(userId1);
-            expect(user.save).toHaveBeenCalled();
-            expect(friend.save).toHaveBeenCalled();
+            // One atomic write per user, no extra whole-document save.
+            expect(User.updateOne).toHaveBeenCalledTimes(2);
             expect(mockIo.to).toHaveBeenCalledWith(userId1);
             expect(mockIo.to).toHaveBeenCalledWith(userId2);
             expect(mockIo.emit).toHaveBeenCalledWith('friendRemoved', { friendId: userId2 });

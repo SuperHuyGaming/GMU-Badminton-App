@@ -960,7 +960,7 @@ async function exitSavedTab(page) {
 			await btn.waitFor({ timeout: 15000 });
 			const before = await btn.getAttribute("aria-label");
 			await btn.click();
-			const ok = await visible(A.getByRole("button", { name: /Request Sent for Bot Bob/ }), 8000);
+			const ok = await visible(A.getByRole("button", { name: /cancel friend request to Bot Bob/i }), 8000);
 			if (!ok) fail(`button was '${before}', did not change to 'Request Sent'`);
 			return `'${before}' -> 'Request Sent'`;
 		});
@@ -970,6 +970,30 @@ async function exitSavedTab(page) {
 			const n = await poll(async () => { const t = (await bell.locator(".MuiBadge-badge").textContent().catch(() => "")).trim(); return Number(t) > 0 ? t : null; });
 			if (!n) fail("notification badge did not show a count");
 			return `bell badge = ${n}`;
+		});
+		await step("alice_cancels_request_bobs_notification_disappears_then_resends", async () => {
+			// Bob watches Alice's profile while she cancels: his button must change without a reload.
+			await B.goto(`${WEB}/profile/${ids.alice}`);
+			if (!(await visible(B.getByRole("button", { name: /Accept Request for Bot Alice/ }), 15000))) fail("Bob does not see 'Accept Request' on Alice's profile before the cancel");
+			const bell = B.getByRole("button", { name: "View notifications" });
+			const bellShown = await bell.isVisible().catch(() => false);
+			await sleep(1000); // past the double-tap grace period after sending
+			const badge = async () => Number((await bell.locator(".MuiBadge-badge").textContent().catch(() => "0")).trim() || 0);
+			const before = bellShown ? await badge() : null;
+			await A.getByRole("button", { name: /cancel friend request to Bot Bob/i }).first().click();
+			if (!(await visible(A.getByRole("button", { name: /^Add friend for Bot Bob/ }), 8000))) fail("tapping 'Request Sent' did not cancel (no 'Add friend' button)");
+			if (!(await visible(B.getByRole("button", { name: /^Add friend for Bot Alice/ }), LIVE_MS))) fail("Bob's open profile page still offers 'Accept Request' after Alice cancelled");
+			let dropped = "n/a (bell hidden on phone)";
+			if (bellShown) {
+				const ok = await poll(async () => ((await badge()) < before ? true : null));
+				if (!ok) fail(`Bob's bell stayed at ${await badge()} after Alice cancelled (was ${before})`);
+				dropped = `${before} -> ${await badge()}`;
+			}
+			await A.getByRole("button", { name: /^Add friend for Bot Bob/ }).first().click();
+			if (!(await visible(A.getByRole("button", { name: /cancel friend request to Bot Bob/i }), 8000))) fail("re-sending the request did not show 'Request Sent'");
+			if (bellShown && !(await poll(async () => ((await badge()) >= before ? true : null)))) fail("Bob was not notified again after Alice re-sent");
+			if (!(await visible(B.getByRole("button", { name: /Accept Request for Bot Alice/ }), LIVE_MS))) fail("Bob's open profile page did not show 'Accept Request' again after Alice re-sent");
+			return `cancel took the notification back (bell ${dropped}); Bob's open page flipped to 'Add friend' and back to 'Accept Request' live`;
 		});
 		await step("bob_accepts_friend_request", async () => {
 			await B.goto(`${WEB}/profile/${ids.alice}`);

@@ -209,9 +209,9 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
         expect(toast.success).toHaveBeenCalledWith('Friend request sent to Dave!', expect.anything());
       });
 
-      // Still disabled and showing Request Sent, still no spinner
+      // Showing Request Sent, no spinner, and tappable again to cancel
       expect(button).toHaveTextContent('Request Sent');
-      expect(button).toBeDisabled();
+      expect(button).not.toBeDisabled();
       expect(container.querySelector('.MuiCircularProgress-root')).toBeNull();
     });
 
@@ -513,7 +513,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       );
 
       expect(screen.getByRole('button')).toHaveTextContent('Request Sent');
-      expect(screen.getByRole('button')).toBeDisabled();
+      expect(screen.getByRole('button')).not.toBeDisabled();
 
       // Parent updates prop to 'friends' (e.g., friend accepted request)
       rerender(
@@ -540,7 +540,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       );
 
       expect(screen.getByRole('button')).toHaveTextContent('Request Sent');
-      expect(screen.getByRole('button')).toBeDisabled();
+      expect(screen.getByRole('button')).not.toBeDisabled();
     });
 
     it('uses fallback targetUserName "player" when prop is omitted', () => {

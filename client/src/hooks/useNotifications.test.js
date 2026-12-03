@@ -43,7 +43,7 @@ vi.mock('../utils/api', () => ({
 }));
 
 vi.mock('react-hot-toast', () => ({
-	toast: vi.fn(),
+	toast: Object.assign(vi.fn(), { dismiss: vi.fn() }),
 }));
 
 import apiFetch from '../utils/api';
@@ -124,7 +124,7 @@ describe('useNotifications hook', () => {
 		expect(result.current.notifications).toHaveLength(4);
 		expect(result.current.notifications[0]._id).toBe('n4');
 		expect(result.current.unreadCount).toBe(3);
-		expect(toast).toHaveBeenCalledWith('New match challenge received', { icon: '🔔' });
+		expect(toast).toHaveBeenCalledWith('New match challenge received', expect.objectContaining({ icon: '🔔' }));
 
 		// 2. Receive duplicate notification with same _id (should update, not duplicate)
 		act(() => {
@@ -214,6 +214,37 @@ describe('useNotifications hook', () => {
 		const n1 = result.current.notifications.find((n) => n._id === 'n1');
 		expect(n1.read).toBe(true);
 		expect(result.current.unreadCount).toBe(1);
+	});
+
+	it('drops a notification the server took back (cancelled friend request) and recomputes unreadCount', async () => {
+		const { result } = renderHook(() => useNotifications());
+
+		await waitFor(() => {
+			expect(result.current.unreadCount).toBe(2);
+		});
+
+		act(() => {
+			mockSocketListeners['notificationRemoved']({ notifId: 'n1' });
+		});
+
+		expect(result.current.notifications.find((n) => n._id === 'n1')).toBeUndefined();
+		expect(result.current.notifications).toHaveLength(2);
+		expect(result.current.unreadCount).toBe(1);
+	});
+
+	it('closes the pop-up for a notification the server took back', async () => {
+		renderHook(() => useNotifications());
+		await waitFor(() => expect(mockSocketListeners['newNotification']).toBeDefined());
+
+		act(() => {
+			mockSocketListeners['newNotification']({ _id: 'n9', targetUserId: 'user_123', message: 'Alice sent you a friend request.', read: false });
+		});
+		expect(toast).toHaveBeenCalledWith('Alice sent you a friend request.', expect.objectContaining({ id: 'notif-n9' }));
+
+		act(() => {
+			mockSocketListeners['notificationRemoved']({ notifId: 'n9' });
+		});
+		expect(toast.dismiss).toHaveBeenCalledWith('notif-n9');
 	});
 
 	it('action markAsRead optimistically updates local notifications to read, zeroes unreadCount, and calls PUT endpoint', async () => {
