@@ -147,6 +147,7 @@ router.put("/", authMiddleware, profileLimiter, async (req, res) => {
 			homeUniversity,
 			searchRadius,
 			hideFromSearch,
+			onboardingComplete,
 		} = req.body;
 
 		if (firstName !== undefined && (typeof firstName !== "string" || firstName.trim() === "")) {
@@ -222,6 +223,8 @@ router.put("/", authMiddleware, profileLimiter, async (req, res) => {
 				homeUniversity: cleanHomeUniversity,
 				searchRadius,
 				hideFromSearch,
+				// Finishing the wizard marks the account done; it can never be switched back on from here.
+				onboardingComplete: onboardingComplete === true ? true : undefined,
 			},
 			{ new: true, runValidators: true },
 		).select("-password -pushSubscriptions");
