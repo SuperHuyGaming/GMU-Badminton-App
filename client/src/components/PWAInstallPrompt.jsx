@@ -1,13 +1,14 @@
 import { useState, useEffect } from "react";
 import {
-	Dialog,
-	DialogTitle,
-	DialogContent,
-	DialogActions,
+	Snackbar,
+	Paper,
 	Button,
 	Typography,
-	Box
+	Box,
+	IconButton,
 } from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
+import { aboveBottomNav } from '../theme';
 
 export default function PWAInstallPrompt() {
 	const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -19,7 +20,6 @@ export default function PWAInstallPrompt() {
 			e.preventDefault();
 			// Stash the event so it can be triggered later.
 			setDeferredPrompt(e);
-			// Update UI notify the user they can install the PWA
 			// Check if already dismissed
 			const isDismissed = localStorage.getItem("pwa_install_dismissed");
 			if (!isDismissed) {
@@ -41,10 +41,10 @@ export default function PWAInstallPrompt() {
 		deferredPrompt.prompt();
 		// Wait for the user to respond to the prompt
 		const { outcome } = await deferredPrompt.userChoice;
-		if (outcome === 'accepted') {
-			console.log('User accepted the install prompt');
+		if (outcome === "accepted") {
+			console.log("User accepted the install prompt");
 		} else {
-			console.log('User dismissed the install prompt');
+			console.log("User dismissed the install prompt");
 		}
 		// We've used the prompt, and can't use it again, throw it away
 		setDeferredPrompt(null);
@@ -58,53 +58,67 @@ export default function PWAInstallPrompt() {
 	if (!open) return null;
 
 	return (
-		<Dialog
+		<Snackbar
 			open={open}
-			onClose={handleDismiss}
-			disableRestoreFocus
-			aria-labelledby="pwa-install-title"
-			PaperProps={{
-				sx: { borderRadius: 3, p: 1, maxWidth: 400 }
+			anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+			sx={{
+				bottom: { xs: aboveBottomNav(24), md: 24 },
+				zIndex: 1200,
+				width: { xs: "calc(100% - 32px)", sm: 420 },
+				maxWidth: "100%",
 			}}
 		>
-			<DialogTitle id="pwa-install-title" sx={{ fontWeight: "bold", textAlign: "center" }}>
-				Install Mason Badminton Connect
-			</DialogTitle>
-			<DialogContent sx={{ textAlign: "center", pb: 1 }}>
-				<Box sx={{ my: 2 }}>
-					<img src="/favicon.svg" alt="App Icon" style={{ width: 80, height: 80 }} />
+			<Paper
+				role="region"
+				aria-labelledby="pwa-install-title"
+				sx={{
+					width: "100%",
+					p: 2,
+					boxShadow: 6,
+					border: 1,
+					borderColor: "divider",
+					bgcolor: "background.paper",
+				}}
+			>
+				<Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 1 }}>
+					<Box sx={{ minWidth: 0 }}>
+						<Typography id="pwa-install-title" variant="subtitle2" color="text.primary">
+							Install Mason Badminton Connect
+						</Typography>
+						<Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+							Add to your home screen for faster access and offline viewing.
+						</Typography>
+					</Box>
+					<IconButton
+						size="small"
+						aria-label="Dismiss install prompt"
+						onClick={handleDismiss}
+						sx={{ color: "text.secondary", mt: -0.5, mr: -0.5, minWidth: 40, minHeight: 40 }}
+					>
+						<CloseIcon fontSize="small" />
+					</IconButton>
 				</Box>
-				<Typography variant="body1" sx={{ mb: 2 }}>
-					Add our app to your home screen for the best experience!
-				</Typography>
-				<Typography variant="body2" color="text.primary" sx={{ mb: 1 }}>
-					🏸 View profiles and forums offline in the RAC basement
-				</Typography>
-				<Typography variant="body2" color="text.primary" sx={{ mb: 1 }}>
-					⚡ Lightning fast load times
-				</Typography>
-				<Typography variant="body2" color="text.primary" sx={{ mb: 1 }}>
-					🔔 Instant push notifications
-				</Typography>
-			</DialogContent>
-			<DialogActions sx={{ justifyContent: "center", pb: 2, flexDirection: 'column', gap: 1 }}>
-				<Button
-					variant="contained"
-					color="primary"
-					fullWidth
-					sx={{ fontWeight: "bold", borderRadius: 2 }}
-					onClick={handleInstallClick}
-				>
-					Add to Home Screen
-				</Button>
-				<Button
-					variant="text"
-					color="inherit"
-					onClick={handleDismiss}
-				>
-					Not right now
-				</Button>
-			</DialogActions>
-		</Dialog>
+				<Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1, mt: 1.5 }}>
+					<Button
+						variant="text"
+						color="inherit"
+						size="small"
+						onClick={handleDismiss}
+						sx={{ minHeight: 40 }}
+					>
+						Not now
+					</Button>
+					<Button
+						variant="contained"
+						color="primary"
+						size="small"
+						onClick={handleInstallClick}
+						sx={{ minHeight: 40 }}
+					>
+						Install
+					</Button>
+				</Box>
+			</Paper>
+		</Snackbar>
 	);
 }

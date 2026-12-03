@@ -192,7 +192,7 @@ describe('Community Hub Phase 3: Search Engine, Category Groups, and Date Range 
 
 			expect(Post.find).toHaveBeenCalledWith(
 				expect.objectContaining({
-					category: { $in: ['find_partner', 'meetup_rally'] }
+					category: { $in: ['find_partner', 'meetup_rally', 'challenge_match'] }
 				})
 			);
 		});
@@ -241,8 +241,9 @@ describe('Community Hub Phase 3: Search Engine, Category Groups, and Date Range 
 
 			await request(app).get('/api/forum?search=RACQUET');
 			const callArg = Post.find.mock.calls[0][0];
-			expect(callArg.$or).toBeDefined();
-			expect(callArg.$or).toEqual(
+			const searchOr = callArg.$or || callArg.$and?.find(c => c.$or?.some(o => o.title))?.$or;
+			expect(searchOr).toBeDefined();
+			expect(searchOr).toEqual(
 				expect.arrayContaining([
 					expect.objectContaining({ title: { $regex: expect.any(RegExp) } }),
 					expect.objectContaining({ content: { $regex: expect.any(RegExp) } }),
@@ -260,7 +261,8 @@ describe('Community Hub Phase 3: Search Engine, Category Groups, and Date Range 
 			await request(app).get('/api/forum').query({ search: '[Court+1] (test)' });
 			expect(Post.find).toHaveBeenCalled();
 			const callArg = Post.find.mock.calls[0][0];
-			expect(callArg.$or[0].title.$regex.source).toContain('\\[Court\\+1\\] \\(test\\)');
+			const searchOr = callArg.$or || callArg.$and?.find(c => c.$or?.some(o => o.title))?.$or;
+			expect(searchOr[0].title.$regex.source).toContain('\\[Court\\+1\\] \\(test\\)');
 		});
 
 		it('applies dateRange filter to createdAt', async () => {
@@ -278,8 +280,9 @@ describe('Community Hub Phase 3: Search Engine, Category Groups, and Date Range 
 
 			await request(app).get('/api/forum?search=doubles&category=find_partner&dateRange=today');
 			const callArg = Post.find.mock.calls[0][0];
-			expect(callArg.category).toEqual({ $in: ['find_partner', 'meetup_rally'] });
-			expect(callArg.$or).toBeDefined();
+			expect(callArg.category).toEqual({ $in: ['find_partner', 'meetup_rally', 'challenge_match'] });
+			const searchOr = callArg.$or || callArg.$and?.find(c => c.$or?.some(o => o.title))?.$or;
+			expect(searchOr).toBeDefined();
 			expect(callArg.createdAt.$gte).toBeInstanceOf(Date);
 		});
 	});
@@ -310,7 +313,7 @@ describe('Community Hub Phase 3: Search Engine, Category Groups, and Date Range 
 			expect(res.body.feed).toHaveLength(1);
 			expect(ActivityFeed.find).toHaveBeenCalledWith(
 				expect.objectContaining({
-					category: { $in: ['find_partner', 'meetup_rally'] }
+					category: { $in: ['find_partner', 'meetup_rally', 'challenge_match'] }
 				})
 			);
 		});
@@ -422,12 +425,12 @@ describe('Community Hub Phase 3: Search Engine, Category Groups, and Date Range 
 			expect(matchResultClause.$or).toEqual(
 				expect.arrayContaining([
 					{ category: 'match_result' },
-					{ type: 'match' }
+					{ category: { $in: [null, ''] }, type: 'match' }
 				])
 			);
 		});
 
-		it('excludes type match from general category filter', async () => {
+		it('applies general category filter combining aliases and uncategorized posts', async () => {
 			ActivityFeed.find.mockReturnValue({
 				sort: jest.fn().mockReturnThis(),
 				limit: jest.fn().mockReturnThis(),
@@ -440,8 +443,15 @@ describe('Community Hub Phase 3: Search Engine, Category Groups, and Date Range 
 
 			expect(res.status).toBe(200);
 			const matchStage = ActivityFeed.find.mock.calls[0][0];
-			expect(matchStage.category).toBe('general');
-			expect(matchStage.type).toEqual({ $ne: 'match' });
+			expect(matchStage.$and).toBeDefined();
+			const generalClause = matchStage.$and.find(c => c.$or && c.$or.some(o => o.category?.$in && o.category.$in.includes('general')));
+			expect(generalClause).toBeDefined();
+			expect(generalClause.$or).toEqual(
+				expect.arrayContaining([
+					{ category: { $in: ['general', 'qa_forum', 'training', 'match_result'] } },
+					{ category: { $in: [null, ''] } }
+				])
+			);
 		});
 
 		it('includes team1, team2, partner, and opponents in feed search regex', async () => {
@@ -508,7 +518,8 @@ describe('Community Hub Phase 3: Search Engine, Category Groups, and Date Range 
 				.set('Authorization', `Bearer ${userToken}`);
 			expect(forumRes.status).toBe(200);
 			const forumQuery = Post.find.mock.calls[0][0];
-			expect(forumQuery.$or.some(o => o['gearDetails.brand'])).toBe(true);
+			const searchOr = forumQuery.$or || forumQuery.$and?.find(c => c.$or?.some(o => o['gearDetails.brand']))?.$or;
+			expect(searchOr?.some(o => o['gearDetails.brand'])).toBe(true);
 		});
 
 		it('safely handles non-string search parameters without crashing with TypeError', async () => {

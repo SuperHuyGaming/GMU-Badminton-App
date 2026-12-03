@@ -1,18 +1,18 @@
 {
   "name": "test-automation",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "description": "API-level test automation for the GMU Badminton server (Playwright request tests, no browser).",
   "scripts": {
-    "test": "echo \"No tests yet\"",
-    "lint": "echo \"No linting\""
+    "test": "playwright test",
+    "test:smoke": "playwright test",
+    "report": "playwright show-report",
+    "twobots": "node two-bots/run-all.cjs"
   },
-  "keywords": [],
-  "author": "",
   "license": "ISC",
   "type": "commonjs",
-  "dependencies": {
+  "devDependencies": {
     "@playwright/test": "^1.63.0",
-    "playwright": "^1.63.0"
+    "mongodb-memory-server": "^11.3.0"
   }
 }

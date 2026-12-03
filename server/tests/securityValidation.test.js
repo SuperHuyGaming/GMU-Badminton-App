@@ -188,7 +188,7 @@ describe('Backend Security & Validation Tests', () => {
                 .set('Authorization', `Bearer ${userToken}`);
 
             expect(res.statusCode).toBe(200);
-            expect(mockSelect).toHaveBeenCalledWith('-password -email -pushSubscriptions');
+            expect(mockSelect).toHaveBeenCalledWith('-password -email -pushSubscriptions -bookmarkedPosts -savedPosts');
         });
     });
 

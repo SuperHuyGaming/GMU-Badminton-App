@@ -10,6 +10,7 @@
  */
 
 const http = require('http');
+const dns = require('dns');
 const axios = require('axios');
 const cheerio = require('cheerio');
 const v8 = require('v8');
@@ -57,7 +58,7 @@ jest.mock('../utils/aiParser', () => ({
         return Promise.resolve({
             isValidDmvTournament: true,
             tournamentName: DISTINCT_NAMES[index % DISTINCT_NAMES.length],
-            startDate: "2026-12-15",
+            startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
             confidenceScore: 95
         });
     })
@@ -81,12 +82,23 @@ const {
 const { getRacStatus } = require('../services/scraper');
 
 const DiscoveryQueue = require('../models/DiscoveryQueue');
+
+// Heavy parsing/heap loops can exceed the 5 s default on shared CI runners.
+jest.setTimeout(30000);
 const ProposedTournament = require('../models/ProposedTournament');
 const Tournament = require('../models/Tournament');
 
 describe('Challenger 1: Adversarial Memory & Heap Stress Test Suite', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        jest.spyOn(dns.promises, 'lookup').mockResolvedValue([
+            { address: '93.184.216.34', family: 4 }
+        ]);
+        jest.spyOn(axios, 'head').mockResolvedValue({
+            status: 200,
+            headers: {},
+            data: ''
+        });
     });
 
     // =========================================================================
@@ -181,7 +193,7 @@ describe('Challenger 1: Adversarial Memory & Heap Stress Test Suite', () => {
 
             const mockItem = {
                 sourceUrl: serverUrl,
-                rawSnippet: '2026 DMV Badminton Challenge Fall Classic at RAC',
+                rawSnippet: '2026 DMV Badminton Challenge Fall Classic at RAC Gym (Fairfax, VA)',
                 sourceType: 'GOOGLE_SEARCH',
                 status: 'PENDING_AI_REVIEW',
                 save: jest.fn().mockResolvedValue(true)
@@ -483,6 +495,7 @@ describe('Challenger 1: Adversarial Memory & Heap Stress Test Suite', () => {
             jest.spyOn(ProposedTournament, 'find').mockReturnValue({ lean: jest.fn().mockResolvedValue([]) });
             jest.spyOn(ProposedTournament, 'create').mockResolvedValue({ _id: 'mock_created' });
             jest.spyOn(axios, 'get').mockResolvedValue({
+                status: 200,
                 data: '<html><body><h1>Tournament</h1></body></html>'
             });
 
@@ -524,6 +537,7 @@ describe('Challenger 1: Adversarial Memory & Heap Stress Test Suite', () => {
             jest.spyOn(ProposedTournament, 'find').mockReturnValue({ lean: jest.fn().mockResolvedValue([]) });
             jest.spyOn(ProposedTournament, 'create').mockResolvedValue({ _id: 'mock_created' });
             jest.spyOn(axios, 'get').mockResolvedValue({
+                status: 200,
                 data: '<html><body><h1>2026 Mid-Atlantic</h1></body></html>'
             });
 

@@ -430,7 +430,7 @@ describe('Community Hub Phase 4: Social Sharing, URL Deep-Linking, Nested Discus
 			expect(res.text).toContain('<meta property="og:title" content="Alex Truong on GMU Badminton" />');
 			expect(res.text).toContain('<meta property="og:description" content="Excited for the upcoming GMU tournament!" />');
 			expect(res.text).toContain('https://cloudinary.com/sample-racket.jpg');
-			expect(res.text).toContain(`window.location.href`);
+			expect(res.text).toContain('<meta http-equiv="refresh"');
 		});
 
 		it('returns 404 for share preview of non-existent post', async () => {

@@ -1,5 +1,6 @@
 // client/src/components/MediaLightbox.jsx
-import React, { useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import PropTypes from "prop-types";
 import {
 	Dialog,
 	Box,
@@ -8,7 +9,13 @@ import {
 	Chip,
 	Avatar,
 } from "@mui/material";
-import { CloseIcon } from "./Icons";
+import { alpha } from "@mui/material/styles";
+import CloseIcon from "@mui/icons-material/Close";
+import DownloadOutlinedIcon from "@mui/icons-material/DownloadOutlined";
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+
+const LIGHTBOX_BACKDROP = "rgba(0, 0, 0, 0.9)";
 
 export default function MediaLightbox({
 	open,
@@ -19,7 +26,9 @@ export default function MediaLightbox({
 	authorName = "",
 	authorPic = "",
 }) {
-	const [currentIndex, setCurrentIndex] = React.useState(initialIndex);
+	const [currentIndex, setCurrentIndex] = useState(initialIndex);
+	const touchStartX = useRef(null);
+	const touchStartY = useRef(null);
 
 	useEffect(() => {
 		// eslint-disable-next-line react-hooks/set-state-in-effect
@@ -35,6 +44,33 @@ export default function MediaLightbox({
 	const handleNext = useCallback(() => {
 		setCurrentIndex((prev) => (prev < total - 1 ? prev + 1 : 0));
 	}, [total]);
+
+	// Touch swipe navigation for mobile (50px delta threshold)
+	const handleTouchStart = (e) => {
+		if (e.touches && e.touches.length > 0) {
+			touchStartX.current = e.touches[0].clientX;
+			touchStartY.current = e.touches[0].clientY;
+		}
+	};
+
+	const handleTouchEnd = (e) => {
+		if (touchStartX.current === null) return;
+		if (e.changedTouches && e.changedTouches.length > 0) {
+			const touchEndX = e.changedTouches[0].clientX;
+			const touchEndY = e.changedTouches[0].clientY;
+			const diffX = touchEndX - touchStartX.current;
+			const diffY = touchEndY - (touchStartY.current || 0);
+			if (Math.abs(diffX) > 50 && Math.abs(diffX) > Math.abs(diffY)) {
+				if (diffX < 0) {
+					handleNext();
+				} else {
+					handlePrev();
+				}
+			}
+		}
+		touchStartX.current = null;
+		touchStartY.current = null;
+	};
 
 	// Keyboard arrow navigation
 	useEffect(() => {
@@ -52,6 +88,16 @@ export default function MediaLightbox({
 
 	const currentUrl = images[currentIndex] || "";
 
+	const controlButtonSx = {
+		width: 44,
+		height: 44,
+		color: "common.white",
+		bgcolor: (theme) => alpha(theme.palette.common.white, 0.12),
+		"&:hover": {
+			bgcolor: (theme) => alpha(theme.palette.common.white, 0.24),
+		},
+	};
+
 	return (
 		<Dialog
 			open={open}
@@ -62,10 +108,9 @@ export default function MediaLightbox({
 			slotProps={{
 				paper: {
 					sx: {
-						bgcolor: "rgba(10, 15, 12, 0.94)",
-						backdropFilter: "blur(20px)",
+						bgcolor: LIGHTBOX_BACKDROP,
 						boxShadow: "none",
-						color: "white",
+						color: "common.white",
 						display: "flex",
 						flexDirection: "column",
 						justifyContent: "space-between",
@@ -80,34 +125,40 @@ export default function MediaLightbox({
 					display: "flex",
 					alignItems: "center",
 					justifyContent: "space-between",
-					px: { xs: 2, md: 4 },
+					gap: 2,
+					px: { xs: 2, md: 3 },
 					py: 2,
 					zIndex: 10,
-					background: "linear-gradient(to bottom, rgba(0,0,0,0.6), transparent)",
 				}}
 			>
-				<Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+				<Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
 					{authorPic ? (
 						<Avatar src={authorPic} alt={authorName} sx={{ width: 36, height: 36 }} />
 					) : authorName ? (
-						<Avatar sx={{ width: 36, height: 36, bgcolor: "primary.main" }}>
+						<Avatar
+							sx={{
+								width: 36,
+								height: 36,
+								bgcolor: "primary.main",
+								color: "primary.contrastText",
+							}}
+						>
 							{authorName.charAt(0).toUpperCase()}
 						</Avatar>
 					) : null}
-					<Box>
-						<Typography variant="subtitle2" fontWeight="bold" color="white">
+					<Box sx={{ minWidth: 0 }}>
+						<Typography variant="subtitle2" sx={{ color: "common.white" }} noWrap>
 							{authorName || "GMU Badminton"}
 						</Typography>
 						{title && (
 							<Typography
 								variant="caption"
+								noWrap
 								sx={{
-									color: "rgba(255,255,255,0.7)",
-									maxWidth: { xs: 200, sm: 400 },
+									color: "common.white",
+									opacity: 0.72,
+									maxWidth: { xs: 180, sm: 400 },
 									display: "block",
-									textOverflow: "ellipsis",
-									overflow: "hidden",
-									whiteSpace: "nowrap",
 								}}
 							>
 								{title}
@@ -116,20 +167,19 @@ export default function MediaLightbox({
 					</Box>
 				</Box>
 
-				<Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+				<Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
 					{total > 1 && (
 						<Chip
 							label={`${currentIndex + 1} / ${total}`}
 							size="small"
 							sx={{
-								bgcolor: "rgba(255, 255, 255, 0.15)",
-								color: "white",
-								fontWeight: "bold",
-								backdropFilter: "blur(5px)",
+								bgcolor: (theme) => alpha(theme.palette.common.white, 0.14),
+								color: "common.white",
+								fontWeight: 600,
 							}}
 						/>
 					)}
-					
+
 					<IconButton
 						aria-label="Download image"
 						component="a"
@@ -138,34 +188,26 @@ export default function MediaLightbox({
 						target="_blank"
 						rel="noopener noreferrer"
 						data-testid="download-photo-btn"
-						sx={{
-							color: "white",
-							bgcolor: "rgba(255, 255, 255, 0.1)",
-							"&:hover": { bgcolor: "rgba(255, 255, 255, 0.25)" },
-						}}
+						sx={controlButtonSx}
 					>
-						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-							<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-							<polyline points="7 10 12 15 17 10"></polyline>
-							<line x1="12" y1="15" x2="12" y2="3"></line>
-						</svg>
+						<DownloadOutlinedIcon fontSize="small" />
 					</IconButton>
+
 					<IconButton
 						aria-label="Close fullscreen gallery"
 						onClick={onClose}
-						sx={{
-							color: "white",
-							bgcolor: "rgba(255, 255, 255, 0.1)",
-							"&:hover": { bgcolor: "rgba(255, 255, 255, 0.25)" },
-						}}
+						sx={controlButtonSx}
 					>
-						<CloseIcon />
+						<CloseIcon fontSize="small" />
 					</IconButton>
 				</Box>
 			</Box>
 
 			{/* MAIN IMAGE DISPLAY WITH PREV/NEXT ARROWS */}
 			<Box
+				data-testid="lightbox-main-container"
+				onTouchStart={handleTouchStart}
+				onTouchEnd={handleTouchEnd}
 				sx={{
 					position: "relative",
 					flex: 1,
@@ -181,19 +223,13 @@ export default function MediaLightbox({
 						aria-label="Previous image"
 						onClick={handlePrev}
 						sx={{
+							...controlButtonSx,
 							position: "absolute",
 							left: { xs: 8, sm: 24 },
 							zIndex: 10,
-							color: "white",
-							bgcolor: "rgba(0, 0, 0, 0.5)",
-							p: 1.5,
-							"&:hover": { bgcolor: "rgba(0, 102, 51, 0.8)", transform: "scale(1.1)" },
-							transition: "all 0.2s ease",
 						}}
 					>
-						<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-							<polyline points="15 18 9 12 15 6"></polyline>
-						</svg>
+						<ChevronLeftIcon />
 					</IconButton>
 				)}
 
@@ -205,13 +241,7 @@ export default function MediaLightbox({
 						maxHeight: { xs: "70vh", md: "78vh" },
 						maxWidth: "92vw",
 						objectFit: "contain",
-						borderRadius: 2,
-						boxShadow: "0 20px 50px rgba(0,0,0,0.6)",
-						animation: "fadeIn 0.25s ease-in-out",
-						"@keyframes fadeIn": {
-							from: { opacity: 0.3, transform: "scale(0.98)" },
-							to: { opacity: 1, transform: "scale(1)" },
-						},
+						borderRadius: 1,
 					}}
 				/>
 
@@ -220,19 +250,13 @@ export default function MediaLightbox({
 						aria-label="Next image"
 						onClick={handleNext}
 						sx={{
+							...controlButtonSx,
 							position: "absolute",
 							right: { xs: 8, sm: 24 },
 							zIndex: 10,
-							color: "white",
-							bgcolor: "rgba(0, 0, 0, 0.5)",
-							p: 1.5,
-							"&:hover": { bgcolor: "rgba(0, 102, 51, 0.8)", transform: "scale(1.1)" },
-							transition: "all 0.2s ease",
 						}}
 					>
-						<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-							<polyline points="9 18 15 12 9 6"></polyline>
-						</svg>
+						<ChevronRightIcon />
 					</IconButton>
 				)}
 			</Box>
@@ -248,7 +272,6 @@ export default function MediaLightbox({
 						py: 2,
 						px: 2,
 						overflowX: "auto",
-						background: "linear-gradient(to top, rgba(0,0,0,0.6), transparent)",
 					}}
 				>
 					{images.map((url, idx) => (
@@ -267,21 +290,24 @@ export default function MediaLightbox({
 							sx={{
 								width: 56,
 								height: 56,
-								borderRadius: 2,
+								borderRadius: 1,
 								overflow: "hidden",
 								cursor: "pointer",
-								border: idx === currentIndex ? "3px solid #00B359" : "2px solid rgba(255,255,255,0.2)",
-								opacity: idx === currentIndex ? 1 : 0.5,
-								transform: idx === currentIndex ? "scale(1.08)" : "scale(1)",
-								transition: "all 0.2s ease",
+								border: 2,
+								borderColor:
+									idx === currentIndex
+										? "primary.light"
+										: (theme) => alpha(theme.palette.common.white, 0.25),
+								opacity: idx === currentIndex ? 1 : 0.6,
 								"&:hover": { opacity: 0.9 },
 								flexShrink: 0,
 							}}
 						>
-							<img
+							<Box
+								component="img"
 								src={url}
 								alt={`Thumb ${idx + 1}`}
-								style={{ width: "100%", height: "100%", objectFit: "cover" }}
+								sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
 							/>
 						</Box>
 					))}
@@ -290,3 +316,13 @@ export default function MediaLightbox({
 		</Dialog>
 	);
 }
+
+MediaLightbox.propTypes = {
+	open: PropTypes.bool.isRequired,
+	onClose: PropTypes.func.isRequired,
+	images: PropTypes.arrayOf(PropTypes.string),
+	initialIndex: PropTypes.number,
+	title: PropTypes.string,
+	authorName: PropTypes.string,
+	authorPic: PropTypes.string,
+};

@@ -1,7 +1,11 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BrowserRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Navbar from './Navbar';
+import SearchResults from '../pages/SearchResults';
+import Leaderboard from '../pages/Leaderboard';
+import FriendsTab from './profile/FriendsTab';
 import apiFetch from '../utils/api';
 import { AuthContext } from '../context/AuthContext';
 import { ColorModeContext } from '../App';
@@ -19,16 +23,18 @@ vi.mock('react-i18next', () => ({
     }),
 }));
 
+let mockNotificationState = {
+    notifications: [],
+    unreadCount: 0,
+    unreadMessages: 0,
+    markAsRead: vi.fn(),
+    markSingleAsRead: vi.fn(),
+    clearNotifications: vi.fn(),
+};
+
 // Mock useNotifications hook
 vi.mock('../hooks/useNotifications', () => ({
-    useNotifications: () => ({
-        notifications: [],
-        unreadCount: 0,
-        unreadMessages: 0,
-        markAsRead: vi.fn(),
-        markSingleAsRead: vi.fn(),
-        clearNotifications: vi.fn(),
-    }),
+    useNotifications: () => mockNotificationState,
 }));
 
 // Mock LanguageSwitcher
@@ -50,9 +56,24 @@ describe('Navbar Component & Global Search UI', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        window.history.pushState({}, 'Test', '/');
+        window.IntersectionObserver = vi.fn().mockReturnValue({
+            observe: () => null,
+            unobserve: () => null,
+            disconnect: () => null,
+        });
+        mockNotificationState = {
+            notifications: [],
+            unreadCount: 0,
+            unreadMessages: 0,
+            markAsRead: vi.fn(),
+            markSingleAsRead: vi.fn(),
+            clearNotifications: vi.fn(),
+        };
     });
 
-    const renderNavbar = (user = mockUser) => {
+    const renderNavbar = (user = mockUser, initialPath = '/') => {
+        if (initialPath) window.history.pushState({}, 'Test', initialPath);
         return render(
             <AuthContext.Provider value={{ user, logout: vi.fn() }}>
                 <ColorModeContext.Provider value={{ toggleColorMode: vi.fn() }}>
@@ -64,14 +85,14 @@ describe('Navbar Component & Global Search UI', () => {
         );
     };
 
-    it.skip('renders the brand title and global search input', () => {
+    it('renders the brand title and global search input', () => {
         renderNavbar();
         expect(screen.getByText('GMU Badminton')).toBeInTheDocument();
-        const searchInput = screen.getByPlaceholderText('Search players...');
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
         expect(searchInput).toBeInTheDocument();
     });
 
-    it.skip('fetches player search results after typing', async () => {
+    it('fetches player search results after typing', async () => {
         const mockMatches = [
             { _id: 'player-1', name: 'Alice Smith', profilePic: '' },
             { _id: 'player-2', name: 'Bob Jones', profilePic: '' },
@@ -82,7 +103,7 @@ describe('Navbar Component & Global Search UI', () => {
         });
 
         renderNavbar();
-        const searchInput = screen.getByPlaceholderText('Search players...');
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
         fireEvent.change(searchInput, { target: { value: 'Alice' } });
 
         await waitFor(() => {
@@ -94,7 +115,7 @@ describe('Navbar Component & Global Search UI', () => {
         });
     });
 
-    it.skip('appends searcherHomeUniversity when user has university', async () => {
+    it('appends searcherHomeUniversity when user has university', async () => {
         const mockMatches = [
             { _id: 'player-1', name: 'Alice Smith', profilePic: '' },
         ];
@@ -104,7 +125,7 @@ describe('Navbar Component & Global Search UI', () => {
         });
 
         renderNavbar({ id: 'u2', name: 'Bob', university: 'GMU' });
-        const searchInput = screen.getByPlaceholderText('Search players...');
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
         fireEvent.change(searchInput, { target: { value: 'Alice' } });
 
         await waitFor(() => {
@@ -112,9 +133,9 @@ describe('Navbar Component & Global Search UI', () => {
         }, { timeout: 1500 });
     });
 
-    it.skip('does not trigger API call when input is empty or whitespace', async () => {
+    it('does not trigger API call when input is empty or whitespace', async () => {
         renderNavbar();
-        const searchInput = screen.getByPlaceholderText('Search players...');
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
         fireEvent.change(searchInput, { target: { value: '   ' } });
 
         // Wait to verify no call was made
@@ -122,7 +143,7 @@ describe('Navbar Component & Global Search UI', () => {
         expect(apiFetch).not.toHaveBeenCalled();
     });
 
-    it.skip('navigates to player profile when an option is clicked', async () => {
+    it('navigates to player profile when an option is clicked', async () => {
         const mockMatches = [
             { _id: 'player-1', name: 'Alice Smith', profilePic: '' },
         ];
@@ -132,7 +153,7 @@ describe('Navbar Component & Global Search UI', () => {
         });
 
         renderNavbar();
-        const searchInput = screen.getByPlaceholderText('Search players...');
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
         fireEvent.change(searchInput, { target: { value: 'Alice' } });
 
         await waitFor(() => {
@@ -144,29 +165,29 @@ describe('Navbar Component & Global Search UI', () => {
         expect(mockNavigate).toHaveBeenCalledWith('/profile/player-1');
     });
 
-    it.skip('navigates to search page when Enter is pressed with a valid query', () => {
+    it('navigates to search page when Enter is pressed with a valid query', () => {
         renderNavbar();
-        const searchInput = screen.getByPlaceholderText('Search players...');
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
         fireEvent.change(searchInput, { target: { value: 'Alice' } });
         fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
 
         expect(mockNavigate).toHaveBeenCalledWith('/search?q=Alice');
     });
 
-    it.skip('does not navigate when Enter is pressed with whitespace or empty query', () => {
+    it('does not navigate when Enter is pressed with whitespace or empty query', () => {
         renderNavbar();
-        const searchInput = screen.getByPlaceholderText('Search players...');
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
         fireEvent.change(searchInput, { target: { value: '   ' } });
         fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
 
         expect(mockNavigate).not.toHaveBeenCalled();
     });
 
-    it.skip('renders with accessible ARIA attributes and responsive mobile search button', () => {
+    it('renders with accessible ARIA attributes and does not render redundant mobile search button', () => {
         renderNavbar();
 
         // Search input is rendered with accessible placeholder
-        const searchInput = screen.getByPlaceholderText('Search players...');
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
         expect(searchInput).toBeInTheDocument();
 
         // Hamburger button has accessible open navigation menu label and controls
@@ -174,10 +195,225 @@ describe('Navbar Component & Global Search UI', () => {
         expect(hamburgerBtn).toHaveAttribute('aria-expanded', 'false');
         expect(hamburgerBtn).toHaveAttribute('aria-controls', 'mobile-menu');
 
-        // Responsive mobile search button is available
-        const mobileSearchBtn = screen.getByRole('link', { name: 'Search' });
-        expect(mobileSearchBtn).toBeInTheDocument();
-        expect(mobileSearchBtn).toHaveAttribute('href', '/search');
+        // Redundant mobile search button and overlay are removed
+        expect(screen.queryByRole('link', { name: 'Search' })).not.toBeInTheDocument();
+        expect(screen.queryByTestId('mobile-search-bar')).not.toBeInTheDocument();
+    });
+
+    it('preserves clean toolbar layout without mobile search overlay interference', () => {
+        renderNavbar();
+        expect(screen.queryByTestId('mobile-search-bar')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Close search' })).not.toBeInTheDocument();
+    });
+
+    it('navigates to /community?search= when Enter is pressed while on /community', () => {
+        renderNavbar(mockUser, '/community');
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
+        fireEvent.change(searchInput, { target: { value: 'Doubles' } });
+        fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
+
+        expect(mockNavigate).toHaveBeenCalledWith('/community?search=Doubles');
+    });
+
+    it('renders shortcut hint badge / in desktop search bar when empty', () => {
+        renderNavbar();
+        expect(screen.getByText('/')).toBeInTheDocument();
+    });
+
+    it('focuses search input when forward slash key / is pressed', () => {
+        renderNavbar();
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
+        expect(document.activeElement).not.toBe(searchInput);
+
+        fireEvent.keyDown(window, { key: '/', code: 'Slash' });
+        expect(document.activeElement).toBe(searchInput);
+    });
+
+    it('focuses search input when Ctrl+K or Cmd+K is pressed', () => {
+        renderNavbar();
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
+        expect(document.activeElement).not.toBe(searchInput);
+
+        fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+        expect(document.activeElement).toBe(searchInput);
+
+        // blur and test Cmd+K (metaKey)
+        searchInput.blur();
+        expect(document.activeElement).not.toBe(searchInput);
+
+        fireEvent.keyDown(window, { key: 'K', metaKey: true });
+        expect(document.activeElement).toBe(searchInput);
+    });
+
+    it('yields keyboard search focus on /search and /leaderboard routes', () => {
+        renderNavbar(mockUser, '/search');
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
+        fireEvent.keyDown(window, { key: '/', code: 'Slash' });
+        expect(document.activeElement).not.toBe(searchInput);
+
+        fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+        expect(document.activeElement).not.toBe(searchInput);
+    });
+
+    it('yields keyboard search focus on /leaderboard route', () => {
+        renderNavbar(mockUser, '/leaderboard');
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
+        fireEvent.keyDown(window, { key: '/', code: 'Slash' });
+        expect(document.activeElement).not.toBe(searchInput);
+
+        fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+        expect(document.activeElement).not.toBe(searchInput);
+    });
+
+    it('yields keyboard search focus on /matchmaking route', () => {
+        renderNavbar(mockUser, '/matchmaking');
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
+        fireEvent.keyDown(window, { key: '/', code: 'Slash' });
+        expect(document.activeElement).not.toBe(searchInput);
+
+        fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+        expect(document.activeElement).not.toBe(searchInput);
+    });
+
+    it('yields keyboard search focus when data-page-search="true" is present in DOM', () => {
+        const dummyInput = document.createElement('input');
+        dummyInput.setAttribute('data-page-search', 'true');
+        document.body.appendChild(dummyInput);
+
+        try {
+            renderNavbar(mockUser, '/');
+            const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
+            fireEvent.keyDown(window, { key: '/', code: 'Slash' });
+            expect(document.activeElement).not.toBe(searchInput);
+
+            fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+            expect(document.activeElement).not.toBe(searchInput);
+        } finally {
+            document.body.removeChild(dummyInput);
+        }
+    });
+
+    it('focuses SearchResults search input and prevents Navbar focus on "/" and "Ctrl+K"', async () => {
+        apiFetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({ results: [] }),
+        });
+
+        window.history.pushState({}, 'Search', '/search?q=Alice');
+        const queryClient = new QueryClient();
+
+        render(
+            <AuthContext.Provider value={{ user: mockUser, logout: vi.fn() }}>
+                <ColorModeContext.Provider value={{ toggleColorMode: vi.fn() }}>
+                    <QueryClientProvider client={queryClient}>
+                        <BrowserRouter>
+                            <Navbar />
+                            <SearchResults />
+                        </BrowserRouter>
+                    </QueryClientProvider>
+                </ColorModeContext.Provider>
+            </AuthContext.Provider>
+        );
+
+        const navSearch = screen.getByPlaceholderText('Search GMU Badminton...');
+        const pageSearch = screen.getByPlaceholderText('Search players, posts, or keywords...');
+
+        expect(document.activeElement).not.toBe(pageSearch);
+        expect(document.activeElement).not.toBe(navSearch);
+
+        // Press '/'
+        fireEvent.keyDown(window, { key: '/', code: 'Slash' });
+        expect(document.activeElement).toBe(pageSearch);
+        expect(document.activeElement).not.toBe(navSearch);
+
+        pageSearch.blur();
+
+        // Press 'Ctrl+K'
+        fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+        expect(document.activeElement).toBe(pageSearch);
+        expect(document.activeElement).not.toBe(navSearch);
+    });
+
+    it('focuses Leaderboard search input and prevents Navbar focus on "/" and "Ctrl+K"', async () => {
+        apiFetch.mockResolvedValue({
+            ok: true,
+            json: async () => [],
+        });
+
+        window.history.pushState({}, 'Leaderboard', '/leaderboard');
+        const queryClient = new QueryClient();
+
+        render(
+            <AuthContext.Provider value={{ user: mockUser, logout: vi.fn() }}>
+                <ColorModeContext.Provider value={{ toggleColorMode: vi.fn() }}>
+                    <QueryClientProvider client={queryClient}>
+                        <BrowserRouter>
+                            <Navbar />
+                            <Leaderboard />
+                        </BrowserRouter>
+                    </QueryClientProvider>
+                </ColorModeContext.Provider>
+            </AuthContext.Provider>
+        );
+
+        const navSearch = screen.getByPlaceholderText('Search GMU Badminton...');
+        const pageSearch = screen.getByLabelText('Search Player');
+
+        expect(document.activeElement).not.toBe(pageSearch);
+        expect(document.activeElement).not.toBe(navSearch);
+
+        // Press '/'
+        fireEvent.keyDown(window, { key: '/', code: 'Slash' });
+        expect(document.activeElement).toBe(pageSearch);
+        expect(document.activeElement).not.toBe(navSearch);
+
+        pageSearch.blur();
+
+        // Press 'Ctrl+K'
+        fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+        expect(document.activeElement).toBe(pageSearch);
+        expect(document.activeElement).not.toBe(navSearch);
+    });
+
+    it('focuses FriendsTab search input and prevents Navbar focus on "/" and "Ctrl+K"', async () => {
+        apiFetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({ friends: [], nextCursor: null }),
+        });
+
+        window.history.pushState({}, 'Profile Friends', '/profile/u1');
+        const queryClient = new QueryClient();
+
+        render(
+            <AuthContext.Provider value={{ user: mockUser, logout: vi.fn() }}>
+                <ColorModeContext.Provider value={{ toggleColorMode: vi.fn() }}>
+                    <QueryClientProvider client={queryClient}>
+                        <BrowserRouter>
+                            <Navbar />
+                            <FriendsTab user={mockUser} />
+                        </BrowserRouter>
+                    </QueryClientProvider>
+                </ColorModeContext.Provider>
+            </AuthContext.Provider>
+        );
+
+        const navSearch = screen.getByPlaceholderText('Search GMU Badminton...');
+        const pageSearch = screen.getByPlaceholderText('Search friends...');
+
+        expect(document.activeElement).not.toBe(pageSearch);
+        expect(document.activeElement).not.toBe(navSearch);
+
+        // Press '/'
+        fireEvent.keyDown(window, { key: '/', code: 'Slash' });
+        expect(document.activeElement).toBe(pageSearch);
+        expect(document.activeElement).not.toBe(navSearch);
+
+        pageSearch.blur();
+
+        // Press 'Ctrl+K'
+        fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+        expect(document.activeElement).toBe(pageSearch);
+        expect(document.activeElement).not.toBe(navSearch);
     });
 
     it('does not render the Leaderboard navigation link', () => {
@@ -185,5 +421,283 @@ describe('Navbar Component & Global Search UI', () => {
 
         expect(screen.queryByRole('link', { name: 'Leaderboard' })).not.toBeInTheDocument();
     });
-});
 
+    it('does not render the Marketplace navigation link', () => {
+        renderNavbar();
+
+        expect(screen.queryByRole('link', { name: /marketplace/i })).not.toBeInTheDocument();
+        expect(screen.queryByText(/marketplace/i)).not.toBeInTheDocument();
+    });
+
+    // Primary destinations live in the shared side/bottom navigation (layout/SideNav.test.jsx);
+    // the app bar keeps brand, search and account actions.
+    it('renders the bottom navigation destinations for a signed-in user', () => {
+        renderNavbar();
+        for (const name of ['Home', 'Community', 'Players', 'Tournaments', 'Messages']) {
+            expect(screen.getByRole('link', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+        }
+    });
+
+    describe('Milestone M3: Notification Bell, Dropdown UX & Filtering', () => {
+        it('renders notification bell with correct initial unread count badge', () => {
+            mockNotificationState = {
+                notifications: [
+                    { _id: 'n1', message: 'First unread', read: false, time: new Date().toISOString() },
+                    { _id: 'n2', message: 'Second unread', read: false, time: new Date().toISOString() },
+                    { _id: 'n3', message: 'Third unread', read: false, time: new Date().toISOString() },
+                ],
+                unreadCount: 3,
+                unreadMessages: 0,
+                markAsRead: vi.fn(),
+                markSingleAsRead: vi.fn(),
+                clearNotifications: vi.fn(),
+            };
+            renderNavbar();
+
+            const notifButton = screen.getByLabelText(/view notifications/i);
+            expect(notifButton).toBeInTheDocument();
+            expect(screen.getByText('3')).toBeInTheDocument();
+        });
+
+        it('clicking notification bell immediately clears unread badge to 0 and calls markAsRead', () => {
+            const markAsReadMock = vi.fn();
+            mockNotificationState = {
+                notifications: [
+                    { _id: 'n1', message: 'Alert 1', read: false, time: new Date().toISOString() },
+                    { _id: 'n2', message: 'Alert 2', read: false, time: new Date().toISOString() },
+                ],
+                unreadCount: 2,
+                unreadMessages: 0,
+                markAsRead: markAsReadMock,
+                markSingleAsRead: vi.fn(),
+                clearNotifications: vi.fn(),
+            };
+            renderNavbar();
+
+            expect(screen.getByText('2')).toBeInTheDocument();
+
+            const notifButton = screen.getByLabelText(/view notifications/i);
+            fireEvent.click(notifButton);
+
+            // Mark as read was called asynchronously
+            expect(markAsReadMock).toHaveBeenCalledTimes(1);
+
+            // Badge counter is immediately hidden via badgeContent={notifOpen ? 0 : unreadCount}
+            const badge = screen.getByLabelText(/view notifications/i).querySelector('.MuiBadge-badge');
+            expect(badge).toHaveClass('MuiBadge-invisible');
+            expect(screen.getByRole('menu')).toBeInTheDocument();
+        });
+
+        it('does not trigger markAsRead if unreadCount is 0 when opening bell', () => {
+            const markAsReadMock = vi.fn();
+            mockNotificationState = {
+                notifications: [
+                    { _id: 'n1', message: 'Already read item', read: true, time: new Date().toISOString() },
+                ],
+                unreadCount: 0,
+                unreadMessages: 0,
+                markAsRead: markAsReadMock,
+                markSingleAsRead: vi.fn(),
+                clearNotifications: vi.fn(),
+            };
+            renderNavbar();
+
+            const notifButton = screen.getByLabelText(/view notifications/i);
+            fireEvent.click(notifButton);
+
+            expect(markAsReadMock).not.toHaveBeenCalled();
+            expect(screen.getByRole('menu')).toBeInTheDocument();
+        });
+
+        it('segmented tabs "All" and "Unread" toggle correctly and filter displayed items', () => {
+            mockNotificationState = {
+                notifications: [
+                    { _id: 'n1', message: 'Unread notice', read: false, time: new Date().toISOString() },
+                    { _id: 'n2', message: 'Read notice', read: true, time: new Date().toISOString() },
+                ],
+                unreadCount: 1,
+                unreadMessages: 0,
+                markAsRead: vi.fn(),
+                markSingleAsRead: vi.fn(),
+                clearNotifications: vi.fn(),
+            };
+            renderNavbar();
+
+            fireEvent.click(screen.getByLabelText(/view notifications/i));
+
+            // Default "All" tab displays both
+            expect(screen.getByText('Unread notice')).toBeInTheDocument();
+            expect(screen.getByText('Read notice')).toBeInTheDocument();
+
+            // Toggle to "Unread" tab
+            const unreadTab = screen.getByTestId('notif-tab-unread');
+            fireEvent.click(unreadTab);
+
+            // Unread item remains visible, read item is filtered out
+            expect(screen.getByText('Unread notice')).toBeInTheDocument();
+            expect(screen.queryByText('Read notice')).not.toBeInTheDocument();
+
+            // Toggle back to "All" tab
+            const allTab = screen.getByTestId('notif-tab-all');
+            fireEvent.click(allTab);
+
+            // Both items visible again
+            expect(screen.getByText('Unread notice')).toBeInTheDocument();
+            expect(screen.getByText('Read notice')).toBeInTheDocument();
+        });
+
+        it('unread items have distinct visual styling with circular indicator pip', () => {
+            mockNotificationState = {
+                notifications: [
+                    { _id: 'n1', message: 'Active unread notice', read: false, time: new Date().toISOString() },
+                    { _id: 'n2', message: 'Finished read notice', read: true, time: new Date().toISOString() },
+                ],
+                unreadCount: 1,
+                unreadMessages: 0,
+                markAsRead: vi.fn(),
+                markSingleAsRead: vi.fn(),
+                clearNotifications: vi.fn(),
+            };
+            renderNavbar();
+
+            fireEvent.click(screen.getByLabelText(/view notifications/i));
+
+            // Only one unread pip rendered
+            const pips = screen.getAllByTestId('unread-pip');
+            expect(pips).toHaveLength(1);
+
+            const unreadItem = screen.getByLabelText(/unread: active unread notice/i);
+            expect(unreadItem).toBeInTheDocument();
+            expect(unreadItem.querySelector('[data-testid="unread-pip"]')).toBeInTheDocument();
+
+            const readItem = screen.getByLabelText(/read: finished read notice/i);
+            expect(readItem).toBeInTheDocument();
+            expect(readItem.querySelector('[data-testid="unread-pip"]')).toBeNull();
+        });
+
+        it('"Mark all as read" bulk action triggers markAsRead', () => {
+            const markAsReadMock = vi.fn();
+            mockNotificationState = {
+                notifications: [
+                    { _id: 'n1', message: 'Item 1', read: false, time: new Date().toISOString() },
+                ],
+                unreadCount: 1,
+                unreadMessages: 0,
+                markAsRead: markAsReadMock,
+                markSingleAsRead: vi.fn(),
+                clearNotifications: vi.fn(),
+            };
+            renderNavbar();
+
+            fireEvent.click(screen.getByLabelText(/view notifications/i));
+            markAsReadMock.mockClear(); // Reset bell click invocation
+
+            const markAllBtn = screen.getByRole('button', { name: /mark all as read/i });
+            fireEvent.click(markAllBtn);
+
+            expect(markAsReadMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('"Clear All" bulk action triggers clearNotifications', () => {
+            const clearNotificationsMock = vi.fn();
+            mockNotificationState = {
+                notifications: [
+                    { _id: 'n1', message: 'Item to clear', read: false, time: new Date().toISOString() },
+                ],
+                unreadCount: 1,
+                unreadMessages: 0,
+                markAsRead: vi.fn(),
+                markSingleAsRead: vi.fn(),
+                clearNotifications: clearNotificationsMock,
+            };
+            renderNavbar();
+
+            fireEvent.click(screen.getByLabelText(/view notifications/i));
+
+            const clearAllBtn = screen.getByRole('button', { name: /clear all/i });
+            fireEvent.click(clearAllBtn);
+
+            expect(clearNotificationsMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('clicking a notification item closes the menu, navigates to link, and marks single item as read', () => {
+            const markSingleMock = vi.fn();
+            mockNotificationState = {
+                notifications: [
+                    {
+                        _id: 'notif-456',
+                        message: 'Alice commented on your post',
+                        read: false,
+                        link: '/community?postId=post123&highlight=comment789',
+                        time: new Date().toISOString(),
+                    },
+                ],
+                unreadCount: 1,
+                unreadMessages: 0,
+                markAsRead: vi.fn(),
+                markSingleAsRead: markSingleMock,
+                clearNotifications: vi.fn(),
+            };
+            renderNavbar();
+
+            fireEvent.click(screen.getByLabelText(/view notifications/i));
+
+            const notifItem = screen.getByText('Alice commented on your post');
+            fireEvent.click(notifItem);
+
+            expect(markSingleMock).toHaveBeenCalledWith('notif-456');
+            expect(mockNavigate).toHaveBeenCalledWith('/community?postId=post123&highlight=comment789');
+        });
+
+        it('contextual empty states render when there are no notifications ("All caught up" vs "No notifications")', () => {
+            mockNotificationState = {
+                notifications: [],
+                unreadCount: 0,
+                unreadMessages: 0,
+                markAsRead: vi.fn(),
+                markSingleAsRead: vi.fn(),
+                clearNotifications: vi.fn(),
+            };
+            renderNavbar();
+
+            fireEvent.click(screen.getByLabelText(/view notifications/i));
+
+            // In "All" tab when notifications array is empty
+            expect(screen.getByText('No notifications')).toBeInTheDocument();
+
+            // Switch to "Unread" tab
+            const unreadTab = screen.getByTestId('notif-tab-unread');
+            fireEvent.click(unreadTab);
+
+            // In "Unread" tab when unread is empty
+            expect(screen.getByText('All caught up')).toBeInTheDocument();
+        });
+
+        it('renders "All caught up" in Unread tab when all existing notifications are already read', () => {
+            mockNotificationState = {
+                notifications: [
+                    { _id: 'n1', message: 'Old read message', read: true, time: new Date().toISOString() },
+                ],
+                unreadCount: 0,
+                unreadMessages: 0,
+                markAsRead: vi.fn(),
+                markSingleAsRead: vi.fn(),
+                clearNotifications: vi.fn(),
+            };
+            renderNavbar();
+
+            fireEvent.click(screen.getByLabelText(/view notifications/i));
+
+            // In "All" tab, the read notification is displayed
+            expect(screen.getByText('Old read message')).toBeInTheDocument();
+
+            // Switch to "Unread" tab
+            const unreadTab = screen.getByTestId('notif-tab-unread');
+            fireEvent.click(unreadTab);
+
+            // Read item is hidden, empty state is displayed
+            expect(screen.queryByText('Old read message')).not.toBeInTheDocument();
+            expect(screen.getByText('All caught up')).toBeInTheDocument();
+        });
+    });
+});

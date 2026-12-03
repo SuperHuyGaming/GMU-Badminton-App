@@ -4,6 +4,26 @@ const mongoose = require('mongoose');
 const Court = require('../models/Court');
 const TournamentMatch = require('../models/TournamentMatch');
 const bwfRules = require('../utils/bwfRules');
+const { authMiddleware, adminMiddleware } = require('../middleware/auth');
+const User = require('../models/User');
+
+const RAC_COORDINATES = { latitude: 38.8315, longitude: -77.3075 };
+const MAX_CHECKIN_DISTANCE_METERS = 200;
+
+function calculateHaversineDistanceMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371e3; // meters
+    const toRad = deg => (deg * Math.PI) / 180;
+    const φ1 = toRad(lat1);
+    const φ2 = toRad(lat2);
+    const Δφ = toRad(lat2 - lat1);
+    const Δλ = toRad(lon2 - lon1);
+
+    const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+              Math.cos(φ1) * Math.cos(φ2) *
+              Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+}
 
 /**
  * Safely emit updates over Socket.io
@@ -50,7 +70,13 @@ async function ensureRACCourtsInitialized() {
                 venue: "Recreation Athletic Complex (RAC)",
                 status: "AVAILABLE",
                 currentMatch: null,
-                queue: []
+                queue: [],
+                recreationalOccupancy: {
+                    isCheckedIn: false,
+                    checkedInUsers: [],
+                    queueCount: 0,
+                    estimatedWaitMinutes: 0
+                }
             });
         }
         courts.push(court);
@@ -216,7 +242,7 @@ router.get('/', async (req, res) => {
  * POST /api/courts/initialize
  * Ensures all RAC Courts 1 to 6 exist in database.
  */
-router.post('/initialize', async (req, res) => {
+router.post('/initialize', authMiddleware, adminMiddleware, async (req, res) => {
     try {
         const courts = await ensureRACCourtsInitialized();
         return res.status(200).json({
@@ -300,7 +326,7 @@ router.get('/deadlocks', async (req, res) => {
  * POST /api/courts/rebalance-queues
  * Shifts queued matches from congested or stalled courts to available RAC courts.
  */
-router.post('/rebalance-queues', async (req, res) => {
+router.post('/rebalance-queues', authMiddleware, adminMiddleware, async (req, res) => {
     try {
         const courts = await Court.find({ courtNumber: { $gte: 1, $lte: 6 } }).sort({ courtNumber: 1 });
         const availableCourts = courts.filter(c => c.status === 'AVAILABLE' && (!c.queue || c.queue.length === 0));
@@ -343,6 +369,275 @@ router.post('/rebalance-queues', async (req, res) => {
 });
 
 /**
+ * GET /api/courts/recreational-occupancy
+ * Returns RAC Courts 1-6 with recreational player occupancy and check-in statuses.
+ */
+router.get('/recreational-occupancy', async (req, res) => {
+    try {
+        await ensureRACCourtsInitialized();
+        const now = new Date();
+        const courts = await Court.find({ courtNumber: { $gte: 1, $lte: 6 } })
+            .sort({ courtNumber: 1 });
+
+        const formatted = await Promise.all(courts.map(async (court) => {
+            let checkedInUsers = court.recreationalOccupancy?.checkedInUsers || [];
+            const activeUsers = checkedInUsers.filter(u => u.expiresAt && new Date(u.expiresAt) > now);
+
+            if (activeUsers.length !== checkedInUsers.length) {
+                if (!court.recreationalOccupancy) {
+                    court.recreationalOccupancy = {};
+                }
+                court.recreationalOccupancy.checkedInUsers = activeUsers;
+                court.recreationalOccupancy.isCheckedIn = activeUsers.length > 0;
+                await court.save();
+            }
+
+            return {
+                courtNumber: court.courtNumber,
+                courtName: court.courtName,
+                status: court.status,
+                recreationalOccupancy: {
+                    isCheckedIn: Boolean(court.recreationalOccupancy?.isCheckedIn || activeUsers.length > 0),
+                    checkedInUsers: activeUsers.map(u => ({
+                        userId: u.userId ? u.userId.toString() : null,
+                        userName: u.userName,
+                        avatarUrl: u.avatarUrl,
+                        checkInTime: u.checkInTime,
+                        expiresAt: u.expiresAt
+                    })),
+                    queueCount: court.recreationalOccupancy?.queueCount || 0,
+                    estimatedWaitMinutes: court.recreationalOccupancy?.estimatedWaitMinutes || 0
+                },
+                updatedAt: court.updatedAt
+            };
+        }));
+
+        return res.status(200).json({ success: true, courts: formatted });
+    } catch (err) {
+        console.error("Error fetching recreational occupancy:", err);
+        return res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * POST /api/courts/:courtNumber/check-in
+ * Authenticated GPS-validated physical check-in to RAC Courts 1-6.
+ */
+router.post('/:courtNumber/check-in', authMiddleware, async (req, res) => {
+    try {
+        const courtNumber = parseInt(req.params.courtNumber, 10);
+        if (isNaN(courtNumber) || courtNumber < 1 || courtNumber > 6) {
+            return res.status(400).json({ success: false, message: "Court number must be between 1 and 6" });
+        }
+
+        const userId = req.user.id || req.user.userId;
+        const user = await User.findById(userId);
+        if (!user) {
+            return res.status(404).json({ success: false, message: "User not found" });
+        }
+
+        const { latitude, longitude } = req.body || {};
+        // The geofence bypass is only honoured inside the automated test environment.
+        const isTestCheckIn = process.env.NODE_ENV === 'test' && req.body?.isTestCheckIn === true;
+
+        if (!isTestCheckIn) {
+            if (
+                typeof latitude !== "number" ||
+                typeof longitude !== "number" ||
+                !Number.isFinite(latitude) ||
+                !Number.isFinite(longitude) ||
+                latitude < -90 ||
+                latitude > 90 ||
+                longitude < -180 ||
+                longitude > 180
+            ) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Valid GPS coordinates required within [-90, 90] and [-180, 180]. You must be physically at the RAC to check in."
+                });
+            }
+
+            const distance = calculateHaversineDistanceMeters(
+                latitude,
+                longitude,
+                RAC_COORDINATES.latitude,
+                RAC_COORDINATES.longitude
+            );
+
+            if (distance > MAX_CHECKIN_DISTANCE_METERS) {
+                return res.status(403).json({
+                    success: false,
+                    message: `You are ${Math.round(distance)}m away from the RAC. You must be physically at the RAC to check in.`
+                });
+            }
+        }
+
+        await ensureRACCourtsInitialized();
+        let court = await Court.findOne({ courtNumber });
+        if (!court) {
+            return res.status(404).json({ success: false, message: `Court ${courtNumber} not found` });
+        }
+
+        // Clean up prior check-ins from other courts (atomic per-court $pull)
+        const otherCourts = await Court.find({
+            courtNumber: { $ne: courtNumber },
+            "recreationalOccupancy.checkedInUsers.userId": userId
+        });
+        for (const oc of otherCourts) {
+            const updatedOther = await Court.findOneAndUpdate(
+                { _id: oc._id },
+                { $pull: { "recreationalOccupancy.checkedInUsers": { userId: user._id } } },
+                { new: true }
+            );
+            if (updatedOther) {
+                await Court.updateOne(
+                    { _id: oc._id },
+                    { $set: { "recreationalOccupancy.isCheckedIn": (updatedOther.recreationalOccupancy?.checkedInUsers || []).length > 0 } }
+                );
+            }
+        }
+
+        const now = new Date();
+        const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 60 minutes
+
+        // Atomic updates instead of read-modify-save of the whole array, so
+        // concurrent check-ins by different users are never lost.
+        await Court.findOneAndUpdate(
+            { courtNumber },
+            {
+                $pull: {
+                    "recreationalOccupancy.checkedInUsers": {
+                        $or: [{ userId: user._id }, { expiresAt: { $lte: now } }]
+                    }
+                }
+            }
+        );
+        court = await Court.findOneAndUpdate(
+            { courtNumber },
+            {
+                $push: {
+                    "recreationalOccupancy.checkedInUsers": {
+                        userId: user._id,
+                        userName: user.name,
+                        avatarUrl: user.profilePic || "",
+                        checkInTime: now,
+                        expiresAt
+                    }
+                },
+                $set: { "recreationalOccupancy.isCheckedIn": true }
+            },
+            { new: true }
+        );
+        if (!court) {
+            return res.status(404).json({ success: false, message: `Court ${courtNumber} not found` });
+        }
+
+        user.currentCourtCheckIn = {
+            courtNumber,
+            checkInTime: now,
+            expiresAt
+        };
+        user.checkInLocation = "RAC";
+        await user.save();
+
+        const io = req.io || req.app?.get('io');
+        if (io) {
+            io.emit('courtOccupancyUpdated', {
+                courtNumber,
+                recreationalOccupancy: court.recreationalOccupancy
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: `Successfully checked in to RAC Court ${courtNumber}`,
+            courtNumber,
+            checkIn: {
+                courtNumber,
+                checkInTime: now,
+                expiresAt
+            }
+        });
+    } catch (err) {
+        console.error("Error during RAC court check-in:", err);
+        return res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * POST /api/courts/:courtNumber/check-out
+ * Clears current user's check-in from the specified RAC court.
+ */
+router.post('/:courtNumber/check-out', authMiddleware, async (req, res) => {
+    try {
+        const courtNumber = parseInt(req.params.courtNumber, 10);
+        if (isNaN(courtNumber) || courtNumber < 1 || courtNumber > 6) {
+            return res.status(400).json({ success: false, message: "Court number must be between 1 and 6" });
+        }
+
+        const userId = req.user.id || req.user.userId;
+        const court = await Court.findOne({ courtNumber });
+        if (!court) {
+            return res.status(404).json({ success: false, message: `Court ${courtNumber} not found` });
+        }
+
+        const checkedInUsers = court.recreationalOccupancy?.checkedInUsers || [];
+        const isUserCheckedIn = checkedInUsers.some(u => {
+            const uid = u.userId?._id || u.userId || u.user?._id || u.user;
+            return uid && uid.toString() === userId.toString();
+        });
+
+        const user = await User.findById(userId);
+        // The court entry may already be gone (expired and pruned) while the user
+        // record still points at this court; treat that as a successful check-out.
+        const hasStaleUserCheckIn = Boolean(
+            user?.currentCourtCheckIn &&
+            Number(user.currentCourtCheckIn.courtNumber) === courtNumber
+        );
+
+        if (!isUserCheckedIn && !hasStaleUserCheckIn) {
+            return res.status(400).json({
+                success: false,
+                message: "You are not checked into this court"
+            });
+        }
+
+        if (isUserCheckedIn) {
+            court.recreationalOccupancy.checkedInUsers = checkedInUsers.filter(u => {
+                const uid = u.userId?._id || u.userId || u.user?._id || u.user;
+                return uid?.toString() !== userId.toString();
+            });
+            court.recreationalOccupancy.isCheckedIn = court.recreationalOccupancy.checkedInUsers.length > 0;
+            await court.save();
+        }
+
+        if (user) {
+            user.currentCourtCheckIn = undefined;
+            if (user.checkInLocation === "RAC") {
+                user.checkInLocation = "None";
+            }
+            await user.save();
+        }
+
+        const io = req.io || req.app?.get('io');
+        if (io && isUserCheckedIn) {
+            io.emit('courtOccupancyUpdated', {
+                courtNumber,
+                recreationalOccupancy: court.recreationalOccupancy
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: `Successfully checked out of RAC Court ${courtNumber}`
+        });
+    } catch (err) {
+        console.error("Error checking out of RAC court:", err);
+        return res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
  * GET /api/courts/:courtNumber
  * Returns status and active match for a specific RAC court.
  */
@@ -375,7 +670,7 @@ router.get('/:courtNumber', async (req, res) => {
  * POST /api/courts/:courtNumber/assign
  * Assigns a match to a court, switches court status to WARMUP, and emits courtStatusUpdate.
  */
-router.post('/:courtNumber/assign', async (req, res) => {
+router.post('/:courtNumber/assign', authMiddleware, async (req, res) => {
     try {
         const courtNumber = parseInt(req.params.courtNumber, 10);
         if (isNaN(courtNumber) || courtNumber < 1 || courtNumber > 6) {
@@ -459,7 +754,7 @@ router.post('/:courtNumber/assign', async (req, res) => {
  * Awards point to team1 or team2, calculates BWF score and serving court,
  * updates pointHistory, and emits liveScoreUpdate and courtStatusUpdate.
  */
-router.post('/:courtNumber/score/point', async (req, res) => {
+router.post('/:courtNumber/score/point', authMiddleware, async (req, res) => {
     try {
         const courtNumber = parseInt(req.params.courtNumber, 10);
         if (isNaN(courtNumber) || courtNumber < 1 || courtNumber > 6) {
@@ -590,7 +885,7 @@ router.post('/:courtNumber/score/point', async (req, res) => {
  * POST /api/courts/:courtNumber/score/undo
  * Reverts the last scored point from history and emits real-time updates.
  */
-router.post('/:courtNumber/score/undo', async (req, res) => {
+router.post('/:courtNumber/score/undo', authMiddleware, async (req, res) => {
     try {
         const courtNumber = parseInt(req.params.courtNumber, 10);
         if (isNaN(courtNumber) || courtNumber < 1 || courtNumber > 6) {
@@ -679,7 +974,7 @@ router.post('/:courtNumber/score/undo', async (req, res) => {
  * POST /api/courts/:courtNumber/status
  * Updates court status (AVAILABLE, WARMUP, MATCH_IN_PROGRESS, MAINTENANCE) and emits courtStatusUpdate.
  */
-router.post('/:courtNumber/status', async (req, res) => {
+router.post('/:courtNumber/status', authMiddleware, async (req, res) => {
     try {
         const courtNumber = parseInt(req.params.courtNumber, 10);
         if (isNaN(courtNumber) || courtNumber < 1 || courtNumber > 6) {
@@ -736,7 +1031,7 @@ router.post('/:courtNumber/status', async (req, res) => {
  * POST /api/courts/:courtNumber/queue
  * Adds a match to the court waiting queue.
  */
-router.post('/:courtNumber/queue', async (req, res) => {
+router.post('/:courtNumber/queue', authMiddleware, async (req, res) => {
     try {
         const courtNumber = parseInt(req.params.courtNumber, 10);
         const { matchId } = req.body;
@@ -771,7 +1066,7 @@ router.post('/:courtNumber/queue', async (req, res) => {
  * POST /api/courts/:courtNumber/walkover/start
  * Starts a 10-minute forfeit countdown timer for an un-reported team/player.
  */
-router.post('/:courtNumber/walkover/start', async (req, res) => {
+router.post('/:courtNumber/walkover/start', authMiddleware, async (req, res) => {
     try {
         const courtNumber = parseInt(req.params.courtNumber, 10);
         if (isNaN(courtNumber) || courtNumber < 1 || courtNumber > 6) {
@@ -822,7 +1117,7 @@ router.post('/:courtNumber/walkover/start', async (req, res) => {
  * POST /api/courts/:courtNumber/walkover/cancel
  * Cancels an active walkover forfeit timer.
  */
-router.post('/:courtNumber/walkover/cancel', async (req, res) => {
+router.post('/:courtNumber/walkover/cancel', authMiddleware, async (req, res) => {
     try {
         const courtNumber = parseInt(req.params.courtNumber, 10);
         const court = await Court.findOne({ courtNumber });
@@ -860,7 +1155,7 @@ router.post('/:courtNumber/walkover/cancel', async (req, res) => {
  * POST /api/courts/:courtNumber/walkover/forfeit
  * Finalizes walkover forfeiture: awards victory to opponent, closes match, and auto-advances the court.
  */
-router.post('/:courtNumber/walkover/forfeit', async (req, res) => {
+router.post('/:courtNumber/walkover/forfeit', authMiddleware, async (req, res) => {
     try {
         const courtNumber = parseInt(req.params.courtNumber, 10);
         const court = await Court.findOne({ courtNumber });

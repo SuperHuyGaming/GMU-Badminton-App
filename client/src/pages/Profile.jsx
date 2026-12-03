@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 // client/src/pages/Profile.jsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
 import { ProfileSkeleton } from "../components/Skeletons";
 import {
@@ -34,12 +34,15 @@ export default function Profile() {
 	const [friendStatus, setFriendStatus] = useState("none");
 
 	const [userPosts, setUserPosts] = useState([]);
+	const [bookmarkedPosts, setBookmarkedPosts] = useState(new Set());
 
 	const [cropModalOpen, setCropModalOpen] = useState(false);
 	const [cropImageSrc, setCropImageSrc] = useState(null);
 	const [cropType, setCropType] = useState("profilePic"); // "profilePic" or "coverPic"
 
-	const isOwnProfile = user && user.id === id;
+	const currentUserId = (user?.id || user?._id)?.toString();
+	const targetUserId = id || currentUserId;
+	const isOwnProfile = Boolean(user && (!id || id === currentUserId));
 
 	const [formData, setFormData] = useState({
 		name: "",
@@ -55,24 +58,39 @@ export default function Profile() {
 	});
 
 	const { data: profileQueryData, isError: isProfileError } = useQuery({
-		queryKey: ['profile', id],
+		queryKey: ['profile', targetUserId],
 		queryFn: async () => {
-			const profileEndpoint = isOwnProfile ? `/api/profile` : `/api/profile/${id}`;
+			if (!targetUserId) throw new Error("Profile not found");
+			const profileEndpoint = isOwnProfile ? `/api/profile` : `/api/profile/${targetUserId}`;
 			const profileRes = await apiFetch(profileEndpoint);
 			
 			if (!profileRes.ok) throw new Error("Profile not found");
 			return profileRes.json();
 		},
-		retry: false
+		retry: false,
+		enabled: Boolean(targetUserId)
 	});
 
-	const { data: postsQueryData = [], isLoading: isLoadingPosts } = useQuery({
-		queryKey: ['posts', 'user', id],
+	const { data: ownProfileQueryData } = useQuery({
+		queryKey: ['profile', 'self', currentUserId],
 		queryFn: async () => {
-			const postsRes = await apiFetch(`/api/forum/user/${id}`);
+			const res = await apiFetch(`/api/profile`);
+			if (!res || !res.ok) return null;
+			return res.json();
+		},
+		retry: false,
+		enabled: Boolean(currentUserId && !isOwnProfile)
+	});
+
+	const { data: postsQueryData, isLoading: isLoadingPosts } = useQuery({
+		queryKey: ['posts', 'user', targetUserId],
+		queryFn: async () => {
+			if (!targetUserId) return [];
+			const postsRes = await apiFetch(`/api/forum/user/${targetUserId}`);
 			if (!postsRes.ok) return [];
 			return postsRes.json();
-		}
+		},
+		enabled: Boolean(targetUserId)
 	});
 
 	useEffect(() => {
@@ -102,7 +120,23 @@ export default function Profile() {
 	}, [profileQueryData, isOwnProfile, isProfileError]);
 
 	useEffect(() => {
-		if (postsQueryData.length > 0) {
+		const viewerProfile = isOwnProfile ? profileQueryData : ownProfileQueryData;
+		if (!viewerProfile) return;
+		const ids = [
+			...(Array.isArray(viewerProfile.bookmarkedPosts) ? viewerProfile.bookmarkedPosts : []),
+			...(Array.isArray(viewerProfile.savedPosts) ? viewerProfile.savedPosts : []),
+		]
+			.map((entry) => (entry && typeof entry === "object" && entry._id ? String(entry._id) : (entry ? String(entry) : "")))
+			.filter(Boolean);
+		setBookmarkedPosts(new Set(ids));
+	}, [isOwnProfile, profileQueryData, ownProfileQueryData]);
+
+	useEffect(() => {
+		setUserPosts([]);
+	}, [targetUserId]);
+
+	useEffect(() => {
+		if (Array.isArray(postsQueryData)) {
 			setUserPosts(postsQueryData);
 		}
 	}, [postsQueryData]);
@@ -110,44 +144,68 @@ export default function Profile() {
 	const [isOnline, setIsOnline] = useState(false);
 
 	useEffect(() => {
-		socket.on("profileUpdated", (updatedUser) => {
-			if (updatedUser._id === id) setProfileData(updatedUser);
-		});
-		socket.on("postUpdated", (updatedPost) => {
+		if (!targetUserId) return;
+		const handleProfileUpdated = (updatedUser) => {
+			if (updatedUser && String(updatedUser._id) === String(targetUserId)) setProfileData(updatedUser);
+		};
+		const handlePostUpdated = (updatedPost) => {
+			if (!updatedPost || !updatedPost._id) return;
 			setUserPosts((prev) =>
-				prev.map((p) => (p._id === updatedPost._id ? updatedPost : p)),
+				prev.map((p) => (String(p._id) === String(updatedPost._id) ? { ...p, ...updatedPost } : p)),
 			);
-		});
-		socket.on("postCreated", (newPost) => {
-			if (newPost.authorId === id)
-				setUserPosts((prev) => [newPost, ...prev]);
-		});
+		};
+		const handlePostCreated = (newPost) => {
+			if (newPost && newPost._id && String(newPost.authorId) === String(targetUserId)) {
+				setUserPosts((prev) => (prev.some((p) => String(p._id) === String(newPost._id)) ? prev : [newPost, ...prev]));
+			}
+		};
+		const handlePostDeleted = (rawId) => {
+			const postId = rawId && typeof rawId === "object" ? (rawId.postId || rawId._id) : rawId;
+			if (!postId) return;
+			const idStr = String(postId);
+			setUserPosts((prev) =>
+				prev
+					.filter((p) => String(p._id) !== idStr && String(p.referenceId || "") !== idStr)
+					.map((p) => {
+						const origId = p.originalPost?._id || p.originalPostId;
+						if (origId && String(origId) === idStr) {
+							return { ...p, originalPost: null, originalPostUnavailable: true };
+						}
+						return p;
+					}),
+			);
+		};
+
+		socket.on("profileUpdated", handleProfileUpdated);
+		socket.on("postUpdated", handlePostUpdated);
+		socket.on("postCreated", handlePostCreated);
+		socket.on("postDeleted", handlePostDeleted);
 
 		const handleOnlineUsers = (users) => {
-			setIsOnline(users.includes(id));
+			setIsOnline(users.includes(targetUserId));
 		};
 		socket.on("onlineUsersUpdate", handleOnlineUsers);
 
 		const handleFriendRequestReceived = ({ requesterId }) => {
-			if (requesterId === id) {
+			if (requesterId === targetUserId) {
 				setFriendStatus("request_received");
 			}
 		};
 
 		const handleFriendRequestAccepted = ({ userId }) => {
-			if (userId === id) {
+			if (userId === targetUserId) {
 				setFriendStatus("friends");
 			}
 		};
 
 		const handleFriendRequestDeclined = ({ userId }) => {
-			if (userId === id) {
+			if (userId === targetUserId) {
 				setFriendStatus("none");
 			}
 		};
 
 		const handleFriendRemoved = ({ friendId }) => {
-			if (friendId === id) {
+			if (friendId === targetUserId) {
 				setFriendStatus("none");
 			}
 		};
@@ -158,23 +216,43 @@ export default function Profile() {
 		socket.on("friendRemoved", handleFriendRemoved);
 
 		return () => {
-			socket.off("profileUpdated");
-			socket.off("postUpdated");
-			socket.off("postCreated");
+			socket.off("profileUpdated", handleProfileUpdated);
+			socket.off("postUpdated", handlePostUpdated);
+			socket.off("postCreated", handlePostCreated);
+			socket.off("postDeleted", handlePostDeleted);
 			socket.off("onlineUsersUpdate", handleOnlineUsers);
 			socket.off("friendRequestReceived", handleFriendRequestReceived);
 			socket.off("friendRequestAccepted", handleFriendRequestAccepted);
 			socket.off("friendRequestDeclined", handleFriendRequestDeclined);
 			socket.off("friendRemoved", handleFriendRemoved);
 		};
-	}, [id]);
+	}, [targetUserId]);
 
+	const appliedServerStatusRef = useRef(null);
 	useEffect(() => {
 		if (profileData && user && !isOwnProfile) {
+			if (profileData.friendshipStatus) {
+				// Apply the server status only when it changes, so a background refetch of the
+				// viewer's own profile can't undo a friend action taken since this profile loaded.
+				const serverStatus = profileData.friendshipStatus === "request_sent" ? "pending" : profileData.friendshipStatus;
+				const key = `${profileData._id}:${serverStatus}`;
+				if (appliedServerStatusRef.current !== key) {
+					appliedServerStatusRef.current = key;
+					setFriendStatus(serverStatus);
+				}
+				return;
+			}
 			const currentUid = (user.id || user._id)?.toString();
-			const hasFriend = profileData.friends?.some(f => (f?._id || f)?.toString() === currentUid);
-			const hasSentRequest = profileData.friendRequests?.some(f => (f?._id || f)?.toString() === currentUid);
-			const hasReceivedRequest = profileData.sentFriendRequests?.some(f => (f?._id || f)?.toString() === currentUid);
+			const targetUid = (profileData._id || targetUserId)?.toString();
+			const hasFriend =
+				profileData.friends?.some(f => (f?._id || f)?.toString() === currentUid) ||
+				ownProfileQueryData?.friends?.some(f => (f?._id || f)?.toString() === targetUid);
+			const hasSentRequest =
+				profileData.friendRequests?.some(f => (f?._id || f)?.toString() === currentUid) ||
+				ownProfileQueryData?.sentFriendRequests?.some(f => (f?._id || f)?.toString() === targetUid);
+			const hasReceivedRequest =
+				profileData.sentFriendRequests?.some(f => (f?._id || f)?.toString() === currentUid) ||
+				ownProfileQueryData?.friendRequests?.some(f => (f?._id || f)?.toString() === targetUid);
 
 			if (hasFriend) {
 				setFriendStatus("friends");
@@ -186,7 +264,7 @@ export default function Profile() {
 				setFriendStatus("none");
 			}
 		}
-	}, [profileData, user, isOwnProfile]);
+	}, [profileData, ownProfileQueryData, user, isOwnProfile, targetUserId]);
 
 	const handleFriendAction = async () => {
 		try {
@@ -446,7 +524,23 @@ export default function Profile() {
 						) : userPosts.length > 0 ? (
 							userPosts.map((post) => (
 								<Box key={post._id} sx={{ width: "100%" }}>
-									<PostCard post={post} />
+									<PostCard
+										post={post}
+										currentUser={user}
+										isBookmarked={bookmarkedPosts.has(String(post._id))}
+										onBookmarkToggle={(saved) =>
+											setBookmarkedPosts((prev) => {
+												const next = new Set(prev);
+												const pid = String(post._id);
+												if (saved) next.add(pid);
+												else next.delete(pid);
+												return next;
+											})
+										}
+										onDelete={(deletedId) =>
+											setUserPosts((prev) => prev.filter((p) => String(p._id) !== String(deletedId)))
+										}
+									/>
 								</Box>
 							))
 						) : (

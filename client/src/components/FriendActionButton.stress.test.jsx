@@ -167,7 +167,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
   });
 
   describe('2. Optimistic State Transitions & Visual Feedback', () => {
-    it('immediately reflects "Request Sent" (disabled) with CircularProgress spinner while request is in flight', async () => {
+    it('immediately reflects "Request Sent" (disabled) with a checkmark instead of a spinner while request is in flight', async () => {
       let resolveApi;
       apiFetch.mockImplementation(
         () =>
@@ -187,7 +187,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       );
 
       const button = screen.getByRole('button', { name: /add friend for dave/i });
-      expect(button).toHaveTextContent('Add Friend');
+      expect(button).toHaveTextContent('Add friend');
       expect(button).not.toBeDisabled();
 
       // Trigger click
@@ -198,18 +198,18 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       expect(button).toHaveTextContent('Request Sent');
       expect(button).toBeDisabled();
 
-      // Verify CircularProgress is rendered during loading state
+      // Confirmed instantly: a checkmark, no spinner, while the request is in flight
       const spinner = container.querySelector('.MuiCircularProgress-root');
-      expect(spinner).toBeInTheDocument();
+      expect(spinner).toBeNull();
 
       // Resolve the promise
       resolveApi({ ok: true, json: async () => ({ message: 'Success' }) });
 
       await waitFor(() => {
-        expect(toast.success).toHaveBeenCalledWith('Friend request sent to Dave!');
+        expect(toast.success).toHaveBeenCalledWith('Friend request sent to Dave!', expect.anything());
       });
 
-      // Still disabled and showing Request Sent, spinner removed
+      // Still disabled and showing Request Sent, still no spinner
       expect(button).toHaveTextContent('Request Sent');
       expect(button).toBeDisabled();
       expect(container.querySelector('.MuiCircularProgress-root')).toBeNull();
@@ -282,7 +282,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       // Await completion after timeout
       await waitFor(
         () => {
-          expect(toast.success).toHaveBeenCalledWith('Friend request sent to Dave!');
+          expect(toast.success).toHaveBeenCalledWith('Friend request sent to Dave!', expect.anything());
         },
         { timeout: 1000 }
       );
@@ -319,9 +319,9 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       // Await rollback
       await waitFor(() => {
         expect(onStatusChange).toHaveBeenLastCalledWith('none', 'target_player_999');
-        expect(button).toHaveTextContent('Add Friend');
+        expect(button).toHaveTextContent('Add friend');
         expect(button).not.toBeDisabled();
-        expect(toast.error).toHaveBeenCalledWith('Internal Server Error: database connection lost');
+        expect(toast.error).toHaveBeenCalledWith('Internal Server Error: database connection lost', expect.anything());
       });
     });
 
@@ -343,9 +343,9 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
 
       await waitFor(() => {
         expect(onStatusChange).toHaveBeenLastCalledWith('none', 'target_player_999');
-        expect(button).toHaveTextContent('Add Friend');
+        expect(button).toHaveTextContent('Add friend');
         expect(button).not.toBeDisabled();
-        expect(toast.error).toHaveBeenCalledWith('Failed to fetch');
+        expect(toast.error).toHaveBeenCalledWith('Failed to fetch', expect.anything());
       });
     });
 
@@ -388,9 +388,9 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        expect(button).toHaveTextContent('Add Friend');
+        expect(button).toHaveTextContent('Add friend');
         expect(button).not.toBeDisabled();
-        expect(toast.error).toHaveBeenCalledWith('Friend request already exists');
+        expect(toast.error).toHaveBeenCalledWith('Friend request already exists', expect.anything());
       });
     });
 
@@ -409,9 +409,9 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       fireEvent.click(button);
 
       await waitFor(() => {
-        expect(button).toHaveTextContent('Add Friend');
+        expect(button).toHaveTextContent('Add friend');
         expect(button).not.toBeDisabled();
-        expect(toast.error).toHaveBeenCalledWith('Failed to send friend request');
+        expect(toast.error).toHaveBeenCalledWith('Failed to send friend request', expect.anything());
       });
     });
   });
@@ -499,7 +499,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
         />
       );
 
-      expect(screen.getByRole('button')).toHaveTextContent('Add Friend');
+      expect(screen.getByRole('button')).toHaveTextContent('Add friend');
 
       // Parent updates prop to 'pending' (e.g., via socket event)
       rerender(

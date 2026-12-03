@@ -11,7 +11,6 @@ import {
 	Alert,
 	List,
 	ListItemButton,
-	ListItemText,
 } from "@mui/material";
 
 export default function ProfileEditForm({
@@ -83,19 +82,14 @@ export default function ProfileEditForm({
 							whiteSpace: "nowrap",
 							justifyContent: "center",
 							transition: "all 0.2s",
-							bgcolor: activeSection === "general" ? "rgba(0, 102, 51, 0.1) !important" : "transparent",
+							bgcolor: activeSection === "general" ? "action.selected" : "transparent",
 							color: activeSection === "general" ? "text.primary" : "text.primary",
 							"&:hover": {
-								bgcolor: "rgba(0, 102, 51, 0.05)",
+								bgcolor: "action.hover",
 							}
 						}}
 					>
-						<ListItemText
-							primary="👤 General Info"
-							primaryTypographyProps={{
-								fontWeight: activeSection === "general" ? "bold" : "medium",
-							}}
-						/>
+						<Typography sx={{ fontWeight: activeSection === "general" ? "bold" : "medium", fontSize: "0.95rem" }}>👤 General Info</Typography>
 					</ListItemButton>
 					<ListItemButton
 						selected={activeSection === "badminton"}
@@ -106,19 +100,14 @@ export default function ProfileEditForm({
 							whiteSpace: "nowrap",
 							justifyContent: "center",
 							transition: "all 0.2s",
-							bgcolor: activeSection === "badminton" ? "rgba(0, 102, 51, 0.1) !important" : "transparent",
+							bgcolor: activeSection === "badminton" ? "action.selected" : "transparent",
 							color: activeSection === "badminton" ? "text.primary" : "text.primary",
 							"&:hover": {
-								bgcolor: "rgba(0, 102, 51, 0.05)",
+								bgcolor: "action.hover",
 							}
 						}}
 					>
-						<ListItemText
-							primary="🏸 Player Profile"
-							primaryTypographyProps={{
-								fontWeight: activeSection === "badminton" ? "bold" : "medium",
-							}}
-						/>
+						<Typography sx={{ fontWeight: activeSection === "badminton" ? "bold" : "medium", fontSize: "0.95rem" }}>🏸 Player Profile</Typography>
 					</ListItemButton>
 					<ListItemButton
 						selected={activeSection === "preferences"}
@@ -129,19 +118,14 @@ export default function ProfileEditForm({
 							whiteSpace: "nowrap",
 							justifyContent: "center",
 							transition: "all 0.2s",
-							bgcolor: activeSection === "preferences" ? "rgba(0, 102, 51, 0.1) !important" : "transparent",
+							bgcolor: activeSection === "preferences" ? "action.selected" : "transparent",
 							color: activeSection === "preferences" ? "text.primary" : "text.primary",
 							"&:hover": {
-								bgcolor: "rgba(0, 102, 51, 0.05)",
+								bgcolor: "action.hover",
 							}
 						}}
 					>
-						<ListItemText
-							primary="⚙️ Preferences"
-							primaryTypographyProps={{
-								fontWeight: activeSection === "preferences" ? "bold" : "medium",
-							}}
-						/>
+						<Typography sx={{ fontWeight: activeSection === "preferences" ? "bold" : "medium", fontSize: "0.95rem" }}>⚙️ Preferences</Typography>
 					</ListItemButton>
 					<ListItemButton
 						selected={activeSection === "privacy"}
@@ -152,19 +136,14 @@ export default function ProfileEditForm({
 							whiteSpace: "nowrap",
 							justifyContent: "center",
 							transition: "all 0.2s",
-							bgcolor: activeSection === "privacy" ? "rgba(0, 102, 51, 0.1) !important" : "transparent",
+							bgcolor: activeSection === "privacy" ? "action.selected" : "transparent",
 							color: activeSection === "privacy" ? "text.primary" : "text.primary",
 							"&:hover": {
-								bgcolor: "rgba(0, 102, 51, 0.05)",
+								bgcolor: "action.hover",
 							}
 						}}
 					>
-						<ListItemText
-							primary="🔒 Data & Privacy"
-							primaryTypographyProps={{
-								fontWeight: activeSection === "privacy" ? "bold" : "medium",
-							}}
-						/>
+						<Typography sx={{ fontWeight: activeSection === "privacy" ? "bold" : "medium", fontSize: "0.95rem" }}>🔒 Data & Privacy</Typography>
 					</ListItemButton>
 				</List>
 			</Box>
@@ -216,9 +195,7 @@ export default function ProfileEditForm({
 										onChange={handleChange}
 										required
 										variant="outlined"
-										InputProps={{
-											sx: { borderRadius: 2 }
-										}}
+										slotProps={{ input: { sx: { borderRadius: 2 } } }}
 									/>
 									<TextField
 										fullWidth
@@ -228,9 +205,7 @@ export default function ProfileEditForm({
 										onChange={handleChange}
 										required
 										variant="outlined"
-										InputProps={{
-											sx: { borderRadius: 2 }
-										}}
+										slotProps={{ input: { sx: { borderRadius: 2 } } }}
 									/>
 								</Box>
 								<TextField
@@ -243,9 +218,7 @@ export default function ProfileEditForm({
 									value={formData.bio}
 									onChange={handleChange}
 									variant="outlined"
-									InputProps={{
-										sx: { borderRadius: 2 }
-									}}
+									slotProps={{ input: { sx: { borderRadius: 2 } } }}
 								/>
 							</Box>
 						</Box>
@@ -284,7 +257,7 @@ export default function ProfileEditForm({
 										name="skillLevel"
 										value={formData.skillLevel}
 										onChange={handleChange}
-										InputProps={{ sx: { borderRadius: 2 } }}
+										slotProps={{ input: { sx: { borderRadius: 2 } } }}
 									>
 										<MenuItem value="D Level">
 											D Level (Beginner)
@@ -303,7 +276,7 @@ export default function ProfileEditForm({
 										name="preferredPlay"
 										value={formData.preferredPlay}
 										onChange={handleChange}
-										InputProps={{ sx: { borderRadius: 2 } }}
+										slotProps={{ input: { sx: { borderRadius: 2 } } }}
 									>
 										<MenuItem value="Any">Any Format</MenuItem>
 										<MenuItem value="Singles">
@@ -323,7 +296,7 @@ export default function ProfileEditForm({
 									value={formData.racket}
 									onChange={handleChange}
 									variant="outlined"
-									InputProps={{ sx: { borderRadius: 2 } }}
+									slotProps={{ input: { sx: { borderRadius: 2 } } }}
 								/>
 							</Box>
 						</Box>
@@ -353,7 +326,7 @@ export default function ProfileEditForm({
 									value={formData.homeUniversity}
 									onChange={handleChange}
 									variant="outlined"
-									InputProps={{ sx: { borderRadius: 2 } }}
+									slotProps={{ input: { sx: { borderRadius: 2 } } }}
 								>
 									<MenuItem value="George Mason University">George Mason University (GMU)</MenuItem>
 									<MenuItem value="Virginia Tech">Virginia Tech (VT)</MenuItem>
@@ -378,8 +351,7 @@ export default function ProfileEditForm({
 									}}
 									onFocus={(e) => e.target.select()}
 									variant="outlined"
-									inputProps={{ min: 1, max: 500 }}
-									InputProps={{ sx: { borderRadius: 2 } }}
+									slotProps={{ input: { sx: { borderRadius: 2 } }, htmlInput: { min: 1, max: 500 } }}
 								/>
 							</Box>
 						</Box>
@@ -391,7 +363,7 @@ export default function ProfileEditForm({
 								Data & Privacy
 							</Typography>
 							
-							<Box sx={{ p: 3, border: '1px solid', borderColor: 'divider', borderRadius: 3, bgcolor: 'rgba(0,0,0,0.01)' }}>
+							<Box sx={{ p: 3, border: '1px solid', borderColor: 'divider', borderRadius: 3, bgcolor: 'transparent' }}>
 								<Typography variant="h6" fontWeight="bold" gutterBottom>
 									Download Your Data
 								</Typography>

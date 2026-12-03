@@ -13,13 +13,13 @@ const Messages = React.lazy(() => import("./pages/Messages"));
 const Leaderboard = React.lazy(() => import("./pages/Leaderboard"));
 const Landing = React.lazy(() => import("./pages/Landing"));
 const Tournaments = React.lazy(() => import("./pages/Tournaments"));
-const Marketplace = React.lazy(() => import("./pages/Marketplace"));
 const CommunityDirectory = React.lazy(() => import("./pages/CommunityDirectory"));
 const SearchResults = React.lazy(() => import("./pages/SearchResults"));
 const NotFound = React.lazy(() => import("./pages/NotFound"));
 const OnboardingWizard = React.lazy(() => import("./components/OnboardingWizard"));
 import PushNotificationPrompt from "./components/PushNotificationPrompt";
 import PWAInstallPrompt from "./components/PWAInstallPrompt";
+import FloatingChatDock from "./components/FloatingChatDock";
 import PendingMatchesPrompt from "./components/PendingMatchesPrompt";
 import ReportMatchModal from "./components/ReportMatchModal";
 import ServerWarmup from "./components/ServerWarmup";
@@ -28,31 +28,10 @@ import FeedbackModal from "./components/FeedbackModal";
 import FeedbackFAB from "./components/FeedbackFAB";
 import ErrorBoundary from "./components/ErrorBoundary";
 import socket from "./utils/socket";
-import posthog from 'posthog-js';
+import analytics, { initAnalytics } from './utils/analytics';
 
-// Initialize PostHog Analytics only if a real key is provided
-const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY || 'mock-posthog-api-key';
-if (POSTHOG_KEY && POSTHOG_KEY !== 'mock-posthog-api-key') {
-    posthog.init(POSTHOG_KEY, {
-        api_host: import.meta.env.VITE_POSTHOG_HOST || 'https://us.i.posthog.com',
-        autocapture: true, // Automatically captures clicks, etc.
-        capture_pageview: false, // We will manually capture SPA page views
-        session_recording: {
-            maskAllInputs: false,
-            maskTextSelector: "password",
-        },
-        loaded: (ph) => {
-            // eslint-disable-next-line no-undef
-            if (process.env.NODE_ENV === 'development') ph.debug(false);
-        }
-    });
-} else {
-    // Stub PostHog methods to prevent 404/401 errors and crashes when called
-    posthog.init = () => {};
-    posthog.capture = () => {};
-    posthog.identify = () => {};
-    posthog.reset = () => {};
-}
+// Loads PostHog in the background after first paint, only when VITE_POSTHOG_KEY is set.
+initAnalytics();
 
 import {
 	BrowserRouter,
@@ -63,20 +42,20 @@ import {
 	Navigate,
 	useLocation,
 } from "react-router-dom";
+import { createAppTheme, layout } from "./theme";
+import SideNav from "./components/layout/SideNav";
+import SkipLink from "./components/layout/SkipLink";
 import {
 	ThemeProvider,
-	createTheme,
 	CssBaseline,
-	Container,
 	// eslint-disable-next-line no-unused-vars
 	Snackbar,
 	// eslint-disable-next-line no-unused-vars
 	Alert,
-	GlobalStyles,
 	CircularProgress,
 	Box,
 } from "@mui/material";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const ColorModeContext = createContext({ toggleColorMode: () => {} });
@@ -85,6 +64,56 @@ const AdminRoute = ({ children }) => {
 	const { user } = useAuth();
 	if (!user || user.role !== "admin") return <Navigate to="/" replace />;
 	return children;
+};
+
+export const ForumRedirect = () => {
+	const location = useLocation();
+	return <Navigate to={`/community${location.search}${location.hash}`} replace />;
+};
+
+const isMessagesRoute = (pathname = "") => pathname === "/messages" || pathname.startsWith("/messages/");
+
+// The floating Messenger duplicates the /messages page and sat on top of its Send button on
+// phones, so it is not mounted there.
+export const RouteAwareChatDock = () => {
+	const { user } = useAuth();
+	const { pathname } = useLocation();
+	if (!user || isMessagesRoute(pathname)) return null;
+	return <FloatingChatDock />;
+};
+
+// Pending match confirmations sit inline at the top of the page; Home has its own card for them.
+export const RouteAwarePendingMatches = () => {
+	const { user } = useAuth();
+	const { pathname } = useLocation();
+	if (!user || pathname === "/") return null;
+	return <PendingMatchesPrompt />;
+};
+
+// A fresh boundary per route, so leaving a page that crashed clears the error screen.
+const RouteErrorBoundary = ({ children }) => {
+	const { pathname } = useLocation();
+	return <ErrorBoundary key={pathname}>{children}</ErrorBoundary>;
+};
+
+// On /messages the chat input runs along the bottom of small screens, so the feedback FAB
+// is hidden there below the md breakpoint; everywhere else it stays bottom-left.
+export const RouteAwareFeedbackFAB = () => {
+	const { pathname } = useLocation();
+	return <FeedbackFAB hideOnSmallScreens={isMessagesRoute(pathname)} />;
+};
+
+const getSafeReturnTo = (state) => {
+	const from = state?.from;
+	const candidate = typeof from === "string"
+		? from
+		: (from && typeof from.pathname === "string"
+			? `${from.pathname}${from.search || ""}${from.hash || ""}`
+			: "");
+	if (candidate && candidate.startsWith("/") && !candidate.startsWith("//") && !candidate.startsWith("/auth")) {
+		return candidate;
+	}
+	return "/";
 };
 
 const AnimatedRoutes = () => {
@@ -113,16 +142,16 @@ const AnimatedRoutes = () => {
 
     useEffect(() => {
         // Track SPA pageviews for analytics and heatmaps
-        posthog.capture('$pageview', {
+        analytics.capture('$pageview', {
             $current_url: window.location.href,
         });
     }, [location]);
 
 	return (
-		<AnimatePresence mode="wait">
+		<>
 			<Suspense fallback={
-				<Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', width: '100vw' }}>
-					<CircularProgress color="primary" />
+				<Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}>
+					<CircularProgress size={28} aria-label="Loading page" />
 				</Box>
 			}>
 				{/* Onboarding Wizard for new users */}
@@ -135,12 +164,12 @@ const AnimatedRoutes = () => {
                     opponentId={reportMatchId} 
                 />
 				<Routes location={location} key={location.pathname}>
-					<Route path="/auth" element={!user ? <Auth /> : <Navigate to="/" />} />
+					<Route path="/auth" element={!user ? <Auth /> : <Navigate to={getSafeReturnTo(location.state)} replace />} />
 					<Route
 						path="/leaderboard"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Leaderboard />
 								</motion.div>
 							) : (
@@ -152,29 +181,29 @@ const AnimatedRoutes = () => {
 						path="/"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Dashboard />
 								</motion.div>
 							) : (
-								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Landing />
 								</motion.div>
 							)
 						}
 					/>
 					<Route
-						path="/forum" element={<Navigate to="/community" replace />}
+						path="/forum" element={<ForumRedirect />}
 					/>
 					<Route
 						path="/community"
 
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Forum />
 								</motion.div>
 							) : (
-								<Navigate to="/auth" />
+								<Navigate to="/auth" state={{ from: location }} replace />
 							)
 						}
 					/>
@@ -182,11 +211,11 @@ const AnimatedRoutes = () => {
 						path="/post/:postId"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Forum />
 								</motion.div>
 							) : (
-								<Navigate to="/auth" />
+								<Navigate to="/auth" state={{ from: location }} replace />
 							)
 						}
 					/>
@@ -194,7 +223,7 @@ const AnimatedRoutes = () => {
 						path="/profile/:id?"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.02 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Profile />
 								</motion.div>
 							) : (
@@ -206,7 +235,7 @@ const AnimatedRoutes = () => {
 						path="/messages"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Messages />
 								</motion.div>
 							) : (
@@ -218,7 +247,7 @@ const AnimatedRoutes = () => {
 						path="/admin"
 						element={
 							<AdminRoute>
-								<motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<Admin />
 								</motion.div>
 							</AdminRoute>
@@ -228,25 +257,19 @@ const AnimatedRoutes = () => {
 						path="/admin/tournaments"
 						element={
 							<AdminRoute>
-								<motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<TournamentApprovals />
 								</motion.div>
 							</AdminRoute>
 						}
 					/>
-					<Route
-						path="/marketplace"
-						element={
-							<motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.2 }}>
-								<Marketplace />
-							</motion.div>
-						}
-					/>
+					<Route path="/marketplace" element={<Navigate to="/community" replace />} />
+					<Route path="/players" element={<Navigate to="/matchmaking" replace />} />
 					<Route
 						path="/matchmaking"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<CommunityDirectory />
 								</motion.div>
 							) : (
@@ -257,7 +280,7 @@ const AnimatedRoutes = () => {
 					<Route
 						path="/tournaments"
 						element={
-							<motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.2 }}>
+							<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 								<Tournaments />
 							</motion.div>
 						}
@@ -266,7 +289,7 @@ const AnimatedRoutes = () => {
 						path="/search"
 						element={
 							user ? (
-								<motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.2 }}>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
 									<SearchResults />
 								</motion.div>
 							) : (
@@ -276,20 +299,24 @@ const AnimatedRoutes = () => {
 					/>
 					{/* Catch all */}
 					<Route path="*" element={
-                        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.05 }} transition={{ duration: 0.2 }}>
+                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
                             <NotFound />
                         </motion.div>
                     } />
 				</Routes>
 			</Suspense>
-		</AnimatePresence>
+		</>
 	);
 };
+// eslint-disable-next-line react-refresh/only-export-components
+export { createAppTheme };
 
 function App() {
 	// eslint-disable-next-line no-unused-vars
 	const { user, toastMessage, setToastMessage } = useAuth();
 	const [mode, setMode] = useState(localStorage.getItem("themeMode") || "light");
+	// Unread counts reported by the Navbar (which owns the notifications hook) for the desktop side nav.
+	const [navBadges, setNavBadges] = useState({});
 
 	const colorMode = useMemo(() => ({
 		toggleColorMode: () => {
@@ -303,209 +330,23 @@ function App() {
 
 	useEffect(() => {
 		if (user) {
-			posthog.identify(user.id || user._id, {
+			analytics.identify(user.id || user._id, {
 				name: user.name,
 				skillLevel: user.skillLevel
 			});
 		} else {
-			posthog.reset();
+			analytics.reset();
 		}
 	}, [user]);
 
-	const theme = useMemo(() => createTheme({
-		palette: {
-			mode,
-			primary: mode === "light"
-				? { main: "#004d26", dark: "#003319", light: "#156536", contrastText: "#ffffff" }
-				: { main: "#80e27e", dark: "#005c2e", light: "#a5d6a7", contrastText: "#02120a" },
-			secondary: { main: "#FFCC33", contrastText: "#002f17" },
-			error: mode === "light"
-				? { main: "#B00020", contrastText: "#ffffff" }
-				: { main: "#ef5350", contrastText: "#000000" },
-			warning: mode === "light"
-				? { main: "#c43c00", contrastText: "#ffffff" }
-				: { main: "#ff9800", contrastText: "#000000" },
-			info: mode === "light"
-				? { main: "#01579B", contrastText: "#ffffff" }
-				: { main: "#29b6f6", contrastText: "#000000" },
-			success: mode === "light"
-				? { main: "#1B5E20", contrastText: "#ffffff" }
-				: { main: "#66bb6a", contrastText: "#000000" },
-			text: {
-				primary: mode === "light" ? "#1a202c" : "#ffffff",
-				secondary: mode === "light" ? "#404040" : "rgba(255, 255, 255, 0.8)",
-			},
-			background: { 
-				default: mode === "light" ? "#f4f6f8" : "#02120a", // Ultra deep forest green
-				paper: mode === "light" ? "rgba(255, 255, 255, 0.75)" : "rgba(8, 33, 20, 0.75)", // Translucent for glassmorphism
-			},
-		},
-		shape: { borderRadius: 4 }, // Reset to standard 4px multiplier to prevent 48px jellybean shapes
-		typography: {
-			fontFamily: '"Inter", "Helvetica Neue", Arial, sans-serif',
-			h3: { fontWeight: 800, letterSpacing: "-0.03em" },
-			h5: { fontWeight: 600 },
-		},
-		transitions: {
-			easing: {
-				// Highly satisfying custom cubic-bezier curves for micro-interactions
-				easeInOut: 'cubic-bezier(0.65, 0, 0.35, 1)',
-				easeOut: 'cubic-bezier(0.16, 1, 0.3, 1)', // Snappy out (spring-like)
-				easeIn: 'cubic-bezier(0.87, 0, 0.13, 1)',
-				sharp: 'cubic-bezier(0.4, 0, 0.6, 1)',
-				bouncy: 'cubic-bezier(0.68, -0.6, 0.32, 1.6)', // Playful over-shoot
-			}
-		},
-		components: {
-			MuiCssBaseline: {
-				styleOverrides: {
-					'*:focus-visible': {
-						outline: mode === 'dark' ? '2px solid #38bdf8 !important' : '2px solid #004d26 !important',
-						outlineOffset: '2px !important',
-					},
-					'button:focus-visible, a:focus-visible, [role="button"]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible': {
-						outline: mode === 'dark' ? '2px solid #38bdf8 !important' : '2px solid #004d26 !important',
-						outlineOffset: '2px !important',
-					}
-				}
-			},
-			MuiButtonBase: {
-				defaultProps: {
-					disableRipple: false,
-				},
-				styleOverrides: {
-					root: {
-						'&.Mui-focusVisible': {
-							outline: mode === 'dark' ? '2px solid #38bdf8 !important' : '2px solid #004d26 !important',
-							outlineOffset: '2px !important',
-						}
-					}
-				}
-			},
-
-			MuiInputBase: {
-				styleOverrides: {
-					input: {
-						'&:-webkit-autofill': {
-							WebkitBoxShadow: mode === 'dark' ? '0 0 0 100px #121212 inset !important' : '0 0 0 100px #ffffff inset !important',
-							WebkitTextFillColor: mode === 'dark' ? '#ffffff !important' : '#000000 !important',
-							caretColor: mode === 'dark' ? '#ffffff' : '#000000',
-							borderRadius: 'inherit'
-						}
-					}
-				}
-			},
-			MuiOutlinedInput: {
-				styleOverrides: {
-					root: {
-						'&:-webkit-autofill': {
-							borderRadius: 'inherit'
-						}
-					}
-				}
-			},
-			MuiPaper: {
-				styleOverrides: {
-					root: {
-						backgroundImage: "none",
-						backdropFilter: "blur(20px)",
-						WebkitBackdropFilter: "blur(20px)",
-						boxShadow: mode === "light" 
-							? "0 8px 32px 0 rgba(0, 102, 51, 0.05)" 
-							: "0 8px 32px 0 rgba(0, 0, 0, 0.4)",
-						border: `1px solid ${mode === "light" ? "rgba(255, 255, 255, 0.4)" : "rgba(255, 255, 255, 0.05)"}`,
-					}
-				}
-			},
-			MuiAppBar: {
-				styleOverrides: {
-					root: {
-						backdropFilter: "blur(20px)",
-						WebkitBackdropFilter: "blur(20px)",
-						backgroundColor: mode === "light" ? "rgba(0, 102, 51, 0.85)" : "rgba(2, 18, 10, 0.85)",
-						backgroundImage: "none",
-					}
-				}
-			},
-			MuiButton: {
-				styleOverrides: {
-					root: {
-						transition: 'all 250ms cubic-bezier(0.16, 1, 0.3, 1)',
-						'&:active': {
-							transform: 'scale(0.95)',
-						}
-					}
-				}
-			},
-			MuiCard: {
-				styleOverrides: {
-					root: {
-						transition: 'transform 300ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1)',
-						'&:hover': {
-							transform: 'translateY(-4px)',
-							boxShadow: mode === "light" 
-								? "0 12px 40px 0 rgba(0, 102, 51, 0.12)" 
-								: "0 12px 40px 0 rgba(0, 0, 0, 0.6)",
-						}
-					}
-				}
-			},
-			MuiDialog: {
-				styleOverrides: {
-					paper: {
-						animation: 'dialogPop 350ms cubic-bezier(0.16, 1, 0.3, 1)',
-					}
-				}
-			},
-			MuiIconButton: {
-				styleOverrides: {
-					root: {
-						transition: 'all 200ms cubic-bezier(0.16, 1, 0.3, 1)',
-						'&:hover': {
-							transform: 'scale(1.1)',
-						},
-						'&:active': {
-							transform: 'scale(0.9)',
-						}
-					}
-				}
-			},
-			MuiChip: {
-				styleOverrides: {
-					root: {
-						transition: 'all 200ms cubic-bezier(0.16, 1, 0.3, 1)',
-						'&:hover': {
-							transform: 'translateY(-2px)',
-							boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-						},
-						'&:active': {
-							transform: 'scale(0.95)',
-						}
-					}
-				}
-			},
-			MuiFab: {
-				styleOverrides: {
-					root: {
-						transition: 'all 300ms cubic-bezier(0.68, -0.6, 0.32, 1.6)',
-						'&:hover': {
-							transform: 'scale(1.1) rotate(5deg)',
-						},
-						'&:active': {
-							transform: 'scale(0.95)',
-						}
-					}
-				}
-			},
-		}
-	}), [mode]);
+	const theme = useMemo(() => createAppTheme(mode), [mode]);
 
 	useEffect(() => {
 		const handleOffline = () => setToastMessage("You are offline. Check your network.");
 		window.addEventListener("offline", handleOffline);
 		
 		const handleBadgeUnlocked = (badge) => {
-			setToastMessage(`🏆 Achievement Unlocked: ${badge.name}!`);
+			setToastMessage(`Achievement unlocked: ${badge.name}`);
 		};
 		socket.on("badgeUnlocked", handleBadgeUnlocked);
 
@@ -519,22 +360,14 @@ function App() {
 		<ColorModeContext.Provider value={colorMode}>
 			<ThemeProvider theme={theme}>
 				<CssBaseline />
-				<GlobalStyles styles={{
-					'@keyframes dialogPop': {
-						'0%': { opacity: 0, transform: 'scale(0.9) translateY(20px)' },
-						'100%': { opacity: 1, transform: 'scale(1) translateY(0)' }
-					},
-					body: {
-						backgroundColor: mode === 'light' ? '#f4f6f8' : '#02120a',
-						minHeight: '100vh',
-					}
-				}} />
+				
 			<ServerWarmup>
 				<BrowserRouter>
 					<FeedbackProvider>
+						<SkipLink />
 						<FeedbackModal />
-						<FeedbackFAB />
-					<Navbar />
+						<RouteAwareFeedbackFAB />
+					<Navbar onBadgesChange={setNavBadges} />
 
 					<Toaster 
 						position="top-center" 
@@ -551,21 +384,31 @@ function App() {
 						}}
 					/>
 
-					<Container 
-						maxWidth="lg" 
-						sx={{ 
-							mt: { xs: 2, sm: 3, md: 4 }, 
-							mb: { xs: 4, sm: 6, md: 8 },
-							px: { xs: 2, sm: 3, md: 4 }
-						}}
-					>
-                        {user && <PendingMatchesPrompt />}
-						<ErrorBoundary>
-							<AnimatedRoutes />
-						</ErrorBoundary>
-						{user && <PushNotificationPrompt />}
-						<PWAInstallPrompt />
-					</Container>
+					<Box sx={{ display: 'flex', flex: 1, alignItems: 'stretch', minWidth: 0 }}>
+						{user && <SideNav badges={navBadges} />}
+						{/* The page's single <main> landmark; pages render inside it. */}
+						<Box
+							component="main"
+							id="main-content"
+							sx={{
+								flex: 1,
+								minWidth: 0,
+								px: { xs: 2, sm: 3 },
+								pt: { xs: 2, md: 3 },
+								pb: { xs: user ? `calc(${layout.bottomNavHeight + 24}px + env(safe-area-inset-bottom))` : 3, md: 6 },
+							}}
+						>
+							<Box sx={{ maxWidth: layout.pageWidth, mx: 'auto', width: '100%' }}>
+								<RouteAwarePendingMatches />
+								<RouteErrorBoundary>
+									<AnimatedRoutes />
+								</RouteErrorBoundary>
+							</Box>
+							{user && <PushNotificationPrompt />}
+							<PWAInstallPrompt />
+							<RouteAwareChatDock />
+						</Box>
+					</Box>
 					</FeedbackProvider>
 				</BrowserRouter>
 			</ServerWarmup>

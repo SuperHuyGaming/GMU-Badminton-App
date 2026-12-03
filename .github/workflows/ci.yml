@@ -23,13 +23,32 @@ jobs:
       working-directory: ./server
       run: npm install
 
+    - name: Lint Backend
+      working-directory: ./server
+      run: npx eslint . --max-warnings 0
+
     - name: Run Backend Tests
       working-directory: ./server
+      run: npm test
+
+    - name: Install API Test Dependencies
+      working-directory: ./test-automation
+      env:
+        # mongodb-memory-server is only for the local two-bot run; skip its MongoDB download in CI.
+        MONGOMS_DISABLE_POSTINSTALL: "1"
+      run: npm ci
+
+    - name: Run API Tests (test-automation)
+      working-directory: ./test-automation
       run: npm test
 
     - name: Install Frontend Dependencies
       working-directory: ./client
       run: npm install
+
+    - name: Lint Frontend
+      working-directory: ./client
+      run: npm run lint
 
     - name: Run Frontend Tests
       working-directory: ./client
@@ -38,3 +57,11 @@ jobs:
     - name: Verify Frontend Build
       working-directory: ./client
       run: npm run build
+
+    - name: Install Playwright Browser
+      working-directory: ./client
+      run: npx playwright install --with-deps chromium
+
+    - name: Run E2E Tests
+      working-directory: ./client
+      run: npm run test:e2e

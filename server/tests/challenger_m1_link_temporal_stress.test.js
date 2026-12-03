@@ -1,3 +1,4 @@
+const MAX_HEAP_DELTA_MB = 30;
 /**
  * Challenger 2 Empirical Stress Test Suite: Milestone 1 (Project Titan)
  * File: server/tests/challenger_m1_link_temporal_stress.test.js
@@ -32,6 +33,7 @@ const express = require("express");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const axios = require("axios");
+const dns = require("dns");
 
 // In-Memory Stateful Redis Mock for deterministic cache eviction testing
 const mockRedisStore = new Map();
@@ -109,6 +111,9 @@ describe("Challenger 2 Empirical Stress Test: Link Crawler & Temporal Horizon", 
             configurable: true
         });
         jest.spyOn(Tournament, "updateMany").mockResolvedValue({ modifiedCount: 0 });
+        jest.spyOn(dns.promises, "lookup").mockResolvedValue([
+            { address: "93.184.216.34", family: 4 }
+        ]);
     });
 
     // =========================================================================
@@ -157,7 +162,7 @@ describe("Challenger 2 Empirical Stress Test: Link Crawler & Temporal Horizon", 
             connErr.code = "ECONNREFUSED";
             jest.spyOn(axios, "head").mockRejectedValueOnce(connErr);
 
-            const res = await verifyLinkHealth("http://localhost:8080/tournament-form");
+            const res = await verifyLinkHealth("https://example-club.org/tournament-form");
             expect(res.linkStatus).toBe("expired");
             expect(res.isAlive).toBe(false);
             expect(res.statusCode).toBe(0);
@@ -746,22 +751,39 @@ describe("Challenger 2 Empirical Stress Test: Link Crawler & Temporal Horizon", 
     // 7. Memory Ceiling & Heap Stability Verification
     // =========================================================================
     describe("7. Memory Ceiling & Heap Stability Verification", () => {
-        test("7.1 100 rapid link healthcheck cycles execute strictly within bounded heap (<200MB)", async () => {
-            // Trigger GC if available
+        test("7.1 100 rapid link healthcheck cycles execute with bounded memory growth and reused HTTP agents", async () => {
+            const headSpy = jest.spyOn(axios, "head").mockImplementation(() =>
+                Promise.resolve({ status: 200, headers: { "x-extra": "ignored" }, data: "x".repeat(1024) })
+            );
+
+            // Warm up JIT / URL / DNS validation paths before sampling baseline heap
+            for (let i = 0; i < 5; i++) {
+                await verifyLinkHealth(`https://tournament-warmup-${i}.org/register`);
+            }
+            headSpy.mockClear();
+
+            // Trigger GC if available so baseline only reflects live heap
             if (typeof global.gc === "function") {
                 global.gc();
             }
 
             const initialHeap = process.memoryUsage().heapUsed;
 
-            jest.spyOn(axios, "head").mockImplementation(() =>
-                Promise.resolve({ status: 200, headers: {}, data: "" })
-            );
-
-            // Execute 100 link health checks
+            // Execute 100 link health checks and verify bounded return shape
+            const observedHttpAgents = new Set();
+            const observedHttpsAgents = new Set();
             for (let i = 0; i < 100; i++) {
-                await verifyLinkHealth(`https://tournament-test-${i}.org/register`);
+                const res = await verifyLinkHealth(`https://tournament-test-${i}.org/register`);
+                expect(res).toEqual({ linkStatus: "valid", isAlive: true, statusCode: 200 });
             }
+
+            for (const [, config] of headSpy.mock.calls) {
+                observedHttpAgents.add(config.httpAgent);
+                observedHttpsAgents.add(config.httpsAgent);
+            }
+
+            // Clear spy call history before measuring retained heap delta of code under test
+            headSpy.mockClear();
 
             if (typeof global.gc === "function") {
                 global.gc();
@@ -769,14 +791,16 @@ describe("Challenger 2 Empirical Stress Test: Link Crawler & Temporal Horizon", 
 
             const finalHeap = process.memoryUsage().heapUsed;
             const heapDeltaMb = (finalHeap - initialHeap) / (1024 * 1024);
-            const totalHeapMb = finalHeap / (1024 * 1024);
 
-            console.log(`[Challenger 2 Memory] Initial: ${(initialHeap / 1024 / 1024).toFixed(2)}MB, Final: ${totalHeapMb.toFixed(2)}MB, Delta: ${heapDeltaMb.toFixed(2)}MB`);
+            console.log(`[Challenger 2 Memory] Initial: ${(initialHeap / 1024 / 1024).toFixed(2)}MB, Final: ${(finalHeap / 1024 / 1024).toFixed(2)}MB, Delta: ${heapDeltaMb.toFixed(2)}MB`);
 
-            // Verify heap bounds: total heap must remain well below 200MB
-            expect(totalHeapMb).toBeLessThan(200);
-            // Verify heap delta is modest (<30MB for 100 operations)
-            expect(heapDeltaMb).toBeLessThan(30);
+            // Structural bounds: shared HTTP/HTTPS agents reused (no per-request Agent leak) and no unbounded store growth
+            expect(observedHttpAgents.size).toBe(1);
+            expect(observedHttpsAgents.size).toBe(1);
+            expect(mockRedisStore.size).toBe(0);
+
+            // Measure heap growth caused by the 100 cycles rather than unrelated worker baseline heap
+            expect(heapDeltaMb).toBeLessThan(MAX_HEAP_DELTA_MB);
         });
     });
 });

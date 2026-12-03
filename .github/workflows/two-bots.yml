@@ -1,0 +1,58 @@
+name: Two-bot browser test
+
+# Runs test-automation/two-bots on a GitHub machine instead of a laptop:
+# in-memory MongoDB + API + Vite + two real browsers (Alice on desktop, Bob on a phone).
+# No secrets and no real database are used.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [ "develop" ]
+
+concurrency:
+  group: two-bots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  two-bots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Install Backend Dependencies
+      working-directory: ./server
+      run: npm install
+
+    - name: Install Frontend Dependencies
+      working-directory: ./client
+      run: npm install
+
+    - name: Install Harness Dependencies
+      working-directory: ./test-automation
+      run: npm ci
+
+    - name: Install Playwright Browser
+      working-directory: ./test-automation
+      run: npx playwright install --with-deps chromium
+
+    - name: Run two-bot browser test
+      working-directory: ./test-automation
+      run: npm run twobots
+
+    - name: Upload results
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: two-bots-results
+        path: |
+          test-automation/two-bots/results.json
+          test-automation/two-bots/shots/
+        if-no-files-found: ignore
+        retention-days: 14

@@ -72,10 +72,47 @@ router.get("/:id", authMiddleware, async (req, res) => {
 		if (req.params.id === 'undefined' || req.params.id === 'null' || !req.params.id.match(/^[0-9a-fA-F]{24}$/)) {
 			return res.status(404).json({ message: "User not found" });
 		}
-		// Exclude password, email, and pushSubscriptions to protect user privacy
-		const user = await User.findById(req.params.id).select("-password -email -pushSubscriptions");
+		// Exclude password, email, pushSubscriptions, and private saved-post lists
+		const user = await User.findById(req.params.id).select("-password -email -pushSubscriptions -bookmarkedPosts -savedPosts");
 		if (!user) return res.status(404).json({ message: "User not found" });
-		res.json(user);
+		const safeUser = typeof user.toObject === "function" ? user.toObject() : { ...user };
+		delete safeUser.bookmarkedPosts;
+		delete safeUser.savedPosts;
+
+		const viewerId = String(req.user?.id || req.user?.userId || "");
+		const targetId = String(safeUser._id || req.params.id);
+		const isOwner = Boolean(viewerId && viewerId === targetId);
+
+		if (!isOwner) {
+			const containsViewer = (arr) =>
+				Array.isArray(arr) && arr.some((entry) => String(entry?._id || entry) === viewerId);
+
+			const isFriend = containsViewer(safeUser.friends);
+			const hasSentRequest = containsViewer(safeUser.friendRequests);
+			const hasReceivedRequest = containsViewer(safeUser.sentFriendRequests);
+
+			safeUser.friendshipStatus = isFriend
+				? "friends"
+				: hasSentRequest
+					? "request_sent"
+					: hasReceivedRequest
+						? "request_received"
+						: "none";
+
+			delete safeUser.friendRequests;
+			delete safeUser.sentFriendRequests;
+			delete safeUser.rsvpedTournaments;
+
+			const visibility = safeUser.friendsListVisibility || "Public";
+			const canViewFriends =
+				visibility === "Public" ||
+				(visibility === "Friends Only" && isFriend);
+			if (!canViewFriends) {
+				delete safeUser.friends;
+			}
+		}
+
+		res.json(safeUser);
 	} catch (err) {
 		res.status(500).json({ message: "Server error fetching profile" });
 	}
@@ -198,6 +235,8 @@ router.put("/", authMiddleware, profileLimiter, async (req, res) => {
 			delete publicUser.password;
 			delete publicUser.pushSubscriptions;
 			delete publicUser.email;
+			delete publicUser.bookmarkedPosts;
+			delete publicUser.savedPosts;
 			io.emit("profileUpdated", publicUser);
 		}
 

@@ -1,10 +1,10 @@
 // client/src/components/PostCard.jsx
 // eslint-disable-next-line no-unused-vars
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { motion, useAnimation } from "framer-motion";
+import { motion, useAnimation, useDragControls, AnimatePresence } from "framer-motion";
 import socket from "../utils/socket";
 import apiFetch from "../utils/api";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import {
 	Typography,
@@ -29,25 +29,33 @@ import {
 	DialogActions,
 	FormControl,
 	Select,
+	useTheme,
+	ListItemIcon,
 } from "@mui/material";
+import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
+import BookmarkBorderIcon from "@mui/icons-material/BookmarkBorder";
+import ShareOutlinedIcon from "@mui/icons-material/ShareOutlined";
+import OutlinedFlagIcon from "@mui/icons-material/OutlinedFlag";
 
-// Badminton Reaction Trio
-const BADMINTON_REACTIONS = [
-	{ emoji: "💥", type: "smash", label: "Smash", tooltip: "Smash (Like/Hype)" },
-	{ emoji: "🧊", type: "ice_drop", label: "Ice Drop", tooltip: "Ice Drop (IDK/Cold)" },
-	{ emoji: "⚡", type: "clutch", label: "Clutch", tooltip: "Clutch (Game-Winner)" },
-];
+// Facebook Reactions & Legacy Compatibility
+import {
+	FACEBOOK_REACTIONS,
+	getReactionMeta,
+	normalizeReactionEmoji,
+} from "../constants/reactions";
 
 const CATEGORY_CONFIG = {
-	general: { label: "General", bg: "rgba(0, 0, 0, 0.05)", color: "text.secondary", border: "rgba(0, 0, 0, 0.12)" },
-	match_result: { label: "Match Result", bg: "rgba(33, 150, 243, 0.12)", color: "#1976d2", border: "rgba(33, 150, 243, 0.3)" },
-	gear_review: { label: "Gear Review", bg: "rgba(156, 39, 176, 0.12)", color: "#7b1fa2", border: "rgba(156, 39, 176, 0.3)" },
-	meetup_rally: { label: "Meetup Rally", bg: "rgba(76, 175, 80, 0.12)", color: "#2e7d32", border: "rgba(76, 175, 80, 0.3)" },
-	training: { label: "Training", bg: "rgba(255, 152, 0, 0.12)", color: "#e65100", border: "rgba(255, 152, 0, 0.3)" },
-	find_partner: { label: "Find Players", bg: "rgba(0, 150, 136, 0.12)", color: "#00796b", border: "rgba(0, 150, 136, 0.3)" },
-	challenge_match: { label: "Match Challenge", bg: "rgba(233, 30, 99, 0.12)", color: "#c2185b", border: "rgba(233, 30, 99, 0.3)" },
-	qa_forum: { label: "Badminton Q&A", bg: "rgba(103, 58, 183, 0.12)", color: "#512da8", border: "rgba(103, 58, 183, 0.3)" },
-	gear_exchange: { label: "Gear & Equipment", bg: "rgba(255, 87, 34, 0.12)", color: "#d84315", border: "rgba(255, 87, 34, 0.3)" },
+	general: { label: "General" },
+	match_result: { label: "Match Result" },
+	gear_review: { label: "Gear Review" },
+	meetup_rally: { label: "Meetup Rally" },
+	training: { label: "Training" },
+	find_partner: { label: "Find Players" },
+	challenge_match: { label: "Match Challenge" },
+	qa_forum: { label: "Badminton Q&A" },
+	gear_exchange: { label: "Gear & Equipment" },
 };
 
 // Separated Sub-Components
@@ -55,24 +63,158 @@ import LikesModal from "./LikesModal";
 import PostCommentsInline from "./PostCommentsInline";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog";
 import MediaLightbox from "./MediaLightbox";
+import ShareModal from "./ShareModal";
+import MemberHoverCard from "./MemberHoverCard";
+import ReactionDock from "./ReactionDock";
+import LinkPreviewCard from "./LinkPreviewCard";
+import { ensureOk, errorMessage } from "./postRequest";
+
+// In-memory cache for fetched comments to ensure instant re-rendering and prevent vanishing on re-renders
+const postCommentsMemoryCache = new Map();
 import {
+	hasPopulatedComments,
+	countCommentsTotal,
+	isSamePost,
+	resolveVisibility,
+	autoTitleFrom,
+	mergePostData,
+} from "./postLiveSync";
+
+// Stable fingerprint of the `post` prop. Parents (e.g. Forum) rebuild the prop
+// object on every render, so syncing on identity would reset live state.
+const postSignature = (p) => {
+	try {
+		return JSON.stringify(p);
+	} catch {
+		return null;
+	}
+};
+import {
+	ThumbUpOutline,
 	ThumbUpFilled,
 	MessageCircleIcon,
 	ShareIcon,
 	MoreVertIcon,
 } from "./Icons";
+import {
+	FacebookReactionIcon,
+} from "./FacebookReactionTokens";
 
-// eslint-disable-next-line no-unused-vars
-export default function PostCard({ post, isBookmarked, onBookmarkToggle, currentUser: propUser, compact = false, isAuthorOnline = false }) {
+// J6 Audience Privacy Indicator Icon
+const renderPrivacyIcon = (visibility) => {
+	switch (visibility) {
+		case "ONLY_ME":
+			return (
+				<Tooltip title="Only Me" arrow placement="top">
+					<Box
+						component="span"
+						role="img"
+						data-testid="post-privacy-icon"
+						aria-label="Privacy: Only Me"
+						sx={{ display: "inline-flex", alignItems: "center", ml: 0.75, color: "text.secondary", verticalAlign: "middle" }}
+					>
+						<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+							<rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+							<path d="M7 11V7a5 5 0 0 1 10 0v4" />
+						</svg>
+					</Box>
+				</Tooltip>
+			);
+		case "FRIENDS_ONLY":
+			return (
+				<Tooltip title="Friends Only" arrow placement="top">
+					<Box
+						component="span"
+						role="img"
+						data-testid="post-privacy-icon"
+						aria-label="Privacy: Friends Only"
+						sx={{ display: "inline-flex", alignItems: "center", ml: 0.75, color: "text.secondary", verticalAlign: "middle" }}
+					>
+						<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+							<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+							<circle cx="9" cy="7" r="4" />
+							<path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+							<path d="M16 3.13a4 4 0 0 1 0 7.75" />
+						</svg>
+					</Box>
+				</Tooltip>
+			);
+		case "PUBLIC":
+		default:
+			return (
+				<Tooltip title="Public" arrow placement="top">
+					<Box
+						component="span"
+						role="img"
+						data-testid="post-privacy-icon"
+						aria-label="Privacy: Public"
+						sx={{ display: "inline-flex", alignItems: "center", ml: 0.75, color: "text.secondary", verticalAlign: "middle" }}
+					>
+						<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+							<circle cx="12" cy="12" r="10" />
+							<line x1="2" y1="12" x2="22" y2="12" />
+							<path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+						</svg>
+					</Box>
+				</Tooltip>
+			);
+	}
+};
+
+export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelete, currentUser: propUser, compact = false, isAuthorOnline = false }) {
 	const navigate = useNavigate();
+	const theme = useTheme();
 	const currentUser = propUser || (typeof window !== "undefined" && localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : null);
 	const currentUserId = currentUser?.id || currentUser?._id;
     const controls = useAnimation();
+    const dragControls = useDragControls();
 	const touchTimer = useRef(null);
+	const hoverTimer = useRef(null);
+	const leaveTimer = useRef(null);
+	const reactionBoxRef = useRef(null);
+	const isReactingRef = useRef(false);
+	const isBookmarkingRef = useRef(false);
+	const reactionVersionRef = useRef(0);
+	const [localBookmarkOverride, setLocalBookmarkOverride] = useState(null);
+	const effectiveIsBookmarked = isBookmarked !== undefined
+		? isBookmarked
+		: (localBookmarkOverride && localBookmarkOverride.postId === post?._id
+			? localBookmarkOverride.value
+			: Boolean(post?.isBookmarked));
 
 	const [isCommentModalOpen, setIsCommentModalOpen] = useState(false);
+	const [isCommentsLoading, setIsCommentsLoading] = useState(false);
+	const [commentsError, setCommentsError] = useState(null);
+	const [commentsRetryCount, setCommentsRetryCount] = useState(0);
+
+	const handleRetryComments = () => {
+		setCommentsError(null);
+		setCommentsRetryCount((prev) => prev + 1);
+	};
+
+	const handleToggleComments = () => {
+		setIsCommentModalOpen((prev) => {
+			const next = !prev;
+			if (next && import.meta.env.MODE !== "test") {
+				const cached = postCommentsMemoryCache.get(localPost?._id);
+				if (!hasPopulatedComments(localPost?.comments) && !hasPopulatedComments(cached)) {
+					setIsCommentsLoading(true);
+				}
+			}
+			return next;
+		});
+	};
 	const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+	const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 	const [localPost, setLocalPost] = useState(post);
+	const isAuthor = Boolean(localPost?.authorId && currentUserId && String(localPost.authorId) === String(currentUserId));
+	// Scheduled challenge matches appear as "Upcoming" in the participants' Dashboard match list
+	const canViewScheduledMatch = Boolean(
+		localPost?.challengeMatch?.linkedMatchId && currentUserId && (
+			isAuthor ||
+			(localPost.challengeMatch.acceptedBy || []).some(a => String(a.userId) === String(currentUserId))
+		)
+	);
 
 	const [isReportDialogOpen, setIsReportDialogOpen] = useState(false);
 	const [reportReason, setReportReason] = useState("spam_advertising");
@@ -91,17 +233,13 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 					details: reportDetails,
 				}),
 			});
-			const data = await res?.json().catch(() => ({}));
-			if (res && res.ok) {
-				toast.success("Report submitted. Thank you for keeping the community safe.");
-				setHasReportedPost(true);
-				setIsReportDialogOpen(false);
-				setReportDetails("");
-			} else {
-				toast.error(data?.message || "Failed to submit report.");
-			}
-		} catch {
-			toast.error("Network error submitting report.");
+			await ensureOk(res, "Failed to submit report.");
+			toast.success("Report submitted. Thank you for keeping the community safe.");
+			setHasReportedPost(true);
+			setIsReportDialogOpen(false);
+			setReportDetails("");
+		} catch (err) {
+			toast.error(errorMessage(err, "Failed to submit report."));
 		} finally {
 			setIsSubmittingReport(false);
 		}
@@ -113,8 +251,8 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 		list: [],
 		reactions: [],
 		initialTab: "all",
+		target: null,
 	});
-	const [isLiking, setIsLiking] = useState(false);
 	const [isRsvping, setIsRsvping] = useState(false);
 	const [isAcceptingChallenge, setIsAcceptingChallenge] = useState(false);
 
@@ -130,19 +268,21 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 		const prevMatchmaking = localPost.playerMatchmaking;
 		const rsvpList = Array.isArray(prevMatchmaking?.rsvpList) ? [...prevMatchmaking.rsvpList] : [];
 		const idx = rsvpList.findIndex(r => String(r.userId) === String(currentUserId));
+		const slots = prevMatchmaking?.slotsNeeded || 1;
 		
 		if (idx > -1) {
 			rsvpList.splice(idx, 1);
 		} else {
+			const confirmedCount = rsvpList.filter(r => r.status === "confirmed").length;
+			const status = confirmedCount < slots ? "confirmed" : "waitlist";
 			rsvpList.push({
 				userId: String(currentUserId),
 				userName: currentUser.name || "Player",
 				avatarUrl: currentUser.avatarUrl || currentUser.profilePic || "",
-				status: "confirmed"
+				status
 			});
 		}
 
-		const slots = prevMatchmaking?.slotsNeeded || 1;
 		const isFilled = rsvpList.filter(r => r.status === "confirmed").length >= slots;
 		const optimisticMatchmaking = {
 			...prevMatchmaking,
@@ -154,17 +294,14 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 
 		try {
 			const res = await apiFetch(`/api/forum/${localPost._id}/rsvp`, { method: "POST" });
-			if (res && res.ok) {
-				const data = await res.json();
-				setLocalPost(prev => ({ ...prev, playerMatchmaking: data.playerMatchmaking }));
-				toast.success(idx > -1 ? "Left the rally." : "You're in! RSVP confirmed.");
-			} else {
-				setLocalPost(prev => ({ ...prev, playerMatchmaking: prevMatchmaking }));
-				toast.error("Failed to update RSVP.");
-			}
-		} catch {
+			await ensureOk(res, "Failed to update RSVP.");
+			const data = await res.json();
+			setLocalPost(prev => ({ ...prev, playerMatchmaking: data.playerMatchmaking, rsvp: data.rsvp }));
+			const isNowWaitlisted = data.playerMatchmaking?.rsvpList?.some(r => String(r.userId) === String(currentUserId) && r.status === 'waitlist');
+			toast.success(idx > -1 ? "Left the rally." : (isNowWaitlisted ? "Added to waitlist." : "You're in! RSVP confirmed."));
+		} catch (err) {
 			setLocalPost(prev => ({ ...prev, playerMatchmaking: prevMatchmaking }));
-			toast.error("Network error updating RSVP.");
+			toast.error(errorMessage(err, "Failed to update RSVP."));
 		} finally {
 			setIsRsvping(false);
 		}
@@ -181,16 +318,12 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 
 		try {
 			const res = await apiFetch(`/api/forum/${localPost._id}/accept-challenge`, { method: "PUT" });
-			if (res && res.ok) {
-				const data = await res.json();
-				setLocalPost(prev => ({ ...prev, challengeMatch: data.challengeMatch }));
-				toast.success("Match challenge accepted! Prepare for the court.");
-			} else {
-				const errData = await res?.json().catch(() => ({}));
-				toast.error(errData?.message || "Failed to accept challenge.");
-			}
-		} catch {
-			toast.error("Error accepting challenge.");
+			await ensureOk(res, "Failed to accept challenge.");
+			const data = await res.json();
+			setLocalPost(prev => ({ ...prev, challengeMatch: data.challengeMatch }));
+			toast.success("Match challenge accepted! Prepare for the court.");
+		} catch (err) {
+			toast.error(errorMessage(err, "Failed to accept challenge."));
 		} finally {
 			setIsAcceptingChallenge(false);
 		}
@@ -200,54 +333,178 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 	const [isEditing, setIsEditing] = useState(false);
 	const [editTitle, setEditTitle] = useState(post.title);
 	const [editContent, setEditContent] = useState(post.content);
+	const [editVisibility, setEditVisibility] = useState(resolveVisibility(post));
+	// The body as it was when the editor opened (used to refresh a stale auto-title).
+	const [editOriginalContent, setEditOriginalContent] = useState(post.content || "");
+
+	// Edit fields are filled only when the editor opens, so live updates to the
+	// post (reactions, comments, RSVPs) never overwrite what the author is typing.
+	const openEditor = () => {
+		setEditTitle(localPost.title || "");
+		setEditContent(localPost.content || "");
+		setEditOriginalContent(localPost.content || "");
+		setEditVisibility(resolveVisibility(localPost));
+		setIsEditing(true);
+	};
 
 	// Toggles the imported dialog component
 	const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
-	const urlParams = new URLSearchParams(window.location.search);
-	const highlightId = urlParams.get("highlight");
+	const location = useLocation();
+	const urlParams = useMemo(() => {
+		const searchStr = location?.search || (typeof window !== "undefined" ? window.location.search : "");
+		return new URLSearchParams(searchStr);
+	}, [location?.search]);
+	const hash = location?.hash || (typeof window !== "undefined" ? window.location.hash : "") || "";
+	const hashCommentId = hash.startsWith("#comment-") ? hash.replace("#comment-", "") : null;
+	const highlightId = urlParams.get("highlight") || urlParams.get("commentId") || hashCommentId;
 	const { postId: routePostId } = useParams();
 	const urlPostId = urlParams.get("postId") || routePostId;
+	const highlightHandledRef = useRef(null);
 
+	// Re-sync from the prop only when its content really changes (not on every
+	// parent render), and merge so a stale or partial prop never wipes newer live data.
+	const incomingSignature = postSignature(post);
 	useEffect(() => {
 		// eslint-disable-next-line react-hooks/set-state-in-effect
-		setLocalPost(post);
+		setLocalPost((prev) => {
+			const prevReal = hasPopulatedComments(prev?.comments);
+			const incomingReal = hasPopulatedComments(post?.comments);
+			const cached = postCommentsMemoryCache.get(post?._id);
+			const cachedReal = hasPopulatedComments(cached);
+			const samePost = Boolean(prev && String(prev._id) === String(post?._id));
+
+			let comments = post.comments;
+			if (incomingReal) {
+				comments = post.comments;
+				postCommentsMemoryCache.set(post._id, post.comments);
+			} else if (post.commentCount === 0 && Array.isArray(post.comments) && post.comments.length === 0) {
+				comments = [];
+				postCommentsMemoryCache.set(post._id, []);
+			} else if (prevReal && samePost) {
+				comments = prev.comments;
+			} else if (cachedReal && post.commentCount !== 0) {
+				comments = cached;
+			}
+
+			if (!samePost) return { ...post, comments };
+			return { ...mergePostData(prev, post), comments: comments ?? prev.comments };
+		});
+		// `post` is read through its signature so a new-but-identical object is ignored.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [incomingSignature ?? post]);
+
+	// When a different post is shown in this card while the editor is closed,
+	// start the edit fields from that post.
+	useEffect(() => {
+		if (isEditing) return;
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setEditTitle(post.title);
 		setEditContent(post.content);
-	}, [post]);
+		setEditVisibility(resolveVisibility(post));
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [post?._id]);
 
 	// INSTANT COMMENT INJECTION & REAL-TIME SYNC
 	useEffect(() => {
+		const local = { _id: localPost._id, referenceId: localPost.referenceId, postId: localPost.postId };
+
 		const handlePostUpdated = (updatedPost) => {
-			if (updatedPost._id === localPost._id) {
-				setLocalPost(prev => ({
-					...prev,
-					comments: updatedPost.comments,
-					likedBy: updatedPost.likedBy,
-					likedByDetails: updatedPost.likedByDetails,
-					recentLikerAvatars: updatedPost.recentLikerAvatars,
-					title: updatedPost.title,
-					content: updatedPost.content,
-					isEdited: updatedPost.isEdited,
-					reactions: updatedPost.reactions || prev.reactions,
-					category: updatedPost.category || prev.category,
-					matchDetails: updatedPost.matchDetails || prev.matchDetails,
-					playerMatchmaking: updatedPost.playerMatchmaking || prev.playerMatchmaking,
-					challengeMatch: updatedPost.challengeMatch || prev.challengeMatch,
-					qaDetails: updatedPost.qaDetails || prev.qaDetails,
-					gearDetails: updatedPost.gearDetails || prev.gearDetails,
-				}));
+			if (!updatedPost || !isSamePost(updatedPost, local)) return;
+			if (Array.isArray(updatedPost.reactions)) {
+				reactionVersionRef.current += 1;
+			}
+			setLocalPost(prev => mergePostData(prev, updatedPost));
+			if (
+				Array.isArray(updatedPost.comments) &&
+				(updatedPost.comments.length === 0 || hasPopulatedComments(updatedPost.comments))
+			) {
+				postCommentsMemoryCache.set(localPost._id, updatedPost.comments);
 			}
 		};
 
+		const handleReactionUpdated = (payload) => {
+			if (!payload || !isSamePost({ postId: payload.postId }, local)) return;
+			// Only a real list replaces the reactions; a partial payload keeps the current count.
+			if (!Array.isArray(payload.reactions)) return;
+			reactionVersionRef.current += 1;
+			setLocalPost(prev => ({ ...prev, reactions: payload.reactions }));
+		};
+
+		const handleCommentReactionUpdated = (payload) => {
+			if (!payload || !isSamePost({ postId: payload.postId }, local)) return;
+			if (!payload.commentId || !Array.isArray(payload.reactions)) return;
+			setLocalPost((prev) => {
+				if (!Array.isArray(prev.comments)) return prev;
+				const nextComments = prev.comments.map((c) =>
+					c && String(c._id) === String(payload.commentId)
+						? { ...c, reactions: payload.reactions }
+						: c
+				);
+				if (hasPopulatedComments(nextComments)) {
+					postCommentsMemoryCache.set(localPost._id, nextComments);
+				}
+				return { ...prev, comments: nextComments };
+			});
+		};
+
+		const handleRallyRsvpUpdated = (payload) => {
+			if (!payload || !isSamePost({ postId: payload.postId }, local)) return;
+			setLocalPost(prev => {
+				const prevMatchmaking = prev.playerMatchmaking || {};
+				const nextMatchmaking = { ...prevMatchmaking };
+				if (Array.isArray(payload.rsvpList)) nextMatchmaking.rsvpList = payload.rsvpList;
+				if (typeof payload.isFilled === "boolean") nextMatchmaking.isFilled = payload.isFilled;
+				if (payload.slotsNeeded != null) nextMatchmaking.slotsNeeded = payload.slotsNeeded;
+				return {
+					...prev,
+					playerMatchmaking: nextMatchmaking,
+					...(payload.rsvp ? { rsvp: payload.rsvp } : {}),
+				};
+			});
+		};
+
+		const handlePostDeleted = (rawId) => {
+			const deletedId = rawId && typeof rawId === "object" ? (rawId.postId || rawId._id) : rawId;
+			if (!deletedId) return;
+			const delStr = String(deletedId);
+			setLocalPost((prev) => {
+				const origId = prev?.originalPost?._id || prev?.originalPostId;
+				if (!origId || String(origId) !== delStr) return prev;
+				return { ...prev, originalPost: null, originalPostUnavailable: true };
+			});
+		};
+
 		socket.on("postUpdated", handlePostUpdated);
+		socket.on("reactionUpdated", handleReactionUpdated);
+		socket.on("commentReactionUpdated", handleCommentReactionUpdated);
+		socket.on("rallyRsvpUpdated", handleRallyRsvpUpdated);
+		socket.on("postDeleted", handlePostDeleted);
 		return () => {
 			socket.off("postUpdated", handlePostUpdated);
+			socket.off("reactionUpdated", handleReactionUpdated);
+			socket.off("commentReactionUpdated", handleCommentReactionUpdated);
+			socket.off("rallyRsvpUpdated", handleRallyRsvpUpdated);
+			socket.off("postDeleted", handlePostDeleted);
 		};
-	}, [localPost._id]);
+	}, [localPost._id, localPost.referenceId, localPost.postId]);
 
 	useEffect(() => {
-		if (urlPostId === localPost._id) {
+		const isTargetPost = urlPostId === localPost._id;
+		const containsComment =
+			highlightId &&
+			localPost?.comments?.some(
+				(c) =>
+					String(c?._id || c?.id) === String(highlightId) ||
+					(Array.isArray(c?.replies) && c.replies.some((r) => String(r?._id || r?.id) === String(highlightId))),
+			);
+		if (isTargetPost || containsComment) {
+			const actionKey = `${localPost._id}_${urlPostId || ''}_${highlightId || ''}`;
+			if (highlightHandledRef.current === actionKey) {
+				return;
+			}
+			highlightHandledRef.current = actionKey;
+
 			// eslint-disable-next-line react-hooks/set-state-in-effect
 			if (highlightId) setIsCommentModalOpen(true);
 			setTimeout(() => {
@@ -256,102 +513,197 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 					?.scrollIntoView({ behavior: "smooth", block: "center" });
 			}, 300);
 		}
-	}, [urlPostId, highlightId, localPost._id]);
+	}, [urlPostId, highlightId, localPost._id, localPost.comments]);
 
 	useEffect(() => {
-		if (isCommentModalOpen && import.meta.env.MODE !== 'test') {
-			apiFetch("/api/forum/" + localPost._id + "/comments")
-			.then(res => res.json())
-			.then(data => {
-				if (data.comments) {
-					setLocalPost(prev => ({ ...prev, comments: data.comments }));
-				}
-			})
-			.catch(err => console.error("Error fetching comments:", err));
+		if (!isCommentModalOpen || import.meta.env.MODE === 'test') {
+			return;
 		}
-	}, [isCommentModalOpen, localPost._id]);
+
+		let isCancelled = false;
+		const targetPostId = localPost._id;
+		const cached = postCommentsMemoryCache.get(targetPostId);
+		const hasCachedComments = hasPopulatedComments(cached);
+
+		if (hasCachedComments) {
+			// Instant 0ms cache seed for rapid rendering without disappearance
+			// eslint-disable-next-line react-hooks/set-state-in-effect
+			setLocalPost(prev => (hasPopulatedComments(prev?.comments) ? prev : { ...prev, comments: cached }));
+		}
+
+		setIsCommentsLoading(true);
+		setCommentsError(null);
+
+		apiFetch("/api/forum/" + targetPostId + "/comments")
+			.then(async (res) => {
+				if (isCancelled) return;
+				if (!res || !res.ok) {
+					throw new Error("Couldn't load comments. Please try again.");
+				}
+				const data = await res.json();
+				if (isCancelled) return;
+				const commentsList = Array.isArray(data?.comments) ? data.comments : [];
+				postCommentsMemoryCache.set(targetPostId, commentsList);
+				setLocalPost(prev => ({ ...prev, comments: commentsList, commentCount: countCommentsTotal(commentsList) }));
+				setIsCommentsLoading(false);
+				setCommentsError(null);
+			})
+			.catch((err) => {
+				if (isCancelled) return;
+				setIsCommentsLoading(false);
+				// If comments are already displayed (including from postCommentsMemoryCache) and a refresh fails, keep showing them with no error.
+				const currentCached = postCommentsMemoryCache.get(targetPostId);
+				const hasExisting = hasPopulatedComments(localPost?.comments) || hasPopulatedComments(currentCached);
+				if (!hasExisting) {
+					setCommentsError(err?.message || "Couldn't load comments. Please try again.");
+				}
+			});
+
+		return () => {
+			isCancelled = true;
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [isCommentModalOpen, localPost._id, commentsRetryCount]);
 	const totalCommentsCount =
-		localPost.comments?.reduce(
-			(acc, c) => acc + 1 + (c.replies?.length || 0),
-			0,
-		) || 0;
-	const hasLiked = localPost.likedBy?.includes(currentUserId);
-	const currentUserReaction = (localPost.reactions || []).find(
+		hasPopulatedComments(localPost.comments)
+			? localPost.comments.reduce(
+					(acc, c) => acc + (c && (c._id || c.text || c.content) ? 1 + (c.replies?.length || 0) : 0),
+					0,
+				)
+			: (typeof localPost.commentCount === 'number'
+				? localPost.commentCount
+				: (Array.isArray(localPost.comments) ? localPost.comments.length : 0));
+	const effectiveReactions = useMemo(() => {
+		const base = Array.isArray(localPost.reactions) ? [...localPost.reactions] : [];
+		const seen = new Set(
+			base.map((r) => (r && (r.userId || r._id || r.id) ? String(r.userId || r._id || r.id) : "")).filter(Boolean)
+		);
+		const likedDetailsMap = new Map();
+		(Array.isArray(localPost.likedByDetails) ? localPost.likedByDetails : []).forEach((u) => {
+			if (u && (u.id || u._id)) likedDetailsMap.set(String(u.id || u._id), u);
+		});
+		(Array.isArray(localPost.likedBy) ? localPost.likedBy : []).forEach((rawId) => {
+			const id = rawId ? String(rawId) : "";
+			if (!id || seen.has(id)) return;
+			seen.add(id);
+			const detail = likedDetailsMap.get(id);
+			base.push({
+				userId: id,
+				userName: detail?.name || "Player",
+				profilePic: detail?.profilePic || "",
+				emoji: "👍",
+				reactionType: "like",
+			});
+		});
+		return base;
+	}, [localPost.reactions, localPost.likedBy, localPost.likedByDetails]);
+
+	const currentUserReaction = effectiveReactions.find(
 		(r) => r && String(r.userId) === String(currentUserId)
 	)?.emoji;
 
-	const totalReactionsCount = (localPost.reactions?.length || 0) + (localPost.likedBy?.length || 0);
+	const totalReactionsCount = effectiveReactions.length;
 	const distinctReactionEmojis = useMemo(() => {
 		const emojis = [];
 		const seen = new Set();
-		(localPost.reactions || []).forEach((r) => {
-			const emoji = typeof r === 'string' ? r : r?.emoji;
+		effectiveReactions.forEach((r) => {
+			const rawEmoji = typeof r === 'string' ? r : r?.emoji;
+			const emoji = normalizeReactionEmoji(rawEmoji);
 			if (emoji && !seen.has(emoji)) {
 				seen.add(emoji);
 				emojis.push(emoji);
 			}
 		});
-		if (localPost.likedBy?.length > 0 && !seen.has('👍')) {
-			emojis.push('👍');
-		}
 		return emojis;
-	}, [localPost.reactions, localPost.likedBy]);
+	}, [effectiveReactions]);
 
 	const [showHeart, setShowHeart] = useState(false);
 	const [showReactions, setShowReactions] = useState(false);
 
+	const handleReactionBoxMouseEnter = () => {
+		if (leaveTimer.current) {
+			clearTimeout(leaveTimer.current);
+			leaveTimer.current = null;
+		}
+		hoverTimer.current = setTimeout(() => {
+			setShowReactions(true);
+		}, 320);
+	};
+
+	const handleReactionBoxMouseLeave = () => {
+		if (hoverTimer.current) {
+			clearTimeout(hoverTimer.current);
+			hoverTimer.current = null;
+		}
+		leaveTimer.current = setTimeout(() => {
+			setShowReactions(false);
+		}, 250);
+	};
+
+	useEffect(() => {
+		if (!showReactions) return undefined;
+		const handleOutsidePointerDown = (event) => {
+			if (reactionBoxRef.current && !reactionBoxRef.current.contains(event.target)) {
+				setShowReactions(false);
+			}
+		};
+		const handleKeyDown = (event) => {
+			if (event.key === "Escape") {
+				setShowReactions(false);
+			}
+		};
+		document.addEventListener("pointerdown", handleOutsidePointerDown);
+		document.addEventListener("keydown", handleKeyDown);
+		return () => {
+			document.removeEventListener("pointerdown", handleOutsidePointerDown);
+			document.removeEventListener("keydown", handleKeyDown);
+		};
+	}, [showReactions]);
+
+	useEffect(() => {
+		return () => {
+			if (hoverTimer.current) clearTimeout(hoverTimer.current);
+			if (leaveTimer.current) clearTimeout(leaveTimer.current);
+			if (touchTimer.current) clearTimeout(touchTimer.current);
+		};
+	}, []);
+
 	const handleDoubleTap = (e) => {
 		e.preventDefault();
 		if (!currentUserReaction) {
-			handleReaction('💥');
+			handleReaction('❤️');
 		}
 		setShowHeart(true);
 		setTimeout(() => setShowHeart(false), 1000);
 	};
 
-	const openLikes = (e, title, list = [], reactions = [], initialTab = "all") => {
+	const openLikes = (e, title, list = [], reactions = [], initialTab = "all", target = null) => {
 		e?.stopPropagation();
 		if ((list && list.length > 0) || (reactions && reactions.length > 0)) {
-			setLikesModal({ open: true, title, list: list || [], reactions: reactions || [], initialTab });
-		}
-	};
-
-	const handleLike = async () => {
-		const targetPostId = localPost._id || localPost.referenceId;
-		if (!currentUser) return alert("You must be logged in to like posts!");
-		if (isLiking) return;
-
-		setIsLiking(true);
-		try {
-			const res = await apiFetch(`/api/forum/${targetPostId}/like`, {
-				method: "PUT",
-				body: JSON.stringify({
-					userId: currentUserId,
-					userName: currentUser.name,
-				}),
-			});
-			if (res && res.ok) {
-				const updated = await res.json();
-				setLocalPost(prev => ({ ...prev, ...updated, _id: prev._id }));
-			}
-		} catch (err) {
-			console.error(err);
-		} finally {
-			setIsLiking(false);
+			setLikesModal({ open: true, title, list: list || [], reactions: reactions || [], initialTab, target });
 		}
 	};
 
 	const handleReaction = async (emoji) => {
 		const targetPostId = localPost._id || localPost.referenceId;
-		if (!currentUser) return alert("You must be logged in to react to posts!");
+		if (!currentUser) {
+			toast.error("Log in to react to posts.");
+			return;
+		}
+		if (isReactingRef.current) return;
+		isReactingRef.current = true;
 		setShowReactions(false);
 
+		const reqVersion = ++reactionVersionRef.current;
+
 		// Optimistic reaction update
-		const prevReactions = localPost.reactions || [];
+		const prevReactions = effectiveReactions;
 		const existingIndex = prevReactions.findIndex(
-			(r) => r && String(r.userId) === String(currentUserId)
+			(r) => r && String(r.userId || r._id || r.id) === String(currentUserId)
 		);
+		const myPrevEntry = existingIndex > -1 ? prevReactions[existingIndex] : null;
 		let updatedReactions = [...prevReactions];
+		const reactionMeta = getReactionMeta(emoji);
 		if (existingIndex > -1) {
 			if (prevReactions[existingIndex].emoji === emoji) {
 				// Same emoji -> toggle off
@@ -361,7 +713,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 				updatedReactions[existingIndex] = {
 					...updatedReactions[existingIndex],
 					emoji,
-					reactionType: BADMINTON_REACTIONS.find((b) => b.emoji === emoji)?.type || "custom",
+					reactionType: reactionMeta?.type || "custom",
 				};
 			}
 		} else {
@@ -370,28 +722,49 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 				userId: currentUserId,
 				userName: currentUser?.name || "Player",
 				emoji,
-				reactionType: BADMINTON_REACTIONS.find((b) => b.emoji === emoji)?.type || "custom",
+				reactionType: reactionMeta?.type || "custom",
 				createdAt: new Date(),
 			});
 		}
-		setLocalPost((prev) => ({ ...prev, reactions: updatedReactions }));
+		setLocalPost((prev) => ({
+			...prev,
+			reactions: updatedReactions,
+			likedBy: Array.isArray(prev.likedBy)
+				? prev.likedBy.filter((id) => String(id) !== String(currentUserId))
+				: prev.likedBy,
+		}));
 
 		try {
 			const res = await apiFetch(`/api/forum/${targetPostId}/react`, {
-				method: "PUT",
+				method: "POST",
 				body: JSON.stringify({ emoji }),
 			});
-			if (res && res.ok) {
-				const updated = await res.json();
-				if (updated && (updated._id || updated.referenceId)) {
-					setLocalPost(prev => ({ ...prev, ...updated, _id: prev._id, reactions: updated.reactions || prev.reactions }));
-				}
-			} else {
-				setLocalPost((prev) => ({ ...prev, reactions: prevReactions }));
+			await ensureOk(res, "Couldn't save your reaction. Please try again.");
+			const updated = await res.json();
+			if (updated && reactionVersionRef.current === reqVersion) {
+				const reactionsList = updated.reactions || updated.post?.reactions;
+				const incomingPost = updated.post || (updated._id ? updated : null);
+				setLocalPost((prev) => {
+					const merged = incomingPost ? mergePostData(prev, incomingPost) : { ...prev };
+					return {
+						...merged,
+						_id: prev._id,
+						reactions: Array.isArray(reactionsList) ? reactionsList : merged.reactions,
+					};
+				});
 			}
 		} catch (err) {
-			console.error("Error submitting reaction:", err);
-			setLocalPost((prev) => ({ ...prev, reactions: prevReactions }));
+			setLocalPost((prev) => {
+				const currentList = Array.isArray(prev.reactions) ? prev.reactions : [];
+				const withoutMe = currentList.filter(
+					(r) => !(r && String(r.userId || r._id || r.id) === String(currentUserId))
+				);
+				if (myPrevEntry) withoutMe.push(myPrevEntry);
+				return { ...prev, reactions: withoutMe };
+			});
+			toast.error(errorMessage(err, "Couldn't save your reaction. Please try again."));
+		} finally {
+			isReactingRef.current = false;
 		}
 	};
 
@@ -401,91 +774,117 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 			const res = await apiFetch(`/api/forum/${localPost._id}/pin`, {
 				method: "PUT",
 			});
-			if (res && res.ok) {
-				const data = await res.json();
-				setLocalPost((prev) => ({ ...prev, isPinned: data.isPinned }));
-				toast.success(data.message || "Post pin status updated!");
-			}
+			await ensureOk(res, "Couldn't update the pin. Please try again.");
+			const data = await res.json();
+			setLocalPost((prev) => ({ ...prev, isPinned: data.isPinned }));
+			toast.success(data.message || "Post pin status updated!");
 		} catch (err) {
-			console.error("Error toggling pin status:", err);
+			toast.error(errorMessage(err, "Couldn't update the pin. Please try again."));
 		}
 	};
 
-	const handleShare = async (e) => {
+	const handleShare = (e) => {
 		e?.stopPropagation();
-		const shareUrl = `${window.location.origin}/community#post-${localPost._id}`;
-		if (navigator.share && (typeof navigator.canShare !== "function" || navigator.canShare({ url: shareUrl }))) {
-			try {
-				await navigator.share({
-					title: localPost.title || "Mason Badminton Connect",
-					text: `Check out "${localPost.title}" by ${localPost.authorName || 'a club member'} on GMU Badminton Connect!`,
-					url: shareUrl,
-				});
-				toast.success("Shared successfully! 🏸");
-				return;
-			} catch (err) {
-				if (err.name === "AbortError") return;
-			}
-		}
-		if (navigator.clipboard) {
-			await navigator.clipboard.writeText(shareUrl);
-			toast.success("Post link copied to clipboard! 📋");
-		} else {
-			toast(shareUrl);
-		}
+		// Open the share sheet only; it offers "Copy Direct Link" (/post/:id).
+		setIsShareModalOpen(true);
 	};
+
+	// Same rule as creating a post: the title is optional, but the post needs a
+	// title or a body. The server requires both, so fill in the missing one the
+	// same way the composer does (title from the body's first line, body from the title).
+	const trimmedEditTitle = (editTitle || "").trim();
+	const trimmedEditContent = (editContent || "").trim();
+	const canSaveEdit = Boolean(trimmedEditTitle || trimmedEditContent);
+	const [isSavingEdit, setIsSavingEdit] = useState(false);
 
 	const handleSaveEdit = async () => {
-		if (!editTitle.trim() || !editContent.trim()) return;
+		if (!canSaveEdit || isSavingEdit) return;
+		// A title that was auto-copied from the old body's first line would go stale
+		// once the body changes, so derive it again from the new body.
+		const oldAutoTitle = autoTitleFrom(editOriginalContent);
+		const titleIsStaleAutoTitle = Boolean(
+			trimmedEditTitle &&
+			oldAutoTitle &&
+			trimmedEditTitle === oldAutoTitle &&
+			trimmedEditContent &&
+			trimmedEditContent !== (editOriginalContent || "").trim()
+		);
+		const titleToSave = (titleIsStaleAutoTitle ? "" : trimmedEditTitle)
+			|| (autoTitleFrom(trimmedEditContent) || "Community Post");
+		const contentToSave = trimmedEditContent || titleToSave;
+		setIsSavingEdit(true);
 		try {
 			const res = await apiFetch(`/api/forum/${localPost._id}`, {
 				method: "PUT",
 				body: JSON.stringify({
 					userId: currentUserId,
-					title: editTitle,
-					content: editContent,
+					title: titleToSave,
+					content: contentToSave,
+					visibility: editVisibility,
 				}),
 			});
+			await ensureOk(res, "Failed to update post.");
 			const data = await res.json();
 
-			if (!res.ok) return alert(data.message || "Failed to update.");
-			if (data.message === "Post submitted for review.")
-				alert(
-					"Your edit has been sent for admin review due to our spam filters.",
-				);
-			else setLocalPost(data);
+			if (data.message === "Post submitted for review.") {
+				toast("Your edit has been sent for admin review due to our spam filters.", { icon: "ℹ️" });
+			} else {
+				setLocalPost(prev => ({ ...mergePostData(prev, data), visibility: data?.visibility ? resolveVisibility(data) : editVisibility }));
+				toast.success("Post updated");
+			}
 
 			setIsEditing(false);
 		} catch (err) {
-			console.error(err);
+			toast.error(errorMessage(err, "Failed to update post."));
+		} finally {
+			setIsSavingEdit(false);
 		}
 	};
 
+	const isDeletingRef = useRef(false);
 	const confirmDeletePost = async () => {
+		if (isDeletingRef.current) return;
+		isDeletingRef.current = true;
 		try {
-			await apiFetch(`/api/forum/${localPost._id}`, {
+			const res = await apiFetch(`/api/forum/${localPost._id}`, {
 				method: "DELETE",
 				body: JSON.stringify({ userId: currentUserId }),
 			});
+			await ensureOk(res, "Failed to delete post.");
+			setDeleteConfirmOpen(false);
 			setIsCommentModalOpen(false);
+			toast.success("Post deleted");
+			// Only tell the feed after the server confirmed the delete.
+			onDelete?.(localPost._id);
 		} catch (err) {
-			console.error(err);
+			setDeleteConfirmOpen(false);
+			toast.error(errorMessage(err, "Failed to delete post."));
+		} finally {
+			isDeletingRef.current = false;
 		}
 	};
 
-	// eslint-disable-next-line no-unused-vars
 	const toggleBookmark = async () => {
+		if (!currentUserId) {
+			toast.error("Log in to save posts.");
+			return;
+		}
+		if (isBookmarkingRef.current) return;
+		isBookmarkingRef.current = true;
 		try {
 			const res = await apiFetch(`/api/forum/${localPost._id}/bookmark`, {
 				method: "PUT",
-				body: JSON.stringify({ userId: currentUserId }),
 			});
-			if (res && res.ok) {
-				const data = await res.json();
-				if (onBookmarkToggle) onBookmarkToggle(data.isBookmarked);
-			}
+			await ensureOk(res, "Couldn't update saved posts. Please try again.");
+			const data = await res.json();
+			const nextSaved = Boolean(data.isBookmarked);
+			setLocalBookmarkOverride({ postId: localPost._id, value: nextSaved });
+			if (onBookmarkToggle) onBookmarkToggle(nextSaved);
+			toast.success(nextSaved ? "Post saved. Find it under Saved Posts." : "Removed from Saved Posts.");
 		} catch (err) {
-			console.error(err);
+			toast.error(errorMessage(err, "Couldn't update saved posts. Please try again."));
+		} finally {
+			isBookmarkingRef.current = false;
 		}
 	};
 
@@ -511,10 +910,11 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 		minHeight: 44,
 		flex: 1,
 		minWidth: 0,
-		borderRadius: 2,
-		transition: "all 0.1s ease",
-		"&:hover": { backgroundColor: "rgba(0,0,0,0.04)" },
-		"&:active": { transform: "scale(0.95)" },
+		borderRadius: 1,
+		whiteSpace: "nowrap",
+		px: 1,
+		"& .MuiButton-startIcon": { mr: { xs: 0.5, sm: 1 } },
+		"&:hover": { bgcolor: "action.hover" },
 	};
 	const images = localPost.imageUrls?.length > 0
 		? localPost.imageUrls
@@ -523,14 +923,35 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 			: (localPost.imageUrl ? [localPost.imageUrl] : []));
 	const [activeLightboxIndex, setActiveLightboxIndex] = useState(0);
 
+	const isTouchEvent = (event) => {
+		if (!event) return false;
+		if (typeof event.pointerType === "string") {
+			return event.pointerType === "touch";
+		}
+		if (typeof event.type === "string" && event.type.startsWith("touch")) {
+			return true;
+		}
+		return "touches" in event || "changedTouches" in event;
+	};
+
+	const handleCardPointerDown = (event) => {
+		if (isTouchEvent(event)) {
+			dragControls.start(event);
+		}
+	};
+
 	const handleDragEnd = (event, info) => {
+		if (!isTouchEvent(event)) {
+			controls.start({ x: 0 });
+			return;
+		}
 		const threshold = 100;
 		if (info.offset.x > threshold) {
-			if (!localPost.likedBy?.includes(currentUser.id)) {
-				handleLike();
+			if (currentUser && !currentUserReaction) {
+				handleReaction("👍");
 			}
 		} else if (info.offset.x < -threshold) {
-			if (onBookmarkToggle) onBookmarkToggle();
+			toggleBookmark();
 		}
 		controls.start({ x: 0 });
 	};
@@ -539,9 +960,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 		<>
 			<style>
 				{`
-					@keyframes highlightFlash { 0% { background-color: rgba(0, 204, 102, 0.4); transform: scale(1.02); } 100% { background-color: transparent; transform: scale(1); } }
+					@keyframes highlightFlash { 0% { background-color: ${theme.palette.action.selected}; } 100% { background-color: transparent; } }
 					.highlight-active { animation: highlightFlash 3s ease-out; border-radius: 8px; }
-					@keyframes highlightPostFlash { 0% { border-color: #006633; box-shadow: 0 0 20px rgba(0, 102, 51, 0.4); transform: scale(1.02); } 100% { border-color: #e0e0e0; box-shadow: 0 4px 15px rgba(0,0,0,0.05); transform: scale(1); } }
+					@keyframes highlightPostFlash { 0% { box-shadow: 0 0 0 2px ${theme.palette.primary.main}; } 100% { box-shadow: 0 0 0 0 transparent; } }
 					.highlight-post-active { animation: highlightPostFlash 3s ease-out; }
 					@keyframes popAndFade { 
 						0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; } 
@@ -555,8 +976,12 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 			<Paper
 				component={motion.div}
 				drag="x"
+				dragListener={false}
+				dragControls={dragControls}
+				style={{ touchAction: "pan-y" }}
 				dragConstraints={{ left: 0, right: 0 }}
 				dragElastic={0.2}
+				onPointerDown={handleCardPointerDown}
 				onDragEnd={handleDragEnd}
 				animate={controls}
 				id={`post-${localPost._id}`}
@@ -569,41 +994,27 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 				}
 				sx={{
 					width: "100%",
+					maxWidth: "100%",
+					minWidth: 0,
 					display: "block",
 					boxSizing: "border-box",
-					p: compact ? { xs: 1.5, sm: 2 } : { xs: 2, sm: 2.75 },
-					border: localPost.isPinned ? "2px solid" : "1px solid",
-					borderColor: localPost.isPinned ? "warning.main" : "divider",
-					borderRadius: compact ? { xs: 2, sm: 3 } : { xs: 2.5, sm: 3.5 },
+					// Inherited by every text node in the card: long words/URLs wrap instead of widening the page.
+					overflowWrap: "anywhere",
+					p: compact ? 1.5 : 2,
+					pb: compact ? 1 : 1,
+					border: 1,
+					borderColor: "divider",
+					borderRadius: 1.5,
+					boxShadow: 1,
 					userSelect: "none",
 					bgcolor: 'background.paper',
-					backgroundImage: localPost.isPinned 
-						? 'linear-gradient(to bottom right, rgba(255, 179, 0, 0.08), rgba(0, 102, 51, 0.04))' 
-						: 'linear-gradient(to bottom right, rgba(255,255,255,0.05), rgba(0,0,0,0.01))',
-					backdropFilter: 'blur(10px)',
-					boxShadow: localPost.isPinned ? '0 8px 24px rgba(255, 165, 0, 0.12)' : '0 2px 8px rgba(0,0,0,0.03)',
-					transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
-					"&:hover": {
-						borderColor: localPost.isPinned ? "warning.dark" : "primary.light",
-						boxShadow: localPost.isPinned ? "0 14px 32px rgba(255, 165, 0, 0.22)" : "0 10px 24px rgba(0, 102, 51, 0.1)",
-						transform: "translateY(-3px)",
-					},
 				}}
 			>
-				{/* PINNED MEGATHREAD BADGE */}
+				{/* PINNED POST LABEL */}
 				{localPost.isPinned && (
-					<Box sx={{ mb: 1.5, display: "flex", alignItems: "center", gap: 1 }}>
-						<Chip
-							label="📌 Pinned Megathread"
-							size="small"
-							sx={{
-								fontWeight: "900",
-								background: "linear-gradient(45deg, #FFB300 0%, #FFA000 100%)",
-								color: "#000",
-								fontSize: "0.75rem",
-								boxShadow: "0 2px 8px rgba(255, 179, 0, 0.3)",
-							}}
-						/>
+					<Box sx={{ mb: 1, display: "flex", alignItems: "center", gap: 0.5, color: "text.secondary" }}>
+						<PushPinOutlinedIcon sx={{ fontSize: 16 }} aria-hidden="true" />
+						<Typography variant="caption" fontWeight={600}>Pinned</Typography>
 					</Box>
 				)}
 
@@ -616,6 +1027,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 						mb: 2,
 					}}
 				>
+					<MemberHoverCard userId={localPost.authorId || ''} user={{ _id: localPost.authorId, name: localPost.authorName, profilePic: localPost.authorPic, isOnline: isAuthorOnline }}>
 					<Badge
 						overlap="circular"
 						anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
@@ -624,24 +1036,8 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 						data-testid={isAuthorOnline ? "author-online-indicator" : undefined}
 						sx={{
 							'& .MuiBadge-badge': {
-								backgroundColor: '#44b700',
-								color: '#44b700',
-								boxShadow: '0 0 0 2px #fff',
-								'&::after': {
-									position: 'absolute',
-									top: 0,
-									left: 0,
-									width: '100%',
-									height: '100%',
-									borderRadius: '50%',
-									animation: 'onlineRipple 1.4s infinite ease-in-out',
-									border: '1px solid currentColor',
-									content: '""',
-								},
-							},
-							'@keyframes onlineRipple': {
-								'0%': { transform: 'scale(.8)', opacity: 1 },
-								'100%': { transform: 'scale(2.4)', opacity: 0 },
+								bgcolor: 'success.main',
+								boxShadow: (t) => `0 0 0 2px ${t.palette.background.paper}`,
 							},
 						}}
 					>
@@ -661,13 +1057,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 								}
 							}}
 							sx={{
-								width: compact ? 34 : 42,
-								height: compact ? 34 : 42,
-								bgcolor: "secondary.main",
-								color: "primary.main",
-								fontWeight: "bold",
+								width: compact ? 32 : 40,
+								height: compact ? 32 : 40,
 								cursor: "pointer",
-								"&:active": { transform: "scale(0.95)" },
 							}}
 						>
 							{!localPost.authorPic &&
@@ -676,37 +1068,36 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 									: "?")}
 						</Avatar>
 					</Badge>
-					<Box sx={{ flexGrow: 1 }}>
-						<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5, flexWrap: "wrap" }}>
+					</MemberHoverCard>
+					<Box sx={{ flexGrow: 1, minWidth: 0 }}>
+						<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5, flexWrap: "wrap", minWidth: 0 }}>
 							{localPost.category && (
 								<Chip
 									label={CATEGORY_CONFIG[localPost.category]?.label || localPost.category}
 									size="small"
-									sx={{
-										fontWeight: "bold",
-										fontSize: "0.68rem",
-										height: 20,
-										borderRadius: 1,
-										bgcolor: CATEGORY_CONFIG[localPost.category]?.bg || "rgba(0, 0, 0, 0.05)",
-										color: CATEGORY_CONFIG[localPost.category]?.color || "text.secondary",
-										border: "1px solid",
-										borderColor: CATEGORY_CONFIG[localPost.category]?.border || "divider",
-									}}
+									variant="outlined"
+									sx={{ fontWeight: 600, fontSize: "0.6875rem", height: 20, borderRadius: 0.75, color: "text.secondary", borderColor: "divider" }}
 								/>
 							)}
 							<Typography
-								variant={compact ? "subtitle1" : "h6"}
-								fontWeight="bold"
+								variant={compact ? "subtitle2" : "subtitle1"}
+								component="h3"
 								color="text.primary"
-								sx={{ 
+								className="post-title"
+								sx={{
 									lineHeight: 1.25,
+									minWidth: 0,
+									maxWidth: "100%",
+									overflowWrap: "anywhere",
+									wordBreak: "break-word",
+									transition: "color 0.2s ease",
 									display: (localPost.title && localPost.content && localPost.title.trim().toLowerCase() === localPost.content.trim().toLowerCase()) ? 'none' : 'block'
 								}}
 							>
 								{localPost.title}
 							</Typography>
 						</Box>
-						<Typography variant="caption" color="text.primary">
+						<Typography variant="caption" color="text.primary" sx={{ display: "block", overflowWrap: "anywhere" }}>
 							<span
 								role="button"
 								tabIndex={0}
@@ -719,7 +1110,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 								onClick={() =>
 									localPost.authorId && navigate(`/profile/${localPost.authorId}`)
 								}
-								style={{ cursor: "pointer", display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 'bold' }}
+								style={{ cursor: "pointer", display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px', fontWeight: 'bold', maxWidth: '100%', overflowWrap: 'anywhere' }}
 							>
 								{localPost.authorName || "Unknown"}
 								{localPost.authorRole === "admin" && (
@@ -737,7 +1128,8 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 										}}
 									/>
 								)}
-								{localPost.authorStreak > 0 && (
+								{/* Streak Chip - disabled/commented out per UI content standards
+								localPost.authorStreak > 0 && (
 									<Chip
 										label={`⚡ ${localPost.authorStreak} Streak`}
 										size="small"
@@ -751,7 +1143,8 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 											ml: 0.5,
 										}}
 									/>
-								)}
+								)
+								*/}
 								{(hasReportedPost || localPost.reports?.some(r => String(r.reportedBy?._id || r.reportedBy) === String(currentUserId))) && (
 									<Chip
 										label="Reported"
@@ -761,7 +1154,8 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 										sx={{ height: 20, fontSize: "0.65rem", borderRadius: 1, ml: 0.5 }}
 									/>
 								)}
-								{localPost.authorBadges?.includes("smash_master") && (
+								{/* Synthetic gamification chips - disabled/commented out per UI content standards Section 7
+								localPost.authorBadges?.includes("smash_master") && (
 									<Chip 
 										data-testid="badge-smash-master"
 										label="Smash Master" 
@@ -773,8 +1167,10 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 											border: '1px solid rgba(239, 68, 68, 0.3)', ml: 0.5 
 										}} 
 									/>
-								)}
-								{localPost.authorBadges?.includes("clutch_performer") && (
+								)
+								*/}
+								{/*
+								localPost.authorBadges?.includes("clutch_performer") && (
 									<Chip 
 										data-testid="badge-clutch-performer"
 										label="Clutch Performer" 
@@ -786,8 +1182,10 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 											border: '1px solid rgba(234, 179, 8, 0.3)', ml: 0.5 
 										}} 
 									/>
-								)}
-								{localPost.authorBadges?.includes("community_guide") && (
+								)
+								*/}
+								{/*
+								localPost.authorBadges?.includes("community_guide") && (
 									<Chip 
 										data-testid="badge-community-guide"
 										label="Community Guide" 
@@ -799,8 +1197,10 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 											border: '1px solid rgba(16, 185, 129, 0.3)', ml: 0.5 
 										}} 
 									/>
-								)}
-								{localPost.authorBadges?.includes("top_contributor") && (
+								)
+								*/}
+								{/* Top Contributor Badge - disabled/commented out per UI content standards
+								localPost.authorBadges?.includes("top_contributor") && (
 									<Chip 
 										label="Top Contributor" 
 										size="small" 
@@ -811,31 +1211,41 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 											color: '#000', ml: 0.5 
 										}} 
 									/>
-								)}
+								)
+								*/}
 							</span>{" "}
 							• {formatTime(localPost.timestamp)}
+							{renderPrivacyIcon(resolveVisibility(localPost))}
 							{localPost.isEdited && (
-								<span
-									style={{
-										fontStyle: "italic",
-										marginLeft: "6px",
-										opacity: 0.7,
-									}}
+								<Tooltip
+									title={`Edited on ${formatTime(localPost.editedAt || localPost.updatedAt || localPost.timestamp)}`}
+									arrow
+									placement="top"
 								>
-									(edited)
-								</span>
+									<span
+										data-testid="post-edited-badge"
+										style={{
+											fontStyle: "italic",
+											marginLeft: "6px",
+											opacity: 0.7,
+											cursor: "pointer",
+										}}
+									>
+										(Edited)
+									</span>
+								</Tooltip>
 							)}
 						</Typography>
 					</Box>
 
 					{/* 3 DOTS MENU */}
 					{Boolean(currentUser) && (
-						<Box>
+						<Box sx={{ flexShrink: 0 }}>
 							<IconButton
 								aria-label="More options"
 								onClick={(e) => setAnchorEl(e.currentTarget)}
 								size="small"
-								sx={{ color: "text.primary" }}
+								sx={{ color: "text.primary", minWidth: { xs: 40, sm: "auto" }, minHeight: { xs: 40, sm: "auto" } }}
 							>
 								<MoreVertIcon />
 							</IconButton>
@@ -843,6 +1253,8 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 								anchorEl={anchorEl}
 								open={Boolean(anchorEl)}
 								onClose={() => setAnchorEl(null)}
+								// Keep the post actions (incl. Report Post) above the floating chat launcher.
+								sx={{ zIndex: (theme) => theme.zIndex.modal + 100 }}
 								slotProps={{
 									paper: {
 										elevation: 2,
@@ -853,15 +1265,12 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 								{String(currentUserId) === String(localPost.authorId) && (
 									<MenuItem
 										onClick={() => {
-											setIsEditing(true);
+											openEditor();
 											setAnchorEl(null);
 										}}
-										sx={{
-											fontWeight: "bold",
-											fontSize: "0.9rem",
-										}}
+										
 									>
-										✎ Edit Post
+										<ListItemIcon><EditOutlinedIcon fontSize="small" /></ListItemIcon>Edit Post
 									</MenuItem>
 								)}
 								{currentUser?.role === "admin" && (
@@ -870,13 +1279,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 											handleTogglePin();
 											setAnchorEl(null);
 										}}
-										sx={{
-											fontWeight: "bold",
-											fontSize: "0.9rem",
-											color: localPost.isPinned ? "warning.main" : "primary.main",
-										}}
+										
 									>
-										{localPost.isPinned ? "📍 Unpin Megathread" : "📌 Pin Megathread"}
+										<ListItemIcon><PushPinOutlinedIcon fontSize="small" /></ListItemIcon>{localPost.isPinned ? "Unpin Megathread" : "Pin Megathread"}
 									</MenuItem>
 								)}
 								{(String(currentUserId) === String(localPost.authorId) || currentUser?.role === "admin") && (
@@ -887,11 +1292,20 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 										}}
 										sx={{
 											color: "error.main",
-											fontWeight: "bold",
-											fontSize: "0.9rem",
 										}}
 									>
-										🗑 Delete Post
+										<ListItemIcon><DeleteOutlineIcon fontSize="small" /></ListItemIcon>Delete Post
+									</MenuItem>
+								)}
+								{currentUserId && (
+									<MenuItem
+										onClick={() => {
+											toggleBookmark();
+											setAnchorEl(null);
+										}}
+										
+									>
+										<ListItemIcon><BookmarkBorderIcon fontSize="small" /></ListItemIcon>{effectiveIsBookmarked ? "Unsave Post" : "Save Post"}
 									</MenuItem>
 								)}
 								<MenuItem
@@ -899,9 +1313,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 										handleShare(e);
 										setAnchorEl(null);
 									}}
-									sx={{ fontWeight: "bold", fontSize: "0.9rem" }}
+									
 								>
-									🔗 Share Post
+									<ListItemIcon><ShareOutlinedIcon fontSize="small" /></ListItemIcon>Share Post
 								</MenuItem>
 								{String(currentUserId) !== String(localPost.authorId) && (
 									<MenuItem
@@ -910,12 +1324,10 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 											setAnchorEl(null);
 										}}
 										sx={{
-											fontWeight: "bold",
-											fontSize: "0.9rem",
 											color: "error.main",
 										}}
 									>
-										🚩 Report Post
+										<ListItemIcon><OutlinedFlagIcon fontSize="small" /></ListItemIcon>Report Post
 									</MenuItem>
 								)}
 								</Menu>
@@ -950,13 +1362,32 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 							label="Edit Details"
 							value={editContent}
 							onChange={(e) => setEditContent(e.target.value)}
+							error={!canSaveEdit}
+							helperText={!canSaveEdit ? "Add a title or some details before saving." : undefined}
 							sx={{ mb: 2, bgcolor: "background.paper" }}
 						/>
+						<Box sx={{ mb: 2, display: "flex", alignItems: "center", gap: 1 }}>
+							<Typography variant="caption" sx={{ color: "text.secondary", fontWeight: "bold" }}>
+								Audience:
+							</Typography>
+							<Select
+								size="small"
+								value={editVisibility}
+								onChange={(e) => setEditVisibility(e.target.value)}
+								sx={{ fontSize: "0.8rem", borderRadius: 2 }}
+								inputProps={{ "aria-label": "Edit audience privacy" }}
+							>
+								<MenuItem value="PUBLIC">Public</MenuItem>
+								<MenuItem value="FRIENDS_ONLY">Friends Only</MenuItem>
+								<MenuItem value="ONLY_ME">Only Me</MenuItem>
+							</Select>
+						</Box>
 						<Box sx={{ display: "flex", gap: 1 }}>
 							<Button
 								variant="contained"
 								color="primary"
 								onClick={handleSaveEdit}
+								disabled={!canSaveEdit || isSavingEdit}
 								sx={{
 									fontWeight: "bold",
 									borderRadius: 2,
@@ -972,6 +1403,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 									setIsEditing(false);
 									setEditTitle(localPost.title);
 									setEditContent(localPost.content);
+									setEditVisibility(resolveVisibility(localPost));
 								}}
 								sx={{
 									fontWeight: "bold",
@@ -986,9 +1418,10 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 				) : (
 					<Box 
 						onDoubleClick={handleDoubleTap}
-						sx={{ 
-							position: 'relative', 
-							mb: 3, 
+						sx={{
+							position: 'relative',
+							mb: 3,
+							minWidth: 0,
 							cursor: 'pointer',
 							userSelect: 'none' // Prevent text selection on rapid double clicking
 						}}
@@ -1002,17 +1435,17 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 									mb: 2,
 									p: 2,
 									borderRadius: 2.5,
-									background: "linear-gradient(135deg, rgba(0, 150, 136, 0.05) 0%, rgba(76, 175, 80, 0.08) 100%)",
+									bgcolor: "action.hover",
 									border: "1px solid",
-									borderColor: "rgba(0, 150, 136, 0.3)",
-									boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+									borderColor: "divider",
+									boxShadow: "none",
 									pointerEvents: "auto",
 								}}
 							>
 								<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1, flexWrap: "wrap", gap: 1 }}>
 									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-										<Typography variant="subtitle2" sx={{ fontWeight: 900, color: "#00796b", display: "flex", alignItems: "center", gap: 0.5 }}>
-											🤝 Player Matchmaking
+										<Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.primary", display: "flex", alignItems: "center", gap: 0.5 }}>
+											Player Matchmaking
 										</Typography>
 										{localPost.playerMatchmaking?.format && (
 											<Chip label={localPost.playerMatchmaking.format} size="small" sx={{ fontSize: "0.7rem", height: 20, fontWeight: "bold" }} />
@@ -1022,7 +1455,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 										)}
 									</Box>
 									<Chip
-										label={localPost.playerMatchmaking?.isFilled ? "🔴 Rally Full" : `🟢 Need ${Math.max(0, (localPost.playerMatchmaking?.slotsNeeded || 1) - (localPost.playerMatchmaking?.rsvpList?.filter(r => r.status === 'confirmed').length || 0))} more`}
+										label={localPost.playerMatchmaking?.isFilled ? "Rally full" : `Need ${Math.max(0, (localPost.playerMatchmaking?.slotsNeeded || 1) - (localPost.playerMatchmaking?.rsvpList?.filter(r => r.status === 'confirmed').length || 0))} more`}
 										size="small"
 										color={localPost.playerMatchmaking?.isFilled ? "default" : "success"}
 										sx={{ fontWeight: "bold", fontSize: "0.72rem", height: 22 }}
@@ -1043,41 +1476,103 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 								</Box>
 
 								{/* RSVPs & 1-Tap Join Action */}
-								<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mt: 1.5, pt: 1, borderTop: "1px dashed", borderColor: "divider", flexWrap: "wrap", gap: 1 }}>
-									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-										<Typography variant="caption" sx={{ fontWeight: "bold", color: "text.secondary" }}>
-											Attendees ({localPost.playerMatchmaking?.rsvpList?.length || 0}):
-										</Typography>
-										{localPost.playerMatchmaking?.rsvpList?.length > 0 ? (
-											<AvatarGroup max={4} sx={{ '& .MuiAvatar-root': { width: 24, height: 24, fontSize: '0.7rem' } }}>
-												{localPost.playerMatchmaking.rsvpList.map((r, i) => (
-													<Tooltip key={i} title={`${r.userName} (${r.status})`}>
-														<Avatar src={r.avatarUrl} alt={r.userName}>{r.userName?.charAt(0)}</Avatar>
-													</Tooltip>
-												))}
-											</AvatarGroup>
-										) : (
-											<Typography variant="caption" color="text.secondary" sx={{ fontStyle: "italic" }}>
-												Be the first to join!
-											</Typography>
-										)}
-									</Box>
+								{(() => {
+									const rList = Array.isArray(localPost.playerMatchmaking?.rsvpList) ? localPost.playerMatchmaking.rsvpList : [];
+									const confirmedAttendees = rList.filter(r => r.status === "confirmed");
+									const waitlistedAttendees = rList.filter(r => r.status === "waitlist");
+									const slots = localPost.playerMatchmaking?.slotsNeeded || 1;
+									const isUserConfirmed = confirmedAttendees.some(r => String(r.userId) === String(currentUserId));
+									const isUserWaitlisted = waitlistedAttendees.some(r => String(r.userId) === String(currentUserId));
+									const userWaitlistIndex = waitlistedAttendees.findIndex(r => String(r.userId) === String(currentUserId));
 
-									{currentUser && (
-										<Button
-											size="small"
-											variant={localPost.playerMatchmaking?.rsvpList?.some(r => String(r.userId) === String(currentUserId)) ? "outlined" : "contained"}
-											color={localPost.playerMatchmaking?.rsvpList?.some(r => String(r.userId) === String(currentUserId)) ? "inherit" : "primary"}
-											onClick={handleToggleRsvp}
-											disabled={isRsvping}
-											sx={{ borderRadius: 2, fontWeight: "bold", textTransform: "none", fontSize: "0.8rem", px: 2 }}
-										>
-											{localPost.playerMatchmaking?.rsvpList?.some(r => String(r.userId) === String(currentUserId))
-												? "✓ You're In (Leave)"
-												: "+ Join Rally (RSVP)"}
-										</Button>
-									)}
-								</Box>
+									return (
+										<Box sx={{ mt: 1.5, pt: 1, borderTop: "1px dashed", borderColor: "divider" }}>
+											<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+												<Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+													<Typography variant="caption" sx={{ fontWeight: "bold", color: "text.secondary" }}>
+														Attendees ({confirmedAttendees.length}/{slots}):
+													</Typography>
+													{confirmedAttendees.length > 0 ? (
+														<AvatarGroup max={4} sx={{ '& .MuiAvatar-root': { width: 24, height: 24, fontSize: '0.7rem' } }}>
+															{confirmedAttendees.map((r, i) => (
+																<Tooltip key={i} title={`${r.userName} (Confirmed)`}>
+																	<Avatar src={r.avatarUrl} alt={r.userName}>{r.userName?.charAt(0)}</Avatar>
+																</Tooltip>
+															))}
+														</AvatarGroup>
+													) : (
+														<Typography variant="caption" color="text.secondary" sx={{ fontStyle: "italic" }}>
+															Be the first to join!
+														</Typography>
+													)}
+
+													{waitlistedAttendees.length > 0 && (
+														<Chip
+															data-testid="waitlist-roster-chip"
+															label={`Waitlist (${waitlistedAttendees.length})`}
+															size="small"
+															variant="outlined"
+															color="warning"
+															sx={{ height: 20, fontSize: "0.68rem", fontWeight: "bold" }}
+														/>
+													)}
+
+													{isUserWaitlisted && (
+														<Chip
+															data-testid="user-waitlist-status"
+															label={`In Waitlist (Position #${userWaitlistIndex + 1})`}
+															size="small"
+															color="warning"
+															sx={{ height: 20, fontSize: "0.68rem", fontWeight: "bold" }}
+														/>
+													)}
+												</Box>
+
+												<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+													{currentUser && !isAuthor && (
+														<Button
+															size="small"
+															variant={isUserConfirmed || isUserWaitlisted ? "outlined" : "contained"}
+															color={isUserConfirmed ? "inherit" : isUserWaitlisted ? "warning" : "primary"}
+															onClick={handleToggleRsvp}
+															disabled={isRsvping}
+															sx={{ borderRadius: 2, fontWeight: "bold", textTransform: "none", fontSize: "0.8rem", px: 2 }}
+														>
+															{isUserConfirmed
+																? "You're in (leave)"
+																: isUserWaitlisted
+																? "Leave Waitlist"
+																: confirmedAttendees.length >= slots
+																? "⏳ Join Waitlist"
+																: "+ Join Rally (RSVP)"}
+														</Button>
+													)}
+													{isAuthor && isUserConfirmed && (
+														<Button
+															size="small"
+															variant="outlined"
+															color="warning"
+															onClick={handleToggleRsvp}
+															disabled={isRsvping}
+															sx={{ borderRadius: 2, fontWeight: "bold", textTransform: "none", fontSize: "0.8rem", px: 2 }}
+														>
+															Leave Rally (Host)
+														</Button>
+													)}
+													{isAuthor && !isUserConfirmed && (
+														<Chip
+															label="Host"
+															size="small"
+															color="primary"
+															variant="outlined"
+															sx={{ fontWeight: "bold", fontSize: "0.75rem", height: 24 }}
+														/>
+													)}
+												</Box>
+											</Box>
+										</Box>
+									);
+								})()}
 							</Paper>
 						)}
 
@@ -1089,17 +1584,17 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 									mb: 2,
 									p: 2,
 									borderRadius: 2.5,
-									background: "linear-gradient(135deg, rgba(233, 30, 99, 0.05) 0%, rgba(156, 39, 176, 0.07) 100%)",
+									bgcolor: "action.hover",
 									border: "1px solid",
-									borderColor: "rgba(233, 30, 99, 0.25)",
-									boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+									borderColor: "divider",
+									boxShadow: "none",
 									pointerEvents: "auto",
 								}}
 							>
 								<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1, flexWrap: "wrap", gap: 1 }}>
 									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-										<Typography variant="subtitle2" sx={{ fontWeight: 900, color: "#c2185b", display: "flex", alignItems: "center", gap: 0.5 }}>
-											⚔️ Match Challenge
+										<Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.primary", display: "flex", alignItems: "center", gap: 0.5 }}>
+											Match Challenge
 										</Typography>
 										{localPost.challengeMatch?.matchType && (
 											<Chip label={localPost.challengeMatch.matchType} size="small" sx={{ fontSize: "0.7rem", height: 20, fontWeight: "bold" }} />
@@ -1108,12 +1603,31 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 											<Chip label={localPost.challengeMatch.gameFormat} size="small" variant="outlined" sx={{ fontSize: "0.7rem", height: 20 }} />
 										)}
 									</Box>
-									<Chip
-										label={localPost.challengeMatch?.matchStatus === 'accepted' ? 'Accepted' : 'Open Challenge'}
-										size="small"
-										color={localPost.challengeMatch?.matchStatus === 'accepted' ? 'success' : 'warning'}
-										sx={{ fontWeight: "bold", fontSize: "0.72rem", height: 22 }}
-									/>
+									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+										{localPost.challengeMatch?.matchStatus === 'accepted' ? (
+											<Chip
+												data-testid="scheduled-match-badge"
+												label="Scheduled Match"
+												color="primary"
+												size="small"
+												clickable={canViewScheduledMatch}
+												onClick={(e) => {
+													e.stopPropagation();
+													if (canViewScheduledMatch) {
+														navigate("/");
+													}
+												}}
+												sx={{ fontWeight: "bold", fontSize: "0.72rem", height: 22, cursor: canViewScheduledMatch ? "pointer" : "default" }}
+											/>
+										) : (
+											<Chip
+												label="Open Challenge"
+												size="small"
+												color="warning"
+												sx={{ fontWeight: "bold", fontSize: "0.72rem", height: 22 }}
+											/>
+										)}
+									</Box>
 								</Box>
 
 								{localPost.challengeMatch?.stipulations && (
@@ -1123,11 +1637,26 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 								)}
 
 								<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mt: 1.5, pt: 1, borderTop: "1px dashed", borderColor: "divider", flexWrap: "wrap", gap: 1 }}>
-									<Typography variant="caption" color="text.secondary">
-										{localPost.challengeMatch?.matchStatus === 'accepted'
-											? `Accepted by ${localPost.challengeMatch?.acceptedBy?.map(a => a.userName).join(', ') || 'an opponent'}`
-											: "Awaiting challenger response"}
-									</Typography>
+									<Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+										<Typography variant="caption" color="text.secondary">
+											{localPost.challengeMatch?.matchStatus === 'accepted'
+												? `Accepted by ${localPost.challengeMatch?.acceptedBy?.map(a => a.userName).join(', ') || 'an opponent'}`
+												: "Awaiting challenger response"}
+										</Typography>
+										{canViewScheduledMatch && (
+											<Typography
+												variant="caption"
+												data-testid="linked-match-link"
+												onClick={(e) => {
+													e.stopPropagation();
+													navigate("/");
+												}}
+												sx={{ color: "primary.main", fontWeight: "bold", cursor: "pointer", textDecoration: "underline" }}
+											>
+												View Scheduled Match #{String(localPost.challengeMatch.linkedMatchId).slice(-6)}
+											</Typography>
+										)}
+									</Box>
 
 									{currentUser && String(localPost.authorId) !== String(currentUserId) && localPost.challengeMatch?.matchStatus === 'open' && (
 										<Button
@@ -1138,7 +1667,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 											disabled={isAcceptingChallenge}
 											sx={{ borderRadius: 2, fontWeight: "bold", textTransform: "none", fontSize: "0.8rem", px: 2 }}
 										>
-											⚔️ Accept Challenge
+											Accept Challenge
 										</Button>
 									)}
 								</Box>
@@ -1153,17 +1682,17 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 									mb: 2,
 									p: 2,
 									borderRadius: 2.5,
-									background: "linear-gradient(135deg, rgba(103, 58, 183, 0.05) 0%, rgba(33, 150, 243, 0.06) 100%)",
+									bgcolor: "action.hover",
 									border: "1px solid",
-									borderColor: localPost.qaDetails?.isResolved ? "success.main" : "rgba(103, 58, 183, 0.25)",
-									boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+									borderColor: localPost.qaDetails?.isResolved ? "success.main" : "divider",
+									boxShadow: "none",
 									pointerEvents: "auto",
 								}}
 							>
 								<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
 									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-										<Typography variant="subtitle2" sx={{ fontWeight: 900, color: "#512da8", display: "flex", alignItems: "center", gap: 0.5 }}>
-											💡 Badminton Q&A
+										<Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.primary", display: "flex", alignItems: "center", gap: 0.5 }}>
+											Badminton Q&A
 										</Typography>
 										{localPost.qaDetails?.subtopic && (
 											<Chip label={localPost.qaDetails.subtopic} size="small" variant="outlined" sx={{ fontSize: "0.7rem", height: 20 }} />
@@ -1171,14 +1700,14 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 									</Box>
 									{localPost.qaDetails?.isResolved ? (
 										<Chip
-											label="✅ Solution Accepted"
+											label="Solution Accepted"
 											size="small"
 											color="success"
 											sx={{ fontWeight: "bold", fontSize: "0.72rem", height: 22 }}
 										/>
 									) : (
 										<Chip
-											label="❓ Needs Answer"
+											label="Needs Answer"
 											size="small"
 											sx={{ fontWeight: "bold", fontSize: "0.72rem", height: 22, bgcolor: "action.hover" }}
 										/>
@@ -1195,17 +1724,17 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 									mb: 2,
 									p: 2,
 									borderRadius: 2.5,
-									background: "linear-gradient(135deg, rgba(255, 87, 34, 0.05) 0%, rgba(255, 193, 7, 0.08) 100%)",
+									bgcolor: "action.hover",
 									border: "1px solid",
-									borderColor: "rgba(255, 87, 34, 0.25)",
-									boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+									borderColor: "divider",
+									boxShadow: "none",
 									pointerEvents: "auto",
 								}}
 							>
 								<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1, flexWrap: "wrap", gap: 1 }}>
 									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-										<Typography variant="subtitle2" sx={{ fontWeight: 900, color: "#d84315", display: "flex", alignItems: "center", gap: 0.5 }}>
-											🏸 {localPost.gearDetails.gearType}{localPost.gearDetails.brand ? ` • ${localPost.gearDetails.brand}` : ""}
+										<Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.primary", display: "flex", alignItems: "center", gap: 0.5 }}>
+											{localPost.gearDetails.gearType}{localPost.gearDetails.brand ? ` • ${localPost.gearDetails.brand}` : ""}
 										</Typography>
 										{localPost.gearDetails.condition && (
 											<Chip label={`Condition: ${localPost.gearDetails.condition}`} size="small" variant="outlined" sx={{ fontSize: "0.7rem", height: 20 }} />
@@ -1240,17 +1769,17 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 									mb: 2,
 									p: 2,
 									borderRadius: 2.5,
-									background: "linear-gradient(135deg, rgba(0, 102, 51, 0.04) 0%, rgba(255, 204, 51, 0.08) 100%)",
+									bgcolor: "action.hover",
 									border: "1px solid",
-									borderColor: "rgba(0, 102, 51, 0.2)",
-									boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+									borderColor: "divider",
+									boxShadow: "none",
 									pointerEvents: "auto",
 								}}
 							>
 								<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1, flexWrap: "wrap", gap: 1 }}>
 									<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
 										<Typography variant="subtitle2" sx={{ fontWeight: "900", color: "primary.main", display: "flex", alignItems: "center", gap: 0.5 }}>
-											🏸 Match Scorecard
+											Match Scorecard
 										</Typography>
 										{localPost.matchDetails.court && (
 											<Chip label={`Court: ${localPost.matchDetails.court}`} size="small" variant="outlined" sx={{ fontSize: "0.7rem", height: 20 }} />
@@ -1293,17 +1822,144 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 						<Typography
 							variant="body1"
 							color="text.primary"
-							sx={{ 
-								whiteSpace: "pre-wrap", 
-								pointerEvents: 'none', 
+							sx={{
+								whiteSpace: "pre-wrap",
+								overflowWrap: "anywhere",
+								wordBreak: "break-word",
+								pointerEvents: 'none',
 								lineHeight: 1.6,
 								fontSize: { xs: '0.92rem', sm: '1rem' },
 								mb: localPost.tags?.length ? 2 : 0, 
 								...(compact ? { display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' } : {}) 
 							}}
 						>
-							{localPost.content}
+							{localPost.sharedThought || localPost.content}
 						</Typography>
+
+						{/* QUOTE PREVIEW CARD ON REPOSTS */}
+						{Boolean(localPost.originalPost || localPost.originalPostId) && (
+							localPost.originalPost ? (
+								<Paper
+									variant="outlined"
+									data-testid="post-quote-card"
+									role="button"
+									tabIndex={0}
+									onClick={(e) => {
+										e.stopPropagation();
+										const origId = localPost.originalPost?._id || localPost.originalPostId;
+										if (origId) {
+											const targetEl = document.getElementById(`post-${origId}`);
+											if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+											else navigate(`/post/${origId}`);
+										}
+									}}
+									onKeyDown={(e) => {
+										if (e.key === "Enter" || e.key === " ") {
+											e.preventDefault();
+											const origId = localPost.originalPost?._id || localPost.originalPostId;
+											if (origId) {
+												const targetEl = document.getElementById(`post-${origId}`);
+												if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+												else navigate(`/post/${origId}`);
+											}
+										}
+									}}
+									sx={{
+										mt: 1.5,
+										mb: 1.5,
+										p: 1.5,
+										borderRadius: 2.5,
+										bgcolor: "action.hover",
+										borderColor: "divider",
+										cursor: "pointer",
+										transition: "all 0.2s ease",
+										"&:hover": {
+											borderColor: "primary.main",
+											bgcolor: "action.selected",
+										},
+									}}
+								>
+									<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+										<Avatar
+											src={localPost.originalPost?.authorPic}
+											alt={localPost.originalPost?.authorName || "Original author"}
+											sx={{ width: 26, height: 26, bgcolor: "secondary.main", fontSize: "0.75rem" }}
+										>
+											{!localPost.originalPost?.authorPic && (localPost.originalPost?.authorName?.charAt(0).toUpperCase() || "A")}
+										</Avatar>
+										<Box>
+											<Typography variant="subtitle2" fontWeight="bold" sx={{ fontSize: "0.82rem", lineHeight: 1.2 }}>
+												{localPost.originalPost?.authorName || "Club Member"}
+											</Typography>
+											{localPost.originalPost?.category && (
+												<Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.7rem" }}>
+													• {CATEGORY_CONFIG[localPost.originalPost.category]?.label || localPost.originalPost.category}
+												</Typography>
+											)}
+										</Box>
+									</Box>
+
+									{localPost.originalPost?.title && (
+										<Typography variant="body2" fontWeight="bold" sx={{ mb: 0.5, fontSize: "0.9rem", overflowWrap: "anywhere" }}>
+											{localPost.originalPost.title}
+										</Typography>
+									)}
+
+									<Box sx={{ display: "flex", gap: 1.5, alignItems: "flex-start" }}>
+										<Typography
+											variant="body2"
+											color="text.secondary"
+											sx={{
+												flex: 1,
+												minWidth: 0,
+												overflowWrap: "anywhere",
+												display: "-webkit-box",
+												WebkitLineClamp: 3,
+												WebkitBoxOrient: "vertical",
+												overflow: "hidden",
+												fontSize: "0.82rem",
+												lineHeight: 1.5,
+											}}
+										>
+											{localPost.originalPost?.content}
+										</Typography>
+										{(localPost.originalPost?.imageUrls?.[0] || localPost.originalPost?.imageUrl || localPost.originalPost?.mediaUrls?.[0]) && (
+											<Box
+												component="img"
+												src={localPost.originalPost?.imageUrls?.[0] || localPost.originalPost?.imageUrl || localPost.originalPost?.mediaUrls?.[0]}
+												alt="Original post thumbnail"
+												sx={{
+													width: 56,
+													height: 56,
+													borderRadius: 1.5,
+													objectFit: "cover",
+													flexShrink: 0,
+												}}
+											/>
+										)}
+									</Box>
+								</Paper>
+							) : (
+								<Paper
+									variant="outlined"
+									data-testid="post-quote-card"
+									onClick={(e) => e.stopPropagation()}
+									sx={{
+										mt: 1.5,
+										mb: 1.5,
+										p: 1.5,
+										borderRadius: 2.5,
+										bgcolor: "action.hover",
+										borderColor: "divider",
+										cursor: "default",
+									}}
+								>
+									<Typography variant="body2" color="text.secondary" sx={{ fontStyle: "italic", fontSize: "0.82rem" }}>
+										Original post is no longer available.
+									</Typography>
+								</Paper>
+							)
+						)}
 
                         {localPost.tags && localPost.tags.length > 0 && (
                             <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mb: 1, pointerEvents: 'none' }}>
@@ -1316,12 +1972,81 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
                                             fontSize: '0.7rem', 
                                             fontWeight: 'bold', 
                                             color: 'primary.main', 
-                                            bgcolor: 'rgba(0, 102, 51, 0.1)' 
+                                            bgcolor: 'action.selected' 
                                         }} 
                                     />
                                 ))}
                             </Box>
                         )}
+
+						{/* Video Media Player */}
+						{Boolean(localPost.videoUrl) && (
+							<Box
+								data-testid="post-video-container"
+								sx={{
+									mt: 2,
+									borderRadius: 3,
+									overflow: "hidden",
+									maxHeight: 460,
+									bgcolor: "black",
+									display: "flex",
+									justifyContent: "center",
+									alignItems: "center",
+								}}
+							>
+								<video
+									src={localPost.videoUrl}
+									poster={localPost.videoThumbnail || undefined}
+									controls
+									playsInline
+									data-testid="post-video-player"
+									style={{ width: "100%", maxHeight: 460, borderRadius: 12 }}
+								>
+									<track kind="captions" />
+									Your browser does not support the video tag.
+								</video>
+							</Box>
+						)}
+
+						{/* Audio Media Player */}
+						{Boolean(localPost.audioUrl) && (
+							<Box
+								data-testid="post-audio-container"
+								sx={{
+									mt: 2,
+									p: 1.5,
+									borderRadius: 3,
+									bgcolor: "action.hover",
+									display: "flex",
+									alignItems: "center",
+									gap: 1.5,
+								}}
+							>
+								<audio
+									src={localPost.audioUrl}
+									controls
+									data-testid="post-audio-player"
+									style={{ width: "100%", height: 38 }}
+								>
+									<track kind="captions" />
+									Your browser does not support the audio element.
+								</audio>
+							</Box>
+						)}
+
+						{/* Link Preview Cards */}
+						{Boolean(
+							(Array.isArray(localPost.linkPreviews) && localPost.linkPreviews.length > 0) ||
+							localPost.linkPreview
+						) && (
+							<Box data-testid="post-link-previews" sx={{ mt: 2, minWidth: 0, maxWidth: "100%" }}>
+								{Array.isArray(localPost.linkPreviews) && localPost.linkPreviews.length > 0
+									? localPost.linkPreviews.map((lp, idx) => (
+											<LinkPreviewCard key={lp?.url || idx} preview={lp} sx={{ mb: 1 }} />
+										))
+									: localPost.linkPreview && <LinkPreviewCard preview={localPost.linkPreview} />}
+							</Box>
+						)}
 
 						{images.length === 1 && (
 							<Box 
@@ -1459,7 +2184,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 												<Box 
 													sx={{ 
 														position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, 
-														bgcolor: 'rgba(0, 0, 0, 0.65)', backdropFilter: 'blur(3px)',
+														bgcolor: 'rgba(0, 0, 0, 0.6)',
 														display: 'flex', alignItems: 'center', justifyContent: 'center',
 														color: 'white', fontWeight: 900, fontSize: '1.4rem' 
 													}}
@@ -1502,20 +2227,20 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 									alignItems: 'center'
 								}}
 							>
-								<ThumbUpFilled style={{ fontSize: '100px', filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.3))' }} />
+								<FacebookReactionIcon emoji="❤️" size={88} />
 							</Box>
 						)}
 					</Box>
 				)}
 
-				{/* STATS (Facebook-style Reactions & Comments Summary) */}
-				{(totalReactionsCount > 0 || totalCommentsCount > 0) && (
+				{/* STATS (Facebook-style Reactions, Comments & Shares Summary) */}
+				{(totalReactionsCount > 0 || totalCommentsCount > 0 || (Number(localPost.shareCount) || 0) > 0) && (
 					<Box
 						sx={{
 							display: "flex",
 							justifyContent: "space-between",
 							alignItems: "center",
-							px: 1,
+							px: 0,
 							mb: 1,
 						}}
 					>
@@ -1530,9 +2255,10 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 									openLikes(
 										e,
 										"Post Reactions",
-										localPost.likedByDetails,
-										localPost.reactions,
-										"all"
+										[],
+										effectiveReactions,
+										"all",
+										{ type: "post" }
 									)
 								}
 								onKeyDown={(e) => {
@@ -1541,9 +2267,10 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 										openLikes(
 											e,
 											"Post Reactions",
-											localPost.likedByDetails,
-											localPost.reactions,
-											"all"
+											[],
+											effectiveReactions,
+											"all",
+											{ type: "post" }
 										);
 									}
 								}}
@@ -1553,7 +2280,8 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 									gap: 0.75,
 									cursor: "pointer",
 									py: 0.3,
-									px: 0.5,
+									pl: 0,
+									pr: 0.5,
 									borderRadius: 4,
 									userSelect: "none",
 									"&:hover": {
@@ -1563,50 +2291,57 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 									},
 								}}
 							>
-								{/* Overlapping distinct reaction emojis */}
+								{/* Overlapping distinct Facebook-style reaction badges */}
 								<Box sx={{ display: "inline-flex", alignItems: "center" }}>
-									{distinctReactionEmojis.slice(0, 3).map((emoji, index) => (
-										<Box
-											key={emoji}
-											component="span"
-											onClick={(e) => {
-												e.stopPropagation();
-												let tab = "all";
-												if (emoji === "💥") tab = "smash";
-												else if (emoji === "🧊") tab = "ice_drop";
-												else if (emoji === "⚡") tab = "clutch";
-												openLikes(
-													e,
-													"Post Reactions",
-													localPost.likedByDetails,
-													localPost.reactions,
-													tab
-												);
-											}}
-											sx={{
-												display: "inline-flex",
-												alignItems: "center",
-												justifyContent: "center",
-												width: 20,
-												height: 20,
-												fontSize: "0.85rem",
-												borderRadius: "50%",
-												bgcolor: "background.paper",
-												border: "1.5px solid",
-												borderColor: "background.paper",
-												ml: index > 0 ? -0.7 : 0,
-												zIndex: 3 - index,
-												boxShadow: "0 1px 2px rgba(0,0,0,0.15)",
-												transition: "transform 0.15s ease",
-												"&:hover": {
-													transform: "scale(1.25)",
-													zIndex: 10,
-												},
-											}}
-										>
-											{emoji}
-										</Box>
-									))}
+									{distinctReactionEmojis.slice(0, 3).map((rawEmoji, index) => {
+										const emoji = normalizeReactionEmoji(rawEmoji);
+										return (
+											<Box
+												key={`${emoji}-${index}`}
+												component="span"
+												onClick={(e) => {
+													e.stopPropagation();
+													const tab =
+														emoji === "❤️"
+															? "love"
+															: emoji === "😂"
+															? "haha"
+															: emoji === "😮"
+															? "wow"
+															: emoji === "😢"
+															? "sad"
+															: emoji === "😡"
+															? "angry"
+															: "like";
+													openLikes(
+														e,
+														"Post Reactions",
+														[],
+														effectiveReactions,
+														tab,
+														{ type: "post" }
+													);
+												}}
+												sx={{
+													display: "inline-flex",
+													alignItems: "center",
+													justifyContent: "center",
+													position: "relative",
+													borderRadius: "50%",
+													border: 2, borderColor: "background.paper",
+													ml: index > 0 ? "-6px" : 0,
+													zIndex: 3 - index,
+																										transition: "transform 0.15s ease",
+													"&:hover": {
+														transform: "translateY(-2px)",
+														zIndex: 10,
+													},
+												}}
+											>
+												<FacebookReactionIcon emoji={emoji} size={18} />
+											</Box>
+										);
+									})}
 								</Box>
 
 								{/* Only a single number total for those reactions */}
@@ -1627,31 +2362,48 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 							<Box />
 						)}
 
-						{/* COMMENTS COUNT */}
-						{totalCommentsCount > 0 && (
-							<Typography
-								role="button"
-								tabIndex={0}
-								variant="body2"
-								color="text.secondary"
-								sx={{
-									cursor: "pointer",
-									fontSize: "0.85rem",
-									fontWeight: 500,
-									"&:hover": { textDecoration: "underline" },
-								}}
-								onClick={() => setIsCommentModalOpen((prev) => !prev)}
-								onKeyDown={(e) => {
-									if (e.key === "Enter" || e.key === " ") {
-										e.preventDefault();
-										setIsCommentModalOpen((prev) => !prev);
-									}
-								}}
-							>
-								{totalCommentsCount}{" "}
-								{totalCommentsCount === 1 ? "comment" : "comments"}
-							</Typography>
-						)}
+						{/* COMMENTS & SHARES COUNTS */}
+						<Box sx={{ display: "inline-flex", alignItems: "center", gap: 1.5 }}>
+							{totalCommentsCount > 0 && (
+								<Typography
+									role="button"
+									aria-label="View comments"
+									tabIndex={0}
+									variant="body2"
+									color="text.secondary"
+									sx={{
+										cursor: "pointer",
+										fontSize: "0.85rem",
+										fontWeight: 500,
+										"&:hover": { textDecoration: "underline" },
+									}}
+									onClick={handleToggleComments}
+									onKeyDown={(e) => {
+										if (e.key === "Enter" || e.key === " ") {
+											e.preventDefault();
+											handleToggleComments();
+										}
+									}}
+								>
+									{totalCommentsCount}{" "}
+									{totalCommentsCount === 1 ? "comment" : "comments"}
+								</Typography>
+							)}
+							{(Number(localPost.shareCount) || 0) > 0 && (
+								<Typography
+									data-testid="post-share-count"
+									variant="body2"
+									color="text.secondary"
+									sx={{
+										fontSize: "0.85rem",
+										fontWeight: 500,
+									}}
+								>
+									{Number(localPost.shareCount)}{" "}
+									{Number(localPost.shareCount) === 1 ? "share" : "shares"}
+								</Typography>
+							)}
+						</Box>
 					</Box>
 				)}
 
@@ -1666,61 +2418,113 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 					}}
 				>
 					<Box 
-						onMouseEnter={() => setShowReactions(true)} 
-						onMouseLeave={() => setShowReactions(false)}
+						ref={reactionBoxRef}
+						onMouseEnter={handleReactionBoxMouseEnter} 
+						onMouseLeave={handleReactionBoxMouseLeave}
 						onTouchStart={() => {
-							touchTimer.current = setTimeout(() => setShowReactions(true), 400);
+							touchTimer.current = setTimeout(() => setShowReactions(true), 380);
+						}}
+						onTouchMove={() => {
+							if (touchTimer.current) {
+								clearTimeout(touchTimer.current);
+								touchTimer.current = null;
+							}
 						}}
 						onTouchEnd={() => {
-							if (touchTimer.current) clearTimeout(touchTimer.current);
+							if (touchTimer.current) {
+								clearTimeout(touchTimer.current);
+								touchTimer.current = null;
+							}
 						}}
 						sx={{ position: 'relative', flex: 1, display: 'flex' }}
 					>
-						{/* Floating Reaction Bar with Badminton Reaction Trio */}
-						<Collapse in={showReactions} timeout="auto" unmountOnExit sx={{ position: 'absolute', bottom: '100%', left: 0, mb: 1, zIndex: 10 }}>
-							<Paper elevation={6} sx={{ display: 'flex', gap: 0.5, p: 0.8, borderRadius: 10, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
-								{BADMINTON_REACTIONS.map((item) => (
-									<Tooltip key={item.type} title={item.tooltip} arrow>
-										<IconButton 
-											aria-label={`React with ${item.label}`}
-											onClick={(e) => { 
-												e.stopPropagation(); 
-												handleReaction(item.emoji); 
-											}}
-											sx={{ 
-												p: 0.8,
-												transition: 'transform 0.15s ease', 
-												'&:hover': { transform: 'scale(1.35)' } 
-											}}
-										>
-											<Typography fontSize="1.3rem">{item.emoji}</Typography>
-										</IconButton>
-									</Tooltip>
-								))}
-							</Paper>
-						</Collapse>
+						{/* Floating Reaction Bar with Framer Motion Spring Pop-up & Hover Scaling */}
+						<AnimatePresence>
+							{showReactions && (
+								<motion.div
+									initial={{ opacity: 0, scale: 0.85, y: 6 }}
+									animate={{ opacity: 1, scale: 1, y: -6 }}
+									exit={{ opacity: 0, scale: 0.85, y: 6 }}
+									transition={{ type: "spring", stiffness: 450, damping: 28 }}
+									style={{ position: "absolute", bottom: "100%", left: 0, zIndex: 120, marginBottom: 6 }}
+								>
+									<ReactionDock
+										data-testid="reactions-dock"
+										reactions={localPost.reactions}
+										userReaction={currentUserReaction}
+										items={FACEBOOK_REACTIONS}
+										showCounts={false}
+										compact
+										onMouseEnter={() => {
+											if (leaveTimer.current) {
+												clearTimeout(leaveTimer.current);
+												leaveTimer.current = null;
+											}
+										}}
+										onMouseLeave={handleReactionBoxMouseLeave}
+										onReact={(emoji) => {
+											if (hoverTimer.current) clearTimeout(hoverTimer.current);
+											if (leaveTimer.current) clearTimeout(leaveTimer.current);
+											setShowReactions(false);
+											handleReaction(emoji);
+										}}
+										sx={{
+											gap: "3px",
+											px: "6px",
+											py: "3px",
+											borderRadius: "24px",
+											bgcolor: (theme) =>
+												theme.palette.mode === "dark"
+													? theme.palette.grey[850]
+													: theme.palette.background.paper,
+											
+											boxShadow: 4, border: 1, borderColor: "divider",
+										}}
+									/>
+								</motion.div>
+							)}
+						</AnimatePresence>
 
 						<Button
 							aria-label="React to post"
 							onClick={() => {
+								if (hoverTimer.current) clearTimeout(hoverTimer.current);
+								if (leaveTimer.current) clearTimeout(leaveTimer.current);
+								setShowReactions(false);
 								if (currentUserReaction) handleReaction(currentUserReaction);
-								else handleReaction('💥');
+								else handleReaction('👍');
 							}}
-							color={currentUserReaction || hasLiked ? "primary" : "inherit"}
-							sx={actionBtnStyle}
+							color={currentUserReaction ? "primary" : "inherit"}
+							sx={{
+								...actionBtnStyle,
+								...(currentUserReaction
+									? { color: "primary.main" }
+									: { color: "text.secondary" }),
+							}}
 						>
 							<Box sx={{ mr: { xs: 0.5, sm: 1 }, display: "flex", alignItems: "center" }}>
-								<Typography component="span" sx={{ fontSize: "1.1rem" }}>
-									{currentUserReaction || '💥'}
-								</Typography>
+								{currentUserReaction ? (
+									currentUserReaction === "👍" ? (
+										<>
+											<ThumbUpFilled style={{ width: 19, height: 19, color: theme.palette.primary.main }} />
+											<span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0,0,0,0)", opacity: 0 }}>👍</span>
+										</>
+									) : (
+										<Typography component="span" sx={{ fontSize: "1.15rem", lineHeight: 1 }}>
+											{currentUserReaction}
+										</Typography>
+									)
+								) : (
+									<ThumbUpOutline style={{ width: 19, height: 19 }} />
+								)}
 							</Box>
-							<Box sx={{ display: "inline-block", fontSize: { xs: "0.8rem", sm: "0.875rem" } }}>
+							<Box sx={{ display: "inline-block", fontSize: { xs: "0.8rem", sm: "0.875rem" }, fontWeight: currentUserReaction ? 600 : 500 }}>
 								{(() => {
 									if (currentUserReaction) {
-										const match = BADMINTON_REACTIONS.find((b) => b.emoji === currentUserReaction);
-										return match ? match.label : "Reacted";
+										const meta = getReactionMeta(currentUserReaction);
+										return meta ? meta.label : "Like";
 									}
-									return "Smash";
+									return "Like";
 								})()}
 							</Box>
 						</Button>
@@ -1728,7 +2532,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 
 					{/* INLINE COMMENT ACCORDION TRIGGER */}
 					<Button
-						onClick={() => setIsCommentModalOpen((prev) => !prev)}
+						onClick={handleToggleComments}
 						color={isCommentModalOpen ? "primary" : "inherit"}
 						sx={actionBtnStyle}
 					>
@@ -1773,25 +2577,87 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 			</Paper>
 
 			{/* MODALS */}
-			<LikesModal
-				open={likesModal.open}
-				title={likesModal.title}
-				list={likesModal.list}
-				reactions={likesModal.reactions}
-				initialTab={likesModal.initialTab}
-				onClose={() =>
-					setLikesModal({ open: false, title: "", list: [], reactions: [], initialTab: "all" })
+			{(() => {
+				let liveList = likesModal.list;
+				let liveReactions = likesModal.reactions;
+				if (likesModal.open && likesModal.target) {
+					if (likesModal.target.type === "post") {
+						liveList = [];
+						liveReactions = effectiveReactions;
+					} else if (likesModal.target.type === "comment") {
+						const c = (localPost.comments || []).find(
+							(item) => item && String(item._id) === String(likesModal.target.commentId)
+						);
+						liveList = c?.likedByDetails || [];
+						liveReactions = c?.reactions || [];
+					} else if (likesModal.target.type === "reply") {
+						const c = (localPost.comments || []).find(
+							(item) => item && String(item._id) === String(likesModal.target.commentId)
+						);
+						const rp = (c?.replies || []).find(
+							(item) => item && String(item._id) === String(likesModal.target.replyId)
+						);
+						liveList = rp?.likedByDetails || [];
+						liveReactions = rp?.reactions || [];
+					}
 				}
+				return (
+					<LikesModal
+						open={likesModal.open}
+						title={likesModal.title}
+						list={liveList}
+						reactions={liveReactions}
+						initialTab={likesModal.initialTab}
+						onClose={() =>
+							setLikesModal({ open: false, title: "", list: [], reactions: [], initialTab: "all", target: null })
+						}
+					/>
+				);
+			})()}
+
+			{/* SHARE / REPOST MODAL */}
+			<ShareModal
+				open={isShareModalOpen}
+				onClose={() => setIsShareModalOpen(false)}
+				post={localPost}
+				currentUser={currentUser}
+				onShareSuccess={(data) => {
+					if (
+						data &&
+						!data.quarantined &&
+						!data.pendingReview &&
+						typeof data.originalShareCount === "number" &&
+						(!data.originalPostId || String(data.originalPostId) === String(localPost._id))
+					) {
+						setLocalPost((prev) => ({ ...prev, shareCount: data.originalShareCount }));
+					}
+				}}
 			/>
 
 			{/* IMPORTED POST COMMENTS INLINE */}
 			<Collapse in={isCommentModalOpen}>
 				<PostCommentsInline
 					localPost={localPost}
-					setLocalPost={setLocalPost}
+					setLocalPost={(updater) => {
+						setLocalPost((prev) => {
+							const next = typeof updater === "function" ? updater(prev) : updater;
+							if (
+								next &&
+								next._id &&
+								Array.isArray(next.comments) &&
+								(next.comments.length === 0 || hasPopulatedComments(next.comments))
+							) {
+								postCommentsMemoryCache.set(next._id, next.comments);
+							}
+							return next;
+						});
+					}}
 					currentUser={currentUser}
 					highlightId={highlightId}
 					openLikes={openLikes}
+					isLoading={isCommentsLoading}
+					error={commentsError}
+					onRetry={handleRetryComments}
 				/>
 			</Collapse>
 
@@ -1804,7 +2670,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, current
 				slotProps={{ paper: { sx: { borderRadius: 3, p: 1 } } }}
 			>
 				<DialogTitle sx={{ fontWeight: "bold", pb: 1, display: "flex", alignItems: "center", gap: 1 }}>
-					<span style={{ fontSize: "1.2rem" }}>🚩</span> Report Community Post
+					Report Community Post
 				</DialogTitle>
 				<DialogContent>
 					<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>

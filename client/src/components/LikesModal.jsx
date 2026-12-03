@@ -1,5 +1,5 @@
 // client/src/components/LikesModal.jsx
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from "react";
 import {
 	Dialog,
 	DialogTitle,
@@ -12,10 +12,11 @@ import {
 	Box,
 	Tabs,
 	Tab,
-	Chip,
 } from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
 import { useNavigate } from "react-router-dom";
-import { CloseIcon } from "./Icons";
+import { FacebookReactionIcon } from "./FacebookReactionTokens";
+import { normalizeReactionType, normalizeReactionEmoji } from "../constants/reactions";
 
 export default function LikesModal({
 	open,
@@ -47,14 +48,9 @@ export default function LikesModal({
 				if (!id || seenIds.has(id)) return;
 				seenIds.add(id);
 
-				const emoji = r.emoji || "💥";
-				let type = r.reactionType;
-				if (!type) {
-					if (emoji === "💥") type = "smash";
-					else if (emoji === "🧊") type = "ice_drop";
-					else if (emoji === "⚡") type = "clutch";
-					else type = "custom";
-				}
+				const rawEmoji = r.emoji || "👍";
+				const emoji = normalizeReactionEmoji(rawEmoji);
+				const type = normalizeReactionType(r.reactionType, emoji);
 
 				items.push({
 					id,
@@ -86,29 +82,42 @@ export default function LikesModal({
 		return items;
 	}, [reactions, list]);
 
-	// Tally counts
+	// Tally counts across Facebook canonical reaction types
 	const counts = useMemo(() => {
-		const res = { all: allItems.length, smash: 0, ice_drop: 0, clutch: 0 };
+		const res = {
+			all: allItems.length,
+			like: 0,
+			love: 0,
+			haha: 0,
+			wow: 0,
+			sad: 0,
+			angry: 0,
+		};
 		allItems.forEach((item) => {
-			if (item.type === "smash" || item.emoji === "💥") res.smash += 1;
-			else if (item.type === "ice_drop" || item.emoji === "🧊") res.ice_drop += 1;
-			else if (item.type === "clutch" || item.emoji === "⚡") res.clutch += 1;
+			if (res[item.type] !== undefined) res[item.type] += 1;
+			else res.like += 1;
 		});
 		return res;
 	}, [allItems]);
 
+	const safeActiveTab =
+		activeTab === "all" || (counts[activeTab] && counts[activeTab] > 0)
+			? activeTab
+			: "all";
+
 	// Filtered list based on active tab
 	const filteredList = useMemo(() => {
-		if (activeTab === "all") return allItems;
-		return allItems.filter((item) => {
-			if (activeTab === "smash") return item.type === "smash" || item.emoji === "💥";
-			if (activeTab === "ice_drop") return item.type === "ice_drop" || item.emoji === "🧊";
-			if (activeTab === "clutch") return item.type === "clutch" || item.emoji === "⚡";
-			return true;
-		});
-	}, [allItems, activeTab]);
+		if (safeActiveTab === "all") return allItems;
+		return allItems.filter((item) => item.type === safeActiveTab);
+	}, [allItems, safeActiveTab]);
 
-	const hasSpecificReactions = counts.smash > 0 || counts.ice_drop > 0 || counts.clutch > 0;
+	const hasSpecificReactions =
+		counts.like > 0 ||
+		counts.love > 0 ||
+		counts.haha > 0 ||
+		counts.wow > 0 ||
+		counts.sad > 0 ||
+		counts.angry > 0;
 
 	return (
 		<Dialog
@@ -118,79 +127,88 @@ export default function LikesModal({
 			aria-labelledby="likes-modal-title"
 			maxWidth="xs"
 			fullWidth
-			slotProps={{
-				paper: {
-					sx: { borderRadius: 3, overflow: "hidden" },
-				},
-			}}
 			data-testid="likes-modal"
 		>
 			<DialogTitle
 				id="likes-modal-title"
 				sx={{
-					fontWeight: "bold",
-					borderBottom: "1px solid",
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "space-between",
+					gap: 1,
+					borderBottom: hasSpecificReactions ? 0 : 1,
 					borderColor: "divider",
-					textAlign: "center",
-					py: 2,
-					position: "relative",
-					fontSize: "1.1rem",
 				}}
 			>
-				{title}
+				<span>{title}</span>
 				<IconButton
 					aria-label="Close"
 					onClick={onClose}
 					data-testid="likes-modal-close-btn"
-					sx={{
-						position: "absolute",
-						right: 8,
-						top: 8,
-						transition: "all 0.2s",
-						"&:active": { transform: "scale(0.9)" },
-					}}
+					edge="end"
+					sx={{ color: "text.secondary" }}
 				>
-					<CloseIcon />
+					<CloseIcon fontSize="small" />
 				</IconButton>
 			</DialogTitle>
 
-			{/* REACTION TABS (All, Smash, Ice Drop, Clutch) */}
+			{/* Reaction filter tabs */}
 			{hasSpecificReactions && (
-				<Box sx={{ borderBottom: 1, borderColor: "divider", bgcolor: "background.default" }}>
+				<Box sx={{ borderBottom: 1, borderColor: "divider", px: 2 }}>
 					<Tabs
-						value={activeTab}
+						value={safeActiveTab}
 						onChange={(e, val) => setActiveTab(val)}
 						variant="scrollable"
 						scrollButtons="auto"
 						textColor="primary"
 						indicatorColor="primary"
 						aria-label="Reaction filter tabs"
-						sx={{ minHeight: 44, '& .MuiTab-root': { minHeight: 44, py: 1, textTransform: "none", fontWeight: "bold", fontSize: "0.85rem" } }}
 					>
 						<Tab
 							label={`All (${counts.all})`}
 							value="all"
 							data-testid="likes-modal-tab-all"
 						/>
-						{counts.smash > 0 && (
+						{counts.like > 0 && (
 							<Tab
-								label={`💥 ${counts.smash}`}
-								value="smash"
-								data-testid="likes-modal-tab-smash"
+								label={`👍 ${counts.like}`}
+								value="like"
+								data-testid="likes-modal-tab-like"
 							/>
 						)}
-						{counts.ice_drop > 0 && (
+						{counts.love > 0 && (
 							<Tab
-								label={`🧊 ${counts.ice_drop}`}
-								value="ice_drop"
-								data-testid="likes-modal-tab-ice_drop"
+								label={`❤️ ${counts.love}`}
+								value="love"
+								data-testid="likes-modal-tab-love"
 							/>
 						)}
-						{counts.clutch > 0 && (
+						{counts.haha > 0 && (
 							<Tab
-								label={`⚡ ${counts.clutch}`}
-								value="clutch"
-								data-testid="likes-modal-tab-clutch"
+								label={`😂 ${counts.haha}`}
+								value="haha"
+								data-testid="likes-modal-tab-haha"
+							/>
+						)}
+						{counts.wow > 0 && (
+							<Tab
+								label={`😮 ${counts.wow}`}
+								value="wow"
+								data-testid="likes-modal-tab-wow"
+							/>
+						)}
+						{counts.sad > 0 && (
+							<Tab
+								label={`😢 ${counts.sad}`}
+								value="sad"
+								data-testid="likes-modal-tab-sad"
+							/>
+						)}
+						{counts.angry > 0 && (
+							<Tab
+								label={`😡 ${counts.angry}`}
+								value="angry"
+								data-testid="likes-modal-tab-angry"
 							/>
 						)}
 					</Tabs>
@@ -208,45 +226,40 @@ export default function LikesModal({
 							}}
 							sx={{
 								py: 1.5,
-								px: 2.5,
-								borderBottom: "1px solid",
+								px: 3,
+								borderRadius: 0,
+								borderBottom: 1,
 								borderColor: "divider",
+								"&:last-of-type": { borderBottom: 0 },
 								display: "flex",
 								justifyContent: "space-between",
 								alignItems: "center",
-								"&:hover": { bgcolor: "action.hover" },
+								gap: 1.5,
 							}}
 						>
-							<Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+							<Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
 								<Avatar
 									src={u.profilePic}
 									alt={u.name || "User Avatar"}
-									sx={{
-										width: 40,
-										height: 40,
-										bgcolor: "primary.main",
-										color: "white",
-										fontWeight: "bold",
-									}}
+									sx={{ width: 40, height: 40, flexShrink: 0 }}
 								>
 									{!u.profilePic && u.name?.charAt(0).toUpperCase()}
 								</Avatar>
-								<Typography fontWeight="bold" fontSize="0.95rem">
+								<Typography variant="subtitle2" noWrap>
 									{u.name}
 								</Typography>
 							</Box>
-							<Chip
-								label={u.emoji}
-								size="small"
-								variant="outlined"
-								sx={{ fontSize: "1rem", height: 26, minWidth: 32 }}
-							/>
+							<Box sx={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}>
+								<FacebookReactionIcon emoji={u.emoji} size={22} />
+							</Box>
 						</ListItemButton>
 					))}
 
 					{filteredList.length === 0 && (
-						<Box sx={{ p: 4, textAlign: "center", color: "text.secondary" }}>
-							<Typography variant="body2">No reactions in this category.</Typography>
+						<Box sx={{ p: 4, textAlign: "center" }}>
+							<Typography variant="body2" color="text.secondary">
+								No reactions in this category.
+							</Typography>
 						</Box>
 					)}
 				</List>

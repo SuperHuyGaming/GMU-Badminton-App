@@ -1,12 +1,13 @@
-const mongoose = require("mongoose");
 const Post = require("../models/Post");
 const Match = require("../models/Match");
 const ActivityFeed = require("../models/ActivityFeed");
+const { computePostScore, countVisibleComments } = require("./postScore");
 
 async function seedFeedIfEmpty() {
     try {
+        const activePostFilter = { isFlagged: { $ne: true }, status: { $nin: ['quarantined', 'deleted'] } };
         const feedCount = await ActivityFeed.countDocuments({ type: "post" });
-        const postCount = await Post.countDocuments();
+        const postCount = await Post.countDocuments(activePostFilter);
         
         // Self-heal: If the feed has fewer posts than the DB (due to the previous validation bug), force a re-seed.
         if (feedCount >= postCount && feedCount > 0) {
@@ -16,7 +17,7 @@ async function seedFeedIfEmpty() {
         console.log(`ActivityFeed out of sync (Feed: ${feedCount}, Posts: ${postCount}). Wiping and reseeding...`);
         await ActivityFeed.deleteMany({});
         
-        const posts = await Post.find({ isFlagged: { $ne: true } }).populate("authorId", "name profilePic skillLevel").lean();
+        const posts = await Post.find(activePostFilter).populate("authorId", "name profilePic skillLevel").lean();
         for (const post of posts) {
             // Fix: If authorId population failed (e.g., dummy user or deleted), fallback to the original post.authorId or a generic ObjectId
             const resolvedAuthorId = post.authorId?._id || post.authorId || "000000000000000000000000";
@@ -32,11 +33,31 @@ async function seedFeedIfEmpty() {
                 content: post.content,
                 image: post.imageUrl || post.image,
                 images: post.imageUrls || [],
+                videoUrl: post.videoUrl || "",
+                videoThumbnail: post.videoThumbnail || "",
+                audioUrl: post.audioUrl || "",
+                linkPreviews: post.linkPreviews || [],
                 tags: post.tags || [],
+                category: post.category || "general",
+                isPinned: Boolean(post.isPinned),
+                visibility: post.visibility || "PUBLIC",
+                matchDetails: post.matchDetails || null,
+                playerMatchmaking: post.playerMatchmaking || null,
+                rsvp: post.rsvp || null,
+                challengeMatch: post.challengeMatch || null,
+                qaDetails: post.qaDetails || null,
+                gearDetails: post.gearDetails || null,
+                reactions: post.reactions || [],
+                isEdited: Boolean(post.isEdited),
+                editedAt: post.editedAt || null,
                 likes: post.likedBy?.length || 0,
-                comments: post.comments?.length || 0,
+                comments: countVisibleComments(post.comments),
                 createdAt: post.createdAt,
-                score: (post.likedBy?.length || 0) * 2 + (post.comments?.length || 0) * 3
+                lastActivityAt: post.lastActivityAt || post.createdAt,
+                originalPostId: post.originalPostId || null,
+                sharedThought: post.sharedThought || "",
+                shareCount: post.shareCount || 0,
+                score: computePostScore(post)
             }).catch((err) => console.error("Failed to seed post:", post._id, err.message));
         }
 

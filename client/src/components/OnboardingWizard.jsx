@@ -1,22 +1,26 @@
 // client/src/components/OnboardingWizard.jsx
 import { useState } from "react";
 import {
+	Dialog,
+	DialogTitle,
+	DialogContent,
+	DialogActions,
 	Box,
 	Typography,
 	TextField,
 	MenuItem,
 	Button,
-	Stepper,
-	Step,
-	StepLabel,
-	Paper,
 	Avatar,
+	LinearProgress,
+	Stack,
+	Alert,
+	useMediaQuery,
+	useTheme,
 } from "@mui/material";
-import { motion, AnimatePresence } from "framer-motion";
 import apiFetch from "../utils/api";
 import { useAuth } from "../context/AuthContext";
 
-const steps = ["Welcome", "Your Info", "Play Style", "Ready!"];
+const steps = ["Overview", "Your Info", "Play Style", "Review"];
 
 const skillLevels = [
 	"A Level",
@@ -29,78 +33,110 @@ const skillLevels = [
 
 const playStyles = ["Singles", "Doubles", "Mixed Doubles", "Any"];
 
-const slideVariants = {
-	enter: (direction) => ({ x: direction > 0 ? 200 : -200, opacity: 0 }),
-	center: { x: 0, opacity: 1 },
-	exit: (direction) => ({ x: direction < 0 ? 200 : -200, opacity: 0 }),
-};
-
 export default function OnboardingWizard({ onComplete }) {
+	const theme = useTheme();
+	const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
 	const { user, updateUser, setToastMessage } = useAuth();
 	const [activeStep, setActiveStep] = useState(0);
-	const [direction, setDirection] = useState(1);
 	const [saving, setSaving] = useState(false);
-	const [formData, setFormData] = useState({
-		name: user?.name || "",
-		skillLevel: "D Level",
-		preferredPlay: "Any",
-		racket: "",
-		bio: "",
-	});
+	const [saveError, setSaveError] = useState("");
+	const [nameTouched, setNameTouched] = useState(false);
 
-	const handleChange = (e) =>
+	// Start from the user's current profile (e.g. the skill level picked at sign-up) instead of
+	// hard-coded defaults, and remember it so only fields the user changes are saved.
+	const [initialData] = useState(() => ({
+		name: user?.name || "",
+		skillLevel: skillLevels.includes(user?.skillLevel) ? user.skillLevel : "",
+		preferredPlay: playStyles.includes(user?.preferredPlay) ? user.preferredPlay : "Any",
+		racket: user?.racket || "",
+		bio: user?.bio || "",
+	}));
+	const [formData, setFormData] = useState(initialData);
+
+	const handleChange = (e) => {
+		if (e.target.name === "name") setNameTouched(true);
 		setFormData({ ...formData, [e.target.name]: e.target.value });
+	};
 
 	const handleNext = () => {
-		setDirection(1);
+		setSaveError("");
 		setActiveStep((prev) => prev + 1);
 	};
 
 	const handleBack = () => {
-		setDirection(-1);
+		setSaveError("");
 		setActiveStep((prev) => prev - 1);
 	};
 
 	const handleFinish = async () => {
 		setSaving(true);
+		setSaveError("");
+		// Only send what the user actually changed so untouched fields (skill level, name, ...)
+		// keep their saved values.
+		const changes = Object.fromEntries(
+			Object.entries(formData).filter(([key, value]) => value !== initialData[key])
+		);
+		// A blanked-out display name is never a valid change.
+		if (typeof changes.name === "string" && !changes.name.trim()) delete changes.name;
 		try {
 			const res = await apiFetch("/api/profile", {
 				method: "PUT",
-				body: JSON.stringify({ ...formData, onboardingComplete: true }),
+				body: JSON.stringify({ ...changes, onboardingComplete: true }),
 			});
 			if (res.ok) {
 				const updatedUser = await res.json();
 				updateUser({ ...user, ...updatedUser, onboardingComplete: true });
 				localStorage.setItem("onboardingComplete", "true");
-				setToastMessage("Profile setup complete! Welcome to the community 🏸");
+				setToastMessage("Profile setup complete.");
 				onComplete?.();
+			} else {
+				setSaveError("Could not save your profile. Please try again.");
 			}
 		} catch (err) {
 			console.error("Onboarding save failed:", err);
+			setSaveError("Could not save your profile. Please try again.");
 		} finally {
 			setSaving(false);
 		}
 	};
 
+	const nameError = nameTouched && !formData.name.trim();
+
 	const renderStepContent = (step) => {
 		switch (step) {
 			case 0:
 				return (
-					<Box sx={{ textAlign: "center", py: 3 }}>
-						<Typography variant="h3" sx={{ mb: 1 }}>🏸</Typography>
-						<Typography variant="h5" fontWeight="bold" gutterBottom>
-							Welcome to Mason Badminton Connect!
+					<Stack spacing={1.5} sx={{ py: 1 }}>
+						<Typography variant="body2" color="text.secondary">
+							Set up your player profile in three quick steps so other club members can find and challenge you.
 						</Typography>
-						<Typography color="text.primary" sx={{ maxWidth: 400, mx: "auto" }}>
-							Let&apos;s set up your player profile in 3 quick steps so other
-							players can find and challenge you.
-						</Typography>
-					</Box>
+						<Box
+							sx={{
+								p: 2,
+								borderRadius: 1.5,
+								border: 1,
+								borderColor: "divider",
+								bgcolor: "action.hover",
+							}}
+						>
+							<Stack spacing={1}>
+								<Typography variant="body2" color="text.primary">
+									1. Add your display name and a short bio
+								</Typography>
+								<Typography variant="body2" color="text.primary">
+									2. Choose your skill level, preferred play style, and racket
+								</Typography>
+								<Typography variant="body2" color="text.primary">
+									3. Review your profile and join the community
+								</Typography>
+							</Stack>
+						</Box>
+					</Stack>
 				);
 			case 1:
 				return (
-					<Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
-						<Typography variant="h6" fontWeight="bold">
+					<Stack spacing={2} sx={{ pt: 0.5 }}>
+						<Typography variant="subtitle1">
 							Tell us about yourself
 						</Typography>
 						<TextField
@@ -108,8 +144,12 @@ export default function OnboardingWizard({ onComplete }) {
 							name="name"
 							value={formData.name}
 							onChange={handleChange}
+							onBlur={() => setNameTouched(true)}
+							size="small"
 							fullWidth
 							required
+							error={nameError}
+							helperText={nameError ? "Display name is required." : ""}
 							aria-label="Display Name"
 						/>
 						<TextField
@@ -117,18 +157,19 @@ export default function OnboardingWizard({ onComplete }) {
 							name="bio"
 							value={formData.bio}
 							onChange={handleChange}
+							size="small"
 							fullWidth
 							multiline
-							rows={2}
-							placeholder="e.g. CS major, love playing doubles after class!"
+							rows={3}
+							placeholder="e.g. CS major, doubles player"
 							aria-label="Short Bio"
 						/>
-					</Box>
+					</Stack>
 				);
 			case 2:
 				return (
-					<Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
-						<Typography variant="h6" fontWeight="bold">
+					<Stack spacing={2} sx={{ pt: 0.5 }}>
+						<Typography variant="subtitle1">
 							Your Play Style
 						</Typography>
 						<TextField
@@ -137,6 +178,7 @@ export default function OnboardingWizard({ onComplete }) {
 							name="skillLevel"
 							value={formData.skillLevel}
 							onChange={handleChange}
+							size="small"
 							fullWidth
 							aria-label="Skill Level"
 						>
@@ -152,6 +194,7 @@ export default function OnboardingWizard({ onComplete }) {
 							name="preferredPlay"
 							value={formData.preferredPlay}
 							onChange={handleChange}
+							size="small"
 							fullWidth
 							aria-label="Preferred Play"
 						>
@@ -166,159 +209,125 @@ export default function OnboardingWizard({ onComplete }) {
 							name="racket"
 							value={formData.racket}
 							onChange={handleChange}
+							size="small"
 							fullWidth
 							placeholder="e.g. Yonex Astrox 88D Pro"
 							aria-label="Your Racket"
 						/>
-					</Box>
+					</Stack>
 				);
 			case 3:
 				return (
-					<Box sx={{ textAlign: "center", py: 3 }}>
-						<Avatar
+					<Stack spacing={2} sx={{ pt: 0.5 }}>
+						<Typography variant="body2" color="text.secondary">
+							Review your player profile before continuing.
+						</Typography>
+						<Box
 							sx={{
-								width: 80,
-								height: 80,
-								mx: "auto",
-								mb: 2,
-								bgcolor: "primary.main",
-								fontSize: "2rem",
+								display: "flex",
+								alignItems: "center",
+								gap: 2,
+								p: 2,
+								borderRadius: 1.5,
+								border: 1,
+								borderColor: "divider",
+								bgcolor: "action.hover",
 							}}
 						>
-							{formData.name?.[0]?.toUpperCase() || "?"}
-						</Avatar>
-						<Typography variant="h5" fontWeight="bold" gutterBottom>
-							You&apos;re all set, {formData.name || "Player"}!
-						</Typography>
-						<Typography color="text.primary">
-							Skill: {formData.skillLevel} · Plays: {formData.preferredPlay}
-						</Typography>
-						{formData.racket && (
-							<Typography color="text.primary" sx={{ mt: 0.5 }}>
-								Racket: {formData.racket}
-							</Typography>
-						)}
-					</Box>
+							<Avatar
+								sx={{
+									width: 56,
+									height: 56,
+									bgcolor: "primary.main",
+									color: "primary.contrastText",
+									flexShrink: 0,
+								}}
+							>
+								{formData.name?.[0]?.toUpperCase() || "?"}
+							</Avatar>
+							<Box sx={{ minWidth: 0 }}>
+								<Typography variant="subtitle1" noWrap>
+									{formData.name || "Player"}
+								</Typography>
+								<Typography variant="body2" color="text.secondary">
+									Skill: {formData.skillLevel || "Not set"} · Plays: {formData.preferredPlay}
+								</Typography>
+								{formData.racket && (
+									<Typography variant="body2" color="text.secondary">
+										Racket: {formData.racket}
+									</Typography>
+								)}
+							</Box>
+						</Box>
+					</Stack>
 				);
 			default:
 				return null;
 		}
 	};
 
+	const progress = ((activeStep + 1) / steps.length) * 100;
+
 	return (
-		<Box
-			sx={{
-				minHeight: "100vh",
-				display: "flex",
-				alignItems: "center",
-				justifyContent: "center",
-				bgcolor: "background.default",
-				p: 2,
-			}}
+		<Dialog
+			open
+			fullWidth
+			maxWidth="sm"
+			fullScreen={fullScreen}
+			aria-labelledby="onboarding-dialog-title"
 		>
-			<Paper
-				elevation={3}
-				sx={{
-					maxWidth: 520,
-					width: "100%",
-					borderRadius: 4,
-					overflow: "hidden",
-					border: "1px solid",
-					borderColor: "divider",
-				}}
-			>
-				{/* Green header bar */}
-				<Box
-					sx={{
-						bgcolor: (theme) => theme.palette.mode === "dark" ? "#003319" : "#005c2e",
-						py: 2,
-						px: 3,
-					}}
-				>
-					<Stepper activeStep={activeStep} alternativeLabel>
-						{steps.map((label) => (
-							<Step key={label}>
-								<StepLabel
-									sx={{
-										"& .MuiStepLabel-label": { color: "rgba(255,255,255,0.85)", fontWeight: "bold", fontSize: "0.75rem" },
-										"& .MuiStepLabel-label.Mui-active": { color: "#ffffff" },
-										"& .MuiStepLabel-label.Mui-completed": { color: "#FFCC33" },
-										"& .MuiStepIcon-root": { color: "rgba(255,255,255,0.4)" },
-										"& .MuiStepIcon-root.Mui-active": { color: "#FFCC33" },
-										"& .MuiStepIcon-root.Mui-completed": { color: "#FFCC33" },
-									}}
-								>
-									{label}
-								</StepLabel>
-							</Step>
-						))}
-					</Stepper>
-				</Box>
+			<DialogTitle id="onboarding-dialog-title">
+				Set up your profile
+			</DialogTitle>
 
-				{/* Step content with animation */}
-				<Box sx={{ p: { xs: 3, sm: 4 }, minHeight: 250, position: "relative", overflow: "hidden" }}>
-					<AnimatePresence mode="wait" custom={direction}>
-						<motion.div
-							key={activeStep}
-							custom={direction}
-							variants={slideVariants}
-							initial="enter"
-							animate="center"
-							exit="exit"
-							transition={{ type: "spring", stiffness: 300, damping: 30 }}
-						>
-							{renderStepContent(activeStep)}
-						</motion.div>
-					</AnimatePresence>
-				</Box>
+			<DialogContent>
+				<Stack spacing={2}>
+					<Box>
+						<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.75 }}>
+							<Typography variant="caption" color="text.secondary">
+								Step {activeStep + 1} of {steps.length}
+							</Typography>
+							<Typography variant="caption" color="text.secondary">
+								{steps[activeStep]}
+							</Typography>
+						</Box>
+						<LinearProgress
+							variant="determinate"
+							value={progress}
+							sx={{ height: 6, borderRadius: 1 }}
+						/>
+					</Box>
 
-				{/* Navigation buttons */}
-				<Box
-					sx={{
-						display: "flex",
-						justifyContent: "space-between",
-						p: 3,
-						pt: 0,
-					}}
-				>
-					<Button
-						onClick={handleBack}
-						disabled={activeStep === 0}
-						sx={{ visibility: activeStep === 0 ? "hidden" : "visible" }}
-					>
+					{saveError && <Alert severity="error">{saveError}</Alert>}
+
+					{renderStepContent(activeStep)}
+				</Stack>
+			</DialogContent>
+
+			<DialogActions>
+				{activeStep > 0 && (
+					<Button onClick={handleBack} color="inherit" disabled={saving}>
 						Back
 					</Button>
-					{activeStep < steps.length - 1 ? (
-						<Button
-							variant="contained"
-							onClick={handleNext}
-							disabled={activeStep === 1 && !formData.name.trim()}
-							sx={{
-								bgcolor: "primary.main",
-								"&:hover": { bgcolor: "primary.dark" },
-								borderRadius: 3,
-								px: 4,
-							}}
-						>
-							Next
-						</Button>
-					) : (
-						<Button
-							variant="contained"
-							onClick={handleFinish}
-							disabled={saving}
-							sx={{
-								bgcolor: "primary.main",
-								"&:hover": { bgcolor: "primary.dark" },
-								borderRadius: 3,
-								px: 4,
-							}}
-						>
-							{saving ? "Saving..." : "Let's Go! 🏸"}
-						</Button>
-					)}
-				</Box>
-			</Paper>
-		</Box>
+				)}
+				{activeStep < steps.length - 1 ? (
+					<Button
+						variant="contained"
+						onClick={handleNext}
+						disabled={activeStep === 1 && !formData.name.trim()}
+					>
+						Next
+					</Button>
+				) : (
+					<Button
+						variant="contained"
+						onClick={handleFinish}
+						disabled={saving}
+					>
+						{saving ? "Saving..." : "Let's Go"}
+					</Button>
+				)}
+			</DialogActions>
+		</Dialog>
 	);
 }

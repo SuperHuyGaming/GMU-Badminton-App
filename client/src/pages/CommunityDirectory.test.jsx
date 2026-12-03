@@ -91,7 +91,10 @@ describe('CommunityDirectory Page Component', () => {
     it('renders header, search input, and filter chips', async () => {
         renderCommunityDirectory();
 
-        expect(screen.getByText('Community Directory')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1, name: 'Players' })).toBeInTheDocument();
+        expect(
+            screen.getByText('Find people to play with and add them as friends.')
+        ).toBeInTheDocument();
         expect(screen.getByPlaceholderText('Search by name or university...')).toBeInTheDocument();
         expect(screen.getByText('Filter Skill:')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
@@ -102,6 +105,34 @@ describe('CommunityDirectory Page Component', () => {
         await waitFor(() => {
             expect(screen.getByText('People You May Know')).toBeInTheDocument();
         });
+    });
+
+    it('hides default filler bio and displays real bios with Message actions', async () => {
+        apiFetch.mockImplementation(async (url) => {
+            if (url.includes('/discover')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        matches: [
+                            { ...mockUsers[0], bio: "I'm ready to play!" },
+                            mockUsers[1],
+                        ],
+                        recommended: [],
+                    }),
+                };
+            }
+            return { ok: true, json: async () => ({}) };
+        });
+
+        renderCommunityDirectory();
+
+        await waitFor(() => {
+            expect(screen.getByText('Alice Johnson')).toBeInTheDocument();
+            expect(screen.getByText('Competitive doubles player')).toBeInTheDocument();
+        });
+
+        expect(screen.queryByText(/ready to play/i)).not.toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: 'Message' }).length).toBeGreaterThan(0);
     });
 
     it('fetches and displays recommendations and presence', async () => {
@@ -183,6 +214,42 @@ describe('CommunityDirectory Page Component', () => {
                 })
             );
             expect(screen.getByText('Request Sent')).toBeInTheDocument();
+        });
+    });
+
+    it('renders "Reset Filters" button when skillFilter is not All and resets to All on click', async () => {
+        apiFetch.mockImplementation(async (url) => {
+            if (url.includes('/discover')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        matches: mockUsers,
+                        recommended: mockRecommended
+                    })
+                };
+            }
+            return { ok: true, json: async () => ({ onlineUsers: [] }) };
+        });
+
+        renderCommunityDirectory();
+
+        // Initially skillFilter is 'All', no Reset Filters button
+        expect(screen.queryByRole('button', { name: 'Reset Filters' })).not.toBeInTheDocument();
+
+        // Click Intermediate skill chip
+        const intermediateChip = screen.getByRole('button', { name: 'Intermediate' });
+        fireEvent.click(intermediateChip);
+
+        // Reset Filters button should appear
+        const resetBtn = await screen.findByRole('button', { name: 'Reset Filters' });
+        expect(resetBtn).toBeInTheDocument();
+
+        // Click Reset Filters
+        fireEvent.click(resetBtn);
+
+        // Reset Filters button should disappear
+        await waitFor(() => {
+            expect(screen.queryByRole('button', { name: 'Reset Filters' })).not.toBeInTheDocument();
         });
     });
 });

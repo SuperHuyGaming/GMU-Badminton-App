@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const User = require("../models/User");
 const Post = require("../models/Post");
 const Message = require("../models/Message");
+const feedCache = require("../utils/feedCache");
 const { authMiddleware, adminMiddleware } = require("../middleware/auth");
 
 const router = express.Router();
@@ -18,7 +19,7 @@ router.use(adminMiddleware);
 router.get("/users", async (req, res) => {
 	try {
 		const users = await User.find()
-			.select("-password -pushSubscriptions")
+			.select("-password -pushSubscriptions -bookmarkedPosts -savedPosts")
 			.sort({ createdAt: -1 });
 		res.json(users);
 	} catch (err) {
@@ -54,7 +55,12 @@ router.delete("/users/:id", async (req, res) => {
 router.get("/flagged", async (req, res) => {
 	try {
 		const flaggedPosts = await Post.find({
-			$or: [{ isFlagged: true }, { status: "quarantined" }]
+			$or: [
+				{ isFlagged: true },
+				{ status: "quarantined" },
+				{ "comments.isFlagged": true },
+				{ "comments.replies.isFlagged": true },
+			]
 		})
 			.populate("reports.reportedBy", "name profilePic email")
 			.sort({ timestamp: -1 });
@@ -80,8 +86,26 @@ router.put("/flagged/:id/approve", async (req, res) => {
 		post.reportCount = 0;
 		post.reports = [];
 		await post.save();
+		feedCache.invalidateFeed();
 
-		if (req.io) req.io.emit("postCreated", post);
+		if (req.io) {
+			const isPublic = !post.visibility || post.visibility === "PUBLIC";
+			if (isPublic) {
+				req.io.emit("postCreated", post);
+			} else {
+				const rooms = [post.authorId].filter(Boolean).map(String);
+				if (post.visibility === "FRIENDS_ONLY" && post.authorId) {
+					try {
+						const author = await User.findById(post.authorId).select("friends").lean();
+						if (author && Array.isArray(author.friends)) {
+							author.friends.forEach((f) => rooms.push(String(f?._id || f)));
+						}
+					} catch (_) { /* fall back to author room */ }
+				}
+				const uniqueRooms = [...new Set(rooms)];
+				if (uniqueRooms.length > 0) req.io.to(uniqueRooms).emit("postCreated", post);
+			}
+		}
 
 		res.json({ message: "Post approved and reinstated.", post });
 	} catch (err) {
@@ -108,12 +132,56 @@ router.delete("/posts/:id", async (req, res) => {
 			return res.status(400).json({ message: "Invalid post ID format." });
 		}
 
+		const prevPost = typeof Post.findById === "function" ? await Promise.resolve(Post.findById(req.params.id)).catch(() => null) : null;
+		const wasAlreadyHidden = Boolean(prevPost && (prevPost.isFlagged || prevPost.status === "quarantined" || prevPost.status === "deleted"));
+
 		const deletedPost = await Post.findByIdAndUpdate(req.params.id, { status: "deleted" }, { new: true });
 		if (!deletedPost)
 			return res.status(404).json({ message: "Post not found" });
 
 		const ActivityFeed = require("../models/ActivityFeed");
 		await ActivityFeed.deleteOne({ type: "post", referenceId: deletedPost._id });
+
+		if (!wasAlreadyHidden && deletedPost.originalPostId && mongoose.isValidObjectId(deletedPost.originalPostId)) {
+			try {
+				let origQuery = Post.findById(deletedPost.originalPostId);
+				if (origQuery && typeof origQuery.lean === "function") origQuery = origQuery.lean();
+				const origBefore = await origQuery;
+				const prevShareCount = Math.max(0, Number(origBefore?.shareCount) || 0);
+				await Post.updateOne(
+					{ _id: deletedPost.originalPostId, shareCount: { $gt: 0 } },
+					{ $inc: { shareCount: -1 } }
+				);
+				if (ActivityFeed && typeof ActivityFeed.updateOne === "function") {
+					await ActivityFeed.updateOne(
+						{ type: "post", referenceId: deletedPost.originalPostId, shareCount: { $gt: 0 } },
+						{ $inc: { shareCount: -1 } }
+					);
+				}
+				if (req.io && origBefore) {
+					let refQuery = Post.findById(deletedPost.originalPostId);
+					if (refQuery && typeof refQuery.lean === "function") refQuery = refQuery.lean();
+					const refreshedOrig = await refQuery;
+					const nextShareCount = (typeof refreshedOrig?.shareCount === "number" && refreshedOrig.shareCount < prevShareCount)
+						? Math.max(0, refreshedOrig.shareCount)
+						: Math.max(0, prevShareCount - 1);
+					const origIdStr = String(origBefore._id);
+					const updatePayload = {
+						_id: origBefore._id,
+						postId: origIdStr,
+						referenceId: origIdStr,
+						shareCount: nextShareCount,
+					};
+					if (!origBefore.visibility || origBefore.visibility === "PUBLIC") {
+						req.io.emit("postUpdated", updatePayload);
+					} else if (origBefore.authorId) {
+						req.io.to([String(origBefore.authorId)]).emit("postUpdated", updatePayload);
+					}
+				}
+			} catch (_) { /* best-effort shareCount sync */ }
+		}
+
+		feedCache.invalidateFeed();
 
 		// Broadcast to everyone's browser to remove post
 		if (req.io) {

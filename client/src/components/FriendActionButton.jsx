@@ -59,9 +59,11 @@ export default function FriendActionButton({
     const idempotencyKey = `friend-${actionType}-${effectiveCurrentUserId || 'anon'}-${targetUserId}-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
 
     if (status === 'none') {
-      // Optimistic transition to pending
+      // Optimistic transition to pending, confirmed right away; a failure replaces this toast.
       setStatus('pending');
       if (onStatusChange) onStatusChange('pending', targetUserId);
+      const toastId = `friend-request-${targetUserId}`;
+      toast.success(`Friend request sent to ${targetUserName}!`, { id: toastId });
 
       try {
         const res = await apiFetch('/api/friends/request', {
@@ -87,18 +89,33 @@ export default function FriendActionButton({
           throw new Error(errData?.message || 'Failed to send friend request');
         }
 
-        toast.success(`Friend request sent to ${targetUserName}!`);
+        // They had already asked us, so the server made us friends straight away.
+        let body = {};
+        try {
+          body = (await res?.json?.()) || {};
+        } catch {
+          // ignore non-json response body
+        }
+        if (/accepted automatically/i.test(body.message || '')) {
+          setStatus('friends');
+          if (onStatusChange) onStatusChange('friends', targetUserId);
+          toast.success(`You and ${targetUserName} are now friends!`, { id: toastId });
+        }
       } catch (err) {
         // Rollback on failure
         setStatus(prevStatus);
         if (onStatusChange) onStatusChange(prevStatus, targetUserId);
-        
+
         // Don't show toast if it's already sent, just keep the status as pending
         if (err.message === 'Request already sent') {
            setStatus('pending');
            if (onStatusChange) onStatusChange('pending', targetUserId);
+        } else if (err.message === 'Already friends') {
+           setStatus('friends');
+           if (onStatusChange) onStatusChange('friends', targetUserId);
+           toast.success(`You and ${targetUserName} are already friends.`, { id: toastId });
         } else {
-           toast.error(err.message || 'Failed to send friend request');
+           toast.error(err.message || 'Failed to send friend request', { id: toastId });
         }
       } finally {
         isSubmittingRef.current = false;
@@ -188,40 +205,36 @@ export default function FriendActionButton({
     }
   };
 
-  let label = 'Add Friend';
+  let label = 'Add friend';
   let buttonVariant = variant || 'contained';
   let buttonColor = 'primary';
-  let buttonIcon = <PersonAddIcon />;
+  let buttonIcon = <PersonAddIcon fontSize="small" />;
   let isDisabled = disabled || isLoading;
 
   if (status === 'pending') {
     label = 'Request Sent';
     buttonVariant = variant || 'outlined';
     buttonColor = 'inherit';
-    buttonIcon = isLoading ? (
-      <CircularProgress size={16} sx={{ mr: 1 }} color="inherit" />
-    ) : (
-      <CheckIcon />
-    );
+    buttonIcon = <CheckIcon fontSize="small" />;
     isDisabled = true;
   } else if (status === 'friends') {
     label = 'Friends';
     buttonVariant = variant || 'outlined';
     buttonColor = 'success';
-    buttonIcon = <HowToRegIcon />;
+    buttonIcon = <HowToRegIcon fontSize="small" />;
     isDisabled = true;
   } else if (status === 'request_received') {
     label = 'Accept Request';
     buttonVariant = variant || 'contained';
     buttonColor = 'primary';
     buttonIcon = isLoading ? (
-      <CircularProgress size={16} sx={{ mr: 1 }} color="inherit" />
+      <CircularProgress size={16} color="inherit" />
     ) : (
-      <PersonAddIcon />
+      <PersonAddIcon fontSize="small" />
     );
     isDisabled = disabled || isLoading;
   } else if (isLoading) {
-    buttonIcon = <CircularProgress size={16} sx={{ mr: 1 }} color="inherit" />;
+    buttonIcon = <CircularProgress size={16} color="inherit" />;
   }
 
   return (
@@ -237,15 +250,10 @@ export default function FriendActionButton({
       startIcon={buttonIcon}
       aria-label={`${label} for ${targetUserName}`}
       sx={{
-        borderRadius: 2,
-        fontWeight: 'bold',
-        textTransform: 'none',
-        transition: 'all 0.2s ease-in-out',
+        whiteSpace: 'nowrap',
+        minHeight: { xs: 40, sm: undefined },
         ...(status === 'pending' && {
-          bgcolor: (theme) =>
-            theme.palette.mode === 'dark'
-              ? 'rgba(255,255,255,0.08)'
-              : 'rgba(0,0,0,0.08)',
+          bgcolor: 'action.hover',
           color: 'text.secondary',
         }),
         ...sx,

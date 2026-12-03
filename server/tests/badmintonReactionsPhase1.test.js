@@ -7,6 +7,7 @@ const forumRoutes = require('../routes/forum');
 const Post = require('../models/Post');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
+const { installPostStore } = require('./helpers/inMemoryPostStore');
 
 jest.mock('../models/Post');
 jest.mock('../models/User');
@@ -122,7 +123,7 @@ describe('Phase 1: Authentic Badminton Reaction Trio & Post Categorization', () 
 					};
 				},
 			};
-			Post.findById.mockResolvedValue(mockPostDoc);
+			installPostStore(Post, mockPostDoc);
 			Notification.mockImplementation(function (data) {
 				return {
 					...data,
@@ -136,7 +137,7 @@ describe('Phase 1: Authentic Badminton Reaction Trio & Post Categorization', () 
 				.send({ emoji: '💥' });
 
 			expect(res.status).toBe(200);
-			expect(mockPostDoc.save).toHaveBeenCalled();
+			expect(Post.updateOne).toHaveBeenCalled();
 			expect(mockPostDoc.reactions.length).toBe(1);
 			expect(mockPostDoc.reactions[0]).toMatchObject({
 				userId: reactorId,
@@ -164,7 +165,7 @@ describe('Phase 1: Authentic Badminton Reaction Trio & Post Categorization', () 
 					return { _id: this._id, authorId: this.authorId, reactions: this.reactions };
 				},
 			};
-			Post.findById.mockResolvedValue(mockPostDoc);
+			installPostStore(Post, mockPostDoc);
 
 			const res = await request(app)
 				.put(`/api/forum/${postId}/react`)
@@ -191,7 +192,7 @@ describe('Phase 1: Authentic Badminton Reaction Trio & Post Categorization', () 
 					return { _id: this._id, authorId: this.authorId, reactions: this.reactions };
 				},
 			};
-			Post.findById.mockResolvedValue(mockPostDoc);
+			installPostStore(Post, mockPostDoc);
 
 			const res = await request(app)
 				.put(`/api/forum/${postId}/react`)
@@ -220,7 +221,7 @@ describe('Phase 1: Authentic Badminton Reaction Trio & Post Categorization', () 
 					return { _id: this._id, reactions: this.reactions };
 				},
 			};
-			Post.findById.mockResolvedValue(mockPostDoc);
+			installPostStore(Post, mockPostDoc);
 
 			const res = await request(app)
 				.put(`/api/forum/${postId}/react`)
@@ -243,7 +244,7 @@ describe('Phase 1: Authentic Badminton Reaction Trio & Post Categorization', () 
 					return { _id: this._id, reactions: this.reactions };
 				},
 			};
-			Post.findById.mockResolvedValue(mockPostDoc);
+			installPostStore(Post, mockPostDoc);
 
 			const res = await request(app)
 				.put(`/api/forum/${postId}/react`)
@@ -410,7 +411,7 @@ describe('Phase 1: Authentic Badminton Reaction Trio & Post Categorization', () 
 					return { _id: this._id, reactions: this.reactions };
 				},
 			};
-			Post.findById.mockResolvedValue(mockPostDoc);
+			installPostStore(Post, mockPostDoc);
 
 			const res = await request(app)
 				.put(`/api/forum/${postId}/react`)

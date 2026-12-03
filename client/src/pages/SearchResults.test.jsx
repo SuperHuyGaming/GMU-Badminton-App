@@ -1,9 +1,9 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useParams } from 'react-router-dom';
 import SearchResults from './SearchResults';
 import apiFetch from '../utils/api';
-import posthog from 'posthog-js';
+import analytics from '../utils/analytics';
 import { useAuth } from '../context/AuthContext';
 
 // Mock API fetch
@@ -11,8 +11,8 @@ vi.mock('../utils/api', () => ({
     default: vi.fn(),
 }));
 
-// Mock PostHog
-vi.mock('posthog-js', () => ({
+// Mock the analytics wrapper (it lazy-loads PostHog)
+vi.mock('../utils/analytics', () => ({
     default: {
         capture: vi.fn(),
     },
@@ -54,7 +54,8 @@ describe('SearchResults Page Component', () => {
         });
 
         renderSearchResults('Alice');
-        expect(screen.getByText('Search Results for "Alice"')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1, name: 'Search results' })).toBeInTheDocument();
+        expect(screen.getByText('for "Alice"')).toBeInTheDocument();
         expect(screen.getByText('Filters')).toBeInTheDocument();
         expect(screen.getByLabelText('Players')).toBeInTheDocument();
         expect(screen.getByLabelText('Posts')).toBeInTheDocument();
@@ -87,7 +88,7 @@ describe('SearchResults Page Component', () => {
         });
 
         renderSearchResults('Alice');
-        expect(posthog.capture).toHaveBeenCalledWith('search_executed', {
+        expect(analytics.capture).toHaveBeenCalledWith('search_executed', {
             query: 'Alice',
             type: 'players',
         });
@@ -178,13 +179,14 @@ describe('SearchResults Page Component', () => {
 
         // Verify primary h1 heading for screen readers
         const heading = screen.getByRole('heading', { level: 1 });
-        expect(heading).toHaveTextContent('Search Results for "Badminton"');
+        expect(heading).toHaveTextContent('Search results');
+        expect(screen.getByText('for "Badminton"')).toBeInTheDocument();
 
         // Verify aside landmark for filters
         expect(screen.getByRole('complementary', { name: 'Search filters' })).toBeInTheDocument();
 
         // Verify main landmark for results
-        expect(screen.getByRole('main', { name: 'Search results list' })).toBeInTheDocument();
+        expect(screen.getByRole('region', { name: 'Search results list' })).toBeInTheDocument();
 
         await waitFor(() => {
             expect(apiFetch).toHaveBeenCalled();
@@ -297,5 +299,225 @@ describe('SearchResults Page Component', () => {
         });
         expect(postArticle).toBeInTheDocument();
         expect(postArticle.getAttribute('aria-label')).not.toContain('undefined');
+    });
+
+    it('focuses search input on "/" and "Ctrl+K" or "Cmd+K" key shortcuts', async () => {
+        apiFetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({ results: [] }),
+        });
+
+        renderSearchResults('Player');
+        const searchInput = screen.getByPlaceholderText('Search players, posts, or keywords...');
+        expect(searchInput).toHaveAttribute('data-page-search', 'true');
+        expect(document.activeElement).not.toBe(searchInput);
+
+        fireEvent.keyDown(window, { key: '/', code: 'Slash' });
+        expect(document.activeElement).toBe(searchInput);
+
+        searchInput.blur();
+        expect(document.activeElement).not.toBe(searchInput);
+
+        fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+        expect(document.activeElement).toBe(searchInput);
+
+        searchInput.blur();
+        expect(document.activeElement).not.toBe(searchInput);
+
+        fireEvent.keyDown(window, { key: 'K', metaKey: true });
+        expect(document.activeElement).toBe(searchInput);
+    });
+
+    it('has data-page-search="true" and stops keyboard event propagation on "/" and "Ctrl+K"', async () => {
+        apiFetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({ results: [] }),
+        });
+
+        renderSearchResults('Player');
+        const searchInput = screen.getByPlaceholderText('Search players, posts, or keywords...');
+        expect(searchInput).toHaveAttribute('data-page-search', 'true');
+
+        let bubbleListenerFired = false;
+        const bubbleListener = () => {
+            bubbleListenerFired = true;
+        };
+        window.addEventListener('keydown', bubbleListener, false);
+
+        try {
+            fireEvent.keyDown(window, { key: '/', code: 'Slash' });
+            expect(document.activeElement).toBe(searchInput);
+            expect(bubbleListenerFired).toBe(false);
+        } finally {
+            window.removeEventListener('keydown', bubbleListener, false);
+        }
+    });
+
+    it('does not hijack typing when focus is already inside an input or textarea', async () => {
+        apiFetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({ results: [] }),
+        });
+
+        renderSearchResults('Player');
+        const otherInput = document.createElement('input');
+        document.body.appendChild(otherInput);
+        otherInput.focus();
+        expect(document.activeElement).toBe(otherInput);
+
+        try {
+            const slashEvent = new window.KeyboardEvent('keydown', { key: '/', bubbles: true });
+            const preventDefaultSpy = vi.spyOn(slashEvent, 'preventDefault');
+            window.dispatchEvent(slashEvent);
+
+            expect(preventDefaultSpy).not.toHaveBeenCalled();
+            expect(document.activeElement).toBe(otherInput);
+        } finally {
+            document.body.removeChild(otherInput);
+        }
+    });
+
+    it('renders shortcut hint pill "/" when empty and clears input with clear button', async () => {
+        apiFetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({ results: [] }),
+        });
+
+        renderSearchResults('');
+        const searchInput = screen.getByPlaceholderText('Search players, posts, or keywords...');
+        expect(screen.getByText('/')).toBeInTheDocument();
+
+        // Type in input
+        fireEvent.change(searchInput, { target: { value: 'Badminton' } });
+        expect(screen.queryByText('/')).not.toBeInTheDocument();
+
+        const clearBtn = screen.getByRole('button', { name: 'Clear search' });
+        expect(clearBtn).toBeInTheDocument();
+
+        fireEvent.click(clearBtn);
+        expect(searchInput.value).toBe('');
+    });
+
+    it('renders "Reset All Filters" buttons and clears active filters', async () => {
+        apiFetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({ results: [] }),
+        });
+
+        renderSearchResults('Player');
+
+        // Initially no reset button
+        expect(screen.queryByText('Reset All Filters')).not.toBeInTheDocument();
+
+        // Check Beginner filter
+        const beginnerCheckbox = screen.getByLabelText('Beginner');
+        fireEvent.click(beginnerCheckbox);
+        expect(beginnerCheckbox).toBeChecked();
+
+        // Both reset buttons (filter panel and above results) should now appear
+        const resetButtons = screen.getAllByRole('button', { name: 'Reset All Filters' });
+        expect(resetButtons.length).toBe(2);
+
+        // Click Reset All Filters
+        fireEvent.click(resetButtons[0]);
+
+        // Beginner checkbox should now be unchecked and buttons disappear
+        expect(beginnerCheckbox).not.toBeChecked();
+        expect(screen.queryByText('Reset All Filters')).not.toBeInTheDocument();
+    });
+
+    it('shows a Filters button that opens a bottom drawer on small screens', async () => {
+        const originalMatchMedia = window.matchMedia;
+        window.matchMedia = vi.fn().mockImplementation((query) => ({
+            matches: true,
+            media: query,
+            onchange: null,
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+        }));
+
+        apiFetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({ results: [] }),
+        });
+
+        try {
+            renderSearchResults('Alice');
+
+            // Desktop sidebar is not rendered on mobile; Filters button opens drawer
+            expect(screen.queryByRole('complementary', { name: 'Search filters' })).not.toBeInTheDocument();
+            const filtersButton = screen.getByRole('button', { name: 'Filters' });
+            fireEvent.click(filtersButton);
+
+            await waitFor(() => {
+                expect(screen.getByLabelText('Beginner')).toBeInTheDocument();
+                expect(screen.getByLabelText('Posts')).toBeInTheDocument();
+            });
+        } finally {
+            window.matchMedia = originalMatchMedia;
+        }
+    });
+
+    it('navigates to /post/:id when clicking a post card or pressing Enter/Space while focused', async () => {
+        const PostRouteProbe = () => {
+            const { postId } = useParams();
+            return <div data-testid="post-route">{`/post/${postId}`}</div>;
+        };
+
+        const renderWithPostRoute = () =>
+            render(
+                <MemoryRouter initialEntries={['/search?q=Smash']}>
+                    <Routes>
+                        <Route path="/search" element={<SearchResults />} />
+                        <Route path="/post/:postId" element={<PostRouteProbe />} />
+                    </Routes>
+                </MemoryRouter>
+            );
+
+        const mockPost = {
+            _id: 'post-42',
+            title: 'Backhand Clear Guide',
+            content: 'Footwork tips for deep clears.',
+            authorName: 'Coach Lee',
+            timestamp: '2026-09-28T12:00:00Z',
+        };
+
+        const openPostCard = async () => {
+            apiFetch.mockImplementation(async (url) => ({
+                ok: true,
+                json: async () => ({ results: url.includes('type=post') ? [mockPost] : [] }),
+            }));
+            const rendered = renderWithPostRoute();
+            fireEvent.click(screen.getByLabelText('Posts'));
+            const card = await screen.findByRole('article', {
+                name: 'Post: Backhand Clear Guide by Coach Lee',
+            });
+            return { ...rendered, card };
+        };
+
+        // 1. Click
+        const first = await openPostCard();
+        fireEvent.click(first.card);
+        expect(await screen.findByTestId('post-route')).toHaveTextContent('/post/post-42');
+        first.unmount();
+
+        // 2. Enter while focused
+        const second = await openPostCard();
+        second.card.focus();
+        expect(document.activeElement).toBe(second.card);
+        fireEvent.keyDown(second.card, { key: 'Enter' });
+        expect(await screen.findByTestId('post-route')).toHaveTextContent('/post/post-42');
+        second.unmount();
+
+        // 3. Space while focused
+        const third = await openPostCard();
+        third.card.focus();
+        expect(document.activeElement).toBe(third.card);
+        fireEvent.keyDown(third.card, { key: ' ' });
+        expect(await screen.findByTestId('post-route')).toHaveTextContent('/post/post-42');
+        third.unmount();
     });
 });

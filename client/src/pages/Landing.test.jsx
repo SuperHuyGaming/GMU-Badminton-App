@@ -36,4 +36,10 @@ describe('Landing Page Component', () => {
         const button = screen.getByRole('button', { name: /join the club/i });
         expect(button).toBeInTheDocument();
     });
+
+    it('renders the app name as the page heading and offers the public tournaments page', () => {
+        renderWithProviders();
+        expect(screen.getByRole('heading', { level: 1, name: 'Mason Badminton Connect' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /browse tournaments/i })).toBeInTheDocument();
+    });
 });

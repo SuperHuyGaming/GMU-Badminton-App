@@ -26,7 +26,7 @@ const QuickPeekPopover = ({ anchorEl, handleClose, player, stats }) => {
             PaperProps={{ elevation: 3, sx: { borderRadius: 3, p: 2, minWidth: 220, mb: 1 } }}
         >
             <Box sx={{ textAlign: 'center' }}>
-                <Avatar src={getOptimizedAvatar(player.profilePic)} sx={{ width: 64, height: 64, mx: 'auto', mb: 1, border: '2px solid #1976d2' }}  alt="User Avatar" />
+                <Avatar src={getOptimizedAvatar(player.profilePic)} sx={{ width: 64, height: 64, mx: 'auto', mb: 1, border: 2, borderColor: 'divider' }}  alt="User Avatar" />
                 <Typography variant="subtitle1" fontWeight="bold">
                     {player.name}
                 </Typography>
@@ -102,9 +102,33 @@ const PeopleYouMayKnow = ({ user }) => {
                     sx={{ display: 'flex', gap: 2, overflowX: 'auto', scrollSnapType: 'x mandatory', pb: 1, scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}
                 >
                     {recommended.map(player => (
-                        <Card key={player._id} sx={{ minWidth: 200, p: 2, borderRadius: 3, flexShrink: 0, scrollSnapAlign: 'start', textAlign: 'center' }}>
+                        <Card 
+                            key={player._id} 
+                            sx={{ 
+                                minWidth: 200, 
+                                p: 2, 
+                                borderRadius: 3, 
+                                flexShrink: 0, 
+                                scrollSnapAlign: 'start', 
+                                textAlign: 'center',
+                                border: '1px solid',
+                                borderColor: 'divider',
+                                transition: 'transform 0.25s ease, box-shadow 0.25s ease',
+                                '& img': { transition: 'transform 0.35s ease' },
+                                '&:hover': {
+                                    transform: 'translateY(-4px)',
+                                    boxShadow: 3,
+                                    '& .friend-card-title': {
+                                        color: 'primary.main',
+                                    },
+                                    '& img': {
+                                        transform: 'scale(1.04)',
+                                    },
+                                },
+                            }}
+                        >
                             <Avatar src={getOptimizedAvatar(player.profilePic)} sx={{ width: 64, height: 64, mx: 'auto', mb: 1 }}  alt="User Avatar" />
-                            <Typography variant="subtitle1" fontWeight="bold" noWrap>
+                            <Typography className="friend-card-title" variant="subtitle1" fontWeight="bold" noWrap sx={{ transition: 'color 0.2s ease' }}>
                                 {player.name}
                             </Typography>
                             <Box sx={{ mt: 1.5 }}>
@@ -204,6 +228,38 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
 
     const filteredFriends = friends; // No client side filter here since it's infinite scroll, but we can if we want.
 
+    const searchInputRef = useRef(null);
+    const [isFocused, setIsFocused] = useState(false);
+
+    useEffect(() => {
+        const handleGlobalKeyDown = (e) => {
+            const targetTag = e.target?.tagName;
+            const activeTag = document.activeElement?.tagName;
+            const isEditing = 
+                ['INPUT', 'TEXTAREA', 'SELECT'].includes(targetTag) || 
+                ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) || 
+                e.target?.isContentEditable || 
+                document.activeElement?.isContentEditable;
+            
+            if (isEditing) return;
+
+            const isSlash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
+            const isK = (e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K');
+
+            if (isSlash || isK) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (typeof e.stopImmediatePropagation === 'function') {
+                    e.stopImmediatePropagation();
+                }
+                searchInputRef.current?.focus();
+            }
+        };
+
+        window.addEventListener('keydown', handleGlobalKeyDown, true);
+        return () => window.removeEventListener('keydown', handleGlobalKeyDown, true);
+    }, []);
+
     const handleUnfriend = async (friendId) => {
         try {
             await apiFetch('/api/friends/remove', {
@@ -234,12 +290,43 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
                             placeholder="Search friends..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            InputProps={{
-                                startAdornment: (
-                                    <InputAdornment position="start">
-                                        <SearchIcon color="action" />
-                                    </InputAdornment>
-                                ),
+                            inputRef={searchInputRef}
+                            onFocus={() => setIsFocused(true)}
+                            onBlur={() => setIsFocused(false)}
+                            slotProps={{
+                                htmlInput: {
+                                    'data-page-search': 'true',
+                                },
+                                input: {
+                                    inputProps: {
+                                        'data-page-search': 'true',
+                                    },
+                                    startAdornment: (
+                                        <InputAdornment position="start">
+                                            <SearchIcon color="action" />
+                                        </InputAdornment>
+                                    ),
+                                    endAdornment: !isFocused && !searchQuery ? (
+                                        <InputAdornment position="end">
+                                            <Typography 
+                                                variant="caption" 
+                                                sx={{ 
+                                                    bgcolor: 'action.hover', 
+                                                    px: 0.9, 
+                                                    py: 0.4, 
+                                                    borderRadius: 1, 
+                                                    color: 'text.secondary', 
+                                                    fontWeight: 'bold', 
+                                                    fontSize: '0.75rem',
+                                                    display: { xs: 'none', sm: 'inline-flex' }, 
+                                                    pointerEvents: 'none' 
+                                                }}
+                                            >
+                                                /
+                                            </Typography>
+                                        </InputAdornment>
+                                    ) : null
+                                }
                             }}
                             sx={{ bgcolor: 'background.paper', borderRadius: 1 }}
                         />
@@ -265,7 +352,28 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
                 <Grid container spacing={2} mt={1}>
                     {filteredFriends.map(friend => (
                         <Grid item xs={12} sm={6} key={friend._id}>
-                            <Card sx={{ display: 'flex', alignItems: 'center', p: 2, borderRadius: 3 }}>
+                            <Card 
+                                sx={{ 
+                                    display: 'flex', 
+                                    alignItems: 'center', 
+                                    p: 2, 
+                                    borderRadius: 3,
+                                    border: '1px solid',
+                                    borderColor: 'divider',
+                                    transition: 'transform 0.25s ease, box-shadow 0.25s ease',
+                                    '& img': { transition: 'transform 0.35s ease' },
+                                    '&:hover': {
+                                        transform: 'translateY(-4px)',
+                                        boxShadow: 3,
+                                        '& .friend-card-title': {
+                                            color: 'primary.main',
+                                        },
+                                        '& img': {
+                                            transform: 'scale(1.04)',
+                                        },
+                                    },
+                                }}
+                            >
                                 <Avatar
                                     src={getOptimizedAvatar(friend.profilePic)}
                                     sx={{ width: 64, height: 64, cursor: 'pointer' }}
@@ -274,7 +382,7 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
                                     onMouseLeave={handlePeekClose}
                                 />
                                 <Box sx={{ ml: 2, flexGrow: 1, minWidth: 0 }}>
-                                    <Typography variant="subtitle1" fontWeight="bold" noWrap>
+                                    <Typography className="friend-card-title" variant="subtitle1" fontWeight="bold" noWrap sx={{ transition: 'color 0.2s ease' }}>
                                         {friend.name}
                                     </Typography>
                                     {friend.mutualCount > 0 && (

@@ -6,9 +6,17 @@ import {
     InputAdornment, Avatar
 } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import apiFetch from '../utils/api';
 
 export default function Marketplace() {
+    const navigate = useNavigate();
+    // Go back in history when we arrived from inside the app; otherwise fall back to the community feed.
+    const handleBack = () => {
+        if (typeof window !== 'undefined' && window.history.state?.idx > 0) navigate(-1);
+        else navigate('/community');
+    };
     const { user } = useAuth();
     const [listings, setListings] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -31,7 +39,7 @@ export default function Marketplace() {
         const fetchListings = async () => {
             try {
                 setLoading(true);
-                const res = await apiFetch(`/api/marketplace?category=${filterCategory}`);
+                const res = await apiFetch('/api/marketplace');
                 const data = await res.json();
                 if (res.ok) {
                     setListings(data);
@@ -45,9 +53,12 @@ export default function Marketplace() {
             }
         };
 
-         
         fetchListings();
-    }, [filterCategory]);
+    }, []);
+
+    const filteredListings = filterCategory === "All" 
+        ? listings 
+        : listings.filter(item => item.category?.toLowerCase() === filterCategory.toLowerCase());
 
     const handleOpen = () => setOpen(true);
     const handleClose = () => {
@@ -116,13 +127,21 @@ export default function Marketplace() {
     };
 
     return (
-        <Box sx={{ maxWidth: 1200, mx: 'auto', p: 3, mt: 4 }}>
+        <Box sx={{ maxWidth: 1200, mx: 'auto', p: { xs: 2, sm: 3 }, mt: { xs: 2, sm: 4 } }}>
+            <Button
+                startIcon={<ArrowBackIcon />}
+                onClick={handleBack}
+                aria-label="Go back"
+                sx={{ mb: 2, textTransform: 'none', fontWeight: 'bold', borderRadius: 2 }}
+            >
+                Back
+            </Button>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 4, flexWrap: 'wrap', gap: 2 }}>
                 <Box>
-                    <Typography variant="h3" sx={{ fontWeight: 'bold' }}>
+                    <Typography variant="h3" sx={{ fontWeight: 900, letterSpacing: '-0.5px' }}>
                         Marketplace
                     </Typography>
-                    <Typography color="text.primary">
+                    <Typography color="text.secondary">
                         Buy, sell, and trade badminton gear with the local community.
                     </Typography>
                 </Box>
@@ -131,7 +150,7 @@ export default function Marketplace() {
                 </Button>
             </Box>
 
-            <Box sx={{ mb: 4, display: 'flex', gap: 1, overflowX: 'auto', pb: 1 }}>
+            <Box sx={{ mb: 4, display: 'flex', alignItems: 'center', gap: 1, overflowX: 'auto', pb: 1 }}>
                 {["All", "Racket", "Shoes", "Bag", "Shuttlecocks", "Other"].map(cat => (
                     <Chip 
                         key={cat} 
@@ -143,6 +162,16 @@ export default function Marketplace() {
                         sx={{ fontWeight: 'bold', borderRadius: 2 }}
                     />
                 ))}
+                {filterCategory !== "All" && (
+                    <Button
+                        size="small"
+                        color="secondary"
+                        onClick={() => setFilterCategory("All")}
+                        sx={{ textTransform: 'none', fontWeight: 600, ml: 1, whiteSpace: 'nowrap' }}
+                    >
+                        Reset Filters
+                    </Button>
+                )}
             </Box>
 
             {loading ? (
@@ -151,22 +180,46 @@ export default function Marketplace() {
                 </Box>
             ) : error ? (
                 <Alert severity="error">{error}</Alert>
-            ) : listings.length === 0 ? (
+            ) : filteredListings.length === 0 ? (
                 <Alert severity="info">No gear found in this category right now.</Alert>
             ) : (
                 <Grid container spacing={{ xs: 2, sm: 3, md: 4 }}>
-                    {listings.map(listing => (
+                    {filteredListings.map(listing => (
                         <Grid size={{'xs': 12, 'sm': 6, 'md': 4, 'lg': 3}} key={listing._id}>
-                            <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column', borderRadius: 3, overflow: 'hidden' }}>
-                                <CardMedia
-                                    component="img"
-                                    height="200"
-                                    image={listing.images[0] || "https://images.unsplash.com/photo-1622279457486-62dcc4a431d6?w=400&q=80"}
-                                    alt={listing.title}
-                                />
+                            <Card 
+                                sx={{ 
+                                    height: '100%', 
+                                    display: 'flex', 
+                                    flexDirection: 'column', 
+                                    borderRadius: 3, 
+                                    overflow: 'hidden',
+                                    border: '1px solid',
+                                    borderColor: 'divider',
+                                    transition: 'transform 0.25s ease, box-shadow 0.25s ease',
+                                    '&:hover': {
+                                        transform: 'translateY(-4px)',
+                                        boxShadow: '0 12px 28px rgba(0,0,0,0.08)',
+                                        '& .marketplace-title': {
+                                            color: 'primary.main',
+                                        },
+                                        '& img': {
+                                            transform: 'scale(1.04)',
+                                        },
+                                    },
+                                }}
+                            >
+                                <Box sx={{ overflow: 'hidden' }}>
+                                    <CardMedia
+                                        component="img"
+                                        height="200"
+                                        image={listing.images[0] || "https://images.unsplash.com/photo-1622279457486-62dcc4a431d6?w=400&q=80"}
+                                        alt={listing.title}
+                                        sx={{ transition: 'transform 0.35s ease' }}
+                                    />
+                                </Box>
                                 <CardContent sx={{ flexGrow: 1 }}>
                                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
-                                        <Typography variant="h6" fontWeight="bold" sx={{ lineHeight: 1.2 }}>
+                                        <Typography className="marketplace-title" variant="h6" fontWeight="bold" sx={{ lineHeight: 1.2, transition: 'color 0.2s ease' }}>
                                             {listing.title}
                                         </Typography>
                                         <Typography variant="h6" color="primary.main" fontWeight="900">

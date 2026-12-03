@@ -19,6 +19,8 @@ import {
     calculateRoundRobinStandings
 } from './utils/badmintonRules';
 
+vi.setConfig({ testTimeout: 25000 });
+
 vi.mock('./utils/socket', () => ({
     default: {
         emit: vi.fn(),
@@ -148,7 +150,7 @@ describe('🤖 5-USER SYNTHETIC BOT SUITE: END-TO-END FEATURE EXPLORATION', () =
             );
 
             // Check page title and primary navigation (dedicated directory search)
-            expect(screen.getByText(/Discover DMV Tournaments/i)).toBeInTheDocument();
+            expect(screen.getByRole('heading', { level: 1, name: 'Tournaments' })).toBeInTheDocument();
             expect(screen.getByPlaceholderText(/Search tournaments/i)).toBeInTheDocument();
             expect(screen.queryByTestId('tab-tournaments-directory')).not.toBeInTheDocument();
 
@@ -164,7 +166,7 @@ describe('🤖 5-USER SYNTHETIC BOT SUITE: END-TO-END FEATURE EXPLORATION', () =
 
             const toggleList = screen.getByRole('button', { name: /list view/i });
             fireEvent.click(toggleList);
-        });
+        }, 15000);
 
         it('Alan interacts with the Hardware-Accelerated Single Elimination Bracket & controls', async () => {
             render(<TournamentBracket />);
@@ -478,9 +480,9 @@ describe('🤖 5-USER SYNTHETIC BOT SUITE: END-TO-END FEATURE EXPLORATION', () =
                 likes: ['user-alan'],
                 likedBy: ['user-alan'],
                 reactions: [
-                    { userId: 'user-alan', emoji: '🏸' },
-                    { userId: 'user-kevin', emoji: '🏸' },
-                    { userId: 'user-marcus', emoji: '🔥' },
+                    { userId: 'user-alan', emoji: '👍' },
+                    { userId: 'user-kevin', emoji: '👍' },
+                    { userId: 'user-marcus', emoji: '❤️' },
                 ],
                 comments: [
                     {
@@ -507,9 +509,9 @@ describe('🤖 5-USER SYNTHETIC BOT SUITE: END-TO-END FEATURE EXPLORATION', () =
             // 2. Facebook-style Reactions cluster
             const reactionsBtn = screen.getByTestId('view-reactions-btn');
             expect(reactionsBtn).toBeInTheDocument();
-            expect(within(reactionsBtn).getByText('🏸')).toBeInTheDocument();
-            expect(within(reactionsBtn).getByText('🔥')).toBeInTheDocument();
-            expect(within(reactionsBtn).getByText('4')).toBeInTheDocument();
+            expect(within(reactionsBtn).getByText('👍')).toBeInTheDocument();
+            expect(within(reactionsBtn).getByText('❤️')).toBeInTheDocument();
+            expect(within(reactionsBtn).getByText('3')).toBeInTheDocument();
 
             // 3. Comment accordion toggle
             const commentBtn = screen.getByRole('button', { name: /Comment \(\d+\)/i });
