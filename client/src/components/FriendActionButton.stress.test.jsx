@@ -198,7 +198,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       expect(button).toHaveTextContent('Request Sent');
       expect(button).toBeDisabled();
 
-      // Verify CircularProgress is rendered during loading state
+      // Confirmed instantly: a checkmark, no spinner, while the request is in flight
       const spinner = container.querySelector('.MuiCircularProgress-root');
       expect(spinner).toBeNull();
 
@@ -209,7 +209,7 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
         expect(toast.success).toHaveBeenCalledWith('Friend request sent to Dave!', expect.anything());
       });
 
-      // Still disabled and showing Request Sent, spinner removed
+      // Still disabled and showing Request Sent, still no spinner
       expect(button).toHaveTextContent('Request Sent');
       expect(button).toBeDisabled();
       expect(container.querySelector('.MuiCircularProgress-root')).toBeNull();

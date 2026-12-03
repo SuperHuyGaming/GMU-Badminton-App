@@ -88,15 +88,32 @@ export default function FriendActionButton({
           }
           throw new Error(errData?.message || 'Failed to send friend request');
         }
+
+        // They had already asked us, so the server made us friends straight away.
+        let body = {};
+        try {
+          body = (await res?.json?.()) || {};
+        } catch {
+          // ignore non-json response body
+        }
+        if (/accepted automatically/i.test(body.message || '')) {
+          setStatus('friends');
+          if (onStatusChange) onStatusChange('friends', targetUserId);
+          toast.success(`You and ${targetUserName} are now friends!`, { id: toastId });
+        }
       } catch (err) {
         // Rollback on failure
         setStatus(prevStatus);
         if (onStatusChange) onStatusChange(prevStatus, targetUserId);
-        
+
         // Don't show toast if it's already sent, just keep the status as pending
         if (err.message === 'Request already sent') {
            setStatus('pending');
            if (onStatusChange) onStatusChange('pending', targetUserId);
+        } else if (err.message === 'Already friends') {
+           setStatus('friends');
+           if (onStatusChange) onStatusChange('friends', targetUserId);
+           toast.success(`You and ${targetUserName} are already friends.`, { id: toastId });
         } else {
            toast.error(err.message || 'Failed to send friend request', { id: toastId });
         }

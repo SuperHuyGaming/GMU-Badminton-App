@@ -1521,7 +1521,7 @@ async function exitSavedTab(page) {
 			const [a, b] = await Promise.all([settled(A), settled(B)]);
 			if (!a.ok || !b.ok) {
 				const shown = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, " ").slice(0, 300);
-				fail(`after reload order wrong/missing: alice=${JSON.stringify(a.pos)} bob=${JSON.stringify(b.pos)}; bob's screen: "${await shown(B)}" (url ${B.url()})`);
+				fail(`after reload order wrong/missing: alice=${JSON.stringify(a.pos)} bob=${JSON.stringify(b.pos)}${a.ok ? "" : `; alice's screen: "${await shown(A)}" (url ${A.url()})`}${b.ok ? "" : `; bob's screen: "${await shown(B)}" (url ${B.url()})`}`);
 			}
 			const da = await dupCheck(A), dbb = await dupCheck(B);
 			const dups = Object.values(da).concat(Object.values(dbb)).some((v) => v > 1);

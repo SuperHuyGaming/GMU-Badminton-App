@@ -221,14 +221,15 @@ describe('Friends Backend Routes', () => {
             const recipient = createMockUser({ _id: userId2, name: 'Bob' });
             let lookupsStartedBeforeFirstFinished = 0;
 
-            User.findById.mockImplementation((id) => new Promise((resolve) => {
+            User.findById.mockImplementationOnce(slowLookup).mockImplementationOnce(slowLookup);
+            function slowLookup(id) { return new Promise((resolve) => {
                 setTimeout(() => {
                     if (!lookupsStartedBeforeFirstFinished) {
                         lookupsStartedBeforeFirstFinished = User.findById.mock.calls.length;
                     }
                     resolve(id === userId1 ? requester : recipient);
                 }, 10);
-            }));
+            }); }
 
             const res = await request(app)
                 .post('/api/friends/request')

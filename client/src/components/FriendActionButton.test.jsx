@@ -172,6 +172,28 @@ describe('FriendActionButton Component', () => {
     });
   });
 
+  it('shows "Friends" when the server auto-accepts because they had already asked you', async () => {
+    apiFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ message: 'Friend request accepted automatically' }) });
+    const onStatusChange = vi.fn();
+
+    renderWithAuth(<FriendActionButton targetUserId="target_user_456" targetUserName="Bob" onStatusChange={onStatusChange} />);
+    fireEvent.click(screen.getByRole('button', { name: /add friend for bob/i }));
+
+    await waitFor(() => expect(screen.getByRole('button')).toHaveTextContent('Friends'));
+    expect(onStatusChange).toHaveBeenLastCalledWith('friends', 'target_user_456');
+    expect(toast.success).toHaveBeenLastCalledWith('You and Bob are now friends!', expect.objectContaining({ id: expect.any(String) }));
+  });
+
+  it('shows "Friends" instead of "Add friend" when the server says they are already friends', async () => {
+    apiFetch.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ message: 'Already friends' }) });
+
+    renderWithAuth(<FriendActionButton targetUserId="target_user_456" targetUserName="Bob" />);
+    fireEvent.click(screen.getByRole('button', { name: /add friend for bob/i }));
+
+    await waitFor(() => expect(screen.getByRole('button')).toHaveTextContent('Friends'));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it('rolls back to "Add Friend" on API error and shows toast error', async () => {
     apiFetch.mockRejectedValueOnce(new Error('Server error occurred'));
 
