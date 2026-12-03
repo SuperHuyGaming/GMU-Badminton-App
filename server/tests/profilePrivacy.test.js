@@ -114,6 +114,19 @@ describe('GET /api/profile/:id privacy enforcement (Issue C2)', () => {
 		expect(resReceived.body.friendshipStatus).toBe('request_received');
 	});
 
+	it('with crossed requests (both sent at the same instant) offers "Accept Request" rather than a dead-end "Request Sent"', async () => {
+		// Charlie sent Alice a request AND Alice sent Charlie one.
+		const aliceDoc = makeUserDoc({ friendRequests: [charlieId], sentFriendRequests: [charlieId] });
+		mockFindByIdWithSelect(aliceDoc);
+
+		const res = await request(app)
+			.get(`/api/profile/${aliceId}`)
+			.set('Authorization', `Bearer ${charlieToken}`);
+
+		expect(res.status).toBe(200);
+		expect(res.body.friendshipStatus).toBe('request_received');
+	});
+
 	it('enforces friendsListVisibility="Friends Only" (friends can see friends, non-friends cannot)', async () => {
 		const aliceDoc = makeUserDoc({ friendsListVisibility: 'Friends Only' });
 		mockFindByIdWithSelect(aliceDoc);

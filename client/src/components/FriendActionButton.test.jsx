@@ -335,6 +335,44 @@ describe('FriendActionButton Component', () => {
     });
   });
 
+  it('shows "Add friend" when accepting a request the sender cancelled a moment ago', async () => {
+    apiFetch.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ message: 'No pending friend request from this user' }) });
+    const onStatusChange = vi.fn();
+    renderWithAuth(<FriendActionButton targetUserId="target_user_456" targetUserName="Bob" initialStatus="request_received" onStatusChange={onStatusChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /accept request for bob/i }));
+
+    await waitFor(() => expect(screen.getByRole('button')).toHaveTextContent('Add friend'));
+    expect(onStatusChange).toHaveBeenLastCalledWith('none', 'target_user_456');
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith('That friend request is no longer pending.');
+  });
+
+  it('shows "Friends" when accepting a request that was already accepted in another tab', async () => {
+    apiFetch.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ message: 'Already friends' }) });
+    const onStatusChange = vi.fn();
+    renderWithAuth(<FriendActionButton targetUserId="target_user_456" targetUserName="Bob" initialStatus="request_received" onStatusChange={onStatusChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /accept request for bob/i }));
+
+    await waitFor(() => expect(screen.getByRole('button')).toHaveTextContent('Friends'));
+    expect(onStatusChange).toHaveBeenLastCalledWith('friends', 'target_user_456');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('shows "Friends" when they accepted just before the cancel went through', async () => {
+    apiFetch.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ message: 'Already friends' }) });
+    const onStatusChange = vi.fn();
+    renderWithAuth(<FriendActionButton targetUserId="target_user_456" targetUserName="Bob" initialStatus="pending" onStatusChange={onStatusChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /cancel friend request to bob/i }));
+
+    await waitFor(() => expect(screen.getByRole('button')).toHaveTextContent('Friends'));
+    expect(onStatusChange).toHaveBeenLastCalledWith('friends', 'target_user_456');
+    expect(toast.success).toHaveBeenLastCalledWith('Bob accepted just before you cancelled. You are now friends.', { id: 'friend-request-target_user_456' });
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it('rolls back to "request_received" when accept API call fails', async () => {
     apiFetch.mockRejectedValueOnce(new Error('Network disconnected'));
 
