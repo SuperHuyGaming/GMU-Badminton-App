@@ -6,8 +6,6 @@ import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
 import GroupIcon from "@mui/icons-material/Group";
 import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
 import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
-import LeaderboardOutlinedIcon from "@mui/icons-material/LeaderboardOutlined";
-import LeaderboardIcon from "@mui/icons-material/Leaderboard";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import ChatBubbleIcon from "@mui/icons-material/ChatBubble";
 import AdminPanelSettingsOutlinedIcon from "@mui/icons-material/AdminPanelSettingsOutlined";
@@ -22,7 +20,6 @@ export const mainNav = [
 	{ label: "Community", path: "/community", icon: ForumOutlinedIcon, activeIcon: ForumIcon, auth: true, bottom: true, match: ["/community", "/post/"] },
 	{ label: "Players", path: "/matchmaking", icon: GroupOutlinedIcon, activeIcon: GroupIcon, auth: true, bottom: true },
 	{ label: "Tournaments", path: "/tournaments", icon: EmojiEventsOutlinedIcon, activeIcon: EmojiEventsIcon, bottom: true },
-	{ label: "Leaderboard", path: "/leaderboard", icon: LeaderboardOutlinedIcon, activeIcon: LeaderboardIcon, auth: true },
 	{ label: "Messages", path: "/messages", icon: ChatBubbleOutlineIcon, activeIcon: ChatBubbleIcon, auth: true, bottom: true },
 ];
 

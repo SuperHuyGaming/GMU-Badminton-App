@@ -61,14 +61,6 @@ ListRowSkeleton.propTypes = {
 	sx: PropTypes.object,
 };
 
-export const LeaderboardRowSkeleton = ({ sx = {} }) => (
-	<ListRowSkeleton showTrailing sx={{ mb: 1, ...sx }} />
-);
-
-LeaderboardRowSkeleton.propTypes = {
-	sx: PropTypes.object,
-};
-
 export const CardGridSkeleton = ({ count = 6, columns = { xs: 1, sm: 2, md: 3 }, sx = {} }) => (
 	<Box
 		sx={{

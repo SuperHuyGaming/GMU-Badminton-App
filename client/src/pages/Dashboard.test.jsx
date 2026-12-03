@@ -67,37 +67,6 @@ describe('Personal Dashboard Page Component (Phase 1)', () => {
                     ]
                 };
             }
-            if (url === '/api/matches/pending') {
-                return {
-                    ok: true,
-                    json: async () => [
-                        {
-                            _id: 'match-pending-1',
-                            type: 'singles',
-                            team1Score: 21,
-                            team2Score: 19,
-                            submittedBy: { _id: 'opponent-456', name: 'Rival Terrapin' }
-                        }
-                    ]
-                };
-            }
-            if (url.startsWith('/api/matches/user/')) {
-                return {
-                    ok: true,
-                    json: async () => [
-                        {
-                            _id: 'match-1',
-                            type: 'singles',
-                            team1: [{ _id: 'user-123', name: 'Patriot Player' }],
-                            team2: [{ _id: 'opp-1', name: 'Alex Smash' }],
-                            team1Score: 21,
-                            team2Score: 17,
-                            winner: 'team1',
-                            date: new Date().toISOString()
-                        }
-                    ]
-                };
-            }
             return { ok: false };
         });
     });
@@ -113,7 +82,6 @@ describe('Personal Dashboard Page Component (Phase 1)', () => {
         expect(screen.getByText(/Patriot Player/i)).toBeInTheDocument();
         expect(screen.getByText(/Advanced/)).toBeInTheDocument();
         expect(screen.getByText(/George Mason University/i)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Log Match/i })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Find Players/i })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Tournaments/i })).toBeInTheDocument();
     });
@@ -130,21 +98,7 @@ describe('Personal Dashboard Page Component (Phase 1)', () => {
         expect(screen.getByText(/Estimated Court Availability/i)).toBeInTheDocument();
     });
 
-    it('3. Renders player Elo rating progression and career stats', async () => {
-        render(
-            <BrowserRouter>
-                <Dashboard />
-            </BrowserRouter>
-        );
-
-        expect(screen.getByRole('heading', { name: 'Your rating' })).toBeInTheDocument();
-        expect(screen.getByText('1420')).toBeInTheDocument(); // Singles Elo
-        expect(screen.getByText('1350')).toBeInTheDocument(); // Doubles Elo
-        expect(screen.getByText(/Career Record: 14W - 6L/i)).toBeInTheDocument();
-        expect(screen.getByText('70% Win Rate')).toBeInTheDocument();
-    });
-
-    it('4. Renders pending match verifications banner with action buttons', async () => {
+    it('3. Does not show Elo ratings, Recent Matches, View Leaderboard, Log Match, or Pending Match Verifications', async () => {
         render(
             <BrowserRouter>
                 <Dashboard />
@@ -152,64 +106,21 @@ describe('Personal Dashboard Page Component (Phase 1)', () => {
         );
 
         await waitFor(() => {
-            expect(screen.getByText(/Pending Match Verifications/i)).toBeInTheDocument();
-            expect(screen.getByText(/Reported by Rival Terrapin/i)).toBeInTheDocument();
-            expect(screen.getByRole('button', { name: /Confirm/i })).toBeInTheDocument();
-            expect(screen.getByRole('button', { name: /Dispute/i })).toBeInTheDocument();
+            expect(screen.getByText(/Racquet restringing clinic this Friday at RAC!/i)).toBeInTheDocument();
         });
+
+        expect(screen.queryByRole('heading', { name: /Your rating/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Log Match/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: /Recent Matches/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /View Leaderboard/i })).not.toBeInTheDocument();
+        expect(screen.queryByText(/Pending Match Verifications/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Singles Elo/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Doubles Elo/i)).not.toBeInTheDocument();
+        expect(apiFetch).not.toHaveBeenCalledWith(expect.stringContaining('/api/matches/user/'));
+        expect(apiFetch).not.toHaveBeenCalledWith('/api/matches/pending');
     });
 
-    it('5. Renders recent match history with scores and victory chip', async () => {
-        render(
-            <BrowserRouter>
-                <Dashboard />
-            </BrowserRouter>
-        );
-
-        await waitFor(() => {
-            expect(screen.getByText(/vs Alex Smash/i)).toBeInTheDocument();
-            expect(screen.getByText('21 - 17')).toBeInTheDocument();
-            expect(screen.getByText('Won')).toBeInTheDocument();
-        });
-    });
-
-    it('5b. Renders scheduled challenge matches as UPCOMING without a score or DEFEAT chip', async () => {
-        const baseImpl = apiFetch.getMockImplementation();
-        apiFetch.mockImplementation(async (url) => {
-            if (url.startsWith('/api/matches/user/')) {
-                return {
-                    ok: true,
-                    json: async () => [
-                        {
-                            _id: 'match-scheduled-1',
-                            type: 'singles',
-                            status: 'scheduled',
-                            team1: [{ _id: 'user-123', name: 'Patriot Player' }],
-                            team2: [{ _id: 'opp-2', name: 'Future Rival' }],
-                            scheduledAt: new Date().toISOString(),
-                            date: new Date().toISOString()
-                        }
-                    ]
-                };
-            }
-            return baseImpl(url);
-        });
-
-        render(
-            <BrowserRouter>
-                <Dashboard />
-            </BrowserRouter>
-        );
-
-        await waitFor(() => {
-            expect(screen.getByText(/vs Future Rival/i)).toBeInTheDocument();
-            expect(screen.getByText('Upcoming')).toBeInTheDocument();
-        });
-        expect(screen.queryByText('Lost')).not.toBeInTheDocument();
-        expect(screen.queryByText(/undefined - undefined/)).not.toBeInTheDocument();
-    });
-
-    it('6. Renders club announcements and allows admin to publish updates', async () => {
+    it('4. Renders club announcements and allows admin to publish updates', async () => {
         render(
             <BrowserRouter>
                 <Dashboard />

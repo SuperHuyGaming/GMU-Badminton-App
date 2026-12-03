@@ -23,10 +23,10 @@ describe('Landing Page Component', () => {
         expect(screen.getByText(/A student-run community platform/i)).toBeInTheDocument();
     });
 
-    it('renders all four feature cards', () => {
+    it('renders the three feature cards without Elo Leaderboards', () => {
         renderWithProviders();
         expect(screen.getByText('Live RAC Status')).toBeInTheDocument();
-        expect(screen.getByText('Elo Leaderboards')).toBeInTheDocument();
+        expect(screen.queryByText('Elo Leaderboards')).not.toBeInTheDocument();
         expect(screen.getByText('Active Forum')).toBeInTheDocument();
         expect(screen.getByText('Player Profiles')).toBeInTheDocument();
     });

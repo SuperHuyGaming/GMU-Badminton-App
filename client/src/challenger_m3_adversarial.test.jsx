@@ -1,12 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import offlineScoreLedger from './utils/offlineScoreLedger';
 import UmpireDigitalPad from './components/UmpireDigitalPad';
 import CourtQueueViewer from './components/CourtQueueViewer';
-import Leaderboard from './pages/Leaderboard';
 import socket from './utils/socket';
 import apiFetch from './utils/api';
 
@@ -28,29 +25,9 @@ vi.mock('./utils/api', () => ({
     default: vi.fn()
 }));
 
-vi.mock('react-virtuoso', () => ({
-    TableVirtuoso: ({ data, itemContent }) => {
-        if (!data) return null;
-        return (
-            <table>
-                <tbody>
-                    {data.map((item, index) => (
-                        <tr key={index}>{itemContent(index, item)}</tr>
-                    ))}
-                </tbody>
-            </table>
-        );
-    }
-}));
-
 describe('CHALLENGER EMPIRICAL ADVERSARIAL STRESS SUITE (M3)', () => {
-    let queryClient;
-
     beforeEach(() => {
         vi.clearAllMocks();
-        queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false } }
-        });
         offlineScoreLedger.clearMutations();
     });
 
@@ -388,7 +365,7 @@ describe('CHALLENGER EMPIRICAL ADVERSARIAL STRESS SUITE (M3)', () => {
     });
 
     // =========================================================================
-    // 3. UI EDGE CASES (Rapid Intervals, Side Swap Rotations, Leaderboard RD Null)
+    // 3. UI EDGE CASES (Rapid Intervals, Side Swap Rotations)
     // =========================================================================
     describe('3. UI Edge Cases & State Resilience', () => {
         it('renders technical 11-point interval countdown and resumes cleanly on early resume click', async () => {
@@ -504,47 +481,6 @@ describe('CHALLENGER EMPIRICAL ADVERSARIAL STRESS SUITE (M3)', () => {
             // Redo back into Game 2
             fireEvent.click(redoBtn);
             expect(screen.getByTestId('score-team1')).toHaveTextContent('0');
-        });
-
-        it('renders Leaderboard gracefully with diverse RD values (mature, provisional, undefined, null)', async () => {
-            const mockPlayers = [
-                { _id: '1', name: 'Viktor Axelsen', singlesElo: 2900, singlesRd: 80, skillLevel: 'A Level' },
-                { _id: '2', name: 'Rookie Player', singlesElo: 1500, singlesRd: 250, skillLevel: 'C Level' },
-                { _id: '3', name: 'Legacy Player', singlesElo: 1600, singlesRd: undefined, skillLevel: 'B Level' },
-                { _id: '4', name: 'Null RD Player', singlesElo: 1400, singlesRd: null, skillLevel: 'D Level' }
-            ];
-
-            apiFetch.mockResolvedValueOnce({
-                json: async () => mockPlayers
-            });
-
-            render(
-                <QueryClientProvider client={queryClient}>
-                    <BrowserRouter>
-                        <Leaderboard />
-                    </BrowserRouter>
-                </QueryClientProvider>
-            );
-
-            await waitFor(() => {
-                expect(screen.getByText('Viktor Axelsen')).toBeInTheDocument();
-            });
-
-            // Player 1 (mature RD): shows ±80 without (Provisional)
-            expect(screen.getByText('±80')).toBeInTheDocument();
-            expect(screen.queryByText('±80 (Provisional)')).not.toBeInTheDocument();
-
-            // Player 2 (provisional RD > 110): shows ±250 (Provisional)
-            expect(screen.getByText('±250 (Provisional)')).toBeInTheDocument();
-
-            // Player 3 (undefined RD): does NOT show ±NaN or crash
-            expect(screen.getByText('Legacy Player')).toBeInTheDocument();
-            expect(screen.getByText('1600')).toBeInTheDocument();
-
-            // Player 4 (null RD): verify rendering does not crash, but reveals that `null !== undefined` causes `Math.round(null)` to render ±0
-            expect(screen.getByText('Null RD Player')).toBeInTheDocument();
-            expect(screen.getByText('1400')).toBeInTheDocument();
-            expect(screen.getByText('±0')).toBeInTheDocument();
         });
     });
 });
