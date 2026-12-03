@@ -538,3 +538,22 @@ describe('Bug #9 (server): GET /api/forum/share/:postId works under Helmet CSP a
 		}
 	});
 });
+
+describe('Share links without FRONTEND_URL', () => {
+	it('send people to the production site at gmubadmintonschedule.bentruong.dev, not a dead onrender.com address', async () => {
+		const prevFrontendUrl = process.env.FRONTEND_URL;
+		delete process.env.FRONTEND_URL;
+		try {
+			const app = express();
+			app.use('/api/forum', forumRoutes);
+			installPostStore(Post, makePostDoc({ _id: postId, visibility: 'PUBLIC' }));
+
+			const res = await request(app).get(`/api/forum/share/${postId}`);
+			expect(res.status).toBe(200);
+			expect(res.text).toContain('url=https://gmubadmintonschedule.bentruong.dev/post/683000000000000000000101');
+			expect(res.text).not.toContain('gmu-badminton-app.onrender.com');
+		} finally {
+			if (prevFrontendUrl !== undefined) process.env.FRONTEND_URL = prevFrontendUrl;
+		}
+	});
+});
