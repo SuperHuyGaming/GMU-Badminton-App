@@ -92,10 +92,25 @@ const writeFriendChange = async (plan) => {
 				fallbackFn: () => writeFriendPair(User, plan),
 			});
 		} catch (err) {
-			if (attempt < FRIEND_CHANGE_ATTEMPTS && isWriteConflict(err)) continue;
+			if (attempt < FRIEND_CHANGE_ATTEMPTS && isWriteConflict(err)) {
+				// A short, slightly random pause lets the other change commit before we try again.
+				await new Promise((resolve) => setTimeout(resolve, 15 * attempt + Math.floor(Math.random() * 20)));
+				continue;
+			}
 			throw err;
 		}
 	}
+};
+
+// After a lost claim: are they friends now? Then that is the honest answer to give.
+const areFriendsNow = async (userId, otherId) =>
+	typeof User.exists === "function" ? Boolean(await User.exists({ _id: userId, friends: otherId })) : false;
+
+const alreadyFriendsIfSo = async (claimError, userId, otherId) => {
+	if (claimError instanceof FriendStateChangedError && (await areFriendsNow(userId, otherId))) {
+		return new FriendStateChangedError("Already friends", 400);
+	}
+	return claimError;
 };
 
 // When a request is cancelled, take its notification back and tell both sides' open tabs.
@@ -218,6 +233,9 @@ router.post("/request", authMiddleware, async (req, res, next) => {
 				second: {
 					filter: { _id: recipientId },
 					update: { $pull: { friendRequests: requesterId, sentFriendRequests: requesterId }, $addToSet: { friends: requesterId } },
+					requireMatch: true,
+					lostMessage: "User not found",
+					lostStatus: 404,
 				},
 			});
 			clearBidirectionalRequests(requester, recipient);
@@ -248,19 +266,24 @@ router.post("/request", authMiddleware, async (req, res, next) => {
 			return res.status(400).json({ message: "Request already sent" });
 		}
 
-		// Claim: they must not have become friends in the meantime.
+		// Claim: no friendship and no request either way in the meantime (two people sending to each
+		// other at the same instant would otherwise both "stick"; the loser retries and auto-accepts).
 		await writeFriendChange({
 			first: {
-				filter: { _id: recipientId, friends: { $ne: requesterId } },
+				filter: {
+					_id: recipientId,
+					friends: { $ne: requesterId },
+					friendRequests: { $ne: requesterId },
+					sentFriendRequests: { $ne: requesterId },
+				},
 				update: { $addToSet: { friendRequests: requesterId } },
 				undo: { $pull: { friendRequests: requesterId } },
 				claim: true,
-				lostMessage: "Already friends",
-				lostStatus: 400,
 			},
 			second: {
-				filter: { _id: requesterId },
+				filter: { _id: requesterId, friends: { $ne: recipientId } },
 				update: { $addToSet: { sentFriendRequests: recipientId } },
+				requireMatch: true,
 			},
 		});
 		safePushUnique(recipient.friendRequests, requesterId);
@@ -358,7 +381,6 @@ router.post("/cancel", authMiddleware, async (req, res, next) => {
 			return res.status(400).json({ message: "No pending request to cancel." });
 		}
 
-		const cancelledAt = new Date();
 		try {
 			// Claim: the request must still be pending on their side (they may have just accepted it).
 			await writeFriendChange({
@@ -378,10 +400,16 @@ router.post("/cancel", authMiddleware, async (req, res, next) => {
 		} catch (claimError) {
 			if (claimError instanceof FriendStateChangedError) {
 				// Nothing pending on their side any more: just tidy our own stale "sent" entry.
-				await User.updateOne({ _id: requesterId }, { $pull: { sentFriendRequests: recipientId } });
+				try {
+					await User.updateOne({ _id: requesterId }, { $pull: { sentFriendRequests: recipientId } });
+				} catch (tidyError) {
+					console.error("Friend request tidy-up error:", tidyError?.message || tidyError);
+				}
 			}
-			throw claimError;
+			throw await alreadyFriendsIfSo(claimError, requesterId, recipientId);
 		}
+		// Taken after the writes: any notification saved before this moment belongs to this request.
+		const cancelledAt = new Date();
 		clearBidirectionalRequests(requester, recipient);
 
 		await removeFriendRequestNotifications(req, requesterId, recipientId, cancelledAt);
@@ -440,20 +468,27 @@ router.post("/accept", authMiddleware, async (req, res, next) => {
 		}
 
 		// Claim: the request must still be pending (the sender may have just cancelled it).
-		await writeFriendChange({
-			first: {
-				filter: { _id: userId, friendRequests: requesterId },
-				update: { $pull: { friendRequests: requesterId, sentFriendRequests: requesterId }, $addToSet: { friends: requesterId } },
-				undo: { $pull: { friends: requesterId }, $addToSet: { friendRequests: requesterId } },
-				claim: true,
-				lostMessage: "No pending friend request from this user",
-				lostStatus: 400,
-			},
-			second: {
-				filter: { _id: requesterId },
-				update: { $pull: { friendRequests: userId, sentFriendRequests: userId }, $addToSet: { friends: userId } },
-			},
-		});
+		try {
+			await writeFriendChange({
+				first: {
+					filter: { _id: userId, friendRequests: requesterId },
+					update: { $pull: { friendRequests: requesterId, sentFriendRequests: requesterId }, $addToSet: { friends: requesterId } },
+					undo: { $pull: { friends: requesterId }, $addToSet: { friendRequests: requesterId } },
+					claim: true,
+					lostMessage: "No pending friend request from this user",
+					lostStatus: 400,
+				},
+				second: {
+					filter: { _id: requesterId },
+					update: { $pull: { friendRequests: userId, sentFriendRequests: userId }, $addToSet: { friends: userId } },
+					requireMatch: true,
+					lostMessage: "User not found",
+					lostStatus: 404,
+				},
+			});
+		} catch (claimError) {
+			throw await alreadyFriendsIfSo(claimError, userId, requesterId);
+		}
 		clearBidirectionalRequests(user, requester);
 		safePushUnique(user.friends, requesterId);
 		safePushUnique(requester.friends, userId);
@@ -531,18 +566,40 @@ const handleDeclineOrReject = async (req, res, next) => {
 			return res.status(404).json({ message: "User not found" });
 		}
 
-		// No claim or undo: declining only removes pending requests, so a retry is always safe.
-		await writeFriendChange({
-			first: {
-				filter: { _id: userId },
-				update: { $pull: { friendRequests: targetId, sentFriendRequests: targetId } },
-			},
-			second: {
-				filter: { _id: targetId },
-				update: { $pull: { friendRequests: userId, sentFriendRequests: userId } },
-			},
-		});
+		if (safeIncludesId(user.friends, targetId)) {
+			if (idempotencyKey) await clearIdempotentKey(idempotencyKey);
+			return res.status(400).json({ message: "Already friends" });
+		}
+
+		// The pending request lives on the recipient: claim it there, so this serialises with accept
+		// (Profile and Messages use /reject to cancel a request the user sent).
+		const iReceivedIt = safeIncludesId(user.friendRequests, targetId);
+		const iSentIt = !iReceivedIt && safeIncludesId(user.sentFriendRequests, targetId);
+		const [recipientId, senderId] = iSentIt ? [targetId, userId] : [userId, targetId];
+		const claimed = iReceivedIt || iSentIt;
+		try {
+			await writeFriendChange({
+				first: {
+					filter: claimed ? { _id: recipientId, friendRequests: senderId } : { _id: recipientId },
+					update: { $pull: { friendRequests: senderId, sentFriendRequests: senderId } },
+					undo: claimed ? { $addToSet: { friendRequests: senderId } } : undefined,
+					claim: claimed,
+					lostMessage: "No pending friend request.",
+					lostStatus: 400,
+				},
+				second: {
+					filter: { _id: senderId },
+					update: { $pull: { friendRequests: recipientId, sentFriendRequests: recipientId } },
+				},
+			});
+		} catch (claimError) {
+			throw await alreadyFriendsIfSo(claimError, userId, targetId);
+		}
 		clearBidirectionalRequests(user, target);
+		if (iSentIt) {
+			// Cancelling my own request: take its notification back, like /cancel does.
+			await removeFriendRequestNotifications(req, userId, targetId, new Date());
+		}
 
 		const io = req.app?.get("io") || req.io;
 		if (io) {
@@ -602,18 +659,18 @@ router.post("/remove", authMiddleware, async (req, res, next) => {
 			return res.status(404).json({ message: "User not found" });
 		}
 
-		// If the second write fails, put our friend entry back: a one-way friendship would let one of
-		// them keep seeing the other's FRIENDS_ONLY posts. The undo only runs if they were friends.
-		const wereFriends = safeIncludesId(user.friends, friendId);
+		// The removed person loses access first. If the second write then fails, only the person who
+		// asked to unfriend still has the other in their list (never the reverse), and a retry, which
+		// is just two idempotent pulls, finishes the job. No undo: it could restore a friendship that
+		// someone else ended a moment ago.
 		await writeFriendChange({
 			first: {
-				filter: { _id: userId },
-				update: { $pull: { friends: friendId, friendRequests: friendId, sentFriendRequests: friendId } },
-				undo: wereFriends ? { $addToSet: { friends: friendId } } : undefined,
-			},
-			second: {
 				filter: { _id: friendId },
 				update: { $pull: { friends: userId, friendRequests: userId, sentFriendRequests: userId } },
+			},
+			second: {
+				filter: { _id: userId },
+				update: { $pull: { friends: friendId, friendRequests: friendId, sentFriendRequests: friendId } },
 			},
 		});
 		if (user.friends) user.friends.pull(friendId);

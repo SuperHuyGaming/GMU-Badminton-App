@@ -72,8 +72,10 @@ describe('writeFriendPair', () => {
 		const User = makeUserModel({ matchedCount: 1 }, new Error('second failed'), new Error('undo failed'));
 		const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
-		await expect(writeFriendPair(User, plan)).rejects.toThrow('second failed');
+		const err = await writeFriendPair(User, plan).catch((e) => e);
 
+		expect(err.name).toBe('HalfFinishedFriendChangeError');
+		expect(err.cause.message).toBe('second failed');
 		expect(errSpy).toHaveBeenCalledWith(expect.stringContaining('could not undo'), expect.anything());
 		errSpy.mockRestore();
 	});
@@ -81,6 +83,34 @@ describe('writeFriendPair', () => {
 	it('treats a write without a result (test doubles) as done, not as a lost claim', async () => {
 		const User = makeUserModel(undefined, undefined);
 		await expect(writeFriendPair(User, plan)).resolves.toBeUndefined();
+	});
+});
+
+describe('writeFriendPair review follow-ups', () => {
+	it('does not undo a first write that changed nothing (it would invent state that never existed)', async () => {
+		const User = makeUserModel({ matchedCount: 1, modifiedCount: 0 }, new Error('second failed'));
+		await expect(writeFriendPair(User, plan)).rejects.toThrow('second failed');
+		expect(User.updateOne).toHaveBeenCalledTimes(2);
+	});
+
+	it('when the other user must exist but is gone, undoes the first write and reports it', async () => {
+		const User = makeUserModel({ matchedCount: 1, modifiedCount: 1 }, { matchedCount: 0, modifiedCount: 0 }, { matchedCount: 1 });
+		const needsMatch = { ...plan, second: { ...plan.second, requireMatch: true, lostMessage: 'User not found', lostStatus: 404 } };
+
+		await expect(writeFriendPair(User, needsMatch)).rejects.toMatchObject({ name: 'FriendStateChangedError', status: 404 });
+		expect(User.updateOne).toHaveBeenNthCalledWith(3, { _id: 'bob' }, plan.first.undo);
+	});
+
+	it('a failed undo becomes a plain, non-retryable error so a retry cannot hide the half-finished change', async () => {
+		const conflict = Object.assign(new Error('Write conflict'), { code: 112 });
+		const User = makeUserModel({ matchedCount: 1, modifiedCount: 1 }, conflict, new Error('undo failed'));
+		const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+		const err = await writeFriendPair(User, plan).catch((e) => e);
+
+		errSpy.mockRestore();
+		expect(err.name).toBe('HalfFinishedFriendChangeError');
+		expect(isWriteConflict(err)).toBe(false);
 	});
 });
 

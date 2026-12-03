@@ -159,11 +159,16 @@ export default function FriendActionButton({
 
         toast.success(`You and ${targetUserName} are now friends!`);
       } catch (err) {
-        if (err.message === 'No pending friend request from this user') {
-          // They cancelled it a moment ago: there is nothing left to accept.
+        if (err.message === 'Already friends') {
+          // Accepted already (another tab, or they sent one back): show the truth.
+          setStatus('friends');
+          if (onStatusChange) onStatusChange('friends', targetUserId);
+          toast.success(`You and ${targetUserName} are already friends.`);
+        } else if (err.message === 'No pending friend request from this user') {
+          // Gone a moment ago (cancelled, or declined elsewhere): nothing left to accept.
           setStatus('none');
           if (onStatusChange) onStatusChange('none', targetUserId);
-          toast.success(`${targetUserName} cancelled that request.`);
+          toast.success('That friend request is no longer pending.');
         } else {
           // Rollback on failure
           setStatus(prevStatus);
@@ -205,7 +210,12 @@ export default function FriendActionButton({
 
         toast.success(`Friend request to ${targetUserName} cancelled.`, { id: toastId });
       } catch (err) {
-        if (err.message === 'No pending request to cancel.') {
+        if (err.message === 'Already friends') {
+          // They accepted a moment before the cancel arrived.
+          setStatus('friends');
+          if (onStatusChange) onStatusChange('friends', targetUserId);
+          toast.success(`${targetUserName} accepted just before you cancelled. You are now friends.`, { id: toastId });
+        } else if (err.message === 'No pending request to cancel.') {
           // Already gone (declined, accepted elsewhere or cancelled in another tab): nothing to undo.
           toast.success(`The request to ${targetUserName} is no longer pending.`, { id: toastId });
         } else {
