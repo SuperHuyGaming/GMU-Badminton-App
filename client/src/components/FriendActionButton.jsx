@@ -59,9 +59,11 @@ export default function FriendActionButton({
     const idempotencyKey = `friend-${actionType}-${effectiveCurrentUserId || 'anon'}-${targetUserId}-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
 
     if (status === 'none') {
-      // Optimistic transition to pending
+      // Optimistic transition to pending, confirmed right away; a failure replaces this toast.
       setStatus('pending');
       if (onStatusChange) onStatusChange('pending', targetUserId);
+      const toastId = `friend-request-${targetUserId}`;
+      toast.success(`Friend request sent to ${targetUserName}!`, { id: toastId });
 
       try {
         const res = await apiFetch('/api/friends/request', {
@@ -87,18 +89,33 @@ export default function FriendActionButton({
           throw new Error(errData?.message || 'Failed to send friend request');
         }
 
-        toast.success(`Friend request sent to ${targetUserName}!`);
+        // They had already asked us, so the server made us friends straight away.
+        let body = {};
+        try {
+          body = (await res?.json?.()) || {};
+        } catch {
+          // ignore non-json response body
+        }
+        if (/accepted automatically/i.test(body.message || '')) {
+          setStatus('friends');
+          if (onStatusChange) onStatusChange('friends', targetUserId);
+          toast.success(`You and ${targetUserName} are now friends!`, { id: toastId });
+        }
       } catch (err) {
         // Rollback on failure
         setStatus(prevStatus);
         if (onStatusChange) onStatusChange(prevStatus, targetUserId);
-        
+
         // Don't show toast if it's already sent, just keep the status as pending
         if (err.message === 'Request already sent') {
            setStatus('pending');
            if (onStatusChange) onStatusChange('pending', targetUserId);
+        } else if (err.message === 'Already friends') {
+           setStatus('friends');
+           if (onStatusChange) onStatusChange('friends', targetUserId);
+           toast.success(`You and ${targetUserName} are already friends.`, { id: toastId });
         } else {
-           toast.error(err.message || 'Failed to send friend request');
+           toast.error(err.message || 'Failed to send friend request', { id: toastId });
         }
       } finally {
         isSubmittingRef.current = false;
@@ -198,11 +215,7 @@ export default function FriendActionButton({
     label = 'Request Sent';
     buttonVariant = variant || 'outlined';
     buttonColor = 'inherit';
-    buttonIcon = isLoading ? (
-      <CircularProgress size={16} color="inherit" />
-    ) : (
-      <CheckIcon fontSize="small" />
-    );
+    buttonIcon = <CheckIcon fontSize="small" />;
     isDisabled = true;
   } else if (status === 'friends') {
     label = 'Friends';

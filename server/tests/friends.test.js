@@ -216,6 +216,30 @@ describe('Friends Backend Routes', () => {
             expect(mockIo.emit).toHaveBeenCalledWith('friendRequestAccepted', expect.objectContaining({ userId: userId1 }));
         });
 
+        it('looks up both users at the same time instead of one after the other', async () => {
+            const requester = createMockUser({ _id: userId1, name: 'Alice' });
+            const recipient = createMockUser({ _id: userId2, name: 'Bob' });
+            let lookupsStartedBeforeFirstFinished = 0;
+
+            User.findById.mockImplementationOnce(slowLookup).mockImplementationOnce(slowLookup);
+            function slowLookup(id) { return new Promise((resolve) => {
+                setTimeout(() => {
+                    if (!lookupsStartedBeforeFirstFinished) {
+                        lookupsStartedBeforeFirstFinished = User.findById.mock.calls.length;
+                    }
+                    resolve(id === userId1 ? requester : recipient);
+                }, 10);
+            }); }
+
+            const res = await request(app)
+                .post('/api/friends/request')
+                .set('Authorization', `Bearer ${tokenUser1}`)
+                .send({ recipientId: userId2 });
+
+            expect(res.statusCode).toBe(200);
+            expect(lookupsStartedBeforeFirstFinished).toBe(2);
+        });
+
         it('successfully sends friend request, saves notification, and emits socket events', async () => {
             const requester = createMockUser({ _id: userId1, name: 'Alice' });
             const recipient = createMockUser({ _id: userId2, name: 'Bob' });

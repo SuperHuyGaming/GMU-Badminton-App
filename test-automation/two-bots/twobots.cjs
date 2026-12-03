@@ -1515,9 +1515,14 @@ async function exitSavedTab(page) {
 		});
 		await step("messages_persist_after_reload_both_sides", async () => {
 			await A.reload(); await B.reload();
-			await visible(A.getByText(M[5][1]), 15000); await visible(B.getByText(M[5][1]), 15000);
-			const a = await orderCheck(A), b = await orderCheck(B);
-			if (!a.ok || !b.ok) fail(`after reload order wrong/missing: alice=${JSON.stringify(a.pos)} bob=${JSON.stringify(b.pos)}`);
+			// The thread loads after the page does, and the last message can appear early in the
+			// conversation preview, so keep checking until all 6 bubbles are in, not just one snapshot.
+			const settled = async (p) => (await poll(async () => { const r = await orderCheck(p); return r.ok ? r : null; }, 15000)) || orderCheck(p);
+			const [a, b] = await Promise.all([settled(A), settled(B)]);
+			if (!a.ok || !b.ok) {
+				const shown = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, " ").slice(0, 300);
+				fail(`after reload order wrong/missing: alice=${JSON.stringify(a.pos)} bob=${JSON.stringify(b.pos)}${a.ok ? "" : `; alice's screen: "${await shown(A)}" (url ${A.url()})`}${b.ok ? "" : `; bob's screen: "${await shown(B)}" (url ${B.url()})`}`);
+			}
 			const da = await dupCheck(A), dbb = await dupCheck(B);
 			const dups = Object.values(da).concat(Object.values(dbb)).some((v) => v > 1);
 			return `all 6 in order after reload; duplicates after reload: ${dups ? JSON.stringify({ alice: da, bob: dbb }) : "none"}`;
