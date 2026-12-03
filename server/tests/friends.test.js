@@ -306,7 +306,10 @@ describe('Friends Backend Routes', () => {
 
     describe('friend request notification timing', () => {
         const realEnv = process.env.NODE_ENV;
-        afterEach(() => { process.env.NODE_ENV = realEnv; });
+        afterEach(() => {
+            if (realEnv === undefined) delete process.env.NODE_ENV;
+            else process.env.NODE_ENV = realEnv;
+        });
 
         it('notifies the recipient right away outside tests too (no 5-second delay)', async () => {
             process.env.NODE_ENV = 'development';
@@ -331,8 +334,8 @@ describe('Friends Backend Routes', () => {
             const requester = createMockUser({ _id: userId1, sentFriendRequests: [userId2] });
             const recipient = createMockUser({ _id: userId2, friendRequests: [userId1] });
             User.findById.mockResolvedValueOnce(requester).mockResolvedValueOnce(recipient);
-            Notification.find = jest.fn().mockResolvedValue([{ _id: 'notif-1' }]);
-            Notification.deleteMany = jest.fn().mockResolvedValue({ deletedCount: 1 });
+            Notification.find = jest.fn().mockResolvedValueOnce([{ _id: 'notif-1' }]);
+            Notification.deleteMany = jest.fn().mockResolvedValueOnce({ deletedCount: 1 });
 
             const res = await request(app)
                 .post('/api/friends/cancel')
@@ -340,11 +343,39 @@ describe('Friends Backend Routes', () => {
                 .send({ recipientId: userId2 });
 
             expect(res.statusCode).toBe(200);
-            expect(Notification.find).toHaveBeenCalledWith(expect.objectContaining({ targetUserId: userId2, link: `/profile/${userId1}` }));
-            expect(Notification.deleteMany).toHaveBeenCalledWith({ _id: { $in: ['notif-1'] } });
+            expect(Notification.find).toHaveBeenCalledWith(expect.objectContaining({
+                targetUserId: userId2,
+                link: `/profile/${userId1}`,
+                message: expect.objectContaining({ $regex: expect.any(RegExp) }),
+            }));
+            // Scoped to the recipient as well, so an id can never reach someone else's notification.
+            expect(Notification.deleteMany).toHaveBeenCalledWith({ _id: { $in: ['notif-1'] }, targetUserId: userId2 });
             expect(mockIo.to).toHaveBeenCalledWith(userId2);
             expect(mockIo.emit).toHaveBeenCalledWith('notificationRemoved', { notifId: 'notif-1' });
             expect(mockIo.emit).toHaveBeenCalledWith('friendRequestCancelled', { requesterId: userId1 });
+            // The sender's other open tabs flip back to 'Add friend' too.
+            expect(mockIo.to).toHaveBeenCalledWith(userId1);
+            expect(mockIo.emit).toHaveBeenCalledWith('friendRequestCancelled', { recipientId: userId2 });
+        });
+
+        it('still tells both sides about the cancel when notification cleanup fails', async () => {
+            const requester = createMockUser({ _id: userId1, sentFriendRequests: [userId2] });
+            const recipient = createMockUser({ _id: userId2, friendRequests: [userId1] });
+            User.findById.mockResolvedValueOnce(requester).mockResolvedValueOnce(recipient);
+            Notification.find = jest.fn().mockRejectedValueOnce(new Error('db hiccup'));
+            Notification.deleteMany = jest.fn();
+            const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+            const res = await request(app)
+                .post('/api/friends/cancel')
+                .set('Authorization', `Bearer ${tokenUser1}`)
+                .send({ recipientId: userId2 });
+
+            errSpy.mockRestore();
+            expect(res.statusCode).toBe(200);
+            expect(Notification.deleteMany).not.toHaveBeenCalled();
+            expect(mockIo.emit).toHaveBeenCalledWith('friendRequestCancelled', { requesterId: userId1 });
+            expect(mockIo.emit).toHaveBeenCalledWith('friendRequestCancelled', { recipientId: userId2 });
         });
     });
 

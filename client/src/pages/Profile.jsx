@@ -210,7 +210,15 @@ export default function Profile() {
 			}
 		};
 
+		// A pending request between us was cancelled (from either side, or from another tab).
+		const handleFriendRequestCancelled = ({ requesterId, recipientId } = {}) => {
+			if (requesterId === targetUserId || recipientId === targetUserId) {
+				setFriendStatus("none");
+			}
+		};
+
 		socket.on("friendRequestReceived", handleFriendRequestReceived);
+		socket.on("friendRequestCancelled", handleFriendRequestCancelled);
 		socket.on("friendRequestAccepted", handleFriendRequestAccepted);
 		socket.on("friendRequestDeclined", handleFriendRequestDeclined);
 		socket.on("friendRemoved", handleFriendRemoved);
@@ -222,6 +230,7 @@ export default function Profile() {
 			socket.off("postDeleted", handlePostDeleted);
 			socket.off("onlineUsersUpdate", handleOnlineUsers);
 			socket.off("friendRequestReceived", handleFriendRequestReceived);
+			socket.off("friendRequestCancelled", handleFriendRequestCancelled);
 			socket.off("friendRequestAccepted", handleFriendRequestAccepted);
 			socket.off("friendRequestDeclined", handleFriendRequestDeclined);
 			socket.off("friendRemoved", handleFriendRemoved);

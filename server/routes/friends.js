@@ -64,7 +64,7 @@ const invalidateFriendFeeds = (...userIds) => {
 	}
 };
 
-// When a request is cancelled, take its notification back and tell the recipient's open tabs.
+// When a request is cancelled, take its notification back and tell both sides' open tabs.
 const removeFriendRequestNotifications = async (req, requesterId, recipientId) => {
 	try {
 		const notifs = (await Notification.find({
@@ -73,14 +73,20 @@ const removeFriendRequestNotifications = async (req, requesterId, recipientId) =
 			message: { $regex: /sent you a friend request\.$/ },
 		})) || [];
 		const ids = notifs.map((n) => n._id);
-		if (ids.length) await Notification.deleteMany({ _id: { $in: ids } });
-		const io = req.app?.get("io") || req.io;
-		if (io) {
-			for (const id of ids) io.to(recipientId).emit("notificationRemoved", { notifId: toIdString(id) });
-			io.to(recipientId).emit("friendRequestCancelled", { requesterId });
+		if (ids.length) {
+			// Scoped to the recipient too: an id can never reach another user's notification.
+			await Notification.deleteMany({ _id: { $in: ids }, targetUserId: recipientId });
+			const io = req.app?.get("io") || req.io;
+			if (io) for (const id of ids) io.to(recipientId).emit("notificationRemoved", { notifId: toIdString(id) });
 		}
 	} catch (err) {
 		console.error("Friend request notification cleanup error:", err?.message || err);
+	}
+	// The request itself is already cancelled: say so even if the cleanup above failed.
+	const io = req.app?.get("io") || req.io;
+	if (io) {
+		io.to(recipientId).emit("friendRequestCancelled", { requesterId });
+		io.to(requesterId).emit("friendRequestCancelled", { recipientId });
 	}
 };
 
@@ -270,7 +276,7 @@ router.post("/request", authMiddleware, async (req, res, next) => {
 					});
 				}
 			} catch (err) {
-				console.error("Delayed notification error:", err);
+				console.error("Friend request notification error:", err);
 			}
 		};
 

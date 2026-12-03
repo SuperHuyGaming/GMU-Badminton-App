@@ -130,7 +130,9 @@ export const useNotifications = () => {
 			});
 
 			if (notification.message) {
-				toast(notification.message, { icon: '🔔' });
+				const notifId = notification._id || notification.id;
+				// An id lets a later notificationRemoved close this pop-up too.
+				toast(notification.message, notifId ? { icon: '🔔', id: `notif-${notifId}` } : { icon: '🔔' });
 			}
 		};
 
@@ -165,6 +167,7 @@ export const useNotifications = () => {
 			const notifId = payload?.notifId || payload?.id || payload?._id;
 			if (!notifId) return;
 			setNotifications((prev) => prev.filter((n) => String(n._id || n.id) !== String(notifId)));
+			toast.dismiss?.(`notif-${notifId}`);
 		};
 
 		const seenMessageIds = new Set();
