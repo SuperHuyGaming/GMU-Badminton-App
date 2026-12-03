@@ -161,8 +161,9 @@ const AnimatedRoutes = () => {
 					<CircularProgress size={28} aria-label="Loading page" />
 				</Box>
 			}>
-				{/* Onboarding Wizard for new users */}
-				{user && !onboardingDone && (
+				{/* Profile set-up wizard: only for accounts the server marks as not onboarded yet (new
+				    sign-ups). Older accounts have no flag and never see it, on any device or address. */}
+				{user?.onboardingComplete === false && !onboardingDone && (
 					<OnboardingWizard onComplete={() => setOnboardingDone(true)} />
 				)}
                 <ReportMatchModal 

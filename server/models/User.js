@@ -54,6 +54,9 @@ const userSchema = new mongoose.Schema({
 	},
 
 	// Friends System
+	// Profile set-up wizard: false for new sign-ups until they finish it, true after. Accounts made
+	// before this was tracked have no value and are treated as done (never asked again).
+	onboardingComplete: { type: Boolean },
 	friends: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
 	friendRequests: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
 	sentFriendRequests: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
