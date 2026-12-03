@@ -19,7 +19,6 @@ import {
 	Divider,
 	Skeleton,
 } from "@mui/material";
-import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutlineOutlined";
 import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
 import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
 import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
@@ -30,16 +29,6 @@ import { useNavigate } from "react-router-dom";
 import apiFetch from "../utils/api";
 import socket from "../utils/socket";
 import { useAuth } from "../context/AuthContext";
-import ReportMatchModal from "../components/ReportMatchModal";
-
-// Rank Tier Helper
-const getEloTier = (elo = 1200) => {
-	if (elo >= 1700) return { label: "Grandmaster" };
-	if (elo >= 1500) return { label: "Diamond" };
-	if (elo >= 1300) return { label: "Gold" };
-	if (elo >= 1100) return { label: "Silver" };
-	return { label: "Bronze" };
-};
 
 export default function Dashboard() {
 	const navigate = useNavigate();
@@ -48,48 +37,20 @@ export default function Dashboard() {
 
 	const [schedule, setSchedule] = useState(null);
 	const [announcements, setAnnouncements] = useState([]);
-	const [userMatches, setUserMatches] = useState([]);
-	const [pendingMatches, setPendingMatches] = useState([]);
 	const [loading, setLoading] = useState(true);
 
 	const [newUpdateText, setNewUpdateText] = useState("");
 	const [isPosting, setIsPosting] = useState(false);
 	const [deleteUpdateId, setDeleteUpdateId] = useState(null);
-	const [reportModalOpen, setReportModalOpen] = useState(false);
 
 	// Load Initial Dashboard Data
 	useEffect(() => {
 		const fetchDashboardData = async () => {
 			try {
-				const [announcementsRes, pendingRes] = await Promise.all([
-					apiFetch(`/api/announcements`),
-					apiFetch(`/api/matches/pending`).catch(() => ({ ok: false }))
-				]);
+				const announcementsRes = await apiFetch(`/api/announcements`);
 
 				if (announcementsRes.ok) {
 					setAnnouncements(await announcementsRes.json());
-				}
-
-				if (pendingRes && pendingRes.ok) {
-					const pendingList = await pendingRes.json();
-					const currentId = currentUser.id || currentUser._id;
-					const requiresConfirmation = (pendingList || []).filter(
-						(m) => m.submittedBy?._id !== currentId && m.submittedBy !== currentId
-					);
-					setPendingMatches(requiresConfirmation);
-				}
-
-				// Fetch user recent match history
-				const currentId = currentUser.id || currentUser._id;
-				if (currentId) {
-					try {
-						const matchRes = await apiFetch(`/api/matches/user/${currentId}`);
-						if (matchRes.ok) {
-							setUserMatches(await matchRes.json());
-						}
-					} catch (e) {
-						console.warn("Could not load user match history:", e.message);
-					}
 				}
 
 				// Fetch Java Court Schedule or fallback
@@ -155,7 +116,7 @@ export default function Dashboard() {
 			socket.off("announcementCreated", handleNewAnnouncement);
 			socket.off("announcementDeleted", handleDeletedAnnouncement);
 		};
-	}, [currentUser.id, currentUser._id]);
+	}, []);
 
 	const handlePostUpdate = async () => {
 		if (!newUpdateText.trim() || currentUser?.role !== "admin") return;
@@ -191,24 +152,6 @@ export default function Dashboard() {
 		setDeleteUpdateId(null);
 	};
 
-	const handleConfirmMatch = async (matchId) => {
-		try {
-			await apiFetch(`/api/matches/${matchId}/confirm`, { method: "PUT" });
-			setPendingMatches(prev => prev.filter(m => m._id !== matchId));
-		} catch (e) {
-			console.error("Failed to confirm match:", e);
-		}
-	};
-
-	const handleDisputeMatch = async (matchId) => {
-		try {
-			await apiFetch(`/api/matches/${matchId}/dispute`, { method: "PUT" });
-			setPendingMatches(prev => prev.filter(m => m._id !== matchId));
-		} catch (e) {
-			console.error("Failed to dispute match:", e);
-		}
-	};
-
 	const formatTime = (dateString) => {
 		if (!dateString) return "";
 		return new Date(dateString).toLocaleDateString("en-US", {
@@ -235,15 +178,6 @@ export default function Dashboard() {
 		? `Court Available for Open Rec (Next Session: ${new Date(nextSlot.startTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})`
 		: "Court Schedule Concluded for Today";
 
-	// Player Stats
-	const singlesElo = currentUser?.singlesElo || 1200;
-	const doublesElo = currentUser?.doublesElo || 1200;
-	const singlesTier = getEloTier(singlesElo);
-	const wins = currentUser?.stats?.wins || 0;
-	const losses = currentUser?.stats?.losses || 0;
-	const totalMatches = currentUser?.stats?.totalMatches || (wins + losses);
-	const winRate = totalMatches > 0 ? Math.round((wins / totalMatches) * 100) : 0;
-
 	const courtStatus = isCourtOpen
 		? { label: "Open for play", color: "success" }
 		: isClubPractice
@@ -259,10 +193,7 @@ export default function Dashboard() {
 				subtitle={`${currentUser?.name || "Player"} · ${currentUser?.skillLevel || "Intermediate"} · ${currentUser?.homeUniversity || "George Mason University"}`}
 				actions={
 					<>
-						<Button variant="contained" startIcon={<AddCircleOutlineIcon />} onClick={() => setReportModalOpen(true)}>
-							Log Match
-						</Button>
-						<Button variant="outlined" startIcon={<GroupOutlinedIcon />} onClick={() => navigate("/matchmaking")}>
+						<Button variant="contained" startIcon={<GroupOutlinedIcon />} onClick={() => navigate("/matchmaking")}>
 							Find Players
 						</Button>
 						<Button variant="outlined" startIcon={<EmojiEventsOutlinedIcon />} onClick={() => navigate("/tournaments")}>
@@ -272,45 +203,9 @@ export default function Dashboard() {
 				}
 			/>
 
-			{pendingMatches.length > 0 && (
-				<Card sx={{ mb: 3, borderColor: "warning.main" }}>
-					<CardContent>
-						<Typography variant="subtitle1" component="h2">
-							Pending Match Verifications ({pendingMatches.length})
-						</Typography>
-						<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-							An opponent reported a result. Confirm it to update both ratings, or dispute it.
-						</Typography>
-						<Stack divider={<Divider flexItem />} spacing={1.5}>
-							{pendingMatches.map((pm) => (
-								<Box key={pm._id} sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
-									<Box>
-										<Typography variant="subtitle2">
-											{pm.type === "singles" ? "Singles Match" : "Doubles Match"} • {pm.team1Score} - {pm.team2Score}
-										</Typography>
-										<Typography variant="caption" color="text.secondary">
-											Reported by {pm.submittedBy?.name || "Opponent"}
-										</Typography>
-									</Box>
-									<Box sx={{ display: "flex", gap: 1 }}>
-										<Button size="small" variant="contained" onClick={() => handleConfirmMatch(pm._id)}>
-											Confirm
-										</Button>
-										<Button size="small" variant="outlined" color="error" onClick={() => handleDisputeMatch(pm._id)}>
-											Dispute
-										</Button>
-									</Box>
-								</Box>
-							))}
-						</Stack>
-					</CardContent>
-				</Card>
-			)}
-
 			<Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) 340px" }, gap: 3, alignItems: "start" }}>
-				<Stack spacing={3} sx={{ minWidth: 0 }}>
-					{/* Court status */}
-					<Card component="section" aria-labelledby="court-status-heading">
+				{/* Court status */}
+				<Card component="section" aria-labelledby="court-status-heading" sx={{ minWidth: 0 }}>
 						<CardContent>
 							<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 2, mb: 2 }}>
 								<Box sx={{ minWidth: 0 }}>
@@ -391,114 +286,7 @@ export default function Dashboard() {
 								})}
 							</Box>
 						</CardContent>
-					</Card>
-
-					{/* Rating */}
-					<Card component="section" aria-labelledby="rating-heading">
-						<CardContent>
-							<Typography variant="h6" component="h2" id="rating-heading" sx={{ mb: 2 }}>
-								Your rating
-							</Typography>
-							<Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1.5, mb: 2 }}>
-								{[
-									{ label: "Singles Elo", value: singlesElo, meta: `${singlesTier.label} tier` },
-									{ label: "Doubles Elo", value: doublesElo, meta: "Pairs and mixed" },
-								].map((stat) => (
-									<Box key={stat.label} sx={{ p: 2, borderRadius: 1, bgcolor: "action.hover" }}>
-										<Typography variant="caption" color="text.secondary">
-											{stat.label}
-										</Typography>
-										<Typography variant="h2" component="p" sx={{ fontVariantNumeric: "tabular-nums", my: 0.25 }}>
-											{stat.value}
-										</Typography>
-										<Typography variant="caption" color="text.secondary">
-											{stat.meta}
-										</Typography>
-									</Box>
-								))}
-							</Box>
-							{totalMatches === 0 ? (
-								<Typography variant="body2" color="text.secondary">
-									No competitive matches recorded yet
-								</Typography>
-							) : (
-								<>
-									<Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.75, gap: 1, flexWrap: "wrap" }}>
-										<Typography variant="body2" fontWeight={600}>
-											Career Record: {wins}W - {losses}L ({totalMatches} matches)
-										</Typography>
-										<Typography variant="body2" fontWeight={600} color="primary.main">
-											{winRate}% Win Rate
-										</Typography>
-									</Box>
-									<LinearProgress variant="determinate" value={winRate} sx={{ height: 6, borderRadius: 3 }} />
-								</>
-							)}
-						</CardContent>
-					</Card>
-
-					{/* Recent matches */}
-					<Card component="section" aria-labelledby="recent-matches-heading">
-						<CardContent>
-							<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1 }}>
-								<Typography variant="h6" component="h2" id="recent-matches-heading">
-									Recent Matches
-								</Typography>
-								<Button size="small" onClick={() => navigate("/leaderboard")}>
-									View Leaderboard
-								</Button>
-							</Box>
-							{userMatches.length === 0 ? (
-								<EmptyState
-									compact
-									bordered={false}
-									type="no-players"
-									title="No matches yet"
-									description="Log a match after you play to start your rating history."
-									actionLabel="Log Your First Match"
-									onAction={() => setReportModalOpen(true)}
-								/>
-							) : (
-								<Stack divider={<Divider flexItem />}>
-									{userMatches.slice(0, 5).map((m) => {
-										const isTeam1 = (m.team1 || []).some((p) => (p._id || p) === (currentUser.id || currentUser._id));
-										// Scheduled (not yet played) matches have no score/winner: show them as upcoming
-										const isUpcoming = m.status === "scheduled" || !m.winner;
-										const isWinner = !isUpcoming && ((isTeam1 && m.winner === "team1") || (!isTeam1 && m.winner === "team2"));
-										const opponentTeam = isTeam1 ? m.team2 : m.team1;
-										const opponentNames = (opponentTeam || []).map((p) => p.name || "Opponent").join(" & ");
-										return (
-											<Box key={m._id} sx={{ py: 1.5, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2 }}>
-												<Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
-													<Chip
-														label={isUpcoming ? "Upcoming" : isWinner ? "Won" : "Lost"}
-														size="small"
-														variant="outlined"
-														color={isUpcoming ? "info" : isWinner ? "success" : "error"}
-														sx={{ minWidth: 76 }}
-													/>
-													<Box sx={{ minWidth: 0 }}>
-														<Typography variant="subtitle2" noWrap>
-															vs {opponentNames}
-														</Typography>
-														<Typography variant="caption" color="text.secondary">
-															{m.type === "singles" ? "Singles" : "Doubles"} • {formatTime(isUpcoming ? m.scheduledAt || m.date : m.date)}
-														</Typography>
-													</Box>
-												</Box>
-												{!isUpcoming && (
-													<Typography variant="subtitle1" sx={{ fontVariantNumeric: "tabular-nums", color: isWinner ? "success.main" : "text.secondary" }}>
-														{m.team1Score} - {m.team2Score}
-													</Typography>
-												)}
-											</Box>
-										);
-									})}
-								</Stack>
-							)}
-						</CardContent>
-					</Card>
-				</Stack>
+				</Card>
 
 				{/* Club updates */}
 				<Card component="section" aria-labelledby="club-updates-heading" sx={{ position: { lg: "sticky" }, top: { lg: 80 } }}>
@@ -592,8 +380,6 @@ export default function Dashboard() {
 					</Button>
 				</MuiDialogActions>
 			</Dialog>
-
-			<ReportMatchModal open={reportModalOpen} onClose={() => setReportModalOpen(false)} />
 		</Box>
 	);
 }
