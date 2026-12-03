@@ -77,6 +77,20 @@ export default function CommunityDirectory() {
 
     // Friend Request state
     const [requestedFriends, setRequestedFriends] = useState(new Set());
+    // Remember what each friend button last did, so a re-render (e.g. switching grid/list)
+    // cannot bring back an old 'Request Sent' after a cancel.
+    const rememberFriendStatus = (playerId, newStatus) => {
+        setRequestedFriends((prev) => {
+            const next = new Set(prev);
+            if (newStatus === 'pending') next.add(playerId);
+            else next.delete(playerId);
+            return next;
+        });
+        const friendshipStatus = newStatus === 'pending' ? 'request_sent' : newStatus;
+        const apply = (prev) => prev.map((p) => (p._id === playerId ? { ...p, friendshipStatus } : p));
+        setMatches(apply);
+        setRecommended(apply);
+    };
 
     // Popover / Quick-Peek State
     const [peekAnchorEl, setPeekAnchorEl] = useState(null);
@@ -298,13 +312,33 @@ export default function CommunityDirectory() {
             );
         };
 
+        // A pending request with this player was cancelled (by them, or by me in another tab).
+        const handleFriendRequestCancelled = ({ requesterId, recipientId } = {}) => {
+            const otherId = requesterId || recipientId;
+            if (!otherId) return;
+            setMatches((prev) =>
+                prev.map((p) => (p._id === otherId ? { ...p, friendshipStatus: 'none' } : p))
+            );
+            setRecommended((prev) =>
+                prev.map((p) => (p._id === otherId ? { ...p, friendshipStatus: 'none' } : p))
+            );
+            setRequestedFriends((prev) => {
+                if (!prev.has(otherId)) return prev;
+                const next = new Set(prev);
+                next.delete(otherId);
+                return next;
+            });
+        };
+
         socket.on('friendRequestReceived', handleFriendRequestReceived);
+        socket.on('friendRequestCancelled', handleFriendRequestCancelled);
         socket.on('friendRequestAccepted', handleFriendRequestAccepted);
         socket.on('friendRequestDeclined', handleFriendRequestDeclined);
         socket.on('friendRemoved', handleFriendRemoved);
 
         return () => {
             socket.off('friendRequestReceived', handleFriendRequestReceived);
+            socket.off('friendRequestCancelled', handleFriendRequestCancelled);
             socket.off('friendRequestAccepted', handleFriendRequestAccepted);
             socket.off('friendRequestDeclined', handleFriendRequestDeclined);
             socket.off('friendRemoved', handleFriendRemoved);
@@ -488,11 +522,7 @@ export default function CommunityDirectory() {
                         }
                         size="small"
                         fullWidth
-                        onStatusChange={(newStatus) => {
-                            if (newStatus === 'pending') {
-                                setRequestedFriends((prev) => new Set(prev).add(player._id));
-                            }
-                        }}
+                        onStatusChange={(newStatus) => rememberFriendStatus(player._id, newStatus)}
                     />
                     <Button
                         variant="outlined"
@@ -1005,11 +1035,7 @@ export default function CommunityDirectory() {
                                                 (requestedFriends.has(player._id) ? 'pending' : 'none')
                                             }
                                             size="small"
-                                            onStatusChange={(newStatus) => {
-                                                if (newStatus === 'pending') {
-                                                    setRequestedFriends((prev) => new Set(prev).add(player._id));
-                                                }
-                                            }}
+                                            onStatusChange={(newStatus) => rememberFriendStatus(player._id, newStatus)}
                                             sx={{ flex: { xs: 1, sm: 'none' } }}
                                         />
                                         <Button

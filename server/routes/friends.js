@@ -64,6 +64,32 @@ const invalidateFriendFeeds = (...userIds) => {
 	}
 };
 
+// When a request is cancelled, take its notification back and tell both sides' open tabs.
+const removeFriendRequestNotifications = async (req, requesterId, recipientId) => {
+	try {
+		const notifs = (await Notification.find({
+			targetUserId: recipientId,
+			link: `/profile/${requesterId}`,
+			message: { $regex: /sent you a friend request\.$/ },
+		})) || [];
+		const ids = notifs.map((n) => n._id);
+		if (ids.length) {
+			// Scoped to the recipient too: an id can never reach another user's notification.
+			await Notification.deleteMany({ _id: { $in: ids }, targetUserId: recipientId });
+			const io = req.app?.get("io") || req.io;
+			if (io) for (const id of ids) io.to(recipientId).emit("notificationRemoved", { notifId: toIdString(id) });
+		}
+	} catch (err) {
+		console.error("Friend request notification cleanup error:", err?.message || err);
+	}
+	// The request itself is already cancelled: say so even if the cleanup above failed.
+	const io = req.app?.get("io") || req.io;
+	if (io) {
+		io.to(recipientId).emit("friendRequestCancelled", { requesterId });
+		io.to(requesterId).emit("friendRequestCancelled", { recipientId });
+	}
+};
+
 // Setup Socket io mapping later in server.js but for API:
 
 // GET: friends and friend requests
@@ -163,9 +189,11 @@ router.post("/request", authMiddleware, async (req, res, next) => {
 							{ _id: recipientId },
 							{ $pull: { friendRequests: requesterId, sentFriendRequests: requesterId }, $addToSet: { friends: requesterId } }
 						);
+					} else {
+						// No atomic update available (test doubles): fall back to whole-document saves.
+						if (typeof requester.save === "function") await requester.save();
+						if (typeof recipient.save === "function") await recipient.save();
 					}
-					if (typeof requester.save === "function") await requester.save();
-					if (typeof recipient.save === "function") await recipient.save();
 				}
 			});
 			invalidateFriendFeeds(requesterId, recipientId);
@@ -212,16 +240,18 @@ router.post("/request", authMiddleware, async (req, res, next) => {
 						{ _id: requesterId },
 						{ $addToSet: { sentFriendRequests: recipientId } }
 					);
+				} else {
+					// No atomic update available (test doubles): fall back to whole-document saves.
+					if (typeof recipient.save === "function") await recipient.save();
+					if (typeof requester.save === "function") await requester.save();
 				}
-				if (typeof recipient.save === "function") await recipient.save();
-				if (typeof requester.save === "function") await requester.save();
 			}
 		});
 
-		// Add Notification after 5 seconds to allow for 'Undo'
+		// Notify the recipient right away; cancelling removes the notification again.
 		const addNotification = async () => {
 			try {
-				// Re-verify the request wasn't cancelled or accepted within the 5 seconds
+				// Re-verify the request is still pending (a fast cancel or accept may have won the race)
 				const checkRecipient = await User.findById(recipientId);
 				if (!checkRecipient || !safeIncludesId(checkRecipient.friendRequests, requesterId)) return;
 
@@ -246,15 +276,11 @@ router.post("/request", authMiddleware, async (req, res, next) => {
 					});
 				}
 			} catch (err) {
-				console.error("Delayed notification error:", err);
+				console.error("Friend request notification error:", err);
 			}
 		};
 
-		if (process.env.NODE_ENV === 'test') {
-			await addNotification();
-		} else {
-			setTimeout(addNotification, 5000);
-		}
+		await addNotification();
 
 		const responseBody = { message: "Friend request sent" };
 		if (idempotencyKey) {
@@ -322,11 +348,15 @@ router.post("/cancel", authMiddleware, async (req, res, next) => {
 						{ _id: requesterId },
 						{ $pull: { friendRequests: recipientId, sentFriendRequests: recipientId } }
 					);
+				} else {
+					// No atomic update available (test doubles): fall back to whole-document saves.
+					if (typeof recipient.save === "function") await recipient.save();
+					if (typeof requester.save === "function") await requester.save();
 				}
-				if (typeof recipient.save === "function") await recipient.save();
-				if (typeof requester.save === "function") await requester.save();
 			}
 		});
+
+		await removeFriendRequestNotifications(req, requesterId, recipientId);
 
 		const responseBody = { message: "Friend request cancelled successfully" };
 		if (idempotencyKey) {
@@ -401,9 +431,11 @@ router.post("/accept", authMiddleware, async (req, res, next) => {
 						{ _id: requesterId },
 						{ $pull: { friendRequests: userId, sentFriendRequests: userId }, $addToSet: { friends: userId } }
 					);
+				} else {
+					// No atomic update available (test doubles): fall back to whole-document saves.
+					if (typeof user.save === "function") await user.save();
+					if (typeof requester.save === "function") await requester.save();
 				}
-				if (typeof user.save === "function") await user.save();
-				if (typeof requester.save === "function") await requester.save();
 			}
 		});
 		invalidateFriendFeeds(userId, requesterId);
@@ -496,9 +528,11 @@ const handleDeclineOrReject = async (req, res, next) => {
 						{ _id: targetId },
 						{ $pull: { friendRequests: userId, sentFriendRequests: userId } }
 					);
+				} else {
+					// No atomic update available (test doubles): fall back to whole-document saves.
+					if (typeof user.save === "function") await user.save();
+					if (typeof target.save === "function") await target.save();
 				}
-				if (typeof user.save === "function") await user.save();
-				if (typeof target.save === "function") await target.save();
 			}
 		});
 
@@ -580,9 +614,11 @@ router.post("/remove", authMiddleware, async (req, res, next) => {
 						{ _id: friendId },
 						{ $pull: { friends: userId, friendRequests: userId, sentFriendRequests: userId } }
 					);
+				} else {
+					// No atomic update available (test doubles): fall back to whole-document saves.
+					if (typeof user.save === "function") await user.save();
+					if (typeof friend.save === "function") await friend.save();
 				}
-				if (typeof user.save === "function") await user.save();
-				if (typeof friend.save === "function") await friend.save();
 			}
 		});
 		invalidateFriendFeeds(userId, friendId);

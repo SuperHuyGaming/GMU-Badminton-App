@@ -362,7 +362,7 @@ export default function Navbar({ onBadgesChange } = {}) {
     return (
         <>
 			<AppBar position="sticky">
-				<Toolbar sx={{ gap: { xs: 1, md: 2 }, px: { xs: 1, sm: 2 } }}>
+				<Toolbar sx={{ gap: { xs: 0.5, sm: 1, md: 2 }, px: { xs: 1, sm: 2 } }}>
 					<IconButton
 						edge="start"
 						onClick={handleDrawerToggle}
@@ -385,7 +385,8 @@ export default function Navbar({ onBadgesChange } = {}) {
 							color: "text.primary",
 							borderRadius: 1,
 							width: { md: layout.sideNavWidth - 16 },
-							flexShrink: 0,
+							minWidth: 0,
+							flexShrink: { xs: 1, sm: 0 },
 						}}
 					>
 						<Box
@@ -393,9 +394,19 @@ export default function Navbar({ onBadgesChange } = {}) {
 							src="/logo-mark.svg"
 							alt=""
 							aria-hidden="true"
-							sx={{ width: 32, height: 32, display: "block" }}
+							sx={{ width: 32, height: 32, display: "block", flexShrink: 0 }}
 						/>
-						<Typography component="span" sx={{ fontWeight: 700, fontSize: "1rem", whiteSpace: "nowrap", letterSpacing: "-0.01em" }}>
+						<Typography
+							component="span"
+							sx={{
+								fontWeight: 700,
+								fontSize: { xs: "0.9375rem", sm: "1rem" },
+								whiteSpace: "nowrap",
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+								letterSpacing: "-0.01em",
+							}}
+						>
 							GMU Badminton
 						</Typography>
 					</Box>
@@ -405,7 +416,7 @@ export default function Navbar({ onBadgesChange } = {}) {
 					</Box>
 					<Box sx={{ flex: 1, display: { xs: "block", md: "none" } }} />
 
-					<Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0.5, sm: 1 } }}>
+					<Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0.5, sm: 1 }, flexShrink: 0 }}>
 						<LanguageSwitcher />
 
 						<Tooltip title={theme.palette.mode === "dark" ? "Light mode" : "Dark mode"}>
@@ -588,8 +599,35 @@ export default function Navbar({ onBadgesChange } = {}) {
 								>
 									Tournaments
 								</Button>
-								<Button variant="contained" component={RouterLink} to="/auth">
+								<Button
+									variant="outlined"
+									component={RouterLink}
+									to="/auth"
+									sx={{
+										whiteSpace: "nowrap",
+										minWidth: 0,
+										px: { xs: 1, sm: 2 },
+										py: { xs: 0.5, sm: undefined },
+										minHeight: { xs: 32, sm: 38 },
+										fontSize: { xs: "0.8125rem", sm: "0.875rem" },
+									}}
+								>
 									Login
+								</Button>
+								<Button
+									variant="contained"
+									component={RouterLink}
+									to="/auth?mode=signup"
+									sx={{
+										whiteSpace: "nowrap",
+										minWidth: 0,
+										px: { xs: 1, sm: 2 },
+										py: { xs: 0.5, sm: undefined },
+										minHeight: { xs: 32, sm: 38 },
+										fontSize: { xs: "0.8125rem", sm: "0.875rem" },
+									}}
+								>
+									Sign up
 								</Button>
 							</>
 						)}
