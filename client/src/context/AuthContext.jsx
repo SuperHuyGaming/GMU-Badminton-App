@@ -1,5 +1,5 @@
 // client/src/context/AuthContext.jsx
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import apiFetch from "../utils/api";
 import { toast } from "react-hot-toast";
 
@@ -15,6 +15,11 @@ export const AuthProvider = ({ children }) => {
 			return null;
 		}
 	});
+	const [accountState, setAccountState] = useState(null);
+	const fetchedAccountUserRef = useRef(null);
+
+	const userId = user?.id || user?._id || null;
+
 	const setToastMessage = React.useCallback((msg) => {
 		if (msg) toast.success(msg, {
 			style: {
@@ -33,10 +38,60 @@ export const AuthProvider = ({ children }) => {
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
+	// Load /api/auth/account once per signed-in session (not on every page navigation).
+	useEffect(() => {
+		if (!userId) {
+			fetchedAccountUserRef.current = null;
+			return;
+		}
+		if (fetchedAccountUserRef.current === userId) return;
+		fetchedAccountUserRef.current = userId;
+
+		let active = true;
+		apiFetch("/api/auth/account")
+			.then((res) => (res && res.ok ? res.json() : null))
+			.then((data) => {
+				if (active && data) {
+					setAccountState({ userId, ...data });
+				}
+			})
+			.catch(() => {});
+
+		return () => {
+			active = false;
+		};
+	}, [userId]);
+
+	const refreshAccount = React.useCallback(async () => {
+		if (!userId) return null;
+		try {
+			const res = await apiFetch("/api/auth/account");
+			if (!res || !res.ok) return null;
+			const data = await res.json();
+			if (data) {
+				setAccountState({ userId, ...data });
+			}
+			return data;
+		} catch {
+			return null;
+		}
+	}, [userId]);
+
+	const updateAccount = React.useCallback((patch) => {
+		if (!userId || !patch) return;
+		setAccountState((prev) => ({
+			...(prev && prev.userId === userId ? prev : {}),
+			userId,
+			...patch,
+		}));
+	}, [userId]);
+
 	const login = React.useCallback((userData, accessToken, refreshToken, customMessage = null) => {
 		localStorage.setItem("accessToken", accessToken);
 		localStorage.setItem("refreshToken", refreshToken);
 		localStorage.setItem("user", JSON.stringify(userData));
+		fetchedAccountUserRef.current = null;
+		setAccountState(null);
 		setUser(userData);
 		setToastMessage(customMessage || `Welcome back, ${userData.name}!`);
 	}, [setToastMessage]);
@@ -49,28 +104,42 @@ export const AuthProvider = ({ children }) => {
 				body: JSON.stringify({ refreshToken }),
 			}).catch(console.error);
 		}
+		if (userId) {
+			try {
+				sessionStorage.removeItem(`emailVerificationBannerDismissed:${userId}`);
+			} catch {
+				// Ignore storage access errors
+			}
+		}
 		localStorage.removeItem("accessToken");
 		localStorage.removeItem("refreshToken");
 		localStorage.removeItem("user");
+		fetchedAccountUserRef.current = null;
+		setAccountState(null);
 		setUser(null);
 		localStorage.setItem("justLoggedOut", "true");
 		window.location.href = "/";
-	}, []);
+	}, [userId]);
 
 	const updateUser = React.useCallback((updatedUser) => {
 		localStorage.setItem("user", JSON.stringify(updatedUser));
 		setUser(updatedUser);
 	}, []);
 
+	const account = userId && accountState?.userId === userId ? accountState : null;
+
 	const contextValue = React.useMemo(() => ({
 		user,
 		setUser,
+		account,
+		refreshAccount,
+		updateAccount,
 		login,
 		logout,
 		updateUser,
 		toastMessage: null,
 		setToastMessage,
-	}), [user, setToastMessage, login, logout, updateUser]);
+	}), [user, account, refreshAccount, updateAccount, setToastMessage, login, logout, updateUser]);
 
 	return (
 		<AuthContext.Provider value={contextValue}>

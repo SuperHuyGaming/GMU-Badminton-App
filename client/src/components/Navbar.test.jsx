@@ -746,5 +746,12 @@ describe('Navbar Component & Global Search UI', () => {
             const mobileMessagesLink = screen.getByRole('link', { name: /^Messages/i });
             expect(mobileMessagesLink).toHaveAttribute('href', '/messages');
         });
+
+        it('includes a Privacy link in the signed-in user account menu', () => {
+            renderNavbar();
+            fireEvent.click(screen.getByRole('button', { name: /user account menu/i }));
+            const privacyItem = screen.getByRole('menuitem', { name: /^Privacy$/i });
+            expect(privacyItem).toHaveAttribute('href', '/privacy');
+        });
     });
 });

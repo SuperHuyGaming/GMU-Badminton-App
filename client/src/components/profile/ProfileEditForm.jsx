@@ -12,6 +12,7 @@ import {
 	List,
 	ListItemButton,
 } from "@mui/material";
+import PasswordSettingsSection from "./PasswordSettingsSection";
 
 export default function ProfileEditForm({
 	formData,
@@ -117,6 +118,7 @@ export default function ProfileEditForm({
 							mb: { xs: 0, md: 1 },
 							whiteSpace: "nowrap",
 							justifyContent: "center",
+							minHeight: 44,
 							transition: "all 0.2s",
 							bgcolor: activeSection === "preferences" ? "action.selected" : "transparent",
 							color: activeSection === "preferences" ? "text.primary" : "text.primary",
@@ -128,6 +130,25 @@ export default function ProfileEditForm({
 						<Typography sx={{ fontWeight: activeSection === "preferences" ? "bold" : "medium", fontSize: "0.95rem" }}>⚙️ Preferences</Typography>
 					</ListItemButton>
 					<ListItemButton
+						selected={activeSection === "password"}
+						onClick={() => setActiveSection("password")}
+						sx={{
+							borderRadius: 2,
+							mb: { xs: 0, md: 1 },
+							whiteSpace: "nowrap",
+							justifyContent: "center",
+							minHeight: 44,
+							transition: "all 0.2s",
+							bgcolor: activeSection === "password" ? "action.selected" : "transparent",
+							color: activeSection === "password" ? "text.primary" : "text.primary",
+							"&:hover": {
+								bgcolor: "action.hover",
+							}
+						}}
+					>
+						<Typography sx={{ fontWeight: activeSection === "password" ? "bold" : "medium", fontSize: "0.95rem" }}>🔑 Password</Typography>
+					</ListItemButton>
+					<ListItemButton
 						selected={activeSection === "privacy"}
 						onClick={() => setActiveSection("privacy")}
 						sx={{
@@ -135,6 +156,7 @@ export default function ProfileEditForm({
 							mb: { xs: 0, md: 1 },
 							whiteSpace: "nowrap",
 							justifyContent: "center",
+							minHeight: 44,
 							transition: "all 0.2s",
 							bgcolor: activeSection === "privacy" ? "action.selected" : "transparent",
 							color: activeSection === "privacy" ? "text.primary" : "text.primary",
@@ -152,24 +174,29 @@ export default function ProfileEditForm({
 			<Box
 				sx={{
 					flexGrow: 1,
-					p: { xs: 4, md: 6 },
+					minWidth: 0,
+					p: { xs: 2.5, sm: 4, md: 6 },
 					backgroundColor: "background.paper",
 				}}
 			>
-				{error && (
-					<Alert severity="error" sx={{ mb: 4, borderRadius: 2 }}>
-						{error}
-					</Alert>
-				)}
+				{activeSection === "password" ? (
+					<PasswordSettingsSection />
+				) : (
+					<>
+						{error && (
+							<Alert severity="error" sx={{ mb: 4, borderRadius: 2 }}>
+								{error}
+							</Alert>
+						)}
 
-				<form
-					onSubmit={handleSubmit}
-					style={{
-						height: "100%",
-						display: "flex",
-						flexDirection: "column",
-					}}
-				>
+						<form
+							onSubmit={handleSubmit}
+							style={{
+								height: "100%",
+								display: "flex",
+								flexDirection: "column",
+							}}
+						>
 					{activeSection === "general" && (
 						<Box sx={{ flexGrow: 1, pt: 1, px: 1 }}>
 							<Typography variant="h5" fontWeight="800" mb={1.5}>
@@ -441,7 +468,9 @@ export default function ProfileEditForm({
 							</Box>
 						</>
 					)}
-				</form>
+						</form>
+					</>
+				)}
 			</Box>
 		</Paper>
 	);

@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import {
-	Paper, Typography, TextField, Button, Box,
+	Paper, Typography, TextField, Button, Box, Link,
 	Alert, Tabs, Tab, Stepper, Step, StepLabel, Grid, Card, CardContent,
 	CircularProgress
 } from "@mui/material";
@@ -258,7 +258,17 @@ export default function Auth() {
 					<form onSubmit={handleSubmit}>
 						<TextField fullWidth label="Email Address" type="email" name="email" value={formData.email} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="email" />
 						<TextField fullWidth label="Password" type="password" name="password" value={formData.password} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="current-password" />
-						<Button type="submit" fullWidth variant="contained" color="primary" size="large" disabled={isSubmitting || !serverReady} sx={{ mt: 3 }}>
+						<Box sx={{ display: "flex", justifyContent: "flex-end", mt: 0.5 }}>
+							<Link
+								component={RouterLink}
+								to="/forgot-password"
+								variant="body2"
+								sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, px: 0.5 }}
+							>
+								Forgot password?
+							</Link>
+						</Box>
+						<Button type="submit" fullWidth variant="contained" color="primary" size="large" disabled={isSubmitting || !serverReady} sx={{ mt: 1.5, minHeight: 44 }}>
 							{isSubmitting ? <CircularProgress size={24} color="inherit" /> : !serverReady ? <><CircularProgress size={16} color="inherit" sx={{ mr: 1 }} />Almost ready…</> : "Login"}
 						</Button>
 					</form>
@@ -277,21 +287,32 @@ export default function Auth() {
 						</Box>
 
 						<Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-							<Button disabled={activeStep === 0 || isSubmitting} onClick={handleBack} color="inherit">
+							<Button disabled={activeStep === 0 || isSubmitting} onClick={handleBack} color="inherit" sx={{ minHeight: 44 }}>
 								Back
 							</Button>
 							{activeStep === steps.length - 1 ? (
-								<Button variant="contained" onClick={handleSubmit} disabled={isSubmitting || !serverReady}>
+								<Button variant="contained" onClick={handleSubmit} disabled={isSubmitting || !serverReady} sx={{ minHeight: 44 }}>
 									{isSubmitting ? <CircularProgress size={24} color="inherit" /> : !serverReady ? <><CircularProgress size={16} color="inherit" sx={{ mr: 1 }} />Almost ready…</> : "Complete Setup"}
 								</Button>
 							) : (
-								<Button variant="contained" onClick={handleNext}>
+								<Button variant="contained" onClick={handleNext} sx={{ minHeight: 44 }}>
 									Next
 								</Button>
 							)}
 						</Box>
 					</Box>
 				)}
+
+				<Typography variant="body2" color="text.secondary" sx={{ mt: 2.5, textAlign: "center" }}>
+					By continuing you agree to how we handle data:{" "}
+					<Link
+						component={RouterLink}
+						to="/privacy"
+						sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, px: 0.5 }}
+					>
+						Privacy
+					</Link>
+				</Typography>
 			</Paper>
 		</Box>
 	);

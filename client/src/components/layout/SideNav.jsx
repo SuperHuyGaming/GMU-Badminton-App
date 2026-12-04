@@ -1,5 +1,5 @@
 import { Link as RouterLink, useLocation } from "react-router-dom";
-import { Box, List, ListItemButton, ListItemIcon, ListItemText, ListSubheader, Badge } from "@mui/material";
+import { Box, Link, List, ListItemButton, ListItemIcon, ListItemText, ListSubheader, Badge } from "@mui/material";
 import { useAuth } from "../../context/AuthContext";
 import { adminNav, isNavActive, visibleNav } from "./navItems";
 import { layout } from "../../theme";
@@ -68,7 +68,8 @@ export default function SideNav({ badges }) {
 		<Box
 			component="aside"
 			sx={{
-				display: { xs: "none", md: "block" },
+				display: { xs: "none", md: "flex" },
+				flexDirection: "column",
 				width: layout.sideNavWidth,
 				flexShrink: 0,
 				position: "sticky",
@@ -83,7 +84,25 @@ export default function SideNav({ badges }) {
 				bgcolor: "background.paper",
 			}}
 		>
-			<NavList badges={badges} />
+			<Box sx={{ flex: 1 }}>
+				<NavList badges={badges} />
+			</Box>
+			<Box component="footer" sx={{ pt: 2, px: 1.5, borderTop: 1, borderColor: "divider" }}>
+				<Link
+					component={RouterLink}
+					to="/privacy"
+					variant="caption"
+					color="text.secondary"
+					sx={{
+						display: "inline-flex",
+						alignItems: "center",
+						minHeight: 44,
+						"&:hover": { color: "text.primary" },
+					}}
+				>
+					Privacy
+				</Link>
+			</Box>
 		</Box>
 	);
 }
