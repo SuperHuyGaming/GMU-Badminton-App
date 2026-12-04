@@ -102,6 +102,9 @@ likedBy: { type: [String], default: [] },
 		default: 'active',
 		index: true,
 	},
+	spamReasons: { type: [String], default: [] },
+	// When an admin hid the post (status "deleted"); cleared on restore. Sorts the Hidden posts list.
+	hiddenAt: { type: Date, default: null },
 	reportCount: {
 		type: Number,
 		default: 0,

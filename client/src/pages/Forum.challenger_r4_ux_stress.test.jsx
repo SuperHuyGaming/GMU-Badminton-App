@@ -208,7 +208,8 @@ describe('Challenger 2 Empirical Stress Test: Mobile UX & R4 Feed Pagination Inv
             expect(feedCallUrl).not.toContain('&category=');
 
             expect(screen.queryByText(/No activity found/i)).not.toBeInTheDocument();
-            expect(screen.getByText('Tournament Announcement')).toBeInTheDocument();
+            // The re-fetched page renders asynchronously (slower on CI): wait for it.
+            expect(await screen.findByText('Tournament Announcement')).toBeInTheDocument();
         });
 
         it('R4 Invariant B: switching between category filters resets pagination cursor and queries specific category', async () => {

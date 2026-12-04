@@ -46,12 +46,15 @@ function FeatureMediaSlot({ slug, Icon }) {
 	const videoRef = useRef(null);
 	const reducedMotion = usePrefersReducedMotion();
 	const [inView, setInView] = useState(false);
+	// "near" turns on once the card is within about a screen of the viewport and stays on: only
+	// then does the poster or clip start downloading, so the hero image is not competing with them.
+	const [near, setNear] = useState(false);
 	const [videoFailed, setVideoFailed] = useState(false);
 	const [posterLoaded, setPosterLoaded] = useState(false);
 	const [posterFailed, setPosterFailed] = useState(false);
 
 	const webmSrc = `/showcase/clips/${slug}.webm`;
-	const posterSrc = `/showcase/clips/${slug}-poster.jpg`;
+	const posterSrc = `/showcase/clips/${slug}-poster.webp`;
 
 	useEffect(() => {
 		const el = containerRef.current;
@@ -68,7 +71,20 @@ function FeatureMediaSlot({ slug, Icon }) {
 			{ threshold: 0.25 }
 		);
 		observer.observe(el);
-		return () => observer.disconnect();
+		const nearObserver = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((e) => e.isIntersecting)) {
+					setNear(true);
+					nearObserver.disconnect();
+				}
+			},
+			{ rootMargin: "600px 0px" }
+		);
+		nearObserver.observe(el);
+		return () => {
+			observer.disconnect();
+			nearObserver.disconnect();
+		};
 	}, []);
 
 	useEffect(() => {
@@ -163,8 +179,8 @@ function FeatureMediaSlot({ slug, Icon }) {
 					loop
 					playsInline
 					autoPlay={!reducedMotion && inView}
-					preload="metadata"
-					poster={posterSrc}
+					preload={near ? "metadata" : "none"}
+					poster={near ? posterSrc : undefined}
 					tabIndex={-1}
 					onError={() => setVideoFailed(true)}
 					sx={{
