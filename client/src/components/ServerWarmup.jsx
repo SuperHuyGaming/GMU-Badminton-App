@@ -1,26 +1,23 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useContext } from 'react';
 import PropTypes from 'prop-types';
 import { Box, Typography, LinearProgress } from '@mui/material';
+import { AuthContext } from '../context/AuthContext';
+import { ServerStatusContext } from '../context/ServerStatusContext';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
 
-const STATUS_MESSAGES = [
-    'Connecting to the server…',
-    'Waking up the server…',
-    'Still connecting, please wait…',
-    'Almost ready…',
-];
+const WARMUP_MESSAGE = 'Waking up the server, this can take up to a minute';
 
 /**
  * ServerWarmup Component
  *
- * Detects cold starts by pinging /api/status.
- * Shows a calm loading block while the server spins back up.
+ * Pings /api/status in the background until the API answers (the free tier sleeps and takes up
+ * to a minute to wake). Signed-out visitors see the public pages straight away; only signed-in
+ * users, whose pages need data at once, wait on the calm loading block.
  */
 export default function ServerWarmup({ children }) {
     const [serverReady, setServerReady] = useState(false);
-    const [attempt, setAttempt] = useState(0);
-    const [message, setMessage] = useState(STATUS_MESSAGES[0]);
+    const signedIn = Boolean(useContext(AuthContext)?.user);
 
     useEffect(() => {
         let cancelled = false;
@@ -46,11 +43,6 @@ export default function ServerWarmup({ children }) {
             }
 
             if (!cancelled) {
-                setAttempt((prev) => {
-                    const next = prev + 1;
-                    setMessage(STATUS_MESSAGES[Math.min(next, STATUS_MESSAGES.length - 1)]);
-                    return next;
-                });
                 timeoutId = setTimeout(pingServer, 3000);
             }
         };
@@ -63,8 +55,12 @@ export default function ServerWarmup({ children }) {
         };
     }, []);
 
-    if (serverReady) {
-        return children;
+    if (serverReady || !signedIn) {
+        return (
+            <ServerStatusContext.Provider value={{ ready: serverReady }}>
+                {children}
+            </ServerStatusContext.Provider>
+        );
     }
 
     return (
@@ -108,14 +104,8 @@ export default function ServerWarmup({ children }) {
                 />
 
                 <Typography variant="caption" color="text.secondary">
-                    {message}
+                    {WARMUP_MESSAGE}
                 </Typography>
-
-                {attempt > 3 && (
-                    <Typography variant="caption" color="text.secondary">
-                        Free-tier servers take up to 60 seconds to wake up after inactivity.
-                    </Typography>
-                )}
             </Box>
         </Box>
     );

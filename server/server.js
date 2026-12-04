@@ -72,7 +72,10 @@ const staticAllowedOrigins = [
 	"https://gmu-frontend-staging.onrender.com",
 	"https://gmu-badminton-app.onrender.com",
 	"https://gmu-badminton-openplayschedule.onrender.com",
-	"https://gmu-badminton.onrender.com"
+	"https://gmu-badminton.onrender.com",
+	// The addresses people use: production and staging on the custom domain.
+	"https://gmubadmintonschedule.bentruong.dev",
+	"https://staging.gmubadmintonschedule.bentruong.dev"
 ];
 
 const envOrigins = (process.env.FRONTEND_URL || "")
@@ -217,14 +220,14 @@ app.use("/api/marketplace", require("./routes/marketplace"));
 app.use("/api/feed", require("./routes/feed"));
 app.use("/api/calendar", require("./routes/calendar"));
 app.use("/api/scrape", require("./routes/scrape"));
-app.use("/api/search", require("./routes/search"));
+app.use("/api/search", require("./routes/search"));
 app.use("/api/feedback", require("./routes/feedback"));
 
 // Make io accessible globally
 app.set("io", io);
 
 // Multi-tab tracking: Map<userId, Set<socketId>>
-const onlineUsers = new Map();
+const onlineUsers = new Map();
 app.set("onlineUsers", onlineUsers);
 
 const jwt = require("jsonwebtoken");
@@ -291,18 +294,18 @@ io.on("connection", (socket) => {
 		}
 	});
 
-	
-	socket.on("joinPostRoom", (postId) => {
-		if (postId && typeof postId === "string") {
-			socket.join(`post_${postId}`);
-		}
-	});
-
-	socket.on("leavePostRoom", (postId) => {
-		if (postId && typeof postId === "string") {
-			socket.leave(`post_${postId}`);
-		}
-	});
+	
+	socket.on("joinPostRoom", (postId) => {
+		if (postId && typeof postId === "string") {
+			socket.join(`post_${postId}`);
+		}
+	});
+
+	socket.on("leavePostRoom", (postId) => {
+		if (postId && typeof postId === "string") {
+			socket.leave(`post_${postId}`);
+		}
+	});
 	const activeCommentTyping = new Map();
 
 	const resolveCommentTypingScope = async (rawPostId) => {
@@ -364,9 +367,9 @@ io.on("connection", (socket) => {
 
 	socket.on("commentTyping", async (data) => {
 		try {
-			// Typing fires on every keystroke: reuse the access check from this typing burst
-			// (cleared on stop/disconnect) instead of querying the database each time.
-			const cachedScope = data?.postId ? activeCommentTyping.get(String(data.postId)) : null;
+			// Typing fires on every keystroke: reuse the access check from this typing burst
+			// (cleared on stop/disconnect) instead of querying the database each time.
+			const cachedScope = data?.postId ? activeCommentTyping.get(String(data.postId)) : null;
 			const scope = cachedScope || await resolveCommentTypingScope(data?.postId);
 			if (!scope) return;
 			activeCommentTyping.set(scope.postId, scope);

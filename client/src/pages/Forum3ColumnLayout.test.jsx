@@ -85,21 +85,18 @@ describe('Forum 3-Column Facebook Layout & Ecosystem Tests', () => {
         );
     };
 
-    it('renders Facebook 3-column ecosystem layout with Left and Right rails', async () => {
+    it('renders the wide feed with the right rail and no duplicate shortcuts column', async () => {
         renderForum();
 
         await waitFor(() => {
             expect(screen.getByTestId('facebook-composer-card')).toBeInTheDocument();
         });
 
-        // Left rail shortcuts
-        const leftRail = screen.getByTestId('facebook-left-rail');
-        expect(leftRail).toBeInTheDocument();
-        expect(within(leftRail).getByText('Quick Shortcuts')).toBeInTheDocument();
-        expect(within(leftRail).getByRole('button', { name: /saved posts/i })).toBeInTheDocument();
-        expect(within(leftRail).getByRole('button', { name: /find players/i })).toBeInTheDocument();
-        expect(within(leftRail).getByRole('button', { name: /tournaments/i })).toBeInTheDocument();
-        expect(within(leftRail).queryByRole('button', { name: /gear marketplace/i })).not.toBeInTheDocument();
+        // The app's side menu already has Community, Players and Tournaments, so the page has no second
+        // shortcuts column; Saved posts lives on the feed's filter chip at every screen size.
+        expect(screen.queryByTestId('facebook-left-rail')).not.toBeInTheDocument();
+        expect(screen.queryByText('Quick Shortcuts')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^saved$/i })).toBeInTheDocument();
 
         // Right rail widgets
         expect(screen.getByTestId('facebook-right-rail')).toBeInTheDocument();
@@ -133,15 +130,11 @@ describe('Forum 3-Column Facebook Layout & Ecosystem Tests', () => {
         expect(apiFetch).not.toHaveBeenCalledWith('/api/matchmaking/discover');
     });
 
-    it('navigates to /tournaments when clicking Tournaments shortcut', async () => {
+    it('navigates to /tournaments from the Upcoming Tournaments See All link', async () => {
         renderForum();
 
-        await waitFor(() => {
-            expect(screen.getByTestId('facebook-left-rail')).toBeInTheDocument();
-        });
-
-        const tournamentsBtn = screen.getAllByRole('button', { name: /tournaments/i })[0];
-        fireEvent.click(tournamentsBtn);
+        const rightRail = await screen.findByTestId('facebook-right-rail');
+        fireEvent.click(within(rightRail).getByRole('button', { name: /see all/i }));
 
         expect(mockNavigate).toHaveBeenCalledWith('/tournaments');
     });

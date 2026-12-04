@@ -5,6 +5,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import Auth from './Auth';
 import { AuthContext } from '../context/AuthContext';
+import { ServerStatusContext } from '../context/ServerStatusContext';
 
 describe('Auth sign-up stepper', () => {
     afterEach(() => vi.restoreAllMocks());
@@ -28,5 +29,86 @@ describe('Auth sign-up stepper', () => {
         const logged = [...errorSpy.mock.calls, ...warnSpy.mock.calls].map((args) => args.map(String).join(' '));
         expect(logged.filter((line) => /StepIconProps/.test(line))).toEqual([]);
         expect(logged.filter((line) => /does not recognize the .* prop/i.test(line))).toEqual([]);
+    });
+
+    it('defaults to the Login tab on /auth without a mode query param', () => {
+        render(
+            <AuthContext.Provider value={{ user: null, login: vi.fn() }}>
+                <MemoryRouter initialEntries={['/auth']}>
+                    <Auth />
+                </MemoryRouter>
+            </AuthContext.Provider>
+        );
+
+        expect(screen.getByRole('tab', { name: 'Login' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', { name: 'Sign Up' })).toHaveAttribute('aria-selected', 'false');
+        expect(screen.getByRole('heading', { name: /Welcome Back/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^Login$/i })).toBeInTheDocument();
+    });
+
+    it('opens the Sign Up tab when loaded with ?mode=signup', () => {
+        render(
+            <AuthContext.Provider value={{ user: null, login: vi.fn() }}>
+                <MemoryRouter initialEntries={['/auth?mode=signup']}>
+                    <Auth />
+                </MemoryRouter>
+            </AuthContext.Provider>
+        );
+
+        expect(screen.getByRole('tab', { name: 'Sign Up' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', { name: 'Login' })).toHaveAttribute('aria-selected', 'false');
+        expect(screen.getByRole('heading', { name: /Create your account/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^Next$/i })).toBeInTheDocument();
+    });
+
+    it('switches between Sign Up and Login tabs cleanly', () => {
+        render(
+            <AuthContext.Provider value={{ user: null, login: vi.fn() }}>
+                <MemoryRouter initialEntries={['/auth?mode=signup']}>
+                    <Auth />
+                </MemoryRouter>
+            </AuthContext.Provider>
+        );
+
+        expect(screen.getByRole('tab', { name: 'Sign Up' })).toHaveAttribute('aria-selected', 'true');
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Login' }));
+        expect(screen.getByRole('tab', { name: 'Login' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { name: /Welcome Back/i })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Sign Up' }));
+        expect(screen.getByRole('tab', { name: 'Sign Up' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { name: /Create your account/i })).toBeInTheDocument();
+    });
+
+    describe('while the free server is still waking up', () => {
+        const renderWithServer = (ready, path = '/auth') =>
+            render(
+                <AuthContext.Provider value={{ user: null, login: vi.fn() }}>
+                    <ServerStatusContext.Provider value={{ ready }}>
+                        <MemoryRouter initialEntries={[path]}>
+                            <Auth />
+                        </MemoryRouter>
+                    </ServerStatusContext.Provider>
+                </AuthContext.Provider>
+            );
+
+        it('shows the Login form at once, with the button saying "Almost ready…" until the server answers', () => {
+            renderWithServer(false);
+            expect(screen.getByRole('textbox', { name: /Email Address/i })).toBeInTheDocument();
+            const button = screen.getByRole('button', { name: /Almost ready/i });
+            expect(button).toBeDisabled();
+        });
+
+        it('turns the button back into Login once the server is ready', () => {
+            renderWithServer(true);
+            expect(screen.getByRole('button', { name: /^Login$/i })).not.toBeDisabled();
+            expect(screen.queryByRole('button', { name: /Almost ready/i })).not.toBeInTheDocument();
+        });
+
+        it('lets a visitor fill in the sign-up steps while waiting (only the final step needs the server)', () => {
+            renderWithServer(false, '/auth?mode=signup');
+            expect(screen.getByRole('button', { name: /^Next$/i })).not.toBeDisabled();
+        });
     });
 });

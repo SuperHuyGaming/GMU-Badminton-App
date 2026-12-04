@@ -44,6 +44,9 @@ describe("CORS Pipeline & Origin Whitelist Validation", () => {
         expect(isOriginAllowed("https://gmu-badminton-app.onrender.com")).toBe(true);
         expect(isOriginAllowed("https://gmu-badminton-openplayschedule.onrender.com")).toBe(true);
         expect(isOriginAllowed("https://gmu-badminton.onrender.com")).toBe(true);
+        // The two addresses people use (custom domain on Render).
+        expect(isOriginAllowed("https://gmubadmintonschedule.bentruong.dev")).toBe(true);
+        expect(isOriginAllowed("https://staging.gmubadmintonschedule.bentruong.dev")).toBe(true);
         expect(isOriginAllowed("https://pr-12-gmu-badminton.onrender.com")).toBe(true);
         expect(isOriginAllowed("https://preview-gmu-tournament.onrender.com")).toBe(true);
     });
@@ -62,6 +65,10 @@ describe("CORS Pipeline & Origin Whitelist Validation", () => {
         expect(isOriginAllowed("https://unrelated-app.onrender.com")).toBe(false);
         expect(isOriginAllowed("https://random-tenant.onrender.com")).toBe(false);
         expect(isOriginAllowed("https://evil-badminton.onrender.com")).toBe(false);
+        // Look-alikes of the custom domain are refused.
+        expect(isOriginAllowed("https://gmubadmintonschedule.bentruong.dev.evil.com")).toBe(false);
+        expect(isOriginAllowed("https://evil.bentruong.dev")).toBe(false);
+        expect(isOriginAllowed("http://gmubadmintonschedule.bentruong.dev")).toBe(false);
         expect(isOriginAllowed("https://phishing-mason.onrender.com")).toBe(false);
         expect(isOriginAllowed("https://fake-badminton-login.onrender.com")).toBe(false);
     });

@@ -10,7 +10,6 @@ const Forum = React.lazy(() => import("./pages/Forum"));
 const Admin = React.lazy(() => import("./pages/Admin"));
 const TournamentApprovals = React.lazy(() => import("./pages/admin/TournamentApprovals"));
 const Messages = React.lazy(() => import("./pages/Messages"));
-const Leaderboard = React.lazy(() => import("./pages/Leaderboard"));
 const Landing = React.lazy(() => import("./pages/Landing"));
 const Tournaments = React.lazy(() => import("./pages/Tournaments"));
 const CommunityDirectory = React.lazy(() => import("./pages/CommunityDirectory"));
@@ -20,8 +19,6 @@ const OnboardingWizard = React.lazy(() => import("./components/OnboardingWizard"
 import PushNotificationPrompt from "./components/PushNotificationPrompt";
 import PWAInstallPrompt from "./components/PWAInstallPrompt";
 import FloatingChatDock from "./components/FloatingChatDock";
-import PendingMatchesPrompt from "./components/PendingMatchesPrompt";
-import ReportMatchModal from "./components/ReportMatchModal";
 import ServerWarmup from "./components/ServerWarmup";
 import { FeedbackProvider } from "./context/FeedbackContext";
 import FeedbackModal from "./components/FeedbackModal";
@@ -82,14 +79,6 @@ export const RouteAwareChatDock = () => {
 	return <FloatingChatDock />;
 };
 
-// Pending match confirmations sit inline at the top of the page; Home has its own card for them.
-export const RouteAwarePendingMatches = () => {
-	const { user } = useAuth();
-	const { pathname } = useLocation();
-	if (!user || pathname === "/") return null;
-	return <PendingMatchesPrompt />;
-};
-
 // A fresh boundary per route, so leaving a page that crashed clears the error screen.
 const RouteErrorBoundary = ({ children }) => {
 	const { pathname } = useLocation();
@@ -110,7 +99,14 @@ const getSafeReturnTo = (state) => {
 		: (from && typeof from.pathname === "string"
 			? `${from.pathname}${from.search || ""}${from.hash || ""}`
 			: "");
-	if (candidate && candidate.startsWith("/") && !candidate.startsWith("//") && !candidate.startsWith("/auth")) {
+	if (
+		candidate &&
+		candidate.startsWith("/") &&
+		!candidate.startsWith("//") &&
+		!candidate.startsWith("/auth") &&
+		!candidate.startsWith("/signup") &&
+		!candidate.startsWith("/register")
+	) {
 		return candidate;
 	}
 	return "/";
@@ -123,22 +119,6 @@ const AnimatedRoutes = () => {
 	const [onboardingDone, setOnboardingDone] = useState(() => {
 		return localStorage.getItem("onboardingComplete") === "true";
 	});
-
-    const searchParams = new URLSearchParams(location.search);
-    const reportMatchId = searchParams.get("reportMatch");
-    const [reportModalOpen, setReportModalOpen] = useState(!!reportMatchId);
-
-    useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setReportModalOpen(!!reportMatchId);
-    }, [reportMatchId]);
-
-    const handleCloseReportModal = () => {
-        setReportModalOpen(false);
-        // remove from url
-        const newUrl = window.location.pathname;
-        window.history.pushState({}, '', newUrl);
-    };
 
     useEffect(() => {
         // Track SPA pageviews for analytics and heatmaps
@@ -154,28 +134,20 @@ const AnimatedRoutes = () => {
 					<CircularProgress size={28} aria-label="Loading page" />
 				</Box>
 			}>
-				{/* Onboarding Wizard for new users */}
-				{user && !onboardingDone && (
+				{/* Profile set-up wizard: only for accounts the server marks as not onboarded yet (new
+				    sign-ups). Older accounts have no flag and never see it, on any device or address. */}
+				{user?.onboardingComplete === false && !onboardingDone && (
 					<OnboardingWizard onComplete={() => setOnboardingDone(true)} />
 				)}
-                <ReportMatchModal 
-                    open={reportModalOpen} 
-                    onClose={handleCloseReportModal} 
-                    opponentId={reportMatchId} 
-                />
 				<Routes location={location} key={location.pathname}>
 					<Route path="/auth" element={!user ? <Auth /> : <Navigate to={getSafeReturnTo(location.state)} replace />} />
 					<Route
-						path="/leaderboard"
-						element={
-							user ? (
-								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
-									<Leaderboard />
-								</motion.div>
-							) : (
-								<Navigate to="/auth" />
-							)
-						}
+						path="/signup"
+						element={!user ? <Navigate to="/auth?mode=signup" state={location.state} replace /> : <Navigate to={getSafeReturnTo(location.state)} replace />}
+					/>
+					<Route
+						path="/register"
+						element={!user ? <Navigate to="/auth?mode=signup" state={location.state} replace /> : <Navigate to={getSafeReturnTo(location.state)} replace />}
 					/>
 					<Route
 						path="/"
@@ -311,6 +283,13 @@ const AnimatedRoutes = () => {
 // eslint-disable-next-line react-refresh/only-export-components
 export { createAppTheme };
 
+// Caps page width: the Community feed (and a single post) gets a wider frame so big screens are not mostly empty.
+function PageFrame({ children }) {
+	const { pathname } = useLocation();
+	const wide = pathname.startsWith("/community") || pathname.startsWith("/post/");
+	return <Box sx={{ maxWidth: wide ? layout.wideWidth : layout.pageWidth, mx: 'auto', width: '100%' }}>{children}</Box>;
+}
+
 function App() {
 	// eslint-disable-next-line no-unused-vars
 	const { user, toastMessage, setToastMessage } = useAuth();
@@ -398,12 +377,11 @@ function App() {
 								pb: { xs: user ? `calc(${layout.bottomNavHeight + 24}px + env(safe-area-inset-bottom))` : 3, md: 6 },
 							}}
 						>
-							<Box sx={{ maxWidth: layout.pageWidth, mx: 'auto', width: '100%' }}>
-								<RouteAwarePendingMatches />
+							<PageFrame>
 								<RouteErrorBoundary>
 									<AnimatedRoutes />
 								</RouteErrorBoundary>
-							</Box>
+							</PageFrame>
 							{user && <PushNotificationPrompt />}
 							<PWAInstallPrompt />
 							<RouteAwareChatDock />

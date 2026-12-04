@@ -191,15 +191,21 @@ describe('Challenger 2 Empirical Stress Test: Mobile UX & R4 Feed Pagination Inv
             const allChip = screen.getByText('All');
             fireEvent.click(allChip);
 
+            // Wait for the feed request made after the click. Other widgets (sidebars) fetch too, and
+            // on a slow CI machine they can land last, so never assume the newest call is the feed.
+            let feedCallUrl;
             await waitFor(() => {
-                expect(apiFetch.mock.calls.length).toBeGreaterThan(callsBefore);
+                feedCallUrl = apiFetch.mock.calls
+                    .slice(callsBefore)
+                    .map(([url]) => String(url))
+                    .find((url) => url.includes('/api/feed?'));
+                expect(feedCallUrl).toBeDefined();
             });
 
-            // The latest call should query page 1 without cursor and without category filter
-            const latestCallUrl = apiFetch.mock.calls[apiFetch.mock.calls.length - 1][0];
-            expect(latestCallUrl).toContain('/api/feed?tab=latest&limit=10');
-            expect(latestCallUrl).not.toContain('&cursor=');
-            expect(latestCallUrl).not.toContain('&category=');
+            // It queries page 1 again: no cursor and no category filter.
+            expect(feedCallUrl).toContain('/api/feed?tab=latest&limit=10');
+            expect(feedCallUrl).not.toContain('&cursor=');
+            expect(feedCallUrl).not.toContain('&category=');
 
             expect(screen.queryByText(/No activity found/i)).not.toBeInTheDocument();
             expect(screen.getByText('Tournament Announcement')).toBeInTheDocument();

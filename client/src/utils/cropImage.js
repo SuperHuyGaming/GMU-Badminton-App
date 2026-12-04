@@ -7,59 +7,42 @@ export const createImage = (url) =>
 		image.src = url;
 	});
 
-export function getRadianAngle(degreeValue) {
-	return (degreeValue * Math.PI) / 180;
+// Scale (width, height) down to fit inside maxWidth x maxHeight, keeping the shape. Never upscales.
+export function fitWithin(width, height, maxWidth, maxHeight) {
+	const scale = Math.min(1, maxWidth / width, maxHeight / height);
+	return {
+		width: Math.max(1, Math.round(width * scale)),
+		height: Math.max(1, Math.round(height * scale)),
+	};
 }
 
+/**
+ * Cut `pixelCrop` (in the original photo's pixels) out of `imageSrc` and return a JPEG blob.
+ * Only the cropped area is drawn, straight into a canvas no bigger than maxWidth x maxHeight,
+ * so a 12 MP phone photo no longer means painting and copying the whole picture.
+ */
 export default async function getCroppedImg(
 	imageSrc,
 	pixelCrop,
-	rotation = 0,
-	flip = { horizontal: false, vertical: false }
+	{ maxWidth = 2048, maxHeight = 2048, type = "image/jpeg", quality = 0.9 } = {}
 ) {
 	const image = await createImage(imageSrc);
+	const { width, height } = fitWithin(pixelCrop.width, pixelCrop.height, maxWidth, maxHeight);
+
 	const canvas = document.createElement("canvas");
+	canvas.width = width;
+	canvas.height = height;
 	const ctx = canvas.getContext("2d");
+	if (!ctx) return null;
 
-	if (!ctx) {
-		return null;
-	}
-
-	const rotRad = getRadianAngle(rotation);
-
-	const bBoxWidth = Math.abs(Math.cos(rotRad) * image.width) + Math.abs(Math.sin(rotRad) * image.height);
-	const bBoxHeight = Math.abs(Math.sin(rotRad) * image.width) + Math.abs(Math.cos(rotRad) * image.height);
-
-	canvas.width = bBoxWidth;
-	canvas.height = bBoxHeight;
-
-	ctx.translate(bBoxWidth / 2, bBoxHeight / 2);
-	ctx.rotate(rotRad);
-	ctx.scale(flip.horizontal ? -1 : 1, flip.vertical ? -1 : 1);
-	ctx.translate(-image.width / 2, -image.height / 2);
-
-	ctx.drawImage(image, 0, 0);
-
-	const data = ctx.getImageData(
-		Math.round(pixelCrop.x),
-		Math.round(pixelCrop.y),
-		Math.round(pixelCrop.width),
-		Math.round(pixelCrop.height)
-	);
-
-	canvas.width = Math.round(pixelCrop.width);
-	canvas.height = Math.round(pixelCrop.height);
-
-	ctx.putImageData(data, 0, 0);
+	ctx.imageSmoothingQuality = "high";
+	ctx.drawImage(image, pixelCrop.x, pixelCrop.y, pixelCrop.width, pixelCrop.height, 0, 0, width, height);
 
 	return new Promise((resolve, reject) => {
-		canvas.toBlob((file) => {
-			if (file) {
-				file.name = "cropped.jpeg";
-				resolve(file);
-			} else {
-				reject(new Error("Canvas is empty"));
-			}
-		}, "image/jpeg", 0.95);
+		canvas.toBlob(
+			(file) => (file ? resolve(file) : reject(new Error("Canvas is empty"))),
+			type,
+			quality
+		);
 	});
 }

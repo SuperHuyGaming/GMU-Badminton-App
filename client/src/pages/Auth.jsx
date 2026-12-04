@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import {
 	Paper, Typography, TextField, Button, Box,
 	Alert, Tabs, Tab, Stepper, Step, StepLabel, Grid, Card, CardContent,
 	CircularProgress
 } from "@mui/material";
 import { useAuth } from "../context/AuthContext";
+import { useServerStatus } from "../context/ServerStatusContext";
 
 const getSafeReturnTo = (state) => {
 	const from = state?.from;
@@ -14,17 +15,27 @@ const getSafeReturnTo = (state) => {
 		: (from && typeof from.pathname === "string"
 			? `${from.pathname}${from.search || ""}${from.hash || ""}`
 			: "");
-	if (candidate && candidate.startsWith("/") && !candidate.startsWith("//") && !candidate.startsWith("/auth")) {
+	if (
+		candidate &&
+		candidate.startsWith("/") &&
+		!candidate.startsWith("//") &&
+		!candidate.startsWith("/auth") &&
+		!candidate.startsWith("/signup") &&
+		!candidate.startsWith("/register")
+	) {
 		return candidate;
 	}
 	return "/";
 };
 
 export default function Auth() {
-	const [isLogin, setIsLogin] = useState(true);
+	const [searchParams, setSearchParams] = useSearchParams();
+	const isLogin = searchParams.get("mode")?.toLowerCase() !== "signup";
 	const navigate = useNavigate();
 	const location = useLocation();
 	const { login } = useAuth();
+	// The free server may still be waking: the form shows at once, the submit waits for it.
+	const { ready: serverReady } = useServerStatus();
 	const [error, setError] = useState(null);
 
 	const [formData, setFormData] = useState({
@@ -216,9 +227,16 @@ export default function Auth() {
 					<Tabs
 						value={isLogin ? 0 : 1}
 						onChange={(e, newValue) => {
-							setIsLogin(newValue === 0);
+							const nextIsLogin = newValue === 0;
+							const nextParams = new URLSearchParams(searchParams);
+							if (nextIsLogin) {
+								nextParams.delete("mode");
+							} else {
+								nextParams.set("mode", "signup");
+							}
+							setSearchParams(nextParams, { replace: true, state: location.state });
 							setError(null);
-							if (newValue === 1) setActiveStep(0); // Reset wizard on switch
+							if (!nextIsLogin) setActiveStep(0); // Reset wizard on switch
 						}}
 						variant="fullWidth"
 						textColor="primary"
@@ -240,8 +258,8 @@ export default function Auth() {
 					<form onSubmit={handleSubmit}>
 						<TextField fullWidth label="Email Address" type="email" name="email" value={formData.email} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="email" />
 						<TextField fullWidth label="Password" type="password" name="password" value={formData.password} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="current-password" />
-						<Button type="submit" fullWidth variant="contained" color="primary" size="large" disabled={isSubmitting} sx={{ mt: 3 }}>
-							{isSubmitting ? <CircularProgress size={24} color="inherit" /> : "Login"}
+						<Button type="submit" fullWidth variant="contained" color="primary" size="large" disabled={isSubmitting || !serverReady} sx={{ mt: 3 }}>
+							{isSubmitting ? <CircularProgress size={24} color="inherit" /> : !serverReady ? <><CircularProgress size={16} color="inherit" sx={{ mr: 1 }} />Almost ready…</> : "Login"}
 						</Button>
 					</form>
 				) : (
@@ -263,8 +281,8 @@ export default function Auth() {
 								Back
 							</Button>
 							{activeStep === steps.length - 1 ? (
-								<Button variant="contained" onClick={handleSubmit} disabled={isSubmitting}>
-									{isSubmitting ? <CircularProgress size={24} color="inherit" /> : "Complete Setup"}
+								<Button variant="contained" onClick={handleSubmit} disabled={isSubmitting || !serverReady}>
+									{isSubmitting ? <CircularProgress size={24} color="inherit" /> : !serverReady ? <><CircularProgress size={16} color="inherit" sx={{ mr: 1 }} />Almost ready…</> : "Complete Setup"}
 								</Button>
 							) : (
 								<Button variant="contained" onClick={handleNext}>

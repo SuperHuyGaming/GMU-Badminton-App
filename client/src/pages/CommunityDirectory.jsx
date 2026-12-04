@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { memo, useCallback, useState, useEffect, useRef } from 'react';
 import {
     Box,
     Typography,
@@ -18,7 +18,6 @@ import {
     IconButton,
     ClickAwayListener,
     MenuItem,
-    Popover,
     Paper,
     MenuList,
 } from '@mui/material';
@@ -26,11 +25,9 @@ import SearchIcon from '@mui/icons-material/Search';
 import CloseIcon from '@mui/icons-material/Close';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import TimelineIcon from '@mui/icons-material/Timeline';
 import ChatBubbleOutlineOutlinedIcon from '@mui/icons-material/ChatBubbleOutlineOutlined';
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
 import SportsTennisOutlinedIcon from '@mui/icons-material/SportsTennisOutlined';
-import WhatshotIcon from '@mui/icons-material/Whatshot';
 import { Link, useNavigate } from 'react-router-dom';
 import apiFetch from '../utils/api';
 import socket from '../utils/socket';
@@ -47,6 +44,377 @@ const getDisplayBio = (bio) => {
 };
 
 const SKILL_LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced'];
+
+const focusRing = {
+    '&:focus-visible': {
+        outline: '2px solid',
+        outlineColor: 'primary.main',
+        outlineOffset: 2,
+    },
+};
+
+const cardInteractiveSx = {
+    transition: 'transform 0.2s ease, box-shadow 0.2s ease',
+    '& .player-card-photo img': { transition: 'transform 0.3s ease' },
+    '& .player-card-name': { transition: 'color 0.15s ease' },
+    '&:hover': {
+        transform: 'translateY(-2px)',
+        boxShadow: 2,
+        '& .player-card-photo img': { transform: 'scale(1.02)' },
+        '& .player-card-name': { color: 'primary.main' },
+    },
+    '@media (prefers-reduced-motion: reduce)': {
+        transition: 'none',
+        '& .player-card-photo img': { transition: 'none' },
+        '&:hover': {
+            transform: 'none',
+            '& .player-card-photo img': { transform: 'none' },
+        },
+    },
+};
+
+const PlayerCard = memo(function PlayerCard({
+    player,
+    isRequested,
+    onStatusChange,
+    onOpenMessage,
+}) {
+    const displayBio = getDisplayBio(player.bio);
+    const playLine = [player.preferredPlay, player.racket].filter(Boolean).join(' · ');
+
+    return (
+        <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column', p: 2, ...cardInteractiveSx }}>
+            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, mb: 1.5 }}>
+                <Box
+                    component={Link}
+                    to={`/profile/${player._id}`}
+                    aria-label={`${player.name}'s profile photo`}
+                    className="player-card-photo"
+                    sx={{
+                        color: 'inherit',
+                        flexShrink: 0,
+                        display: 'inline-block',
+                        borderRadius: '50%',
+                        overflow: 'hidden',
+                        lineHeight: 0,
+                        textDecoration: 'none',
+                        ...focusRing,
+                    }}
+                >
+                    <Avatar
+                        src={player.profilePic || undefined}
+                        alt=""
+                        sx={{ width: 48, height: 48 }}
+                    >
+                        {player.name?.charAt(0)?.toUpperCase()}
+                    </Avatar>
+                </Box>
+                <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Box
+                        component={Link}
+                        to={`/profile/${player._id}`}
+                        sx={{
+                            display: 'block',
+                            textDecoration: 'none',
+                            color: 'inherit',
+                            borderRadius: 0.5,
+                            ...focusRing,
+                        }}
+                    >
+                        <Typography
+                            variant="subtitle1"
+                            noWrap
+                            className="player-card-name"
+                            sx={{
+                                color: 'text.primary',
+                                '&:hover': { color: 'primary.main', textDecoration: 'underline' },
+                            }}
+                        >
+                            {player.name}
+                        </Typography>
+                    </Box>
+                    {player.skillLevel && (
+                        <Chip
+                            label={player.skillLevel}
+                            size="small"
+                            variant="outlined"
+                            sx={{ mt: 0.5 }}
+                        />
+                    )}
+                </Box>
+            </Box>
+
+            <CardContent sx={{ flexGrow: 1, p: 0, '&:last-child': { pb: 0 } }}>
+                <Stack spacing={0.5}>
+                    {player.homeUniversity && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                            <SchoolOutlinedIcon
+                                sx={{ fontSize: 15, color: 'text.secondary', flexShrink: 0 }}
+                                aria-hidden="true"
+                            />
+                            <Typography variant="caption" color="text.secondary" noWrap>
+                                {player.homeUniversity}
+                            </Typography>
+                        </Box>
+                    )}
+                    {playLine && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                            <SportsTennisOutlinedIcon
+                                sx={{ fontSize: 15, color: 'text.secondary', flexShrink: 0 }}
+                                aria-hidden="true"
+                            />
+                            <Typography variant="caption" color="text.secondary" noWrap>
+                                {playLine}
+                            </Typography>
+                        </Box>
+                    )}
+                    {player.mutualFriendsCount > 0 && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pt: 0.5 }}>
+                            <AvatarGroup
+                                max={4}
+                                sx={{
+                                    '& .MuiAvatar-root': {
+                                        width: 20,
+                                        height: 20,
+                                        fontSize: '0.6875rem',
+                                        border: '2px solid',
+                                        borderColor: 'background.paper',
+                                    },
+                                }}
+                            >
+                                {player.mutualFriendsSample?.map((friend) => (
+                                    <Avatar
+                                        key={friend._id}
+                                        src={friend.profilePic || undefined}
+                                        alt={friend.name || 'Mutual friend'}
+                                    >
+                                        {friend.name?.charAt(0)?.toUpperCase()}
+                                    </Avatar>
+                                ))}
+                            </AvatarGroup>
+                            <Typography variant="caption" color="text.secondary" noWrap>
+                                {player.mutualFriendsCount} mutual friend
+                                {player.mutualFriendsCount !== 1 ? 's' : ''}
+                            </Typography>
+                        </Box>
+                    )}
+                </Stack>
+
+                {displayBio && (
+                    <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        noWrap
+                        sx={{ display: 'block', mt: 1 }}
+                    >
+                        {displayBio}
+                    </Typography>
+                )}
+            </CardContent>
+
+            {/* The two buttons share the row and wrap onto two lines in a narrow card, so neither
+                label is ever cut off ("Add frien..."). */}
+            <Stack direction="row" useFlexGap sx={{ width: '100%', mt: 'auto', pt: 2, flexWrap: 'wrap', gap: 1 }}>
+                <FriendActionButton
+                    targetUserId={player._id}
+                    targetUserName={player.name}
+                    initialStatus={player.friendshipStatus || (isRequested ? 'pending' : 'none')}
+                    size="small"
+                    onStatusChange={(newStatus) => onStatusChange(player._id, newStatus)}
+                    sx={{ flex: '1 1 auto', minWidth: 'max-content', minHeight: 44 }}
+                />
+                <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<ChatBubbleOutlineOutlinedIcon fontSize="small" />}
+                    onClick={() => onOpenMessage(player)}
+                    sx={{ flex: '1 1 auto', minWidth: 'max-content', minHeight: 44, px: 2, '&:active': { transform: 'scale(0.97)' }, ...focusRing }}
+                >
+                    Message
+                </Button>
+            </Stack>
+        </Card>
+    );
+});
+
+const PlayerSearchRow = memo(function PlayerSearchRow({
+    player,
+    isRequested,
+    onStatusChange,
+    onOpenMessage,
+}) {
+    const playLine = [player.preferredPlay, player.racket].filter(Boolean).join(' · ');
+
+    return (
+        <Card
+            sx={{
+                p: 2,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: { xs: 'wrap', sm: 'nowrap' },
+                gap: 2,
+                ...cardInteractiveSx,
+            }}
+        >
+            <Box
+                sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 1.5,
+                    flex: '1 1 200px',
+                    minWidth: 0,
+                }}
+            >
+                <Box
+                    component={Link}
+                    to={`/profile/${player._id}`}
+                    aria-label={`${player.name}'s profile photo`}
+                    className="player-card-photo"
+                    sx={{
+                        color: 'inherit',
+                        display: 'inline-block',
+                        borderRadius: '50%',
+                        overflow: 'hidden',
+                        lineHeight: 0,
+                        textDecoration: 'none',
+                        flexShrink: 0,
+                        ...focusRing,
+                    }}
+                >
+                    <Avatar
+                        src={player.profilePic || undefined}
+                        alt=""
+                        sx={{ width: 48, height: 48 }}
+                    >
+                        {player.name?.charAt(0)?.toUpperCase()}
+                    </Avatar>
+                </Box>
+                <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Box
+                        sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 1,
+                            flexWrap: 'wrap',
+                        }}
+                    >
+                        <Box
+                            component={Link}
+                            to={`/profile/${player._id}`}
+                            sx={{ textDecoration: 'none', color: 'inherit', borderRadius: 0.5, ...focusRing }}
+                        >
+                            <Typography
+                                variant="subtitle1"
+                                className="player-card-name"
+                                sx={{
+                                    color: 'text.primary',
+                                    '&:hover': {
+                                        color: 'primary.main',
+                                        textDecoration: 'underline',
+                                    },
+                                }}
+                            >
+                                {player.name}
+                            </Typography>
+                        </Box>
+                        {player.skillLevel && (
+                            <Chip
+                                label={player.skillLevel}
+                                size="small"
+                                variant="outlined"
+                            />
+                        )}
+                    </Box>
+                    {player.homeUniversity && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.25 }}>
+                            <SchoolOutlinedIcon
+                                sx={{ fontSize: 15, color: 'text.secondary', flexShrink: 0 }}
+                                aria-hidden="true"
+                            />
+                            <Typography variant="caption" color="text.secondary" noWrap>
+                                {player.homeUniversity}
+                            </Typography>
+                        </Box>
+                    )}
+                    {playLine && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                            <SportsTennisOutlinedIcon
+                                sx={{ fontSize: 15, color: 'text.secondary', flexShrink: 0 }}
+                                aria-hidden="true"
+                            />
+                            <Typography variant="caption" color="text.secondary" noWrap>
+                                {playLine}
+                            </Typography>
+                        </Box>
+                    )}
+                    {player.mutualFriendsCount > 0 && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.5 }}>
+                            <AvatarGroup
+                                max={4}
+                                sx={{
+                                    '& .MuiAvatar-root': {
+                                        width: 20,
+                                        height: 20,
+                                        fontSize: '0.6875rem',
+                                        border: '2px solid',
+                                        borderColor: 'background.paper',
+                                    },
+                                }}
+                            >
+                                {player.mutualFriendsSample?.map((friend) => (
+                                    <Avatar
+                                        key={friend._id}
+                                        src={friend.profilePic || undefined}
+                                        alt={friend.name || 'Mutual friend'}
+                                    >
+                                        {friend.name?.charAt(0)?.toUpperCase()}
+                                    </Avatar>
+                                ))}
+                            </AvatarGroup>
+                            <Typography variant="caption" color="text.secondary">
+                                {player.mutualFriendsCount} mutual friend
+                                {player.mutualFriendsCount !== 1 ? 's' : ''}
+                            </Typography>
+                        </Box>
+                    )}
+                </Box>
+            </Box>
+            <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                    flexShrink: 0,
+                    width: { xs: '100%', sm: 'auto' },
+                }}
+            >
+                <FriendActionButton
+                    targetUserId={player._id}
+                    targetUserName={player.name}
+                    initialStatus={player.friendshipStatus || (isRequested ? 'pending' : 'none')}
+                    size="small"
+                    onStatusChange={(newStatus) => onStatusChange(player._id, newStatus)}
+                    sx={{ flex: { xs: 1, sm: 'none' }, minHeight: 44, px: 2 }}
+                />
+                <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<ChatBubbleOutlineOutlinedIcon fontSize="small" />}
+                    onClick={() => onOpenMessage(player)}
+                    sx={{
+                        flexShrink: 0,
+                        minHeight: 44,
+                        px: 2,
+                        '&:active': { transform: 'scale(0.97)' },
+                        ...focusRing,
+                    }}
+                >
+                    Message
+                </Button>
+            </Stack>
+        </Card>
+    );
+});
 
 export default function CommunityDirectory() {
     const navigate = useNavigate();
@@ -77,40 +445,20 @@ export default function CommunityDirectory() {
 
     // Friend Request state
     const [requestedFriends, setRequestedFriends] = useState(new Set());
-
-    // Popover / Quick-Peek State
-    const [peekAnchorEl, setPeekAnchorEl] = useState(null);
-    const [peekPlayer, setPeekPlayer] = useState(null);
-    const [peekStats, setPeekStats] = useState(null);
-
-    const getPlayerStats = (player) => {
-        if (!player) return { winRate: 60, matchesPlayed: 20, streak: 2 };
-        const str = String(player._id || player.name || 'player');
-        let hash = 0;
-        for (let i = 0; i < str.length; i++) {
-            hash = (hash << 5) - hash + str.charCodeAt(i);
-            hash |= 0;
-        }
-        const absHash = Math.abs(hash);
-        const winRate = (absHash % 41) + 40;
-        const matchesPlayed = (absHash % 45) + 5;
-        const streak = (absHash % 4) + 1;
-        return { winRate, matchesPlayed, streak };
-    };
-
-    const handlePeekOpen = (event, player) => {
-        setPeekAnchorEl(event.currentTarget);
-        setPeekPlayer(player);
-        setPeekStats(getPlayerStats(player));
-    };
-
-    const handlePeekClose = () => {
-        setPeekAnchorEl(null);
-        setPeekPlayer(null);
-        setPeekStats(null);
-    };
-
-    const peekOpen = Boolean(peekAnchorEl);
+    // Remember what each friend button last did, so a re-render (e.g. switching grid/list)
+    // cannot bring back an old 'Request Sent' after a cancel.
+    const rememberFriendStatus = useCallback((playerId, newStatus) => {
+        setRequestedFriends((prev) => {
+            const next = new Set(prev);
+            if (newStatus === 'pending') next.add(playerId);
+            else next.delete(playerId);
+            return next;
+        });
+        const friendshipStatus = newStatus === 'pending' ? 'request_sent' : newStatus;
+        const apply = (prev) => prev.map((p) => (p._id === playerId ? { ...p, friendshipStatus } : p));
+        setMatches(apply);
+        setRecommended(apply);
+    }, []);
 
     const searchContainerRef = useRef(null);
     const searchInputRef = useRef(null);
@@ -298,13 +646,33 @@ export default function CommunityDirectory() {
             );
         };
 
+        // A pending request with this player was cancelled (by them, or by me in another tab).
+        const handleFriendRequestCancelled = ({ requesterId, recipientId } = {}) => {
+            const otherId = requesterId || recipientId;
+            if (!otherId) return;
+            setMatches((prev) =>
+                prev.map((p) => (p._id === otherId ? { ...p, friendshipStatus: 'none' } : p))
+            );
+            setRecommended((prev) =>
+                prev.map((p) => (p._id === otherId ? { ...p, friendshipStatus: 'none' } : p))
+            );
+            setRequestedFriends((prev) => {
+                if (!prev.has(otherId)) return prev;
+                const next = new Set(prev);
+                next.delete(otherId);
+                return next;
+            });
+        };
+
         socket.on('friendRequestReceived', handleFriendRequestReceived);
+        socket.on('friendRequestCancelled', handleFriendRequestCancelled);
         socket.on('friendRequestAccepted', handleFriendRequestAccepted);
         socket.on('friendRequestDeclined', handleFriendRequestDeclined);
         socket.on('friendRemoved', handleFriendRemoved);
 
         return () => {
             socket.off('friendRequestReceived', handleFriendRequestReceived);
+            socket.off('friendRequestCancelled', handleFriendRequestCancelled);
             socket.off('friendRequestAccepted', handleFriendRequestAccepted);
             socket.off('friendRequestDeclined', handleFriendRequestDeclined);
             socket.off('friendRemoved', handleFriendRemoved);
@@ -330,13 +698,13 @@ export default function CommunityDirectory() {
         }
     };
 
-    const handleOpenMessage = (player) => {
+    const handleOpenMessage = useCallback((player) => {
         window.dispatchEvent(
             new CustomEvent('openChatWithUser', {
                 detail: { _id: player._id, name: player.name, avatarUrl: player.profilePic },
             })
         );
-    };
+    }, []);
 
     const renderSkeletons = (count = 6) => (
         <Grid container spacing={2}>
@@ -353,160 +721,14 @@ export default function CommunityDirectory() {
                         <Skeleton variant="text" width="80%" height={18} />
                         <Skeleton variant="text" width="60%" height={18} sx={{ mb: 1.5 }} />
                         <Stack direction="row" spacing={1} sx={{ mt: 'auto', pt: 1 }}>
-                            <Skeleton variant="rounded" width="100%" height={32} />
-                            <Skeleton variant="rounded" width={88} height={32} />
+                            <Skeleton variant="rounded" width="100%" height={44} />
+                            <Skeleton variant="rounded" width={88} height={44} />
                         </Stack>
                     </Card>
                 </Grid>
             ))}
         </Grid>
     );
-
-    const renderPlayerCard = (player) => {
-        const displayBio = getDisplayBio(player.bio);
-        const playLine = [player.preferredPlay, player.racket].filter(Boolean).join(' · ');
-
-        return (
-            <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column', p: 2 }}>
-                <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, mb: 1.5 }}>
-                    <Box
-                        onMouseEnter={(e) => handlePeekOpen(e, player)}
-                        onMouseLeave={handlePeekClose}
-                        sx={{ flexShrink: 0 }}
-                    >
-                        <Link to={`/profile/${player._id}`} style={{ textDecoration: 'none' }}>
-                            <Avatar
-                                src={player.profilePic || undefined}
-                                alt={player.name}
-                                sx={{ width: 48, height: 48 }}
-                            >
-                                {player.name?.charAt(0)?.toUpperCase()}
-                            </Avatar>
-                        </Link>
-                    </Box>
-                    <Box sx={{ minWidth: 0, flex: 1 }}>
-                        <Link
-                            to={`/profile/${player._id}`}
-                            style={{ textDecoration: 'none', color: 'inherit' }}
-                        >
-                            <Typography
-                                variant="subtitle1"
-                                noWrap
-                                sx={{
-                                    color: 'text.primary',
-                                    '&:hover': { color: 'primary.main', textDecoration: 'underline' },
-                                }}
-                            >
-                                {player.name}
-                            </Typography>
-                        </Link>
-                        {player.skillLevel && (
-                            <Chip
-                                label={player.skillLevel}
-                                size="small"
-                                variant="outlined"
-                                sx={{ mt: 0.5 }}
-                            />
-                        )}
-                    </Box>
-                </Box>
-
-                <CardContent sx={{ flexGrow: 1, p: 0, '&:last-child': { pb: 0 } }}>
-                    <Stack spacing={0.5}>
-                        {player.homeUniversity && (
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-                                <SchoolOutlinedIcon
-                                    sx={{ fontSize: 15, color: 'text.secondary', flexShrink: 0 }}
-                                    aria-hidden="true"
-                                />
-                                <Typography variant="caption" color="text.secondary" noWrap>
-                                    {player.homeUniversity}
-                                </Typography>
-                            </Box>
-                        )}
-                        {playLine && (
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-                                <SportsTennisOutlinedIcon
-                                    sx={{ fontSize: 15, color: 'text.secondary', flexShrink: 0 }}
-                                    aria-hidden="true"
-                                />
-                                <Typography variant="caption" color="text.secondary" noWrap>
-                                    {playLine}
-                                </Typography>
-                            </Box>
-                        )}
-                        {player.mutualFriendsCount > 0 && (
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pt: 0.5 }}>
-                                <AvatarGroup
-                                    max={4}
-                                    sx={{
-                                        '& .MuiAvatar-root': {
-                                            width: 20,
-                                            height: 20,
-                                            fontSize: '0.6875rem',
-                                            border: '2px solid',
-                                            borderColor: 'background.paper',
-                                        },
-                                    }}
-                                >
-                                    {player.mutualFriendsSample?.map((friend) => (
-                                        <Avatar
-                                            key={friend._id}
-                                            src={friend.profilePic || undefined}
-                                            alt={friend.name || 'Mutual friend'}
-                                        >
-                                            {friend.name?.charAt(0)?.toUpperCase()}
-                                        </Avatar>
-                                    ))}
-                                </AvatarGroup>
-                                <Typography variant="caption" color="text.secondary" noWrap>
-                                    {player.mutualFriendsCount} mutual friend
-                                    {player.mutualFriendsCount !== 1 ? 's' : ''}
-                                </Typography>
-                            </Box>
-                        )}
-                    </Stack>
-
-                    {displayBio && (
-                        <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            noWrap
-                            sx={{ display: 'block', mt: 1 }}
-                        >
-                            {displayBio}
-                        </Typography>
-                    )}
-                </CardContent>
-
-                <Stack direction="row" spacing={1} sx={{ width: '100%', mt: 'auto', pt: 2 }}>
-                    <FriendActionButton
-                        targetUserId={player._id}
-                        targetUserName={player.name}
-                        initialStatus={
-                            player.friendshipStatus || (requestedFriends.has(player._id) ? 'pending' : 'none')
-                        }
-                        size="small"
-                        fullWidth
-                        onStatusChange={(newStatus) => {
-                            if (newStatus === 'pending') {
-                                setRequestedFriends((prev) => new Set(prev).add(player._id));
-                            }
-                        }}
-                    />
-                    <Button
-                        variant="outlined"
-                        size="small"
-                        startIcon={<ChatBubbleOutlineOutlinedIcon fontSize="small" />}
-                        onClick={() => handleOpenMessage(player)}
-                        sx={{ flexShrink: 0, minHeight: { xs: 40, sm: undefined } }}
-                    >
-                        Message
-                    </Button>
-                </Stack>
-            </Card>
-        );
-    };
 
     if (error) {
         return <Alert severity="error">{error}</Alert>;
@@ -745,7 +967,7 @@ export default function CommunityDirectory() {
                             }}
                         >
                             {Array.from({ length: 4 }).map((_, idx) => (
-                                <Card key={idx} sx={{ width: 240, minWidth: 240, p: 2, flexShrink: 0 }}>
+                                <Card key={idx} sx={{ width: 272, minWidth: 272, p: 2, flexShrink: 0 }}>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
                                         <Skeleton variant="circular" width={48} height={48} />
                                         <Box sx={{ flex: 1 }}>
@@ -754,7 +976,7 @@ export default function CommunityDirectory() {
                                         </Box>
                                     </Box>
                                     <Skeleton variant="text" width="85%" height={18} />
-                                    <Skeleton variant="rounded" width="100%" height={32} sx={{ mt: 2 }} />
+                                    <Skeleton variant="rounded" width="100%" height={44} sx={{ mt: 2 }} />
                                 </Card>
                             ))}
                         </Box>
@@ -762,23 +984,27 @@ export default function CommunityDirectory() {
                         <Box sx={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                             {recommended.length > 3 && (
                                 <IconButton
-                                    size="small"
                                     aria-label="Scroll left"
                                     onClick={() =>
                                         document
                                             .getElementById('carousel-scroll')
-                                            ?.scrollBy({ left: -260, behavior: 'smooth' })
+                                            ?.scrollBy({ left: -288, behavior: 'smooth' })
                                     }
                                     sx={{
                                         position: 'absolute',
                                         left: 4,
                                         zIndex: 2,
+                                        width: 44,
+                                        height: 44,
                                         display: { xs: 'none', sm: 'inline-flex' },
                                         bgcolor: 'background.paper',
                                         border: 1,
                                         borderColor: 'divider',
                                         boxShadow: 2,
+                                        transition: 'transform 0.1s ease, background-color 0.2s ease',
                                         '&:hover': { bgcolor: 'action.hover' },
+                                        '&:active': { transform: 'scale(0.94)' },
+                                        ...focusRing,
                                     }}
                                 >
                                     <ChevronLeftIcon fontSize="small" />
@@ -792,7 +1018,7 @@ export default function CommunityDirectory() {
                                     gap: 2,
                                     overflowX: 'auto',
                                     scrollSnapType: 'x mandatory',
-                                    pb: 0.5,
+                                    py: 0.5,
                                     scrollbarWidth: 'none',
                                     msOverflowStyle: 'none',
                                     '&::-webkit-scrollbar': { display: 'none' },
@@ -802,36 +1028,45 @@ export default function CommunityDirectory() {
                                     <Box
                                         key={`rec-${player._id}`}
                                         sx={{
-                                            width: 240,
-                                            minWidth: 240,
+                                            width: 272,
+                                            minWidth: 272,
                                             flexShrink: 0,
                                             scrollSnapAlign: 'start',
                                         }}
                                     >
-                                        {renderPlayerCard(player)}
+                                        <PlayerCard
+                                            player={player}
+                                            isRequested={requestedFriends.has(player._id)}
+                                            onStatusChange={rememberFriendStatus}
+                                            onOpenMessage={handleOpenMessage}
+                                        />
                                     </Box>
                                 ))}
                             </Box>
 
                             {recommended.length > 3 && (
                                 <IconButton
-                                    size="small"
                                     aria-label="Scroll right"
                                     onClick={() =>
                                         document
                                             .getElementById('carousel-scroll')
-                                            ?.scrollBy({ left: 260, behavior: 'smooth' })
+                                            ?.scrollBy({ left: 288, behavior: 'smooth' })
                                     }
                                     sx={{
                                         position: 'absolute',
                                         right: 4,
                                         zIndex: 2,
+                                        width: 44,
+                                        height: 44,
                                         display: { xs: 'none', sm: 'inline-flex' },
                                         bgcolor: 'background.paper',
                                         border: 1,
                                         borderColor: 'divider',
                                         boxShadow: 2,
+                                        transition: 'transform 0.1s ease, background-color 0.2s ease',
                                         '&:hover': { bgcolor: 'action.hover' },
+                                        '&:active': { transform: 'scale(0.94)' },
+                                        ...focusRing,
                                     }}
                                 >
                                     <ChevronRightIcon fontSize="small" />
@@ -864,176 +1099,26 @@ export default function CommunityDirectory() {
                     />
                 ) : submittedQuery.trim() ? (
                     <Stack spacing={1.5} sx={{ width: '100%' }}>
-                        {matches.map((player) => {
-                            const playLine = [player.preferredPlay, player.racket]
-                                .filter(Boolean)
-                                .join(' · ');
-                            return (
-                                <Card
-                                    key={`match-${player._id}`}
-                                    sx={{
-                                        p: 2,
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        flexWrap: { xs: 'wrap', sm: 'nowrap' },
-                                        gap: 2,
-                                    }}
-                                >
-                                    <Box
-                                        sx={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: 1.5,
-                                            flex: '1 1 200px',
-                                            minWidth: 0,
-                                        }}
-                                    >
-                                        <Link
-                                            to={`/profile/${player._id}`}
-                                            style={{ textDecoration: 'none', flexShrink: 0 }}
-                                        >
-                                            <Avatar
-                                                src={player.profilePic || undefined}
-                                                alt={player.name}
-                                                sx={{ width: 48, height: 48 }}
-                                            >
-                                                {player.name?.charAt(0)?.toUpperCase()}
-                                            </Avatar>
-                                        </Link>
-                                        <Box sx={{ minWidth: 0, flex: 1 }}>
-                                            <Box
-                                                sx={{
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    gap: 1,
-                                                    flexWrap: 'wrap',
-                                                }}
-                                            >
-                                                <Link
-                                                    to={`/profile/${player._id}`}
-                                                    style={{ textDecoration: 'none', color: 'inherit' }}
-                                                >
-                                                    <Typography
-                                                        variant="subtitle1"
-                                                        sx={{
-                                                            color: 'text.primary',
-                                                            '&:hover': {
-                                                                color: 'primary.main',
-                                                                textDecoration: 'underline',
-                                                            },
-                                                        }}
-                                                    >
-                                                        {player.name}
-                                                    </Typography>
-                                                </Link>
-                                                {player.skillLevel && (
-                                                    <Chip
-                                                        label={player.skillLevel}
-                                                        size="small"
-                                                        variant="outlined"
-                                                    />
-                                                )}
-                                            </Box>
-                                            {player.homeUniversity && (
-                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.25 }}>
-                                                    <SchoolOutlinedIcon
-                                                        sx={{ fontSize: 15, color: 'text.secondary', flexShrink: 0 }}
-                                                        aria-hidden="true"
-                                                    />
-                                                    <Typography variant="caption" color="text.secondary" noWrap>
-                                                        {player.homeUniversity}
-                                                    </Typography>
-                                                </Box>
-                                            )}
-                                            {playLine && (
-                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                                                    <SportsTennisOutlinedIcon
-                                                        sx={{ fontSize: 15, color: 'text.secondary', flexShrink: 0 }}
-                                                        aria-hidden="true"
-                                                    />
-                                                    <Typography variant="caption" color="text.secondary" noWrap>
-                                                        {playLine}
-                                                    </Typography>
-                                                </Box>
-                                            )}
-                                            {player.mutualFriendsCount > 0 && (
-                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.5 }}>
-                                                    <AvatarGroup
-                                                        max={4}
-                                                        sx={{
-                                                            '& .MuiAvatar-root': {
-                                                                width: 20,
-                                                                height: 20,
-                                                                fontSize: '0.6875rem',
-                                                                border: '2px solid',
-                                                                borderColor: 'background.paper',
-                                                            },
-                                                        }}
-                                                    >
-                                                        {player.mutualFriendsSample?.map((friend) => (
-                                                            <Avatar
-                                                                key={friend._id}
-                                                                src={friend.profilePic || undefined}
-                                                                alt={friend.name || 'Mutual friend'}
-                                                            >
-                                                                {friend.name?.charAt(0)?.toUpperCase()}
-                                                            </Avatar>
-                                                        ))}
-                                                    </AvatarGroup>
-                                                    <Typography variant="caption" color="text.secondary">
-                                                        {player.mutualFriendsCount} mutual friend
-                                                        {player.mutualFriendsCount !== 1 ? 's' : ''}
-                                                    </Typography>
-                                                </Box>
-                                            )}
-                                        </Box>
-                                    </Box>
-                                    <Stack
-                                        direction="row"
-                                        spacing={1}
-                                        sx={{
-                                            flexShrink: 0,
-                                            width: { xs: '100%', sm: 'auto' },
-                                        }}
-                                    >
-                                        <FriendActionButton
-                                            targetUserId={player._id}
-                                            targetUserName={player.name}
-                                            initialStatus={
-                                                player.friendshipStatus ||
-                                                (requestedFriends.has(player._id) ? 'pending' : 'none')
-                                            }
-                                            size="small"
-                                            onStatusChange={(newStatus) => {
-                                                if (newStatus === 'pending') {
-                                                    setRequestedFriends((prev) => new Set(prev).add(player._id));
-                                                }
-                                            }}
-                                            sx={{ flex: { xs: 1, sm: 'none' } }}
-                                        />
-                                        <Button
-                                            variant="outlined"
-                                            size="small"
-                                            startIcon={<ChatBubbleOutlineOutlinedIcon fontSize="small" />}
-                                            onClick={() => handleOpenMessage(player)}
-                                            sx={{
-                                                flexShrink: 0,
-                                                minHeight: { xs: 40, sm: undefined },
-                                            }}
-                                        >
-                                            Message
-                                        </Button>
-                                    </Stack>
-                                </Card>
-                            );
-                        })}
+                        {matches.map((player) => (
+                            <PlayerSearchRow
+                                key={`match-${player._id}`}
+                                player={player}
+                                isRequested={requestedFriends.has(player._id)}
+                                onStatusChange={rememberFriendStatus}
+                                onOpenMessage={handleOpenMessage}
+                            />
+                        ))}
                     </Stack>
                 ) : (
                     <Grid container spacing={2}>
                         {matches.map((player) => (
                             <Grid size={{ xs: 12, sm: 6, md: 4 }} key={`match-${player._id}`}>
-                                {renderPlayerCard(player)}
+                                <PlayerCard
+                                    player={player}
+                                    isRequested={requestedFriends.has(player._id)}
+                                    onStatusChange={rememberFriendStatus}
+                                    onOpenMessage={handleOpenMessage}
+                                />
                             </Grid>
                         ))}
                     </Grid>
@@ -1045,72 +1130,6 @@ export default function CommunityDirectory() {
                     </Box>
                 )}
             </Box>
-
-            <Popover
-                id="mouse-over-popover"
-                sx={{ pointerEvents: 'none' }}
-                open={peekOpen}
-                anchorEl={peekAnchorEl}
-                anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-                transformOrigin={{ vertical: 'top', horizontal: 'center' }}
-                onClose={handlePeekClose}
-                disableRestoreFocus
-                disableAutoFocus
-                disableEnforceFocus
-                slotProps={{
-                    paper: {
-                        sx: {
-                            mt: 1,
-                            boxShadow: 4,
-                            border: 1,
-                            borderColor: 'divider',
-                            borderRadius: 1.5,
-                            minWidth: 200,
-                        },
-                    },
-                }}
-            >
-                {peekPlayer && peekStats && (
-                    <Box sx={{ p: 2 }}>
-                        <Typography
-                            variant="subtitle2"
-                            sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}
-                        >
-                            <TimelineIcon fontSize="small" color="primary" /> Quick Stats
-                        </Typography>
-                        <Divider sx={{ mb: 1.5 }} />
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                            <Typography variant="body2" color="text.secondary">
-                                Win Rate:
-                            </Typography>
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                {peekStats.winRate}%
-                            </Typography>
-                        </Box>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                            <Typography variant="body2" color="text.secondary">
-                                Matches Played:
-                            </Typography>
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                {peekStats.matchesPlayed}
-                            </Typography>
-                        </Box>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Typography variant="body2" color="text.secondary">
-                                Current Streak:
-                            </Typography>
-                            <Typography
-                                variant="body2"
-                                color="success.main"
-                                sx={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 0.5 }}
-                            >
-                                <WhatshotIcon sx={{ fontSize: 16 }} aria-hidden="true" />
-                                {peekStats.streak} Wins
-                            </Typography>
-                        </Box>
-                    </Box>
-                )}
-            </Popover>
         </Box>
     );
 }

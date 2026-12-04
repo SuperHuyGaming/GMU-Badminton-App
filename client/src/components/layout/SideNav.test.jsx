@@ -17,11 +17,18 @@ const renderNav = (user, path = "/") =>
 describe("SideNav / NavList", () => {
 	it("shows every main destination to a signed-in member, without the admin section", () => {
 		renderNav({ id: "u1", role: "member" });
-		for (const name of ["Home", "Community", "Players", "Tournaments", "Leaderboard", "Messages"]) {
+		for (const name of ["Home", "Community", "Players", "Tournaments", "Messages"]) {
 			expect(screen.getByRole("link", { name })).toBeInTheDocument();
 		}
+		expect(screen.queryByRole("link", { name: "Leaderboard" })).not.toBeInTheDocument();
 		expect(screen.queryByText("Admin")).not.toBeInTheDocument();
 		expect(screen.queryByRole("link", { name: "Admin panel" })).not.toBeInTheDocument();
+	});
+
+	it("does not include Leaderboard in the side menu or navItems", () => {
+		renderNav({ id: "u1", role: "admin" });
+		expect(screen.queryByRole("link", { name: /leaderboard/i })).not.toBeInTheDocument();
+		expect(mainNav.some((item) => item.path === "/leaderboard" || /leaderboard/i.test(item.label))).toBe(false);
 	});
 
 	it("shows only public destinations to signed-out visitors", () => {

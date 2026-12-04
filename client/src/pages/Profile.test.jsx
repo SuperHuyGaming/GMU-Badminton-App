@@ -173,7 +173,7 @@ describe('Profile posts read path & live sync', () => {
 	it('derives friend action button state from friendshipStatus when friends and request arrays are omitted', async () => {
 		const cases = [
 			{ id: 'user-b', name: 'Bob', friendshipStatus: 'friends', buttonLabel: 'Friends for Bob', hasMessage: true },
-			{ id: 'user-c', name: 'Charlie', friendshipStatus: 'request_sent', buttonLabel: 'Request Sent for Charlie', hasMessage: false },
+			{ id: 'user-c', name: 'Charlie', friendshipStatus: 'request_sent', buttonLabel: 'Request Sent, tap to cancel friend request to Charlie', hasMessage: false },
 			{ id: 'user-d', name: 'Dave', friendshipStatus: 'request_received', buttonLabel: 'Accept Request for Dave', hasMessage: false },
 			{ id: 'user-e', name: 'Eve', friendshipStatus: 'none', buttonLabel: 'Add friend for Eve', hasMessage: false },
 		];
@@ -242,7 +242,7 @@ describe('Profile friend button keeps a just-taken action', () => {
 		);
 
 		fireEvent.click(await screen.findByRole('button', { name: 'Add friend for Eve' }));
-		expect(await screen.findByRole('button', { name: 'Request Sent for Eve' })).toBeInTheDocument();
+		expect(await screen.findByRole('button', { name: 'Request Sent, tap to cancel friend request to Eve' })).toBeInTheDocument();
 
 		const before = ownProfileLoads;
 		await act(async () => {
@@ -253,7 +253,38 @@ describe('Profile friend button keeps a just-taken action', () => {
 		await waitFor(() => expect(qc.getQueryData(['profile', 'self', 'user-a'])?.loadNo).toBe(ownProfileLoads));
 		await act(async () => {});
 
-		expect(screen.getByRole('button', { name: 'Request Sent for Eve' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Request Sent, tap to cancel friend request to Eve' })).toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Add friend for Eve' })).not.toBeInTheDocument();
+	});
+});
+
+describe('Profile Friends tab navigation wiring', () => {
+	it('navigates cleanly to a friend profile and resets to posts tab when clicking a friend row', async () => {
+		apiFetch.mockImplementation(async (url) => {
+			if (url === '/api/profile') {
+				return { ok: true, json: async () => ({ _id: 'user-a', name: 'Alice', friends: ['user-b'] }) };
+			}
+			if (url === '/api/profile/user-b') {
+				return { ok: true, json: async () => ({ _id: 'user-b', name: 'Bob', friends: ['user-a'], friendshipStatus: 'friends' }) };
+			}
+			if (url.startsWith('/api/friends/user-a/list')) {
+				return { ok: true, json: async () => ({ friends: [{ _id: 'user-b', name: 'Bob', profilePic: '', mutualFriendsCount: 2 }], nextCursor: null }) };
+			}
+			if (url === '/api/forum/user/user-a' || url === '/api/forum/user/user-b') {
+				return { ok: true, json: async () => ([]) };
+			}
+			return { ok: true, json: async () => ({}) };
+		});
+
+		renderProfile(['/profile']);
+
+		fireEvent.click(await screen.findByRole('tab', { name: /friends/i }));
+		const bobLink = await screen.findByRole('link', { name: 'Bob' });
+		fireEvent.click(bobLink);
+
+		await waitFor(() => {
+			expect(screen.getByRole('heading', { level: 1, name: 'Bob' })).toBeInTheDocument();
+			expect(screen.getByRole('tab', { name: /posts/i })).toHaveAttribute('aria-selected', 'true');
+		});
 	});
 });

@@ -30,7 +30,13 @@ export default function Profile() {
 	const [isSaving, setIsSaving] = useState(false);
 	const [notFound, setNotFound] = useState(false);
 
-	const [activeTab, setActiveTab] = useState("posts");
+	const currentUserId = (user?.id || user?._id)?.toString();
+	const targetUserId = id || currentUserId;
+	const isOwnProfile = Boolean(user && (!id || id === currentUserId));
+
+	const [tabSelection, setTabSelection] = useState({ userId: targetUserId, tab: "posts" });
+	const activeTab = tabSelection.userId === targetUserId ? tabSelection.tab : "posts";
+	const setActiveTab = (tab) => setTabSelection({ userId: targetUserId, tab });
 	const [friendStatus, setFriendStatus] = useState("none");
 
 	const [userPosts, setUserPosts] = useState([]);
@@ -38,11 +44,11 @@ export default function Profile() {
 
 	const [cropModalOpen, setCropModalOpen] = useState(false);
 	const [cropImageSrc, setCropImageSrc] = useState(null);
+	// Free the photo's file link once it is replaced or the page closes.
+	useEffect(() => () => {
+		if (cropImageSrc?.startsWith("blob:")) URL.revokeObjectURL(cropImageSrc);
+	}, [cropImageSrc]);
 	const [cropType, setCropType] = useState("profilePic"); // "profilePic" or "coverPic"
-
-	const currentUserId = (user?.id || user?._id)?.toString();
-	const targetUserId = id || currentUserId;
-	const isOwnProfile = Boolean(user && (!id || id === currentUserId));
 
 	const [formData, setFormData] = useState({
 		name: "",
@@ -210,7 +216,15 @@ export default function Profile() {
 			}
 		};
 
+		// A pending request between us was cancelled (from either side, or from another tab).
+		const handleFriendRequestCancelled = ({ requesterId, recipientId } = {}) => {
+			if (requesterId === targetUserId || recipientId === targetUserId) {
+				setFriendStatus("none");
+			}
+		};
+
 		socket.on("friendRequestReceived", handleFriendRequestReceived);
+		socket.on("friendRequestCancelled", handleFriendRequestCancelled);
 		socket.on("friendRequestAccepted", handleFriendRequestAccepted);
 		socket.on("friendRequestDeclined", handleFriendRequestDeclined);
 		socket.on("friendRemoved", handleFriendRemoved);
@@ -222,6 +236,7 @@ export default function Profile() {
 			socket.off("postDeleted", handlePostDeleted);
 			socket.off("onlineUsersUpdate", handleOnlineUsers);
 			socket.off("friendRequestReceived", handleFriendRequestReceived);
+			socket.off("friendRequestCancelled", handleFriendRequestCancelled);
 			socket.off("friendRequestAccepted", handleFriendRequestAccepted);
 			socket.off("friendRequestDeclined", handleFriendRequestDeclined);
 			socket.off("friendRemoved", handleFriendRemoved);
@@ -307,14 +322,11 @@ export default function Profile() {
 		if (!file.type.startsWith("image/"))
 			return alert("Please select a valid image file.");
 
-		const reader = new FileReader();
-		reader.onload = () => {
-			setCropImageSrc(reader.result);
-			setCropType(type);
-			setCropModalOpen(true);
-		};
-		reader.readAsDataURL(file);
-		
+		// A file link, not a base64 copy of the whole photo: much lighter for the crop editor.
+		setCropImageSrc(URL.createObjectURL(file));
+		setCropType(type);
+		setCropModalOpen(true);
+
 		// Reset the input so the same file can be selected again
 		if (e.target) e.target.value = "";
 	};
@@ -571,7 +583,7 @@ export default function Profile() {
 				</Box>
 			) : activeTab === "friends" ? (
 				<Box sx={{ display: "flex", justifyContent: "center" }}>
-					<FriendsTab profileId={profileData._id || id} isOwnProfile={isOwnProfile} />
+					<FriendsTab profileId={targetUserId} isOwnProfile={isOwnProfile} />
 				</Box>
 			) : (
 				<Box sx={{ display: "flex", justifyContent: "center" }}>
@@ -619,7 +631,7 @@ export default function Profile() {
 					setCropImageSrc(null);
 				}}
 				onCropComplete={handleCroppedUpload}
-				aspectRatio={undefined}
+				variant={cropType === "profilePic" ? "avatar" : "cover"}
 				title={cropType === "profilePic" ? "Adjust Profile Picture" : "Adjust Cover Photo"}
 			/>
 		</Box>

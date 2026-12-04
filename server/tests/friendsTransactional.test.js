@@ -224,8 +224,8 @@ describe('Problem 15: Bi-Directional Social Integrity & Friend Transition Atomic
 
 			expect(res1.statusCode).toBe(200);
 			expect(res1.body.message).toBe('Friend request sent');
-			expect(recipient.save).toHaveBeenCalledTimes(1);
-			expect(requester.save).toHaveBeenCalledTimes(1);
+			// One atomic write per user, no extra whole-document save.
+			expect(User.updateOne).toHaveBeenCalledTimes(2);
 
 			// Second request with same Idempotency-Key
 			const res2 = await request(app)
@@ -238,8 +238,8 @@ describe('Problem 15: Bi-Directional Social Integrity & Friend Transition Atomic
 			expect(res2.body.message).toBe('Friend request sent');
 			expect(res2.body.idempotent).toBe(true);
 			// Should NOT invoke database saves a second time
-			expect(recipient.save).toHaveBeenCalledTimes(1);
-			expect(requester.save).toHaveBeenCalledTimes(1);
+			// One atomic write per user, no extra whole-document save.
+			expect(User.updateOne).toHaveBeenCalledTimes(2);
 		});
 
 		it('auto-accepts mutual request cleanly and supports idempotency', async () => {

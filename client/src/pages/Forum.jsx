@@ -15,7 +15,6 @@ import BookmarkBorderIcon from "@mui/icons-material/BookmarkBorder";
 import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import PeopleAltIcon from "@mui/icons-material/PeopleAlt";
-import DynamicFeedIcon from "@mui/icons-material/DynamicFeed";
 import CloseIcon from "@mui/icons-material/Close";
 import AddPhotoAlternateIcon from "@mui/icons-material/AddPhotoAlternate";
 import LocalOfferIcon from "@mui/icons-material/LocalOffer";
@@ -1051,188 +1050,11 @@ export default function Forum() {
 					display: 'flex', 
 					justifyContent: 'center', 
 					alignItems: 'flex-start', 
-					gap: 3
+					gap: { xs: 3, xl: 4 }
 				}}
 			>
-				{/* 1. LEFT NAVIGATION RAIL (lg+ screens, width 280-320px, sticky) */}
-				<Box 
-					data-testid="facebook-left-rail"
-					sx={{ 
-						width: 260, 
-						flexShrink: 0, 
-						display: { xs: 'none', xl: 'block' }, 
-						position: 'sticky', 
-						top: 80,
-						alignSelf: 'flex-start'
-					}}
-				>
-					{/* Profile Quick Card */}
-					<Paper
-						elevation={0}
-						sx={{
-							p: 2,
-							mb: 2,
-							borderRadius: 3,
-							border: '1px solid',
-							borderColor: 'divider',
-							display: 'flex',
-							alignItems: 'center',
-							gap: 1.5,
-							cursor: 'pointer',
-							transition: 'all 0.2s',
-							'&:hover': { bgcolor: 'action.hover' }
-						}}
-						onClick={() => navigate('/profile')}
-						role="link"
-						tabIndex={0}
-						aria-label={currentUser?.skillLevel ? "Open your profile" : "Open your profile to set your skill level"}
-						onKeyDown={(e) => {
-							if (e.key === 'Enter' || e.key === ' ') {
-								e.preventDefault();
-								navigate('/profile');
-							}
-						}}
-					>
-						<Avatar
-							src={currentUser?.profilePic}
-							alt={currentUser?.name || "Player"}
-							sx={{ width: 44, height: 44, border: '2px solid', borderColor: 'primary.light', ...CURRENT_USER_AVATAR_FALLBACK_SX }}
-						>
-							{currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : "U"}
-						</Avatar>
-						<Box sx={{ minWidth: 0, flex: 1 }}>
-							<Typography variant="subtitle2" fontWeight="bold" noWrap>
-								{currentUser?.name || "Mason Badminton"}
-							</Typography>
-							{currentUser?.skillLevel ? (
-								<Chip
-									data-testid="profile-skill-level"
-									label={currentUser.skillLevel}
-									size="small"
-									color="primary"
-									sx={{ height: 20, fontSize: '0.68rem', fontWeight: 'bold', mt: 0.25 }}
-								/>
-							) : currentUser ? (
-								// The whole card links to /profile; this just tells the user what to do there.
-								<Chip
-									data-testid="profile-set-skill-level"
-									label="Set your level"
-									size="small"
-									variant="outlined"
-									color="primary"
-									sx={{ height: 20, fontSize: '0.68rem', fontWeight: 'bold', mt: 0.25, cursor: 'pointer' }}
-								/>
-							) : null}
-						</Box>
-					</Paper>
-
-					{/* Shortcuts List */}
-					<Paper
-						elevation={0}
-						sx={{
-							p: 1,
-							borderRadius: 3,
-							border: '1px solid',
-							borderColor: 'divider',
-							display: 'flex',
-							flexDirection: 'column',
-							gap: 0.5
-						}}
-					>
-						<Typography variant="caption" sx={{ px: 1.5, py: 0.75, fontWeight: 'bold', color: 'text.secondary' }}>
-							Quick Shortcuts
-						</Typography>
-						<Button
-							fullWidth
-							startIcon={<DynamicFeedIcon color={tab === 'latest' ? 'primary' : 'inherit'} />}
-							onClick={() => {
-								handleTabChange('latest');
-								setSelectedCategory('all');
-								setSelectedTag('');
-								window.scrollTo({ top: 0, behavior: 'smooth' });
-							}}
-							sx={{
-								justifyContent: 'flex-start',
-								borderRadius: 2,
-								px: 1.5,
-								py: 1,
-								textTransform: 'none',
-								fontWeight: tab === 'latest' ? 'bold' : 500,
-								color: tab === 'latest' ? 'primary.main' : 'text.primary',
-								bgcolor: tab === 'latest' ? 'action.selected' : 'transparent',
-								'&:hover': { bgcolor: 'action.hover' }
-							}}
-						>
-							Community Feed
-						</Button>
-
-						<Button
-							fullWidth
-							startIcon={<BookmarkBorderIcon color="secondary" />}
-							onClick={() => {
-								const hadFilters = selectedCategory !== 'all' || Boolean(selectedTag);
-								setSelectedCategory('all');
-								setSelectedTag('');
-								if (tab !== 'saved') {
-									handleTabChange('saved');
-								} else if (hadFilters) {
-									resetFeedAndPagination();
-								}
-								window.scrollTo({ top: 0, behavior: 'smooth' });
-							}}
-							sx={{
-								justifyContent: 'flex-start',
-								borderRadius: 2,
-								px: 1.5,
-								py: 1,
-								textTransform: 'none',
-								fontWeight: tab === 'saved' ? 'bold' : 500,
-								color: tab === 'saved' ? 'primary.main' : 'text.primary',
-								bgcolor: tab === 'saved' ? 'action.selected' : 'transparent',
-								'&:hover': { bgcolor: 'action.hover' }
-							}}
-						>
-							Saved Posts
-						</Button>
-						<Button
-							fullWidth
-							startIcon={<PeopleAltIcon color="primary" />}
-							onClick={() => navigate('/matchmaking')}
-							sx={{
-								justifyContent: 'flex-start',
-								borderRadius: 2,
-								px: 1.5,
-								py: 1,
-								textTransform: 'none',
-								fontWeight: 500,
-								color: 'text.primary',
-								'&:hover': { bgcolor: 'action.hover' }
-							}}
-						>
-							Find Players
-						</Button>
-						<Button
-							fullWidth
-							startIcon={<EmojiEventsOutlinedIcon />}
-							onClick={() => navigate('/tournaments')}
-							sx={{
-								justifyContent: 'flex-start',
-								borderRadius: 2,
-								px: 1.5,
-								py: 1,
-								textTransform: 'none',
-								fontWeight: 500,
-								color: 'text.primary',
-								'&:hover': { bgcolor: 'action.hover' }
-							}}
-						>
-							Tournaments
-						</Button>
-					</Paper>
-				</Box>
-
-				{/* 2. CENTER FEED COLUMN (width 100%, maxWidth 680px) */}
-				<Box sx={{ flex: 1, width: '100%', maxWidth: 680, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+				{/* 1. FEED COLUMN: the app's side menu already holds the shortcuts, so the feed gets the room. */}
+				<Box sx={{ flex: 1, width: '100%', maxWidth: { xs: '100%', lg: 760, xl: 920 }, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
 					{/* INLINE COMPOSER & FEED FILTERS WITH MOBILE PULL-TO-REFRESH */}
 					<Box 
 						onTouchStart={handleTouchStart}
@@ -1441,9 +1263,19 @@ export default function Forum() {
 						variant={tab === 'saved' ? "filled" : "outlined"}
 						color={tab === 'saved' ? "primary" : "default"}
 						aria-pressed={tab === 'saved'}
-						onClick={() => handleTabChange(tab === 'saved' ? 'latest' : 'saved')}
+						onClick={() => {
+							if (tab === 'saved') {
+								handleTabChange('latest');
+								return;
+							}
+							// Opening Saved shows every saved post: drop a filter left on from the main feed
+							// (you can still filter inside Saved afterwards).
+							setSelectedCategory('all');
+							setSelectedTag('');
+							handleTabChange('saved');
+						}}
 						clickable
-						sx={{ display: { xs: 'inline-flex', xl: 'none' }, fontWeight: 500, height: { xs: 32, sm: 28 }, flexShrink: 0 }}
+						sx={{ display: 'inline-flex', fontWeight: 500, height: { xs: 32, sm: 28 }, flexShrink: 0 }}
 					/>
 					{CATEGORY_FILTERS.map((cat) => {
 						// "All" means no category AND no #tag; it only looks selected when nothing is filtering.
@@ -1816,11 +1648,11 @@ export default function Forum() {
 					</Box>
 				</Box>
 
-				{/* 3. RIGHT SIDEBAR WIDGETS (xl+ screens, width 300px, sticky) */}
+				{/* 2. RIGHT SIDEBAR WIDGETS (lg+ screens, sticky) */}
 				<Box 
 					data-testid="facebook-right-rail"
 					sx={{ 
-						width: 300, 
+						width: { lg: 300, xl: 360 }, 
 						flexShrink: 0, 
 						display: { xs: 'none', lg: 'block' }, 
 						position: 'sticky', 

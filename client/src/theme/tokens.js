@@ -45,6 +45,8 @@ export const layout = {
 	bottomNavHeight: 56,
 	feedWidth: 680,
 	pageWidth: 1120,
+	// The Community feed and single posts use more of a wide monitor; other pages stay at pageWidth.
+	wideWidth: 1400,
 	sidePanelWidth: 300,
 };
 

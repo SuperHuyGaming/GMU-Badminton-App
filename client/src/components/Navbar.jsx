@@ -24,6 +24,7 @@ import { ColorModeContext } from '../App';
 import LanguageSwitcher from './LanguageSwitcher';
 import apiFetch from '../utils/api';
 import { useFeedback } from '../context/FeedbackContext';
+import ChatsDropdown from './chat/ChatsDropdown';
 
 const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
     const inputRef = useRef(null);
@@ -44,7 +45,7 @@ const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
     useEffect(() => {
         if (onCloseMobile) return;
         const handleGlobalSlashShortcut = (e) => {
-            if (location.pathname === '/matchmaking' || document.querySelector('[data-page-search="true"]') || ['/search', '/leaderboard'].includes(location.pathname)) return;
+            if (location.pathname === '/matchmaking' || document.querySelector('[data-page-search="true"]') || location.pathname === '/search') return;
             const isSlash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
             const isK = (e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K');
             if (isSlash || isK) {
@@ -319,6 +320,8 @@ export default function Navbar({ onBadgesChange } = {}) {
     const open = Boolean(anchorEl);
     const [notifAnchorEl, setNotifAnchorEl] = useState(null);
     const notifOpen = Boolean(notifAnchorEl);
+    const [chatsAnchorEl, setChatsAnchorEl] = useState(null);
+    const chatsOpen = Boolean(chatsAnchorEl);
     const [notifFilter, setNotifFilter] = useState("all");
     const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -338,6 +341,8 @@ export default function Navbar({ onBadgesChange } = {}) {
     };
     
     const handleNotifClose = () => setNotifAnchorEl(null);
+    const handleChatsClick = (event) => setChatsAnchorEl((prev) => (prev ? null : event.currentTarget));
+    const handleChatsClose = () => setChatsAnchorEl(null);
 
     const handleNotifItemClick = (notif) => {
         handleNotifClose();
@@ -362,7 +367,7 @@ export default function Navbar({ onBadgesChange } = {}) {
     return (
         <>
 			<AppBar position="sticky">
-				<Toolbar sx={{ gap: { xs: 1, md: 2 }, px: { xs: 1, sm: 2 } }}>
+				<Toolbar sx={{ gap: { xs: 0.5, sm: 1, md: 2 }, px: { xs: 1, sm: 2 } }}>
 					<IconButton
 						edge="start"
 						onClick={handleDrawerToggle}
@@ -385,7 +390,8 @@ export default function Navbar({ onBadgesChange } = {}) {
 							color: "text.primary",
 							borderRadius: 1,
 							width: { md: layout.sideNavWidth - 16 },
-							flexShrink: 0,
+							minWidth: 0,
+							flexShrink: { xs: 1, sm: 0 },
 						}}
 					>
 						<Box
@@ -393,9 +399,19 @@ export default function Navbar({ onBadgesChange } = {}) {
 							src="/logo-mark.svg"
 							alt=""
 							aria-hidden="true"
-							sx={{ width: 32, height: 32, display: "block" }}
+							sx={{ width: 32, height: 32, display: "block", flexShrink: 0 }}
 						/>
-						<Typography component="span" sx={{ fontWeight: 700, fontSize: "1rem", whiteSpace: "nowrap", letterSpacing: "-0.01em" }}>
+						<Typography
+							component="span"
+							sx={{
+								fontWeight: 700,
+								fontSize: { xs: "0.9375rem", sm: "1rem" },
+								whiteSpace: "nowrap",
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+								letterSpacing: "-0.01em",
+							}}
+						>
 							GMU Badminton
 						</Typography>
 					</Box>
@@ -405,7 +421,7 @@ export default function Navbar({ onBadgesChange } = {}) {
 					</Box>
 					<Box sx={{ flex: 1, display: { xs: "block", md: "none" } }} />
 
-					<Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0.5, sm: 1 } }}>
+					<Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0.5, sm: 1 }, flexShrink: 0 }}>
 						<LanguageSwitcher />
 
 						<Tooltip title={theme.palette.mode === "dark" ? "Light mode" : "Dark mode"}>
@@ -416,12 +432,36 @@ export default function Navbar({ onBadgesChange } = {}) {
 						{user ? (
 							<>
 								<Tooltip title="Messages">
-									<IconButton component={RouterLink} to="/messages" aria-label="View messages" sx={{ ...iconButtonSx, display: { xs: "none", md: "inline-flex" } }}>
+									<IconButton
+										onClick={handleChatsClick}
+										aria-label="View messages"
+										aria-haspopup="true"
+										aria-expanded={chatsOpen}
+										aria-controls={chatsOpen ? "chats-popover" : undefined}
+										sx={{
+											...iconButtonSx,
+											display: { xs: "none", md: "inline-flex" },
+											width: 44,
+											height: 44,
+											transition: "background-color 0.15s ease, transform 0.15s ease",
+											"&:hover": { color: "text.primary", bgcolor: "action.hover", transform: "translateY(-2px)" },
+											"&:active": { transform: "scale(0.95)" },
+											"&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
+										}}
+									>
 										<Badge badgeContent={unreadMessages} color="error">
 											<ChatBubbleOutlineIcon />
 										</Badge>
 									</IconButton>
 								</Tooltip>
+
+								<ChatsDropdown
+									id="chats-popover"
+									anchorEl={chatsAnchorEl}
+									open={chatsOpen}
+									onClose={handleChatsClose}
+									currentUserId={user?._id || user?.id}
+								/>
 
 								<Tooltip title="Notifications">
 									<IconButton
@@ -588,8 +628,35 @@ export default function Navbar({ onBadgesChange } = {}) {
 								>
 									Tournaments
 								</Button>
-								<Button variant="contained" component={RouterLink} to="/auth">
+								<Button
+									variant="outlined"
+									component={RouterLink}
+									to="/auth"
+									sx={{
+										whiteSpace: "nowrap",
+										minWidth: 0,
+										px: { xs: 1, sm: 2 },
+										py: { xs: 0.5, sm: undefined },
+										minHeight: { xs: 44, sm: 38 }, // 44px: comfortable thumb target on phones
+										fontSize: { xs: "0.8125rem", sm: "0.875rem" },
+									}}
+								>
 									Login
+								</Button>
+								<Button
+									variant="contained"
+									component={RouterLink}
+									to="/auth?mode=signup"
+									sx={{
+										whiteSpace: "nowrap",
+										minWidth: 0,
+										px: { xs: 1, sm: 2 },
+										py: { xs: 0.5, sm: undefined },
+										minHeight: { xs: 44, sm: 38 }, // 44px: comfortable thumb target on phones
+										fontSize: { xs: "0.8125rem", sm: "0.875rem" },
+									}}
+								>
+									Sign up
 								</Button>
 							</>
 						)}

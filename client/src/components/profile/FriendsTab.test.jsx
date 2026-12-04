@@ -1,0 +1,183 @@
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { MemoryRouter, Routes, Route, useParams } from 'react-router-dom';
+import FriendsTab from './FriendsTab';
+import apiFetch from '../../utils/api';
+import { AuthContext } from '../../context/AuthContext';
+
+vi.mock('../../utils/api', () => ({ default: vi.fn() }));
+vi.mock('../FriendActionButton', () => ({
+    default: ({ targetUserName, initialStatus }) => (
+        <button type="button" data-status={initialStatus}>{`Add friend for ${targetUserName}`}</button>
+    ),
+}));
+
+const me = { id: 'me1', name: 'Me' };
+const alex = { _id: 'f1', name: 'Alex Rivera', profilePic: '', skillLevel: 'B Level', mutualFriendsCount: 3, friendshipStatus: 'friends' };
+const sam = { _id: 'f2', name: 'Sam Lee', profilePic: '', skillLevel: 'C Level', mutualFriendsCount: 0, friendshipStatus: 'none' };
+
+const ProfileProbe = () => {
+    const { id } = useParams();
+    return <div data-testid="profile-page">{`profile ${id}`}</div>;
+};
+
+const ok = (body) => Promise.resolve({ ok: true, json: async () => body });
+
+const renderTab = ({ isOwnProfile = true, profileId = 'me1' } = {}) =>
+    render(
+        <AuthContext.Provider value={{ user: me }}>
+            <MemoryRouter initialEntries={[`/profile/${profileId}`]}>
+                <Routes>
+                    <Route path="/profile/:id" element={<><FriendsTab profileId={profileId} isOwnProfile={isOwnProfile} /><ProfileProbe /></>} />
+                    <Route path="/matchmaking" element={<div data-testid="players-page" />} />
+                </Routes>
+            </MemoryRouter>
+        </AuthContext.Provider>
+    );
+
+describe('Friends tab', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        apiFetch.mockImplementation((url) => {
+            if (url.startsWith('/api/friends/me1/list') || url.startsWith('/api/friends/other1/list')) return ok({ friends: [alex, sam], nextCursor: null });
+            if (url === '/api/friends/me1') return ok({ friends: [], friendRequests: [{ _id: 'r1', name: 'Jordan Kim', skillLevel: 'D Level' }], sentFriendRequests: [] });
+            if (url.startsWith('/api/matchmaking/discover')) return ok({ recommended: [] });
+            return ok({});
+        });
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('opens a friend\'s profile from their photo and from their name', async () => {
+        renderTab();
+        const row = await screen.findByTestId('friend-row-f1');
+
+        fireEvent.click(within(row).getByRole('link', { name: 'Alex Rivera' }));
+        expect(await screen.findByText('profile f1')).toBeInTheDocument();
+
+        const photoLink = within(screen.getByTestId('friend-row-f1')).getByRole('link', { name: "Alex Rivera's profile photo" });
+        expect(photoLink).toHaveAttribute('href', '/profile/f1');
+    });
+
+    it('shows "N mutual friends" only when there are some, otherwise nothing under the name', async () => {
+        renderTab();
+        expect(await within(await screen.findByTestId('friend-row-f1')).findByText('3 mutual friends')).toBeInTheDocument();
+        const sam = screen.getByTestId('friend-row-f2');
+        expect(within(sam).queryByText(/mutual/)).not.toBeInTheDocument();
+        expect(within(sam).queryByText('C Level')).not.toBeInTheDocument();
+    });
+
+    it('shows friends\' photos as large circles', async () => {
+        renderTab();
+        const row = await screen.findByTestId('friend-row-f1');
+        const avatar = within(row).getByRole('link', { name: "Alex Rivera's profile photo" }).querySelector('.MuiAvatar-root');
+        expect(avatar).toHaveClass('MuiAvatar-circular');
+    });
+
+    it('on your own profile, the "..." menu offers View profile, Message and Unfriend', async () => {
+        const opened = vi.fn();
+        window.addEventListener('openChatWithUser', opened);
+        renderTab();
+
+        fireEvent.click(await screen.findByRole('button', { name: 'More options for Alex Rivera' }));
+        const menu = await screen.findByRole('menu');
+        expect(within(menu).getByRole('menuitem', { name: 'View profile' })).toHaveAttribute('href', '/profile/f1');
+
+        fireEvent.click(within(menu).getByRole('menuitem', { name: 'Message' }));
+        expect(opened).toHaveBeenCalledTimes(1);
+        expect(opened.mock.calls[0][0].detail).toEqual({ _id: 'f1', name: 'Alex Rivera', avatarUrl: '' });
+        window.removeEventListener('openChatWithUser', opened);
+    });
+
+    it('asks before unfriending, and does nothing if you cancel', async () => {
+        renderTab();
+        fireEvent.click(await screen.findByRole('button', { name: 'More options for Alex Rivera' }));
+        fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Unfriend' }));
+
+        const dialog = await screen.findByRole('dialog', { name: 'Remove Alex Rivera from your friends?' });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(apiFetch).not.toHaveBeenCalledWith('/api/friends/remove', expect.anything());
+        expect(screen.getByTestId('friend-row-f1')).toBeInTheDocument();
+    });
+
+    it('unfriends after you confirm and removes the row', async () => {
+        renderTab();
+        fireEvent.click(await screen.findByRole('button', { name: 'More options for Alex Rivera' }));
+        fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Unfriend' }));
+        fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Unfriend' }));
+
+        await waitFor(() => expect(screen.queryByTestId('friend-row-f1')).not.toBeInTheDocument());
+        expect(apiFetch).toHaveBeenCalledWith('/api/friends/remove', expect.objectContaining({ method: 'POST', body: JSON.stringify({ friendId: 'f1' }) }));
+    });
+
+    it('has Friend requests and Find friends in the header on your own profile', async () => {
+        renderTab();
+        expect(await screen.findByRole('link', { name: 'Find friends' })).toHaveAttribute('href', '/matchmaking');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Friend requests' }));
+        const req = await screen.findByTestId('friend-row-r1');
+        expect(within(req).getByRole('link', { name: 'Jordan Kim' })).toHaveAttribute('href', '/profile/r1');
+        expect(within(req).getByRole('button', { name: 'Add friend for Jordan Kim' })).toHaveAttribute('data-status', 'request_received');
+    });
+
+    it('on someone else\'s profile, each row shows Add friend in the action spot instead of the menu', async () => {
+        renderTab({ isOwnProfile: false, profileId: 'other1' });
+        const row = await screen.findByTestId('friend-row-f2');
+        expect(within(row).getByRole('button', { name: 'Add friend for Sam Lee' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /More options/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Friend requests' })).not.toBeInTheDocument();
+    });
+
+    it('loads the next page when the server says there is one', async () => {
+        let observed;
+        vi.stubGlobal('IntersectionObserver', class {
+            constructor(cb) { observed = cb; }
+            observe() {}
+            disconnect() {}
+        });
+        apiFetch.mockImplementation((url) => {
+            if (url.includes('cursor=f2')) return ok({ friends: [{ ...alex, _id: 'f3', name: 'Casey Ng' }], nextCursor: null });
+            if (url.startsWith('/api/friends/me1/list')) return ok({ friends: [alex, sam], nextCursor: 'f2' });
+            return ok({ recommended: [] });
+        });
+        renderTab();
+        await screen.findByTestId('friend-row-f2');
+
+        await waitFor(() => expect(observed).toBeDefined());
+        observed([{ isIntersecting: true }]);
+
+        expect(await screen.findByTestId('friend-row-f3')).toBeInTheDocument();
+        vi.unstubAllGlobals();
+    });
+
+    it('keeps All / Mutual / Recently Added sub-tabs and requests each tab from the server', async () => {
+        renderTab();
+        await screen.findByTestId('friend-row-f1');
+
+        expect(screen.getByRole('tab', { name: 'All Friends' })).toBeInTheDocument();
+        const mutualTab = screen.getByRole('tab', { name: 'Mutual Friends' });
+        const recentTab = screen.getByRole('tab', { name: 'Recently Added' });
+
+        fireEvent.click(mutualTab);
+        await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('/api/friends/me1/list?tab=mutual')));
+
+        fireEvent.click(recentTab);
+        await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('/api/friends/me1/list?tab=recent')));
+    });
+
+    it('links photo and name to the profile on People You May Know cards when friends list is empty', async () => {
+        apiFetch.mockImplementation((url) => {
+            if (url.startsWith('/api/friends/me1/list')) return ok({ friends: [], nextCursor: null });
+            if (url.startsWith('/api/matchmaking/discover')) {
+                return ok({ recommended: [{ _id: 'p9', name: 'Morgan Cho', profilePic: '', friendshipStatus: 'none' }] });
+            }
+            return ok({});
+        });
+        renderTab();
+        const card = await screen.findByTestId('pymk-card-p9');
+        expect(within(card).getByRole('link', { name: "Morgan Cho's profile photo" })).toHaveAttribute('href', '/profile/p9');
+        expect(within(card).getByRole('link', { name: 'Morgan Cho' })).toHaveAttribute('href', '/profile/p9');
+        expect(within(card).getByRole('button', { name: 'Add friend for Morgan Cho' })).toBeInTheDocument();
+    });
+});

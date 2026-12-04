@@ -7,6 +7,8 @@ import { toast } from 'react-hot-toast';
 import apiFetch from '../utils/api';
 import { AuthContext } from '../context/AuthContext';
 
+const CANCEL_GRACE_MS = 800;
+
 export default function FriendActionButton({
   targetUserId,
   targetUserName = 'player',
@@ -29,6 +31,8 @@ export default function FriendActionButton({
   };
 
   const isSubmittingRef = useRef(false);
+  // When the last send finished: a tap right after it is a double-tap, not a cancel.
+  const sentAtRef = useRef(0);
   const [isLoading, setIsLoading] = useState(false);
   const [prevInitialStatus, setPrevInitialStatus] = useState(initialStatus);
   const [status, setStatus] = useState(() => normalizeStatus(initialStatus));
@@ -49,7 +53,8 @@ export default function FriendActionButton({
 
   const handleAction = async (e) => {
     if (e?.stopPropagation) e.stopPropagation();
-    if (disabled || isLoading || isSubmittingRef.current || status === 'pending' || status === 'friends') return;
+    if (disabled || isLoading || isSubmittingRef.current || status === 'friends') return;
+    if (status === 'pending' && Date.now() - sentAtRef.current < CANCEL_GRACE_MS) return;
 
     isSubmittingRef.current = true;
     setIsLoading(true);
@@ -119,6 +124,7 @@ export default function FriendActionButton({
         }
       } finally {
         isSubmittingRef.current = false;
+        sentAtRef.current = Date.now();
         setIsLoading(false);
       }
     } else if (status === 'request_received') {
@@ -153,18 +159,31 @@ export default function FriendActionButton({
 
         toast.success(`You and ${targetUserName} are now friends!`);
       } catch (err) {
-        // Rollback on failure
-        setStatus(prevStatus);
-        if (onStatusChange) onStatusChange(prevStatus, targetUserId);
-        toast.error(err.message || 'Failed to accept friend request');
+        if (err.message === 'Already friends') {
+          // Accepted already (another tab, or they sent one back): show the truth.
+          setStatus('friends');
+          if (onStatusChange) onStatusChange('friends', targetUserId);
+          toast.success(`You and ${targetUserName} are already friends.`);
+        } else if (err.message === 'No pending friend request from this user') {
+          // Gone a moment ago (cancelled, or declined elsewhere): nothing left to accept.
+          setStatus('none');
+          if (onStatusChange) onStatusChange('none', targetUserId);
+          toast.success('That friend request is no longer pending.');
+        } else {
+          // Rollback on failure
+          setStatus(prevStatus);
+          if (onStatusChange) onStatusChange(prevStatus, targetUserId);
+          toast.error(err.message || 'Failed to accept friend request');
+        }
       } finally {
         isSubmittingRef.current = false;
         setIsLoading(false);
       }
     } else if (status === 'pending') {
-      // Optimistic transition to none (Undo)
+      // Optimistic transition to none (Undo); shares the send toast's id so the two never stack.
       setStatus('none');
       if (onStatusChange) onStatusChange('none', targetUserId);
+      const toastId = `friend-request-${targetUserId}`;
 
       try {
         const res = await apiFetch('/api/friends/cancel', {
@@ -189,12 +208,22 @@ export default function FriendActionButton({
           throw new Error(errData?.message || 'Failed to cancel friend request');
         }
 
-        toast.success(`Friend request to ${targetUserName} cancelled.`);
+        toast.success(`Friend request to ${targetUserName} cancelled.`, { id: toastId });
       } catch (err) {
-        // Rollback on failure
-        setStatus(prevStatus);
-        if (onStatusChange) onStatusChange(prevStatus, targetUserId);
-        toast.error(err.message || 'Failed to cancel friend request');
+        if (err.message === 'Already friends') {
+          // They accepted a moment before the cancel arrived.
+          setStatus('friends');
+          if (onStatusChange) onStatusChange('friends', targetUserId);
+          toast.success(`${targetUserName} accepted just before you cancelled. You are now friends.`, { id: toastId });
+        } else if (err.message === 'No pending request to cancel.') {
+          // Already gone (declined, accepted elsewhere or cancelled in another tab): nothing to undo.
+          toast.success(`The request to ${targetUserName} is no longer pending.`, { id: toastId });
+        } else {
+          // Rollback on failure
+          setStatus(prevStatus);
+          if (onStatusChange) onStatusChange(prevStatus, targetUserId);
+          toast.error(err.message || 'Failed to cancel friend request', { id: toastId });
+        }
       } finally {
         isSubmittingRef.current = false;
         setIsLoading(false);
@@ -216,7 +245,8 @@ export default function FriendActionButton({
     buttonVariant = variant || 'outlined';
     buttonColor = 'inherit';
     buttonIcon = <CheckIcon fontSize="small" />;
-    isDisabled = true;
+    // Tapping it again takes the request back; locked only while a request is in flight.
+    isDisabled = disabled || isLoading;
   } else if (status === 'friends') {
     label = 'Friends';
     buttonVariant = variant || 'outlined';
@@ -248,7 +278,7 @@ export default function FriendActionButton({
       onPointerDown={(e) => e.stopPropagation()}
       onTouchStart={(e) => e.stopPropagation()}
       startIcon={buttonIcon}
-      aria-label={`${label} for ${targetUserName}`}
+      aria-label={status === 'pending' ? `Request Sent, tap to cancel friend request to ${targetUserName}` : `${label} for ${targetUserName}`}
       sx={{
         whiteSpace: 'nowrap',
         minHeight: { xs: 40, sm: undefined },

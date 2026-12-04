@@ -4,7 +4,6 @@ import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Navbar from './Navbar';
 import SearchResults from '../pages/SearchResults';
-import Leaderboard from '../pages/Leaderboard';
 import FriendsTab from './profile/FriendsTab';
 import apiFetch from '../utils/api';
 import { AuthContext } from '../context/AuthContext';
@@ -13,6 +12,14 @@ import { ColorModeContext } from '../App';
 // Mock apiFetch
 vi.mock('../utils/api', () => ({
     default: vi.fn(),
+}));
+
+vi.mock('../utils/socket', () => ({
+    default: {
+        on: vi.fn(),
+        off: vi.fn(),
+        emit: vi.fn(),
+    },
 }));
 
 // Mock react-i18next
@@ -245,7 +252,7 @@ describe('Navbar Component & Global Search UI', () => {
         expect(document.activeElement).toBe(searchInput);
     });
 
-    it('yields keyboard search focus on /search and /leaderboard routes', () => {
+    it('yields keyboard search focus on /search route', () => {
         renderNavbar(mockUser, '/search');
         const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
         fireEvent.keyDown(window, { key: '/', code: 'Slash' });
@@ -255,14 +262,11 @@ describe('Navbar Component & Global Search UI', () => {
         expect(document.activeElement).not.toBe(searchInput);
     });
 
-    it('yields keyboard search focus on /leaderboard route', () => {
+    it('does not special-case /leaderboard route in Navbar shortcut yield list', () => {
         renderNavbar(mockUser, '/leaderboard');
         const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
         fireEvent.keyDown(window, { key: '/', code: 'Slash' });
-        expect(document.activeElement).not.toBe(searchInput);
-
-        fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-        expect(document.activeElement).not.toBe(searchInput);
+        expect(document.activeElement).toBe(searchInput);
     });
 
     it('yields keyboard search focus on /matchmaking route', () => {
@@ -334,47 +338,6 @@ describe('Navbar Component & Global Search UI', () => {
         expect(document.activeElement).not.toBe(navSearch);
     });
 
-    it('focuses Leaderboard search input and prevents Navbar focus on "/" and "Ctrl+K"', async () => {
-        apiFetch.mockResolvedValue({
-            ok: true,
-            json: async () => [],
-        });
-
-        window.history.pushState({}, 'Leaderboard', '/leaderboard');
-        const queryClient = new QueryClient();
-
-        render(
-            <AuthContext.Provider value={{ user: mockUser, logout: vi.fn() }}>
-                <ColorModeContext.Provider value={{ toggleColorMode: vi.fn() }}>
-                    <QueryClientProvider client={queryClient}>
-                        <BrowserRouter>
-                            <Navbar />
-                            <Leaderboard />
-                        </BrowserRouter>
-                    </QueryClientProvider>
-                </ColorModeContext.Provider>
-            </AuthContext.Provider>
-        );
-
-        const navSearch = screen.getByPlaceholderText('Search GMU Badminton...');
-        const pageSearch = screen.getByLabelText('Search Player');
-
-        expect(document.activeElement).not.toBe(pageSearch);
-        expect(document.activeElement).not.toBe(navSearch);
-
-        // Press '/'
-        fireEvent.keyDown(window, { key: '/', code: 'Slash' });
-        expect(document.activeElement).toBe(pageSearch);
-        expect(document.activeElement).not.toBe(navSearch);
-
-        pageSearch.blur();
-
-        // Press 'Ctrl+K'
-        fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-        expect(document.activeElement).toBe(pageSearch);
-        expect(document.activeElement).not.toBe(navSearch);
-    });
-
     it('focuses FriendsTab search input and prevents Navbar focus on "/" and "Ctrl+K"', async () => {
         apiFetch.mockResolvedValue({
             ok: true,
@@ -427,6 +390,21 @@ describe('Navbar Component & Global Search UI', () => {
 
         expect(screen.queryByRole('link', { name: /marketplace/i })).not.toBeInTheDocument();
         expect(screen.queryByText(/marketplace/i)).not.toBeInTheDocument();
+    });
+
+    it('shows Sign up and Login links when logged out and hides them when logged in', () => {
+        const { unmount } = renderNavbar(null);
+
+        const signUpLink = screen.getByRole('link', { name: /^Sign up$/i });
+        const loginLink = screen.getByRole('link', { name: /^Login$/i });
+        expect(signUpLink).toHaveAttribute('href', '/auth?mode=signup');
+        expect(loginLink).toHaveAttribute('href', '/auth');
+
+        unmount();
+
+        renderNavbar(mockUser);
+        expect(screen.queryByRole('link', { name: /^Sign up$/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /^Login$/i })).not.toBeInTheDocument();
     });
 
     // Primary destinations live in the shared side/bottom navigation (layout/SideNav.test.jsx);
@@ -698,6 +676,75 @@ describe('Navbar Component & Global Search UI', () => {
             // Read item is hidden, empty state is displayed
             expect(screen.queryByText('Old read message')).not.toBeInTheDocument();
             expect(screen.getByText('All caught up')).toBeInTheDocument();
+        });
+    });
+
+    describe('Top-bar Chats dropdown (desktop) & mobile link', () => {
+        it('opens the Chats dropdown from the top-bar message icon, lists conversations, and shows the unread badge', async () => {
+            mockNotificationState = {
+                ...mockNotificationState,
+                unreadMessages: 4,
+            };
+            apiFetch.mockResolvedValue({
+                ok: true,
+                json: async () => ([
+                    {
+                        friend: { _id: 'p1', name: 'Jordan Park', profilePic: '' },
+                        lastMessage: { _id: 'm1', content: 'Court 3 at 6?', sender: { _id: 'p1' }, createdAt: new Date(Date.now() - 5 * 60 * 1000).toISOString() },
+                        unreadCount: 2,
+                    },
+                ]),
+            });
+
+            renderNavbar();
+
+            const msgButton = screen.getByRole('button', { name: /view messages/i });
+            expect(msgButton).toBeInTheDocument();
+            expect(msgButton).toHaveTextContent('4');
+
+            fireEvent.click(msgButton);
+
+            expect(screen.getByRole('heading', { name: 'Chats' })).toBeInTheDocument();
+            expect(await screen.findByRole('button', { name: /chat with jordan park/i })).toBeInTheDocument();
+            expect(screen.getByText('Court 3 at 6?')).toBeInTheDocument();
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+
+        it('clicking a conversation in the dropdown opens that person window via openChatWithUser and closes the dropdown', async () => {
+            const opened = [];
+            const onOpen = (e) => opened.push(e.detail);
+            window.addEventListener('openChatWithUser', onOpen);
+
+            apiFetch.mockResolvedValue({
+                ok: true,
+                json: async () => ([
+                    {
+                        friend: { _id: 'p2', name: 'Riley Chen', profilePic: '' },
+                        lastMessage: { _id: 'm2', content: 'Bringing shuttles', sender: { _id: 'u1' }, createdAt: new Date().toISOString() },
+                        unreadCount: 0,
+                    },
+                ]),
+            });
+
+            try {
+                renderNavbar();
+                fireEvent.click(screen.getByRole('button', { name: /view messages/i }));
+                const row = await screen.findByRole('button', { name: /chat with riley chen/i });
+                fireEvent.click(row);
+
+                expect(opened).toEqual([expect.objectContaining({ _id: 'p2', name: 'Riley Chen' })]);
+                await waitFor(() => {
+                    expect(screen.queryByRole('heading', { name: 'Chats' })).not.toBeInTheDocument();
+                });
+            } finally {
+                window.removeEventListener('openChatWithUser', onOpen);
+            }
+        });
+
+        it('keeps the phone bottom navigation Messages item linking directly to /messages', () => {
+            renderNavbar();
+            const mobileMessagesLink = screen.getByRole('link', { name: /^Messages/i });
+            expect(mobileMessagesLink).toHaveAttribute('href', '/messages');
         });
     });
 });
