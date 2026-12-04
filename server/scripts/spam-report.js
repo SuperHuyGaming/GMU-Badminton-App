@@ -10,7 +10,8 @@
 const fs = require("fs");
 const path = require("path");
 const mongoose = require("mongoose");
-const { classifyText, classifyAuthor, botAccountReason, maskEmail } = require("../utils/spamRules");
+const { botAccountReason, maskEmail } = require("../utils/spamRules");
+const { scanForSpam, excerpt, isoDate } = require("../services/spamScan");
 
 const parseArgs = (argv) => {
 	const args = { out: null, includeAccounts: false };
@@ -27,9 +28,6 @@ const csvCell = (value) => {
 	return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 const csvLine = (cells) => cells.map(csvCell).join(",");
-const excerpt = (text) => String(text || "").replace(/\s+/g, " ").trim().slice(0, 120);
-const isoDate = (d) => (d ? new Date(d).toISOString() : "");
-const unique = (list) => [...new Set(list)];
 
 async function main() {
 	const args = parseArgs(process.argv.slice(2));
@@ -52,84 +50,43 @@ async function main() {
 	const Post = require("../models/Post");
 	const Reply = require("../models/Reply");
 
+	const { items, accounts: candidateAccounts, skippedDeleted: alreadyHidden } = await scanForSpam({
+		User,
+		Post,
+		Reply,
+	});
+
 	const users = new Map();
 	for (const u of await User.find({}, "name email createdAt role").lean()) {
 		users.set(String(u._id), u);
 	}
-	const authorOf = (id, fallbackName) => users.get(String(id)) || (fallbackName ? { name: fallbackName } : null);
 
 	const rows = [];
 	const accountHits = new Map(); // author id -> { author, reasons, items }
-	let alreadyHidden = 0;
 
-	const record = ({ kind, id, parentPostId, createdAt, authorId, authorName, text, visibility, status }) => {
-		const author = authorOf(authorId, authorName);
-		const reasons = unique([...classifyAuthor(author), ...classifyText(text)]);
-		if (!reasons.length) return;
+	for (const item of items) {
+		const author = item.authorId ? users.get(item.authorId) : item.authorName ? { name: item.authorName } : null;
+		const parentPostId = item.kind === "post" ? "" : item.postId;
 		rows.push({
-			kind,
-			id: String(id),
-			parentPostId: parentPostId ? String(parentPostId) : "",
-			createdAt: isoDate(createdAt),
-			authorName: author?.name || authorName || "",
-			authorId: authorId ? String(authorId) : "",
+			kind: item.kind,
+			id: item.id,
+			parentPostId,
+			createdAt: item.createdAt,
+			authorName: item.authorName,
+			authorId: item.authorId,
 			authorEmail: maskEmail(author?.email),
-			reasons,
-			excerpt: excerpt(text),
-			visibility: visibility || "",
-			status: status || "",
+			reasons: item.reasons,
+			excerpt: item.excerpt,
+			visibility: item.visibility,
+			status: item.status,
 		});
-		const key = authorId ? String(authorId) : `name:${authorName}`;
-		const hit = accountHits.get(key) || { author, authorId: authorId ? String(authorId) : "", reasons: new Set(), items: 0 };
-		reasons.forEach((r) => hit.reasons.add(r));
+		const key = item.authorId || `name:${item.authorName}`;
+		const hit = accountHits.get(key) || { author, authorId: item.authorId, reasons: new Set(), items: 0 };
+		item.reasons.forEach((r) => hit.reasons.add(r));
 		hit.items += 1;
 		accountHits.set(key, hit);
-	};
-
-	const postCursor = Post.find({}, "title content authorId authorName createdAt visibility status comments").lean().cursor();
-	for await (const post of postCursor) {
-		if (post.status === "deleted") {
-			alreadyHidden += 1;
-			continue;
-		}
-		record({
-			kind: "post",
-			id: post._id,
-			createdAt: post.createdAt,
-			authorId: post.authorId,
-			authorName: post.authorName,
-			text: `${post.title || ""}\n${post.content || ""}`,
-			visibility: post.visibility,
-			status: post.status,
-		});
-		for (const c of post.comments || []) {
-			record({
-				kind: "comment",
-				id: c._id,
-				parentPostId: post._id,
-				createdAt: c.timestamp,
-				authorId: c.authorId,
-				authorName: c.authorName,
-				text: c.content,
-				visibility: post.visibility,
-				status: post.status,
-			});
-		}
 	}
 
-	for await (const reply of Reply.find({}, "postId authorId authorName content createdAt timestamp").lean().cursor()) {
-		record({
-			kind: "reply",
-			id: reply._id,
-			parentPostId: reply.postId,
-			createdAt: reply.createdAt || reply.timestamp,
-			authorId: reply.authorId,
-			authorName: reply.authorName,
-			text: reply.content,
-		});
-	}
-
-	rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 	const header = ["kind", "id", "parentPostId", "createdAt", "authorName", "authorId", "authorEmail", "reasons", "excerpt", "visibility", "status"];
 	fs.writeFileSync(
 		path.join(outDir, "flagged-content.csv"),
@@ -168,9 +125,10 @@ async function main() {
 	fs.writeFileSync(path.join(outDir, "summary.md"), summary.join("\n"));
 
 	if (args.includeAccounts) {
-		const candidates = [...users.values()]
-			.map((u) => ({ u, reasons: classifyAuthor(u), detail: botAccountReason(u) || "" }))
-			.filter((x) => x.reasons.length);
+		const candidates = candidateAccounts.map((acc) => {
+			const u = users.get(acc.id) || { _id: acc.id, name: acc.name, createdAt: acc.createdAt };
+			return { u, reasons: acc.reasons, detail: botAccountReason(u) || "" };
+		});
 		fs.writeFileSync(
 			path.join(outDir, "candidate-accounts.csv"),
 			[

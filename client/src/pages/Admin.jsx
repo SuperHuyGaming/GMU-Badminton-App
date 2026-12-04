@@ -19,6 +19,8 @@ import {
 	DialogTitle,
 	DialogContent,
 	DialogActions as MuiDialogActions,
+	Tabs,
+	Tab,
 } from "@mui/material";
 import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
 import ReportOutlinedIcon from "@mui/icons-material/ReportOutlined";
@@ -32,6 +34,16 @@ import PageHeader from "../components/layout/PageHeader";
 import EmptyState from "../components/EmptyState";
 import apiFetch from "../utils/api";
 import FeedbackManager from "../components/admin/FeedbackManager";
+import SpamCheckPanel from "../components/admin/SpamCheckPanel";
+
+const TAB_SX = {
+	minHeight: 44,
+	"&:focus-visible": {
+		outline: "2px solid",
+		outlineColor: "primary.main",
+		outlineOffset: -2,
+	},
+};
 
 function SectionCard({ icon, title, description, action, children, flush = false }) {
 	return (
@@ -73,6 +85,7 @@ function SectionCard({ icon, title, description, action, children, flush = false
 }
 
 export default function Admin() {
+	const [activeTab, setActiveTab] = useState(0);
 	const [users, setUsers] = useState([]);
 	const [posts, setPosts] = useState([]);
 	const [flaggedPosts, setFlaggedPosts] = useState([]);
@@ -166,7 +179,27 @@ export default function Admin() {
 				subtitle="Moderation, feedback and tournament review."
 			/>
 
-			<Stack spacing={3}>
+			<Tabs
+				value={activeTab}
+				onChange={(_, val) => setActiveTab(val)}
+				aria-label="Admin sections"
+				variant="scrollable"
+				scrollButtons="auto"
+				sx={{ mb: 3, borderBottom: 1, borderColor: "divider" }}
+			>
+				<Tab label="Overview" id="admin-tab-0" aria-controls="admin-tabpanel-0" sx={TAB_SX} />
+				<Tab label="Spam check" id="admin-tab-1" aria-controls="admin-tabpanel-1" sx={TAB_SX} />
+			</Tabs>
+
+			{activeTab === 1 && (
+				<Box role="tabpanel" id="admin-tabpanel-1" aria-labelledby="admin-tab-1">
+					<SpamCheckPanel />
+				</Box>
+			)}
+
+			{activeTab === 0 && (
+				<Box role="tabpanel" id="admin-tabpanel-0" aria-labelledby="admin-tab-0">
+					<Stack spacing={3}>
 				{/* Tournament Approvals */}
 				<SectionCard
 					icon={<EmojiEventsOutlinedIcon fontSize="small" color="action" />}
@@ -594,6 +627,8 @@ export default function Admin() {
 					)}
 				</SectionCard>
 			</Stack>
+				</Box>
+			)}
 
 			{/* Delete Confirmation Dialog */}
 			<Dialog
