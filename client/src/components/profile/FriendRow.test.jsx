@@ -38,6 +38,20 @@ describe('FriendRow', () => {
         expect(await screen.findByText('profile u42')).toBeInTheDocument();
     });
 
+    it('shows a photo-less initial without link styling (no blue underline)', () => {
+        renderRow(<FriendRow person={{ ...person, profilePic: '' }} />);
+        const photoLink = screen.getByRole('link', { name: new RegExp(`${person.name}'s profile photo`, 'i') });
+        // jsdom resolves 'inherit' and ignores text-decoration in computed styles, so read the
+        // CSS rules generated for the link's classes instead.
+        const css = [...document.styleSheets]
+            .flatMap((sheet) => [...sheet.cssRules])
+            .filter((rule) => [...photoLink.classList].some((cls) => rule.selectorText?.includes(`.${cls}`)))
+            .map((rule) => rule.cssText)
+            .join(' ');
+        expect(css).toMatch(/text-decoration:\s*none/);
+        expect(css).toMatch(/color:\s*inherit/);
+    });
+
     it('navigates to /profile/<id> when clicking the name', async () => {
         renderRow(<FriendRow person={person} />);
         fireEvent.click(screen.getByRole('link', { name: 'Taylor Park' }));
