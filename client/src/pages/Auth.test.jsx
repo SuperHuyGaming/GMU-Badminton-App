@@ -5,6 +5,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import Auth from './Auth';
 import { AuthContext } from '../context/AuthContext';
+import { ServerStatusContext } from '../context/ServerStatusContext';
 
 describe('Auth sign-up stepper', () => {
     afterEach(() => vi.restoreAllMocks());
@@ -78,5 +79,36 @@ describe('Auth sign-up stepper', () => {
         fireEvent.click(screen.getByRole('tab', { name: 'Sign Up' }));
         expect(screen.getByRole('tab', { name: 'Sign Up' })).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByRole('heading', { name: /Create your account/i })).toBeInTheDocument();
+    });
+
+    describe('while the free server is still waking up', () => {
+        const renderWithServer = (ready, path = '/auth') =>
+            render(
+                <AuthContext.Provider value={{ user: null, login: vi.fn() }}>
+                    <ServerStatusContext.Provider value={{ ready }}>
+                        <MemoryRouter initialEntries={[path]}>
+                            <Auth />
+                        </MemoryRouter>
+                    </ServerStatusContext.Provider>
+                </AuthContext.Provider>
+            );
+
+        it('shows the Login form at once, with the button saying "Almost ready…" until the server answers', () => {
+            renderWithServer(false);
+            expect(screen.getByRole('textbox', { name: /Email Address/i })).toBeInTheDocument();
+            const button = screen.getByRole('button', { name: /Almost ready/i });
+            expect(button).toBeDisabled();
+        });
+
+        it('turns the button back into Login once the server is ready', () => {
+            renderWithServer(true);
+            expect(screen.getByRole('button', { name: /^Login$/i })).not.toBeDisabled();
+            expect(screen.queryByRole('button', { name: /Almost ready/i })).not.toBeInTheDocument();
+        });
+
+        it('lets a visitor fill in the sign-up steps while waiting (only the final step needs the server)', () => {
+            renderWithServer(false, '/auth?mode=signup');
+            expect(screen.getByRole('button', { name: /^Next$/i })).not.toBeDisabled();
+        });
     });
 });
