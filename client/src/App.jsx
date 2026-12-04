@@ -283,6 +283,13 @@ const AnimatedRoutes = () => {
 // eslint-disable-next-line react-refresh/only-export-components
 export { createAppTheme };
 
+// Caps page width: the Community feed (and a single post) gets a wider frame so big screens are not mostly empty.
+function PageFrame({ children }) {
+	const { pathname } = useLocation();
+	const wide = pathname.startsWith("/community") || pathname.startsWith("/post/");
+	return <Box sx={{ maxWidth: wide ? layout.wideWidth : layout.pageWidth, mx: 'auto', width: '100%' }}>{children}</Box>;
+}
+
 function App() {
 	// eslint-disable-next-line no-unused-vars
 	const { user, toastMessage, setToastMessage } = useAuth();
@@ -370,11 +377,11 @@ function App() {
 								pb: { xs: user ? `calc(${layout.bottomNavHeight + 24}px + env(safe-area-inset-bottom))` : 3, md: 6 },
 							}}
 						>
-							<Box sx={{ maxWidth: layout.pageWidth, mx: 'auto', width: '100%' }}>
+							<PageFrame>
 								<RouteErrorBoundary>
 									<AnimatedRoutes />
 								</RouteErrorBoundary>
-							</Box>
+							</PageFrame>
 							{user && <PushNotificationPrompt />}
 							<PWAInstallPrompt />
 							<RouteAwareChatDock />
