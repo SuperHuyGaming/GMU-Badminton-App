@@ -159,7 +159,7 @@ function FriendRow({ person, action, actionMode, friendshipStatus, onUnfriend })
                 to={profilePath(person)}
                 aria-label={`${person.name}'s profile photo`}
                 className="friend-row-photo"
-                sx={{ flexShrink: 0, display: 'block', borderRadius: '50%', overflow: 'hidden', lineHeight: 0, ...focusRing }}
+                sx={{ textDecoration: 'none', color: 'inherit', flexShrink: 0, display: 'block', borderRadius: '50%', overflow: 'hidden', lineHeight: 0, ...focusRing }}
             >
                 <Avatar
                     src={getOptimizedAvatar(person.profilePic)}

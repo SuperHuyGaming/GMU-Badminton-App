@@ -136,7 +136,7 @@ const PeopleYouMayKnow = ({ user }) => {
                                 component={RouterLink}
                                 to={`/profile/${player._id}`}
                                 aria-label={`${player.name}'s profile photo`}
-                                sx={{ display: 'inline-block', borderRadius: '50%', overflow: 'hidden', lineHeight: 0, mb: 1.5, ...focusRing }}
+                                sx={{ textDecoration: 'none', color: 'inherit', display: 'inline-block', borderRadius: '50%', overflow: 'hidden', lineHeight: 0, mb: 1.5, ...focusRing }}
                             >
                                 <Avatar src={getOptimizedAvatar(player.profilePic)} alt="" sx={{ width: 88, height: 88, fontSize: 32 }}>
                                     {player.name?.charAt(0)?.toUpperCase()}
