@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useContext } from 'react';
 import PropTypes from 'prop-types';
 import { Box, Typography, LinearProgress } from '@mui/material';
+import { AuthContext } from '../context/AuthContext';
+import { ServerStatusContext } from '../context/ServerStatusContext';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
 
@@ -9,11 +11,13 @@ const WARMUP_MESSAGE = 'Waking up the server, this can take up to a minute';
 /**
  * ServerWarmup Component
  *
- * Detects cold starts by pinging /api/status.
- * Shows a calm loading block while the server spins back up.
+ * Pings /api/status in the background until the API answers (the free tier sleeps and takes up
+ * to a minute to wake). Signed-out visitors see the public pages straight away; only signed-in
+ * users, whose pages need data at once, wait on the calm loading block.
  */
 export default function ServerWarmup({ children }) {
     const [serverReady, setServerReady] = useState(false);
+    const signedIn = Boolean(useContext(AuthContext)?.user);
 
     useEffect(() => {
         let cancelled = false;
@@ -51,8 +55,12 @@ export default function ServerWarmup({ children }) {
         };
     }, []);
 
-    if (serverReady) {
-        return children;
+    if (serverReady || !signedIn) {
+        return (
+            <ServerStatusContext.Provider value={{ ready: serverReady }}>
+                {children}
+            </ServerStatusContext.Provider>
+        );
     }
 
     return (
