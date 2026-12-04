@@ -64,3 +64,6 @@ pr_body.md
 .agents/teamwork/
 .claude/
 HANDOFF.md
+
+# Clean-up reports hold post excerpts from production: never commit them
+spam-report*/
