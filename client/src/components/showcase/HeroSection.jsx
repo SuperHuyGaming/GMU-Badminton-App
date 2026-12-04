@@ -234,6 +234,10 @@ export default function HeroSection({ visits }) {
 				<Box
 					component="img"
 					src="/showcase/hero.jpg"
+					// Phones download the 640px WebP (~22 KB) instead of the 1280px JPEG; it is the page's
+					// largest paint, so its size decides how fast the page looks loaded.
+					srcSet="/showcase/hero-640.webp 640w, /showcase/hero-1280.webp 1280w"
+					sizes="(min-width: 900px) 50vw, 100vw"
 					alt="The app's Community feed with a doubles drop-in post, chat and upcoming tournaments (demo data)"
 					width={1280}
 					height={800}
