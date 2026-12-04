@@ -170,12 +170,22 @@ describe('Landing showcase page', () => {
 		expect(videos).toHaveLength(4);
 
 		const expectedSlugs = ['rac-courts', 'partners-friends', 'messenger-chat', 'tournaments'];
+		// Off-screen cards download nothing, so the hero image gets the bandwidth first.
+		videos.forEach((video) => {
+			expect(video).toHaveAttribute('preload', 'none');
+			expect(video).not.toHaveAttribute('poster');
+		});
+
+		// Once a card comes within about a screen of view, its small WebP poster and clip metadata load.
+		act(() => {
+			intersectionCallbacks.forEach((observer) => observer.trigger(true));
+		});
 		videos.forEach((video, idx) => {
 			expect(video.muted).toBe(true);
 			expect(video.loop).toBe(true);
 			expect(video).toHaveAttribute('playsinline');
 			expect(video).toHaveAttribute('preload', 'metadata');
-			expect(video).toHaveAttribute('poster', `/showcase/clips/${expectedSlugs[idx]}-poster.jpg`);
+			expect(video).toHaveAttribute('poster', `/showcase/clips/${expectedSlugs[idx]}-poster.webp`);
 			const sources = Array.from(video.querySelectorAll('source')).map((s) => s.getAttribute('src'));
 			expect(sources).toEqual([`/showcase/clips/${expectedSlugs[idx]}.webm`]);
 		});
