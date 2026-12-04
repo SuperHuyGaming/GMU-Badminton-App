@@ -145,7 +145,7 @@ describe('Landing showcase page', () => {
 		expect(within(screen.getByRole('status')).getByText('Ready')).toBeInTheDocument();
 	});
 
-	it('renders 4 feature blocks each with a lazy video media slot and webm/mp4 sources', () => {
+	it('renders 4 feature blocks each with a lazy video media slot, webm source, and poster', () => {
 		const { container } = renderLanding();
 
 		expect(screen.getByRole('heading', { level: 2, name: /what you can do/i })).toBeInTheDocument();
@@ -162,10 +162,10 @@ describe('Landing showcase page', () => {
 			expect(video.muted).toBe(true);
 			expect(video.loop).toBe(true);
 			expect(video).toHaveAttribute('playsinline');
-			expect(video).toHaveAttribute('preload', 'none');
+			expect(video).toHaveAttribute('preload', 'metadata');
+			expect(video).toHaveAttribute('poster', `/showcase/clips/${expectedSlugs[idx]}-poster.jpg`);
 			const sources = Array.from(video.querySelectorAll('source')).map((s) => s.getAttribute('src'));
-			expect(sources).toContain(`/showcase/clips/${expectedSlugs[idx]}.webm`);
-			expect(sources).toContain(`/showcase/clips/${expectedSlugs[idx]}.mp4`);
+			expect(sources).toEqual([`/showcase/clips/${expectedSlugs[idx]}.webm`]);
 		});
 	});
 

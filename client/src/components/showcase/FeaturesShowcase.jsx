@@ -9,10 +9,10 @@ import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 
 /*
  * Expected showcase clip assets (placed in client/public/showcase/clips/):
- *   - /showcase/clips/rac-courts.webm, .mp4, -poster.jpg
- *   - /showcase/clips/partners-friends.webm, .mp4, -poster.jpg
- *   - /showcase/clips/messenger-chat.webm, .mp4, -poster.jpg
- *   - /showcase/clips/tournaments.webm, .mp4, -poster.jpg
+ *   - /showcase/clips/rac-courts.webm, -poster.jpg
+ *   - /showcase/clips/partners-friends.webm, -poster.jpg
+ *   - /showcase/clips/messenger-chat.webm, -poster.jpg
+ *   - /showcase/clips/tournaments.webm, -poster.jpg
  */
 const FEATURES = [
 	{
@@ -46,13 +46,11 @@ function FeatureMediaSlot({ slug, Icon }) {
 	const videoRef = useRef(null);
 	const reducedMotion = usePrefersReducedMotion();
 	const [inView, setInView] = useState(false);
-	const [videoLoaded, setVideoLoaded] = useState(false);
 	const [videoFailed, setVideoFailed] = useState(false);
 	const [posterLoaded, setPosterLoaded] = useState(false);
 	const [posterFailed, setPosterFailed] = useState(false);
 
 	const webmSrc = `/showcase/clips/${slug}.webm`;
-	const mp4Src = `/showcase/clips/${slug}.mp4`;
 	const posterSrc = `/showcase/clips/${slug}-poster.jpg`;
 
 	useEffect(() => {
@@ -82,13 +80,16 @@ function FeatureMediaSlot({ slug, Icon }) {
 			return;
 		}
 
+		// With little preloaded, make sure the file starts loading before asking it to play.
+		if (video.readyState === 0) video.load();
 		const playPromise = video.play();
 		if (playPromise && typeof playPromise.catch === "function") {
 			playPromise.catch(() => {});
 		}
 	}, [inView, reducedMotion]);
 
-	const showVideo = videoLoaded && !videoFailed && !reducedMotion;
+	// Show the video element (and so its poster frame) straight away; only hide it if the clip failed.
+	const showVideo = !videoFailed && !reducedMotion;
 
 	return (
 		<Box
@@ -162,10 +163,9 @@ function FeatureMediaSlot({ slug, Icon }) {
 					loop
 					playsInline
 					autoPlay={!reducedMotion && inView}
-					preload="none"
+					preload="metadata"
 					poster={posterSrc}
 					tabIndex={-1}
-					onLoadedData={() => setVideoLoaded(true)}
 					onError={() => setVideoFailed(true)}
 					sx={{
 						position: "absolute",
@@ -178,7 +178,6 @@ function FeatureMediaSlot({ slug, Icon }) {
 					}}
 				>
 					<source src={webmSrc} type="video/webm" />
-					<source src={mp4Src} type="video/mp4" />
 				</Box>
 			</Box>
 		</Box>

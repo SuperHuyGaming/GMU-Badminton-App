@@ -47,6 +47,14 @@ export default function HeroSection({ visits }) {
 				borderColor: "divider",
 			}}
 		>
+			<Box
+				sx={{
+					display: "grid",
+					gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) minmax(0, 1.05fr)" },
+					alignItems: "center",
+					gap: { xs: 4, md: 6 },
+				}}
+			>
 			<motion.div initial={heroInitial} animate={heroAnimate} transition={heroTransition}>
 				<Box
 					sx={{
@@ -199,6 +207,35 @@ export default function HeroSection({ visits }) {
 					</Typography>
 				)}
 			</motion.div>
+			{/* The real product (fake demo data) next to the pitch: a recruiter sees the app at once. */}
+			<Box
+				sx={{
+					borderRadius: 3,
+					overflow: "hidden",
+					border: 1,
+					borderColor: "divider",
+					boxShadow: "0 18px 40px rgba(0, 51, 25, 0.12)",
+					bgcolor: "background.paper",
+					lineHeight: 0,
+				}}
+			>
+				<Box
+					component="img"
+					src="/showcase/hero.jpg"
+					alt="The app's Community feed with a doubles drop-in post, chat and upcoming tournaments (demo data)"
+					width={1280}
+					height={800}
+					fetchPriority="high"
+					sx={{
+						width: "100%",
+						height: "auto",
+						display: "block",
+						transition: reducedMotion ? "none" : "transform 0.35s ease",
+						"&:hover": reducedMotion ? {} : { transform: "scale(1.02)" },
+					}}
+				/>
+			</Box>
+			</Box>
 		</Box>
 	);
 }
