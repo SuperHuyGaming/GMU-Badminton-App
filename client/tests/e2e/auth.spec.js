@@ -7,7 +7,9 @@ test.describe('Authentication & Core Flow', () => {
     await page.goto('/');
 
     await expect(page.getByRole('heading', { name: 'Mason Badminton Connect' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /join the club/i })).toBeVisible();
+    // The showcase hero's main action (the top bar has its own Sign up too).
+    await expect(page.getByRole('main').getByRole('link', { name: 'Sign up' }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What you can do' })).toBeVisible();
   });
 
   test('sends signed-out visitors from /community to the login page', async ({ page }) => {
