@@ -5,6 +5,11 @@ const rateLimit = require("express-rate-limit");
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
 const { validateRegistration, validateLogin } = require("../middleware/validator");
+const { authMiddleware } = require("../middleware/auth");
+const { issueToken, consumeToken, countRecentTokens } = require("../services/authTokens");
+const { sendEmail } = require("../services/mailer");
+const { resetPasswordEmail, verifyEmailEmail } = require("../services/authEmails");
+const { getSiteUrl } = require("../utils/siteUrl");
 
 const router = express.Router();
 
@@ -16,6 +21,20 @@ const authLimiter = rateLimit({
 });
 
 const { JWT_SECRET } = require("../config/jwtSecret");
+
+const RESET_TTL_MS = 30 * 60 * 1000;
+const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
+const EMAILS_PER_HOUR = 3;
+const HOUR_MS = 60 * 60 * 1000;
+const MIN_PASSWORD = 6;
+
+const FORGOT_ANSWER = "If that email has an account, a reset link is on its way.";
+const BAD_LINK = "This link is invalid or has expired.";
+const SHORT_PASSWORD = `Password must be at least ${MIN_PASSWORD} characters.`;
+const GOOGLE_ONLY = "This account uses Google sign-in. Continue with Google, or use Forgot password to add a password.";
+
+const isValidPassword = (value) => typeof value === "string" && value.length >= MIN_PASSWORD && value.length <= 200;
+const hashPassword = async (password) => bcrypt.hash(password, await bcrypt.genSalt(10));
 
 // Helper to generate access token
 const generateAccessToken = (user) => {
@@ -31,6 +50,32 @@ const generateAccessToken = (user) => {
 	);
 };
 
+// The user object the sign-in screens get. hasPassword/emailVerified drive the password settings
+// and the "confirm your email" banner; the password hash itself is never sent.
+const userPayload = (user, overrides = {}) => ({
+	id: user._id,
+	name: user.name,
+	firstName: user.firstName,
+	lastName: user.lastName,
+	internalId: user.internalId,
+	email: user.email,
+	skillLevel: user.skillLevel,
+	role: user.role,
+	profilePic: user.profilePic,
+	// Only sent when the account has a value: older accounts stay undefined (no wizard).
+	...(typeof user.onboardingComplete === "boolean" ? { onboardingComplete: user.onboardingComplete } : {}),
+	emailVerified: Boolean(user.emailVerified),
+	hasPassword: Boolean(user.password),
+	...overrides,
+});
+
+// Sends a confirmation link. Failures are logged, never shown: email is a convenience here.
+async function sendVerificationEmail(userId, email) {
+	const { token } = await issueToken({ userId, type: "verify", ttlMs: VERIFY_TTL_MS });
+	const link = `${getSiteUrl()}/verify-email?token=${token}`;
+	await sendEmail({ to: email, ...verifyEmailEmail(link) });
+}
+
 // POST: Register a new user
 router.post("/register", authLimiter, validateRegistration, async (req, res, next) => {
 	try {
@@ -43,8 +88,7 @@ router.post("/register", authLimiter, validateRegistration, async (req, res, nex
 			});
 		}
 
-		const salt = await bcrypt.genSalt(10);
-		const hashedPassword = await bcrypt.hash(password, salt);
+		const hashedPassword = await hashPassword(password);
 
 		const name = firstName && lastName ? `${firstName} ${lastName}` : (req.body.name || "Unknown");
 		const internalId = `UID-${Math.floor(10000 + Math.random() * 90000)}`;
@@ -58,6 +102,7 @@ router.post("/register", authLimiter, validateRegistration, async (req, res, nex
 			password: hashedPassword,
 			skillLevel: skillLevel || "D Level",
 			onboardingComplete: false,
+			emailVerified: false,
 		});
 		await user.save();
 
@@ -67,20 +112,13 @@ router.post("/register", authLimiter, validateRegistration, async (req, res, nex
 		res.status(201).json({
 			accessToken,
 			refreshToken,
-			user: {
-				id: user._id,
-				name: user.name,
-				firstName: user.firstName,
-				lastName: user.lastName,
-				internalId: user.internalId,
-				email: user.email,
-				skillLevel: user.skillLevel,
-				role: user.role,
-				profilePic: user.profilePic,
-				// Only sent when the account has a value: older accounts stay undefined (no wizard).
-				...(typeof user.onboardingComplete === "boolean" ? { onboardingComplete: user.onboardingComplete } : {}),
-			},
+			user: userPayload(user, { emailVerified: false, hasPassword: true }),
 		});
+
+		// After the response: sign-up never waits on (or fails because of) the email service.
+		sendVerificationEmail(user._id, email).catch((err) =>
+			console.error("Sign-up confirmation email failed:", err?.message || err)
+		);
 	} catch (error) {
 		next(error);
 	}
@@ -98,6 +136,11 @@ router.post("/login", authLimiter, validateLogin, async (req, res, next) => {
 				.json({ message: "Invalid email or password." });
 		}
 
+		// Accounts made with Google have no password until the member sets one.
+		if (!user.password) {
+			return res.status(400).json({ message: GOOGLE_ONLY, code: "GOOGLE_ONLY" });
+		}
+
 		const isMatch = await bcrypt.compare(password, user.password);
 		if (!isMatch) {
 			return res
@@ -111,20 +154,171 @@ router.post("/login", authLimiter, validateLogin, async (req, res, next) => {
 		res.json({
 			accessToken,
 			refreshToken,
-			user: {
-				id: user._id,
-				name: user.name,
-				firstName: user.firstName,
-				lastName: user.lastName,
-				internalId: user.internalId,
-				email: user.email,
-				skillLevel: user.skillLevel,
-				role: user.role,
-				profilePic: user.profilePic,
-				// Only sent when the account has a value: older accounts stay undefined (no wizard).
-				...(typeof user.onboardingComplete === "boolean" ? { onboardingComplete: user.onboardingComplete } : {}),
-			},
+			user: userPayload(user),
 		});
+	} catch (error) {
+		next(error);
+	}
+});
+
+// POST: Email a one-time reset link. Always the same answer, so it never reveals who is a member.
+router.post("/forgot-password", authLimiter, async (req, res, next) => {
+	try {
+		const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+		if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+			return res.status(400).json({ message: "Please enter a valid email address." });
+		}
+
+		const user = await User.findOne({ email });
+		if (user) {
+			try {
+				const recent = await countRecentTokens({ userId: user._id, type: "reset", windowMs: HOUR_MS });
+				if (recent < EMAILS_PER_HOUR) {
+					const { token } = await issueToken({ userId: user._id, type: "reset", ttlMs: RESET_TTL_MS });
+					const link = `${getSiteUrl()}/reset-password?token=${token}`;
+					await sendEmail({ to: user.email, ...resetPasswordEmail(link) });
+				}
+			} catch (err) {
+				console.error("Password reset email failed:", err?.message || err);
+			}
+		}
+
+		res.json({ message: FORGOT_ANSWER });
+	} catch (error) {
+		next(error);
+	}
+});
+
+// POST: Choose a new password from an emailed link. Signs the account out everywhere.
+router.post("/reset-password", authLimiter, async (req, res, next) => {
+	try {
+		const { token, password } = req.body || {};
+		// Check the password first: a typo must not use up the one-time link.
+		if (!isValidPassword(password)) {
+			return res.status(400).json({ message: SHORT_PASSWORD });
+		}
+
+		const userId = await consumeToken({ token, type: "reset" });
+		const user = userId ? await User.findById(userId) : null;
+		if (!user) {
+			return res.status(400).json({ message: BAD_LINK });
+		}
+
+		user.password = await hashPassword(password);
+		// Reading the email proves the address works.
+		user.emailVerified = true;
+		if (!user.emailVerifiedAt) user.emailVerifiedAt = new Date();
+		await user.save();
+		await RefreshToken.deleteMany({ user: user._id });
+
+		res.json({ message: "Password updated. Please sign in." });
+	} catch (error) {
+		next(error);
+	}
+});
+
+// POST: Confirm an email address from an emailed link.
+router.post("/verify-email", authLimiter, async (req, res, next) => {
+	try {
+		const userId = await consumeToken({ token: req.body?.token, type: "verify" });
+		const user = userId ? await User.findById(userId) : null;
+		if (!user) {
+			return res.status(400).json({ message: BAD_LINK });
+		}
+
+		user.emailVerified = true;
+		user.emailVerifiedAt = new Date();
+		await user.save();
+
+		res.json({ message: "Email confirmed.", emailVerified: true });
+	} catch (error) {
+		next(error);
+	}
+});
+
+// POST: Send (or resend) the confirmation link to the signed-in member.
+router.post("/verify-email/send", authMiddleware, async (req, res, next) => {
+	try {
+		const user = await User.findById(req.user.userId);
+		if (!user) return res.status(404).json({ message: "Account not found." });
+
+		if (user.emailVerified) {
+			return res.json({ message: "Your email is already confirmed.", emailVerified: true });
+		}
+
+		const recent = await countRecentTokens({ userId: user._id, type: "verify", windowMs: HOUR_MS });
+		if (recent >= EMAILS_PER_HOUR) {
+			return res.status(429).json({ message: "Please wait before asking for another link." });
+		}
+
+		await sendVerificationEmail(user._id, user.email);
+		res.json({ message: "Confirmation email sent." });
+	} catch (error) {
+		next(error);
+	}
+});
+
+// GET: What the account has, for the settings screen and the banner.
+router.get("/account", authMiddleware, async (req, res, next) => {
+	try {
+		const user = await User.findById(req.user.userId);
+		if (!user) return res.status(404).json({ message: "Account not found." });
+
+		res.json({
+			email: user.email,
+			hasPassword: Boolean(user.password),
+			emailVerified: Boolean(user.emailVerified),
+			googleLinked: Boolean(user.googleId),
+		});
+	} catch (error) {
+		next(error);
+	}
+});
+
+// POST: Add a password to an account that has none (one made with Google).
+router.post("/set-password", authMiddleware, async (req, res, next) => {
+	try {
+		const { password } = req.body || {};
+		if (!isValidPassword(password)) {
+			return res.status(400).json({ message: SHORT_PASSWORD });
+		}
+
+		const user = await User.findById(req.user.userId);
+		if (!user) return res.status(404).json({ message: "Account not found." });
+		if (user.password) {
+			return res.status(400).json({ message: "This account already has a password." });
+		}
+
+		user.password = await hashPassword(password);
+		await user.save();
+		res.json({ message: "Password set.", hasPassword: true });
+	} catch (error) {
+		next(error);
+	}
+});
+
+// POST: Change the password; the current one is required.
+router.post("/change-password", authMiddleware, authLimiter, async (req, res, next) => {
+	try {
+		const { currentPassword, newPassword } = req.body || {};
+		if (!isValidPassword(newPassword)) {
+			return res.status(400).json({ message: SHORT_PASSWORD });
+		}
+
+		const user = await User.findById(req.user.userId);
+		if (!user) return res.status(404).json({ message: "Account not found." });
+		if (!user.password) {
+			return res.status(400).json({ message: "This account has no password yet. Use Set a password." });
+		}
+
+		const isMatch = typeof currentPassword === "string" && (await bcrypt.compare(currentPassword, user.password));
+		if (!isMatch) {
+			return res.status(400).json({ message: "Current password is incorrect." });
+		}
+
+		user.password = await hashPassword(newPassword);
+		await user.save();
+		res.json({ message: "Password changed." });
 	} catch (error) {
 		next(error);
 	}
