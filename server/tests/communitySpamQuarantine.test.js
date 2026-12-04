@@ -351,7 +351,7 @@ describe('Problem 16: Feed Anti-Spam & Automated Community Quarantine', () => {
 				.set('Authorization', `Bearer ${tokenAdmin}`);
 
 			expect(res.statusCode).toBe(200);
-			expect(res.body.message).toContain('permanently deleted');
+			expect(res.body.message).toContain('Post hidden. It can be restored.');
 			expect(ActivityFeed.deleteOne).toHaveBeenCalledWith({
 				type: 'post',
 				referenceId: quarantinedId,

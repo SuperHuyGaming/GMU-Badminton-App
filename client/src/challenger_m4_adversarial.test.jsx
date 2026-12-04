@@ -168,11 +168,9 @@ describe('Adversarial Challenge Suite — Milestone 4 (challenger_2_m4_10)', () 
             // Resolve promise and verify transition
             resolveApi({ ok: true, json: async () => ({ message: 'Request sent successfully' }) });
 
-            await waitFor(() => {
-                expect(toast.success).toHaveBeenCalledWith('Friend request sent to Dave!', expect.anything());
-            });
-
-            expect(btn).not.toBeDisabled(); // tappable again: it now cancels the request
+            // The toast fires on click (optimistic); wait for the reply to unlock the button instead.
+            expect(toast.success).toHaveBeenCalledWith('Friend request sent to Dave!', expect.anything());
+            await waitFor(() => expect(btn).not.toBeDisabled()); // tappable again: it now cancels the request
             expect(btn).toHaveTextContent('Request Sent');
             expect(container.querySelector('.MuiCircularProgress-root')).toBeNull();
             expect(apiFetch).toHaveBeenCalledTimes(1);

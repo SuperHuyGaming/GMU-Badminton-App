@@ -263,7 +263,8 @@ describe('FloatingChatDock: new message window', () => {
 
         await waitFor(() => expect(screen.getByTestId('floating-chat-popup-user-member-2')).toBeInTheDocument());
         expect(screen.queryByTestId('floating-chat-popup-new-message')).not.toBeInTheDocument();
-        expect(screen.getByText('Say hi to Taylor Lee.')).toBeInTheDocument();
+        // The empty-chat hint appears once the conversation has loaded, which is slower on CI.
+        expect(await screen.findByText('Say hi to Taylor Lee.')).toBeInTheDocument();
     });
 });
 
