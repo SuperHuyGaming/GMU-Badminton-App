@@ -44,6 +44,10 @@ export default function Profile() {
 
 	const [cropModalOpen, setCropModalOpen] = useState(false);
 	const [cropImageSrc, setCropImageSrc] = useState(null);
+	// Free the photo's file link once it is replaced or the page closes.
+	useEffect(() => () => {
+		if (cropImageSrc?.startsWith("blob:")) URL.revokeObjectURL(cropImageSrc);
+	}, [cropImageSrc]);
 	const [cropType, setCropType] = useState("profilePic"); // "profilePic" or "coverPic"
 
 	const [formData, setFormData] = useState({
@@ -318,14 +322,11 @@ export default function Profile() {
 		if (!file.type.startsWith("image/"))
 			return alert("Please select a valid image file.");
 
-		const reader = new FileReader();
-		reader.onload = () => {
-			setCropImageSrc(reader.result);
-			setCropType(type);
-			setCropModalOpen(true);
-		};
-		reader.readAsDataURL(file);
-		
+		// A file link, not a base64 copy of the whole photo: much lighter for the crop editor.
+		setCropImageSrc(URL.createObjectURL(file));
+		setCropType(type);
+		setCropModalOpen(true);
+
 		// Reset the input so the same file can be selected again
 		if (e.target) e.target.value = "";
 	};
@@ -630,7 +631,7 @@ export default function Profile() {
 					setCropImageSrc(null);
 				}}
 				onCropComplete={handleCroppedUpload}
-				aspectRatio={undefined}
+				variant={cropType === "profilePic" ? "avatar" : "cover"}
 				title={cropType === "profilePic" ? "Adjust Profile Picture" : "Adjust Cover Photo"}
 			/>
 		</Box>
