@@ -3,8 +3,10 @@ const express = require("express");
 const mongoose = require("mongoose");
 const User = require("../models/User");
 const Post = require("../models/Post");
+const Reply = require("../models/Reply");
 const Message = require("../models/Message");
 const feedCache = require("../utils/feedCache");
+const { scanForSpam } = require("../services/spamScan");
 const { authMiddleware, adminMiddleware } = require("../middleware/auth");
 
 const router = express.Router();
@@ -48,9 +50,51 @@ router.delete("/users/:id", async (req, res) => {
 	}
 });
 
+router.put("/users/:id/hide", async (req, res) => {
+	try {
+		if (!mongoose.isValidObjectId(req.params.id)) {
+			return res.status(400).json({ message: "Invalid user ID format." });
+		}
+		if (typeof req.body?.hidden !== "boolean") {
+			return res.status(400).json({ message: "hidden must be a boolean." });
+		}
+
+		const user = await User.findById(req.params.id);
+		if (!user) {
+			return res.status(404).json({ message: "User not found" });
+		}
+		if (user.role === "admin") {
+			return res.status(400).json({ message: "Cannot hide an admin account." });
+		}
+
+		const updated = await User.findByIdAndUpdate(
+			req.params.id,
+			{ hideFromSearch: req.body.hidden },
+			{ new: true }
+		);
+		res.json({ id: String(updated._id), hidden: Boolean(updated.hideFromSearch) });
+	} catch (err) {
+		res.status(500).json({ message: "Server error updating user visibility" });
+	}
+});
+
 // ==========================================
 // SPAM & MODERATION ROUTES
 // ==========================================
+
+router.get("/spam-report", async (req, res) => {
+	try {
+		const { items, accounts, skippedDeleted } = await scanForSpam({ User, Post, Reply });
+		res.json({
+			items,
+			accounts,
+			skippedDeleted,
+			scannedAt: new Date().toISOString(),
+		});
+	} catch (err) {
+		res.status(500).json({ message: "Server error running spam check" });
+	}
+});
 
 router.get("/flagged", async (req, res) => {
 	try {
@@ -188,9 +232,39 @@ router.delete("/posts/:id", async (req, res) => {
 			req.io.emit("postDeleted", req.params.id);
 		}
 
-		res.json({ message: "Post permanently deleted." });
+		res.json({ message: "Post hidden. It can be restored." });
 	} catch (err) {
 		res.status(500).json({ message: "Server error deleting post" });
+	}
+});
+
+router.put("/posts/:id/restore", async (req, res) => {
+	try {
+		if (!mongoose.isValidObjectId(req.params.id)) {
+			return res.status(400).json({ message: "Invalid post ID format." });
+		}
+
+		const post = await Post.findById(req.params.id);
+		if (!post) {
+			return res.status(404).json({ message: "Post not found" });
+		}
+		if (post.status !== "deleted") {
+			return res.status(400).json({ message: "Only hidden posts can be restored." });
+		}
+
+		post.status = "active";
+		// Saving triggers PostSchema.post('save'), which upserts the ActivityFeed entry.
+		await post.save();
+		feedCache.invalidateFeed();
+
+		res.json({
+			id: String(post._id),
+			status: post.status,
+			message: "Post restored.",
+			post,
+		});
+	} catch (err) {
+		res.status(500).json({ message: "Server error restoring post" });
 	}
 });
 
