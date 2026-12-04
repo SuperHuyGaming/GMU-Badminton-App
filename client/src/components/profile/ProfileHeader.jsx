@@ -345,11 +345,22 @@ export default function ProfileHeader({
 				</Box>
 
 				<Box sx={{ pb: { sm: 2 }, pt: { xs: 2, sm: 0 }, display: 'flex', gap: 1, alignItems: 'center' }}>
-					<IconButton aria-label="Share profile" onClick={handleShare} sx={{ border: 1, borderColor: 'divider', color: 'text.secondary' }}>
+					<IconButton
+						aria-label="Share profile"
+						onClick={handleShare}
+						sx={{
+							width: 44,
+							height: 44,
+							border: 1,
+							borderColor: 'divider',
+							color: 'text.secondary',
+							'&:active': { transform: 'scale(0.94)' },
+						}}
+					>
 						<ShareIcon />
 					</IconButton>
 					{isOwnProfile ? (
-						<Button variant="outlined" startIcon={<EditOutlinedIcon />} onClick={() => setActiveTab("about")}>
+						<Button variant="outlined" startIcon={<EditOutlinedIcon />} onClick={() => setActiveTab("about")} sx={{ minHeight: 44, px: 2 }}>
 							Edit profile
 						</Button>
 					) : (
@@ -361,11 +372,13 @@ export default function ProfileHeader({
 								onStatusChange={(newStatus) => {
 									if (setFriendStatus) setFriendStatus(newStatus);
 								}}
+								sx={{ minHeight: 44, px: 2 }}
 							/>
 							{friendStatus === "friends" && (
 								<Button
 									variant="outlined"
 									onClick={() => navigate('/messages', { state: { targetUserId: profileData._id } })}
+									sx={{ minHeight: 44, px: 2 }}
 								>
 									Message
 								</Button>

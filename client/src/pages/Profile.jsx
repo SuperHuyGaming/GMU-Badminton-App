@@ -30,7 +30,13 @@ export default function Profile() {
 	const [isSaving, setIsSaving] = useState(false);
 	const [notFound, setNotFound] = useState(false);
 
-	const [activeTab, setActiveTab] = useState("posts");
+	const currentUserId = (user?.id || user?._id)?.toString();
+	const targetUserId = id || currentUserId;
+	const isOwnProfile = Boolean(user && (!id || id === currentUserId));
+
+	const [tabSelection, setTabSelection] = useState({ userId: targetUserId, tab: "posts" });
+	const activeTab = tabSelection.userId === targetUserId ? tabSelection.tab : "posts";
+	const setActiveTab = (tab) => setTabSelection({ userId: targetUserId, tab });
 	const [friendStatus, setFriendStatus] = useState("none");
 
 	const [userPosts, setUserPosts] = useState([]);
@@ -39,10 +45,6 @@ export default function Profile() {
 	const [cropModalOpen, setCropModalOpen] = useState(false);
 	const [cropImageSrc, setCropImageSrc] = useState(null);
 	const [cropType, setCropType] = useState("profilePic"); // "profilePic" or "coverPic"
-
-	const currentUserId = (user?.id || user?._id)?.toString();
-	const targetUserId = id || currentUserId;
-	const isOwnProfile = Boolean(user && (!id || id === currentUserId));
 
 	const [formData, setFormData] = useState({
 		name: "",
@@ -580,7 +582,7 @@ export default function Profile() {
 				</Box>
 			) : activeTab === "friends" ? (
 				<Box sx={{ display: "flex", justifyContent: "center" }}>
-					<FriendsTab profileId={profileData._id || id} isOwnProfile={isOwnProfile} />
+					<FriendsTab profileId={targetUserId} isOwnProfile={isOwnProfile} />
 				</Box>
 			) : (
 				<Box sx={{ display: "flex", justifyContent: "center" }}>

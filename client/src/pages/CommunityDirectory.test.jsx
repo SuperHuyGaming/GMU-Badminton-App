@@ -252,4 +252,42 @@ describe('CommunityDirectory Page Component', () => {
             expect(screen.queryByRole('button', { name: 'Reset Filters' })).not.toBeInTheDocument();
         });
     });
+
+    it('links photo and name to /profile/<id> on People You May Know and Players cards with 44px Add friend targets', async () => {
+        renderCommunityDirectory();
+
+        await waitFor(() => {
+            expect(screen.getByText('Charlie Brown')).toBeInTheDocument();
+            expect(screen.getByText('Alice Johnson')).toBeInTheDocument();
+        });
+
+        // People You May Know card (Charlie Brown, user-3)
+        expect(screen.getByRole('link', { name: "Charlie Brown's profile photo" })).toHaveAttribute('href', '/profile/user-3');
+        expect(screen.getByRole('link', { name: 'Charlie Brown' })).toHaveAttribute('href', '/profile/user-3');
+
+        // Players card (Alice Johnson, user-1)
+        expect(screen.getByRole('link', { name: "Alice Johnson's profile photo" })).toHaveAttribute('href', '/profile/user-1');
+        expect(screen.getByRole('link', { name: 'Alice Johnson' })).toHaveAttribute('href', '/profile/user-1');
+
+        // Add friend buttons have 44px min-height
+        const addCharlie = screen.getByRole('button', { name: 'Add friend for Charlie Brown' });
+        const addAlice = screen.getByRole('button', { name: 'Add friend for Alice Johnson' });
+        expect(getComputedStyle(addCharlie).minHeight).toBe('44px');
+        expect(getComputedStyle(addAlice).minHeight).toBe('44px');
+    });
+
+    it('does not show Quick Stats, win rate, matches played, or streak even when hovering a player photo', async () => {
+        renderCommunityDirectory();
+
+        const alicePhotoLink = await screen.findByRole('link', { name: "Alice Johnson's profile photo" });
+        fireEvent.mouseEnter(alicePhotoLink);
+        if (alicePhotoLink.parentElement) {
+            fireEvent.mouseEnter(alicePhotoLink.parentElement);
+        }
+
+        expect(screen.queryByText(/quick stats/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/win rate/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/matches played/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/current streak/i)).not.toBeInTheDocument();
+    });
 });
