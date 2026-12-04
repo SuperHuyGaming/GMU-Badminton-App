@@ -1585,24 +1585,40 @@ async function exitSavedTab(page) {
 			return o;
 		});
 		await step("floating_chat_dock_message_alice_on_community", async () => {
+			// Facebook-style: the top-bar message icon opens a Chats dropdown; a row opens one small window.
 			await gotoCommunity(A);
-			const launcher = A.getByTestId("floating-chat-launcher");
-			if (!(await visible(launcher, 5000))) skip("floating chat launcher not shown on desktop /community");
+			if (await A.getByTestId("floating-chat-launcher").count()) fail("the old round chat launcher is still on the page");
+			const icon = A.getByRole("button", { name: /View messages/ }).first();
+			if (!(await visible(icon, 5000))) skip("top-bar message icon not shown on desktop /community");
 			const text = T("Dock check from Bob (7)");
 			await send(B, text);
-			const badge = await poll(async () => { const t = (await launcher.locator(".MuiBadge-badge").first().textContent().catch(() => "")).trim(); return Number(t) > 0 ? t : null; }, LIVE_MS);
-			await launcher.click();
-			await sleep(1000);
-			const chatWith = A.getByRole("button", { name: /Chat with Bot Bob/ }).first();
-			if (await chatWith.isVisible().catch(() => false)) await chatWith.click();
+			const badge = await poll(async () => { const t = (await icon.locator(".MuiBadge-badge").first().textContent().catch(() => "")).trim(); return Number(t) > 0 ? t : null; }, LIVE_MS);
+			await icon.click();
+			const row = A.getByRole("button", { name: /Chat with Bot Bob/ }).first();
+			if (!(await visible(row, 8000))) fail("Chats dropdown did not list Bot Bob");
+			const url = A.url();
+			await row.click();
+			if (A.url() !== url) fail(`opening a chat left the page (${url} -> ${A.url()})`);
 			const seen = await visible(A.getByText(text), 8000);
-			if (!seen) fail(`dock did not show Bob's new message (launcher badge=${badge || "none"})`);
+			if (!seen) fail(`chat window did not show Bob's new message (icon badge=${badge || "none"})`);
 			const reply = T("Reply via dock (8)");
 			const dockBox = A.getByPlaceholder("Aa");
 			await dockBox.fill(reply); await dockBox.press("Enter");
 			const got = await visible(B.getByText(reply), LIVE_MS);
-			if (!got) fail(`dock showed message (badge=${badge}) but Bob did not receive the dock reply`);
-			return `launcher badge=${badge || "none"}; message shown in dock; dock reply delivered to Bob live`;
+			if (!got) fail(`window showed the message (badge=${badge}) but Bob did not receive the reply`);
+			return `icon badge=${badge || "none"}; dropdown row opened one window on the same page; reply delivered to Bob live`;
+		});
+		await step("chat_window_minimize_to_bubble_reopen_and_close", async () => {
+			await A.getByRole("button", { name: "Minimize chat window" }).first().click();
+			if (!(await gone(A.getByPlaceholder("Aa"), 5000))) fail("minimize did not hide the chat window");
+			const bubble = A.getByRole("button", { name: /^Chat with Bot Bob$/ }).last();
+			if (!(await visible(bubble, 5000))) fail("minimize did not leave a profile-photo bubble");
+			await bubble.click();
+			if (!(await visible(A.getByPlaceholder("Aa"), 5000))) fail("clicking the bubble did not reopen the chat");
+			await A.getByRole("button", { name: "Close chat window" }).first().click();
+			if (!(await gone(A.getByPlaceholder("Aa"), 5000))) fail("close did not close the chat window");
+			if (await A.getByRole("button", { name: /Remove chat with Bot Bob/ }).count()) fail("close left a bubble behind (close should remove the chat completely)");
+			return "minimize -> bubble; bubble -> reopened; close -> gone with no bubble";
 		});
 
 		// ===== Players / Matchmaking =====

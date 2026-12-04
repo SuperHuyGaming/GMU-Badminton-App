@@ -108,11 +108,11 @@ describe('FloatingChatPopup Component', () => {
         expect(onSendMessage).toHaveBeenCalledWith('user-partner-1', 'Doubles tonight?');
     });
 
-    it('renders community member suggestions when opened without recipient', () => {
+    it('the New message window shows a To: search over people, and picking one is reported', () => {
         const onSelect = vi.fn();
         render(
             <FloatingChatPopup
-                chat={{ _id: '', name: 'Badminton Chat', isMinimized: false }}
+                chat={{ _id: 'new-message', name: 'New message', isNewMessage: true }}
                 communityMembers={[
                     { _id: 'm1', name: 'Taylor Lee', skillLevel: 'Intermediate' }
                 ]}
@@ -122,11 +122,52 @@ describe('FloatingChatPopup Component', () => {
                 onClose={vi.fn()}
             />
         );
-        expect(screen.getByText(/Select a badminton partner to start chatting/i)).toBeInTheDocument();
-        expect(screen.getByText('Taylor Lee')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'New message' })).toBeInTheDocument();
+        expect(screen.getByRole('combobox', { name: 'To' })).toHaveFocus();
+        expect(screen.queryByPlaceholderText('Aa')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /minimize chat window/i })).not.toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: /chat with taylor lee/i }));
-        expect(onSelect).toHaveBeenCalled();
+        expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ _id: 'm1' }));
+    });
+
+    it('the name in the header opens a menu with View profile', () => {
+        const onViewProfile = vi.fn();
+        render(
+            <FloatingChatPopup
+                chat={mockPartner}
+                currentUserId="user-self-1"
+                onMinimize={vi.fn()}
+                onClose={vi.fn()}
+                onViewProfile={onViewProfile}
+            />
+        );
+        fireEvent.click(screen.getByRole('button', { name: /options for jordan smith/i }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'View profile' }));
+        expect(onViewProfile).toHaveBeenCalledWith('user-partner-1');
+    });
+
+    it('puts time dividers between bursts and "Sent ... ago" under my last message', () => {
+        const now = Date.now();
+        const iso = (minsAgo) => new Date(now - minsAgo * 60 * 1000).toISOString();
+        render(
+            <FloatingChatPopup
+                chat={mockPartner}
+                messages={[
+                    { _id: 'a', content: 'Court 2 at 7?', sender: { _id: 'user-partner-1' }, createdAt: iso(120) },
+                    { _id: 'b', content: 'Sounds good', sender: { _id: 'user-self-1' }, createdAt: iso(118) },
+                    { _id: 'c', content: 'Bring shuttles', sender: { _id: 'user-self-1' }, createdAt: iso(2) }
+                ]}
+                currentUserId="user-self-1"
+                onMinimize={vi.fn()}
+                onClose={vi.fn()}
+                onSendMessage={vi.fn()}
+            />
+        );
+        // Two bursts (2h apart) -> two dividers; the 2-minute gap inside the first burst adds none.
+        const dividers = screen.getAllByText(/^\d{1,2}:\d{2} (AM|PM)$|, \d{1,2}:\d{2} (AM|PM)$/);
+        expect(dividers).toHaveLength(2);
+        expect(screen.getByText('Sent 2m ago')).toBeInTheDocument();
     });
 
     it('sends quick thumbs-up (👍) when clicking thumbs-up button with empty input', () => {
@@ -163,8 +204,8 @@ describe('FloatingChatPopup Component', () => {
         );
         expect(screen.getByText('See you on court!')).toBeInTheDocument();
         expect(screen.getByText('👍')).toBeInTheDocument();
-        // Partner mini avatar should be rendered for incoming message
-        const partnerAvatars = screen.getAllByAltText('Jordan Smith');
-        expect(partnerAvatars.length).toBeGreaterThanOrEqual(2); // Header avatar + message avatar
+        // Partner mini avatar next to their message (decorative: the header names the person)
+        const message = screen.getByText('See you on court!').closest('div').parentElement;
+        expect(message.querySelector('.MuiAvatar-root')).not.toBeNull();
     });
 });

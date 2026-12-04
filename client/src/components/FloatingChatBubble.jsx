@@ -1,17 +1,28 @@
 import PropTypes from 'prop-types';
-import { useState } from 'react';
-import { Box, Avatar, Badge, Tooltip, IconButton } from '@mui/material';
+import { useId } from 'react';
+import { Box, Avatar, Badge, Tooltip, IconButton, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 
+const visuallyHidden = {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+    clip: 'rect(0 0 0 0)',
+    whiteSpace: 'nowrap',
+};
+
+// A minimized chat: the person's photo as a round bubble on the right edge. Hover or focus
+// shows their name and last message, plus a small x to remove the bubble completely.
 export default function FloatingChatBubble({
     bubble,
+    preview = '',
     isOnline = false,
     onClick,
     onOpen,
     onDismiss
 }) {
-    const [isHovered, setIsHovered] = useState(false);
-
+    const descriptionId = useId();
     if (!bubble) return null;
 
     const bubbleId = String(bubble._id || bubble.id || '');
@@ -20,19 +31,34 @@ export default function FloatingChatBubble({
     const initial = bubbleName ? bubbleName.charAt(0).toUpperCase() : 'P';
     const unreadCount = Number(bubble.unreadCount) || 0;
     const handleOpen = onClick || onOpen;
+    const shownPreview = preview || bubble.preview || '';
+
+    const card = (
+        <Box sx={{ py: 0.25, maxWidth: 220 }}>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>{bubbleName}</Typography>
+            {shownPreview ? (
+                <Typography variant="caption" sx={{ display: 'block', opacity: 0.9 }} noWrap>
+                    {shownPreview}
+                </Typography>
+            ) : null}
+        </Box>
+    );
 
     return (
         <Box
-            sx={{ position: 'relative' }}
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
+            sx={{
+                position: 'relative',
+                '& .bubble-dismiss': { opacity: 0, transform: 'scale(0.8)' },
+                '&:hover .bubble-dismiss, &:focus-within .bubble-dismiss': { opacity: 1, transform: 'scale(1)' },
+            }}
         >
-            <Tooltip title={bubbleName} placement="left">
+            <Tooltip title={card} placement="left" arrow>
                 <Box
                     data-testid={`floating-chat-bubble-${bubbleId}`}
                     role="button"
                     tabIndex={0}
                     aria-label={`Chat with ${bubbleName}`}
+                    aria-describedby={descriptionId}
                     onClick={() => handleOpen?.(bubbleId)}
                     onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
@@ -45,6 +71,9 @@ export default function FloatingChatBubble({
                         cursor: 'pointer',
                         borderRadius: '50%',
                         outline: 'none',
+                        transition: 'transform 0.15s ease',
+                        '&:hover': { transform: 'translateY(-2px)' },
+                        '&:active': { transform: 'scale(0.95)' },
                         '&:focus-visible': {
                             outline: '2px solid',
                             outlineColor: 'primary.main',
@@ -52,6 +81,9 @@ export default function FloatingChatBubble({
                         }
                     }}
                 >
+                    <Box component="span" id={descriptionId} sx={visuallyHidden}>
+                        {shownPreview ? `${bubbleName}: ${shownPreview}` : bubbleName}
+                    </Box>
                     <Badge
                         badgeContent={unreadCount}
                         max={9}
@@ -72,20 +104,18 @@ export default function FloatingChatBubble({
                             invisible={!isOnline}
                             overlap="circular"
                             anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                            sx={{ '& .MuiBadge-dot': { width: 12, height: 12, borderRadius: '50%', border: '2px solid', borderColor: 'background.paper' } }}
                         >
                             <Avatar
                                 src={avatarUrl}
-                                alt={bubbleName}
+                                alt=""
                                 sx={{
-                                    width: 48,
-                                    height: 48,
+                                    width: 56,
+                                    height: 56,
                                     bgcolor: 'primary.main',
                                     color: 'primary.contrastText',
                                     fontWeight: 700,
-                                    border: '2px solid',
-                                    borderColor: isOnline ? 'success.main' : 'divider',
-                                    boxShadow: 4,
-                                    transition: 'border-color 0.15s ease'
+                                    boxShadow: 4
                                 }}
                             >
                                 {initial}
@@ -95,40 +125,34 @@ export default function FloatingChatBubble({
                 </Box>
             </Tooltip>
 
-            {/* Dismiss 'x' button */}
-            <Tooltip title="Dismiss">
-                <IconButton
-                    data-testid={`dismiss-chat-bubble-${bubbleId}`}
-                    aria-label={`Dismiss chat head with ${bubbleName}`}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onDismiss?.(bubbleId);
-                    }}
-                    size="small"
-                    sx={{
-                        position: 'absolute',
-                        top: -4,
-                        left: -4,
-                        width: 20,
-                        height: 20,
-                        bgcolor: 'background.paper',
-                        color: 'text.secondary',
-                        border: '1px solid',
-                        borderColor: 'divider',
-                        boxShadow: 2,
-                        opacity: isHovered ? 1 : 0.85,
-                        transition: 'opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease',
-                        zIndex: 2,
-                        '&:hover': {
-                            bgcolor: 'error.main',
-                            color: 'error.contrastText',
-                            borderColor: 'error.main'
-                        }
-                    }}
-                >
-                    <CloseIcon sx={{ fontSize: 12 }} />
-                </IconButton>
-            </Tooltip>
+            <IconButton
+                className="bubble-dismiss"
+                data-testid={`dismiss-chat-bubble-${bubbleId}`}
+                aria-label={`Remove chat with ${bubbleName}`}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    onDismiss?.(bubbleId);
+                }}
+                size="small"
+                sx={{
+                    position: 'absolute',
+                    top: -6,
+                    right: -6,
+                    width: 24,
+                    height: 24,
+                    bgcolor: 'background.paper',
+                    color: 'text.secondary',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    boxShadow: 2,
+                    transition: 'opacity 0.15s ease, transform 0.15s ease, background-color 0.15s ease',
+                    zIndex: 2,
+                    '&:hover': { bgcolor: 'action.hover', color: 'text.primary' },
+                    '&:active': { transform: 'scale(0.9)' }
+                }}
+            >
+                <CloseIcon sx={{ fontSize: 14 }} />
+            </IconButton>
         </Box>
     );
 }
@@ -141,8 +165,10 @@ FloatingChatBubble.propTypes = {
         username: PropTypes.string,
         avatarUrl: PropTypes.string,
         profilePic: PropTypes.string,
-        unreadCount: PropTypes.number
+        unreadCount: PropTypes.number,
+        preview: PropTypes.string
     }).isRequired,
+    preview: PropTypes.string,
     isOnline: PropTypes.bool,
     onClick: PropTypes.func,
     onOpen: PropTypes.func,

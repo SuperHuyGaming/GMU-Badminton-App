@@ -14,7 +14,6 @@ import {
 import ChatBubbleOutlinedIcon from '@mui/icons-material/ChatBubbleOutlined';
 import SportsScoreIcon from '@mui/icons-material/SportsScore';
 import LocationOnIcon from '@mui/icons-material/LocationOn';
-import WhatshotIcon from '@mui/icons-material/Whatshot';
 import apiFetch from '../utils/api';
 import FriendActionButton from './FriendActionButton';
 
@@ -191,8 +190,6 @@ export default function MemberHoverCard({
   const displayName = userData?.name || 'Club Member';
   const roleLabel = userData?.role === 'admin' ? 'Club Exec' : (userData?.role || 'Member');
   const skillLabel = userData?.skillLevel || 'Intermediate';
-  const singlesElo = userData?.singlesElo || 1200;
-  const doublesElo = userData?.doublesElo || 1200;
   const bio = getDisplayBio(userData?.bio);
   const courtCheckIn = isActiveCheckIn(userData?.currentCourtCheckIn)
     ? userData.currentCourtCheckIn
@@ -342,44 +339,6 @@ export default function MemberHoverCard({
               </Box>
             )}
 
-            {/* Quick Stats: Elo & Win Streak */}
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: 1,
-                p: 1.5,
-                borderRadius: 1,
-                bgcolor: 'action.hover',
-                mb: 2,
-              }}
-            >
-              <Box>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                  Singles Elo
-                </Typography>
-                <Typography variant="subtitle2" sx={{ color: 'text.primary' }}>
-                  {singlesElo}
-                </Typography>
-              </Box>
-              <Box>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                  Doubles Elo
-                </Typography>
-                <Typography variant="subtitle2" sx={{ color: 'text.primary' }}>
-                  {doublesElo}
-                </Typography>
-              </Box>
-              {userData?.stats?.winStreak !== undefined && userData.stats.winStreak > 0 && (
-                <Box sx={{ gridColumn: 'span 2', display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
-                  <WhatshotIcon sx={{ fontSize: 16, color: 'error.main' }} />
-                  <Typography variant="caption" sx={{ fontWeight: 600, color: 'error.main' }}>
-                    {userData.stats.winStreak} Match Win Streak!
-                  </Typography>
-                </Box>
-              )}
-            </Box>
-
             <Divider sx={{ mb: 1.5 }} />
 
             {/* Actions: FriendActionButton + Message + Challenge */}
@@ -439,17 +398,10 @@ MemberHoverCard.propTypes = {
     bio: PropTypes.string,
     isOnline: PropTypes.bool,
     online: PropTypes.bool,
-    singlesElo: PropTypes.number,
-    doublesElo: PropTypes.number,
     friendshipStatus: PropTypes.string,
     currentCourtCheckIn: PropTypes.shape({
       courtNumber: PropTypes.number,
       expiresAt: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
-    }),
-    stats: PropTypes.shape({
-      winStreak: PropTypes.number,
-      winRate: PropTypes.number,
-      totalMatches: PropTypes.number,
     }),
   }),
   children: PropTypes.node.isRequired,

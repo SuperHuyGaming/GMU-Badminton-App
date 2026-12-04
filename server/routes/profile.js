@@ -91,12 +91,14 @@ router.get("/:id", authMiddleware, async (req, res) => {
 			const hasSentRequest = containsViewer(safeUser.friendRequests);
 			const hasReceivedRequest = containsViewer(safeUser.sentFriendRequests);
 
+			// Received wins over sent: with crossed requests (both sent at the same instant) the viewer
+			// gets an Accept button instead of a "Request Sent" that neither side could get past.
 			safeUser.friendshipStatus = isFriend
 				? "friends"
-				: hasSentRequest
-					? "request_sent"
-					: hasReceivedRequest
-						? "request_received"
+				: hasReceivedRequest
+					? "request_received"
+					: hasSentRequest
+						? "request_sent"
 						: "none";
 
 			delete safeUser.friendRequests;
@@ -145,6 +147,7 @@ router.put("/", authMiddleware, profileLimiter, async (req, res) => {
 			homeUniversity,
 			searchRadius,
 			hideFromSearch,
+			onboardingComplete,
 		} = req.body;
 
 		if (firstName !== undefined && (typeof firstName !== "string" || firstName.trim() === "")) {
@@ -220,6 +223,8 @@ router.put("/", authMiddleware, profileLimiter, async (req, res) => {
 				homeUniversity: cleanHomeUniversity,
 				searchRadius,
 				hideFromSearch,
+				// Finishing the wizard marks the account done; it can never be switched back on from here.
+				onboardingComplete: onboardingComplete === true ? true : undefined,
 			},
 			{ new: true, runValidators: true },
 		).select("-password -pushSubscriptions");

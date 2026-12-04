@@ -22,6 +22,9 @@ const { parseDateRange } = require("../utils/dateRange");
 const feedCache = require("../utils/feedCache");
 const { computePostScore, computeFeedItemScore } = require("../utils/postScore");
 const { scrapeLinkPreview, sanitizeHttpUrl } = require("../utils/linkPreviewScraper");
+// Where share links send people when FRONTEND_URL is not set (the production site).
+const PRODUCTION_SITE_URL = "https://gmubadmintonschedule.bentruong.dev";
+
 const router = express.Router();
 
 // ==========================================
@@ -356,20 +359,20 @@ const hydrateWithPictures = async (data, options = {}) => {
 				post.originalPostUnavailable = true;
 			}
 		}
-		const hydrateReactionList = (list) =>
-			Array.isArray(list)
-				? list.map((r) => {
-						if (!r) return r;
-						const uid = r.userId ? r.userId.toString() : "";
-						const info = uid ? userMap[uid] : null;
-						return {
-							...r,
-							userName: info?.name || r.userName || "Player",
-							profilePic: info?.profilePic || r.profilePic || "",
-						};
-					})
-				: list;
-
+		const hydrateReactionList = (list) =>
+			Array.isArray(list)
+				? list.map((r) => {
+						if (!r) return r;
+						const uid = r.userId ? r.userId.toString() : "";
+						const info = uid ? userMap[uid] : null;
+						return {
+							...r,
+							userName: info?.name || r.userName || "Player",
+							profilePic: info?.profilePic || r.profilePic || "",
+						};
+					})
+				: list;
+
 		post.likedByDetails = Array.isArray(post.likedBy)
 			? post.likedBy.map((id) => ({
 					id,
@@ -596,10 +599,10 @@ router.get("/share/:postId", async (req, res) => {
             return res.status(404).send("Post not found");
         }
         
-        const frontendUrl = (process.env.FRONTEND_URL || "https://gmu-badminton-app.onrender.com")
+        const frontendUrl = (process.env.FRONTEND_URL || PRODUCTION_SITE_URL)
             .split(",")
             .map((s) => s.trim().replace(/\/+$/, ""))
-            .filter(Boolean)[0] || "https://gmu-badminton-app.onrender.com";
+            .filter(Boolean)[0] || PRODUCTION_SITE_URL;
         const rawTitle = post.authorName ? `${post.authorName} on GMU Badminton` : "GMU Badminton Post";
         let rawDescription = post.content || "Check out this discussion on GMU Badminton!";
         if (rawDescription.length > 150) rawDescription = rawDescription.substring(0, 150) + "...";

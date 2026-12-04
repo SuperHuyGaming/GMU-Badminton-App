@@ -24,6 +24,7 @@ import { ColorModeContext } from '../App';
 import LanguageSwitcher from './LanguageSwitcher';
 import apiFetch from '../utils/api';
 import { useFeedback } from '../context/FeedbackContext';
+import ChatsDropdown from './chat/ChatsDropdown';
 
 const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
     const inputRef = useRef(null);
@@ -44,7 +45,7 @@ const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
     useEffect(() => {
         if (onCloseMobile) return;
         const handleGlobalSlashShortcut = (e) => {
-            if (location.pathname === '/matchmaking' || document.querySelector('[data-page-search="true"]') || ['/search', '/leaderboard'].includes(location.pathname)) return;
+            if (location.pathname === '/matchmaking' || document.querySelector('[data-page-search="true"]') || location.pathname === '/search') return;
             const isSlash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
             const isK = (e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K');
             if (isSlash || isK) {
@@ -319,6 +320,8 @@ export default function Navbar({ onBadgesChange } = {}) {
     const open = Boolean(anchorEl);
     const [notifAnchorEl, setNotifAnchorEl] = useState(null);
     const notifOpen = Boolean(notifAnchorEl);
+    const [chatsAnchorEl, setChatsAnchorEl] = useState(null);
+    const chatsOpen = Boolean(chatsAnchorEl);
     const [notifFilter, setNotifFilter] = useState("all");
     const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -338,6 +341,8 @@ export default function Navbar({ onBadgesChange } = {}) {
     };
     
     const handleNotifClose = () => setNotifAnchorEl(null);
+    const handleChatsClick = (event) => setChatsAnchorEl((prev) => (prev ? null : event.currentTarget));
+    const handleChatsClose = () => setChatsAnchorEl(null);
 
     const handleNotifItemClick = (notif) => {
         handleNotifClose();
@@ -427,12 +432,36 @@ export default function Navbar({ onBadgesChange } = {}) {
 						{user ? (
 							<>
 								<Tooltip title="Messages">
-									<IconButton component={RouterLink} to="/messages" aria-label="View messages" sx={{ ...iconButtonSx, display: { xs: "none", md: "inline-flex" } }}>
+									<IconButton
+										onClick={handleChatsClick}
+										aria-label="View messages"
+										aria-haspopup="true"
+										aria-expanded={chatsOpen}
+										aria-controls={chatsOpen ? "chats-popover" : undefined}
+										sx={{
+											...iconButtonSx,
+											display: { xs: "none", md: "inline-flex" },
+											width: 44,
+											height: 44,
+											transition: "background-color 0.15s ease, transform 0.15s ease",
+											"&:hover": { color: "text.primary", bgcolor: "action.hover", transform: "translateY(-2px)" },
+											"&:active": { transform: "scale(0.95)" },
+											"&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
+										}}
+									>
 										<Badge badgeContent={unreadMessages} color="error">
 											<ChatBubbleOutlineIcon />
 										</Badge>
 									</IconButton>
 								</Tooltip>
+
+								<ChatsDropdown
+									id="chats-popover"
+									anchorEl={chatsAnchorEl}
+									open={chatsOpen}
+									onClose={handleChatsClose}
+									currentUserId={user?._id || user?.id}
+								/>
 
 								<Tooltip title="Notifications">
 									<IconButton
@@ -608,7 +637,7 @@ export default function Navbar({ onBadgesChange } = {}) {
 										minWidth: 0,
 										px: { xs: 1, sm: 2 },
 										py: { xs: 0.5, sm: undefined },
-										minHeight: { xs: 32, sm: 38 },
+										minHeight: { xs: 44, sm: 38 }, // 44px: comfortable thumb target on phones
 										fontSize: { xs: "0.8125rem", sm: "0.875rem" },
 									}}
 								>
@@ -623,7 +652,7 @@ export default function Navbar({ onBadgesChange } = {}) {
 										minWidth: 0,
 										px: { xs: 1, sm: 2 },
 										py: { xs: 0.5, sm: undefined },
-										minHeight: { xs: 32, sm: 38 },
+										minHeight: { xs: 44, sm: 38 }, // 44px: comfortable thumb target on phones
 										fontSize: { xs: "0.8125rem", sm: "0.875rem" },
 									}}
 								>

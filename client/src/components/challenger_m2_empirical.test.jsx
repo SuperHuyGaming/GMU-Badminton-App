@@ -25,11 +25,8 @@ describe('Challenger 1 Empirical Stress Suite: MemberHoverCard Debounce & DOM In
     role: 'Member',
     skillLevel: 'Advanced',
     bio: 'Varsity singles player',
-    singlesElo: 1520,
-    doublesElo: 1480,
     isOnline: true,
     friendshipStatus: 'none',
-    stats: { winStreak: 5, winRate: 82 },
     currentCourtCheckIn: { courtNumber: 4 },
     ...overrides,
   });
@@ -345,13 +342,10 @@ describe('Challenger 1 Empirical Stress Suite: MemberHoverCard Debounce & DOM In
       window.removeEventListener('challengeUser', challengeSpy);
     });
 
-    it('renders RAC court check-in chip and win streak statistics accurately', async () => {
+    it('renders RAC court check-in chip without Elo or win streak statistics', async () => {
       vi.useRealTimers();
       const user = makeUser('user_stats_chip_3', 'Stats Chip User', {
         currentCourtCheckIn: { courtNumber: 5 },
-        stats: { winStreak: 7, winRate: 90 },
-        singlesElo: 1610,
-        doublesElo: 1590,
       });
 
       render(
@@ -367,9 +361,9 @@ describe('Challenger 1 Empirical Stress Suite: MemberHoverCard Debounce & DOM In
       }, { timeout: 1000 });
 
       expect(screen.getByText(/Checked in at RAC Court 5/i)).toBeInTheDocument();
-      expect(screen.getByText(/7 Match Win Streak!/i)).toBeInTheDocument();
-      expect(screen.getByText('1610')).toBeInTheDocument();
-      expect(screen.getByText('1590')).toBeInTheDocument();
+      expect(screen.queryByText(/Singles Elo/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Doubles Elo/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Match Win Streak/i)).not.toBeInTheDocument();
     });
   });
 });

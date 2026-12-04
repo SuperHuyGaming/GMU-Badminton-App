@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://gmu-badminton-openplayschedule.onrender.com"><img src="https://img.shields.io/badge/Production-Live%20(main)-006633?style=for-the-badge&logo=render&logoColor=white" alt="Production Live" /></a>
-  <a href="https://gmu-frontend-staging.onrender.com"><img src="https://img.shields.io/badge/Staging-Live%20(develop)-FFCC33?style=for-the-badge&logo=render&logoColor=black" alt="Staging Live" /></a>
+  <a href="https://gmubadmintonschedule.bentruong.dev"><img src="https://img.shields.io/badge/Production-Live%20(main)-006633?style=for-the-badge&logo=render&logoColor=white" alt="Production Live" /></a>
+  <a href="https://staging.gmubadmintonschedule.bentruong.dev"><img src="https://img.shields.io/badge/Staging-Live%20(develop)-FFCC33?style=for-the-badge&logo=render&logoColor=black" alt="Staging Live" /></a>
   <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="MIT License" />
   <img src="https://img.shields.io/badge/WCAG-2.1%20AA%20Compliant-success?style=for-the-badge" alt="WCAG AA" />
 </p>
@@ -24,8 +24,8 @@ Explore the application across our staging and production deployment tiers:
 
 | Environment | Branch | Live URL | Description & Purpose |
 | :--- | :--- | :--- | :--- |
-| **Production** | [`main`](https://github.com/SuperHuyGaming/GMU-Badminton-App/tree/main) | [**OpenPlaySchedule Production**](https://gmu-badminton-openplayschedule.onrender.com)<br>*(Alternate: [gmu-badminton.onrender.com](https://gmu-badminton.onrender.com))* | **Stable Production Release Branch:** Houses audited, battle-tested releases. Backed by verified database migrations, frozen dependencies, and strict CI/CD gate passes for collegiate club operations. |
-| **Staging** | [`develop`](https://github.com/SuperHuyGaming/GMU-Badminton-App/tree/develop) | [**Frontend Staging Preview**](https://gmu-frontend-staging.onrender.com) | **Active Development & Integration Branch:** Bleeding-edge feature branch where all pull requests and Project Titan milestones are integrated, tested with synthetic user bot harnesses, and previewed before production promotion. |
+| **Production** | [`main`](https://github.com/SuperHuyGaming/GMU-Badminton-App/tree/main) | [**gmubadmintonschedule.bentruong.dev**](https://gmubadmintonschedule.bentruong.dev)<br>*(Alternate: [gmu-badminton.onrender.com](https://gmu-badminton.onrender.com))* | **Stable Production Release Branch:** Houses audited, battle-tested releases. Backed by verified database migrations, frozen dependencies, and strict CI/CD gate passes for collegiate club operations. |
+| **Staging** | [`develop`](https://github.com/SuperHuyGaming/GMU-Badminton-App/tree/develop) | [**staging.gmubadmintonschedule.bentruong.dev**](https://staging.gmubadmintonschedule.bentruong.dev) | **Active Development & Integration Branch:** Bleeding-edge feature branch where all pull requests and Project Titan milestones are integrated, tested with synthetic user bot harnesses, and previewed before production promotion. |
 
 ---
 
@@ -34,13 +34,13 @@ Explore the application across our staging and production deployment tiers:
 ### 🚀 `main` Branch (Production)
 - **Role:** The official production release branch.
 - **Stability:** High / Production-grade. Every commit is tagged and vetted against end-to-end regression suites.
-- **Deployment:** Automatically deployed to Render at [https://gmu-badminton-openplayschedule.onrender.com](https://gmu-badminton-openplayschedule.onrender.com).
+- **Deployment:** Automatically deployed to Render at [https://gmubadmintonschedule.bentruong.dev](https://gmubadmintonschedule.bentruong.dev).
 - **Merge Policy:** Fast-forward or squash merge only from `develop` following comprehensive milestone sign-offs.
 
 ### 🧪 `develop` Branch (Staging & Integration)
 - **Role:** Default branch for day-to-day active engineering and integration of feature branches.
 - **Stability:** Pre-release / Staging. Incorporates the latest sprint features (e.g., Project Titan Milestones 1–4, autonomous scraping algorithms, Glicko-2 rating engine).
-- **Deployment:** Automatically deployed to Render Staging at [https://gmu-frontend-staging.onrender.com](https://gmu-frontend-staging.onrender.com).
+- **Deployment:** Automatically deployed to Render Staging at [https://staging.gmubadmintonschedule.bentruong.dev](https://staging.gmubadmintonschedule.bentruong.dev).
 - **Merge Policy:** Accepts PRs from feature branches (`feature/*`, `fix/*`, `chore/*`) with passing CI test suites.
 
 ---

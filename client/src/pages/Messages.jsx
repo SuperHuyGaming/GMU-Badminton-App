@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 // eslint-disable-next-line no-unused-vars
-import React, { useState, useEffect, useRef, Fragment, useMemo } from "react";
+import React, { useState, useEffect, useRef, Fragment, useMemo, useDeferredValue, memo } from "react";
 import {
 	Box, Typography, Paper, List, ListItemButton,
 	ListItemAvatar, ListItemText, Avatar, TextField, OutlinedInput,
@@ -23,6 +23,7 @@ import apiFetch from "../utils/api";
 import socket from "../utils/socket";
 import { getOptimizedAvatar } from "../utils/image";
 import { idOf, mergeMessage, markChatVisible, notifyChatRead } from "../utils/chatState";
+import { previewText } from "../components/chat/chatFormat";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import PageHeader from "../components/layout/PageHeader";
 import EmptyState from "../components/EmptyState";
@@ -87,6 +88,141 @@ const isImageUrl = (url) => {
 	);
 };
 
+const ConversationRow = memo(function ConversationRow({
+	chat,
+	selfId,
+	isSelected,
+	isOnline,
+	isTyping,
+	onSelect,
+}) {
+	const friend = chat.friend || {};
+	const name = friend.name || "Badminton Player";
+	const hasUnread = (chat.unreadCount || 0) > 0;
+	const lastTimestamp = chat.lastMessage?.timestamp || chat.lastMessage?.createdAt;
+
+	return (
+		<ListItemButton
+			selected={isSelected}
+			onClick={() => onSelect(friend)}
+			aria-label={`Conversation with ${name}`}
+			sx={{
+				mb: 0.5,
+				gap: 1.5,
+				px: 1.5,
+				py: 1,
+				minHeight: 64,
+				borderRadius: 2,
+				transition: "background-color 0.15s ease, transform 0.12s ease",
+				"&.Mui-selected": {
+					bgcolor: "action.selected",
+					"&:hover": { bgcolor: "action.selected" },
+				},
+				"&:hover": { bgcolor: "action.hover", transform: "translateY(-1px)" },
+				"&:active": { transform: "scale(0.99)" },
+				"&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 },
+			}}
+		>
+			<Badge
+				color="success"
+				variant="dot"
+				invisible={!isOnline}
+				overlap="circular"
+				anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+				slotProps={{ badge: { "aria-label": isOnline ? "Online" : undefined, role: isOnline ? "img" : undefined } }}
+				sx={{
+					"& .MuiBadge-dot": {
+						width: 12,
+						height: 12,
+						borderRadius: "50%",
+						border: "2px solid",
+						borderColor: "background.paper",
+					},
+				}}
+			>
+				<Avatar
+					src={getOptimizedAvatar(friend.profilePic || "", 56)}
+					alt=""
+					sx={{
+						width: 48,
+						height: 48,
+						bgcolor: "primary.main",
+						color: "primary.contrastText",
+						fontWeight: 700,
+					}}
+				>
+					{name.charAt(0).toUpperCase()}
+				</Avatar>
+			</Badge>
+
+			<Box sx={{ flex: 1, minWidth: 0 }}>
+				<Typography
+					variant="subtitle2"
+					noWrap
+					sx={{
+						fontWeight: hasUnread ? 700 : 600,
+						color: "text.primary",
+					}}
+				>
+					{name}
+				</Typography>
+				{isTyping ? (
+					<Typography variant="caption" sx={{ color: "primary.main", fontWeight: 600, display: "block" }}>
+						typing...
+					</Typography>
+				) : (
+					<Typography
+						variant="body2"
+						noWrap
+						sx={{
+							color: hasUnread ? "text.primary" : "text.secondary",
+							fontWeight: hasUnread ? 700 : 400,
+						}}
+					>
+						{previewText(chat, selfId)}
+					</Typography>
+				)}
+			</Box>
+
+			<Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-end", justifyContent: "center", gap: 0.5, flexShrink: 0 }}>
+				{lastTimestamp ? (
+					<Typography
+						variant="caption"
+						sx={{
+							color: hasUnread ? "primary.main" : "text.secondary",
+							fontWeight: hasUnread ? 700 : 400,
+							whiteSpace: "nowrap",
+						}}
+					>
+						{formatRelativeTime(lastTimestamp)}
+					</Typography>
+				) : null}
+				{hasUnread ? (
+					<Box
+						aria-label="Unread"
+						sx={{
+							minWidth: 20,
+							height: 20,
+							px: 0.75,
+							borderRadius: 10,
+							bgcolor: "primary.main",
+							color: "primary.contrastText",
+							fontSize: "0.7rem",
+							fontWeight: 700,
+							display: "flex",
+							alignItems: "center",
+							justifyContent: "center",
+							lineHeight: 1,
+						}}
+					>
+						{chat.unreadCount > 99 ? "99+" : chat.unreadCount}
+					</Box>
+				) : null}
+			</Box>
+		</ListItemButton>
+	);
+});
+
 const Messages = () => {
 	const { user } = useAuth();
 	const location = useLocation();
@@ -110,6 +246,7 @@ const Messages = () => {
 	const [friends, setFriends] = useState([]);
 	const [onlineUsers, setOnlineUsers] = useState([]);
 	const [searchQuery, setSearchQuery] = useState("");
+	const deferredSearchQuery = useDeferredValue(searchQuery);
 	const [searchResults, setSearchResults] = useState([]);
 	const [isLoadingChat, setIsLoadingChat] = useState(false);
 	const [typingUserIds, setTypingUserIds] = useState(new Set());
@@ -133,15 +270,38 @@ const Messages = () => {
 	const messagesEndRef = useRef(null);
 	const activeChatRef = useRef(null);
 
+	const selfId = String(user?.id || user?._id || "");
+
+	const onlineUserSet = useMemo(() => {
+		if (!Array.isArray(onlineUsers)) return new Set();
+		return new Set(onlineUsers.map((u) => String(typeof u === "string" ? u : idOf(u))));
+	}, [onlineUsers]);
+
+	const recentChatIdSet = useMemo(() => {
+		const set = new Set();
+		(recentChats || []).forEach((c) => {
+			const fid = idOf(c?.friend);
+			if (fid) set.add(String(fid));
+		});
+		return set;
+	}, [recentChats]);
+
+	const friendIdSet = useMemo(() => {
+		const set = new Set();
+		(friends || []).forEach((f) => {
+			const fid = idOf(f);
+			if (fid) set.add(String(fid));
+		});
+		return set;
+	}, [friends]);
+
 	const onlineFriends = useMemo(() => {
-		if (!onlineUsers || !Array.isArray(onlineUsers) || onlineUsers.length === 0) return [];
-		const onlineSet = new Set(onlineUsers.map(String));
-		const myId = String(user?.id || user?._id || "");
+		if (onlineUserSet.size === 0) return [];
 		const map = new Map();
 
 		(friends || []).forEach((f) => {
 			const fid = idOf(f);
-			if (fid && fid !== myId && onlineSet.has(fid)) {
+			if (fid && fid !== selfId && onlineUserSet.has(fid)) {
 				map.set(fid, f);
 			}
 		});
@@ -149,27 +309,39 @@ const Messages = () => {
 		(recentChats || []).forEach((c) => {
 			if (c?.friend) {
 				const fid = idOf(c.friend);
-				if (fid && fid !== myId && onlineSet.has(fid) && !map.has(fid)) {
+				if (fid && fid !== selfId && onlineUserSet.has(fid) && !map.has(fid)) {
 					map.set(fid, c.friend);
 				}
 			}
 		});
 
 		return Array.from(map.values());
-	}, [friends, recentChats, onlineUsers, user]);
+	}, [friends, recentChats, onlineUserSet, selfId]);
 
 	const unreadChatsCount = useMemo(() => {
 		return (recentChats || []).filter((c) => (c.unreadCount || 0) > 0).length;
 	}, [recentChats]);
 
 	const displayedRecentChats = useMemo(() => {
+		const q = deferredSearchQuery.trim().toLowerCase();
+		if (q) {
+			return (recentChats || []).filter((c) =>
+				(c.friend?.name || "").toLowerCase().includes(q)
+			);
+		}
 		if (inboxFilter === "unread") {
 			return (recentChats || []).filter(
 				(c) => (c.unreadCount || 0) > 0 || (activeChat && idOf(c.friend) === idOf(activeChat))
 			);
 		}
 		return recentChats || [];
-	}, [recentChats, inboxFilter, activeChat]);
+	}, [recentChats, inboxFilter, activeChat, deferredSearchQuery]);
+
+	const extraSearchResults = useMemo(() => {
+		if (!deferredSearchQuery.trim()) return [];
+		const matchedRecentIds = new Set(displayedRecentChats.map((c) => String(idOf(c.friend))));
+		return (searchResults || []).filter((u) => !matchedRecentIds.has(String(idOf(u))));
+	}, [searchResults, displayedRecentChats, deferredSearchQuery]);
 
 	const handleSelectConversation = (partner) => {
 		setActiveChat(partner);
@@ -600,7 +772,7 @@ const Messages = () => {
 		try {
 			const res = await apiFetch(`/api/friends/search/${query}`);
 			const data = await res.json();
-			setSearchResults((data || []).filter(u => idOf(u) !== user.id));
+			setSearchResults((Array.isArray(data) ? data : []).filter(u => idOf(u) !== user.id));
 		} catch (error) {
 			console.error(error);
 		}
@@ -800,12 +972,28 @@ const Messages = () => {
 				"&::-webkit-scrollbar-track": { bgcolor: "transparent" },
 				"&::-webkit-scrollbar-thumb": { bgcolor: "divider", borderRadius: 3 },
 			}}>
-				{searchQuery && (
+				{searchQuery ? (
 					<>
+						{displayedRecentChats.length > 0 ? (
+							displayedRecentChats.map((chat) => {
+								const partnerId = idOf(chat.friend);
+								return (
+									<ConversationRow
+										key={partnerId}
+										chat={chat}
+										selfId={selfId}
+										isSelected={Boolean(activeChat && idOf(activeChat) === partnerId)}
+										isOnline={onlineUserSet.has(String(partnerId))}
+										isTyping={typingUserIds.has(partnerId)}
+										onSelect={handleSelectConversation}
+									/>
+								);
+							})
+						) : null}
 						<Box sx={{ px: 1.5, pt: 1, pb: 0.5 }}>
 							<Typography variant="overline" color="text.secondary">Search results</Typography>
 						</Box>
-						{searchResults.length === 0 ? (
+						{displayedRecentChats.length === 0 && extraSearchResults.length === 0 ? (
 							<EmptyState
 								type="no-results"
 								title="No users found"
@@ -814,7 +1002,7 @@ const Messages = () => {
 								bordered={false}
 							/>
 						) : (
-							searchResults.map(resultUser => (
+							extraSearchResults.map(resultUser => (
 								<ListItemButton
 									key={resultUser._id}
 									onClick={() => handleSelectConversation(resultUser)}
@@ -823,15 +1011,20 @@ const Messages = () => {
 										mb: 0.5,
 										px: 1.5,
 										py: 1,
-										"&:hover": { bgcolor: "action.hover" }
+										minHeight: 64,
+										borderRadius: 2,
+										"&:hover": { bgcolor: "action.hover" },
+										"&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 },
 									}}
 								>
-									<ListItemAvatar sx={{ minWidth: 52 }}>
+									<ListItemAvatar sx={{ minWidth: 56 }}>
 										<Avatar
-											src={getOptimizedAvatar(resultUser.profilePic || "", 50)}
-											alt={resultUser.name || "User Avatar"}
-											sx={{ width: 40, height: 40 }}
-										/>
+											src={getOptimizedAvatar(resultUser.profilePic || "", 56)}
+											alt=""
+											sx={{ width: 48, height: 48, bgcolor: "primary.main", color: "primary.contrastText", fontWeight: 700 }}
+										>
+											{(resultUser.name || "P").charAt(0).toUpperCase()}
+										</Avatar>
 									</ListItemAvatar>
 									<ListItemText
 										primary={resultUser.name}
@@ -846,9 +1039,9 @@ const Messages = () => {
 						)}
 						<Divider sx={{ my: 1 }} />
 					</>
-				)}
+				) : null}
 
-				{!searchQuery && recentChats.length === 0 && (
+				{!searchQuery && recentChats.length === 0 ? (
 					<EmptyState
 						type="no-messages"
 						title="No recent chats"
@@ -856,9 +1049,9 @@ const Messages = () => {
 						compact
 						bordered={false}
 					/>
-				)}
+				) : null}
 
-				{!searchQuery && recentChats.length > 0 && inboxFilter === "unread" && displayedRecentChats.length === 0 && (
+				{!searchQuery && recentChats.length > 0 && inboxFilter === "unread" && displayedRecentChats.length === 0 ? (
 					<EmptyState
 						type="no-messages"
 						title="No unread messages."
@@ -866,122 +1059,31 @@ const Messages = () => {
 						compact
 						bordered={false}
 					/>
-				)}
+				) : null}
 
-				{!searchQuery && displayedRecentChats.map((chat) => {
+				{!searchQuery ? displayedRecentChats.map((chat) => {
 					const partnerId = idOf(chat.friend);
-					const isSelected = Boolean(activeChat && idOf(activeChat) === partnerId);
-					const isOnline = onlineUsers.map(String).includes(String(partnerId));
-					const hasUnread = (chat.unreadCount || 0) > 0;
-
 					return (
-						<ListItemButton
+						<ConversationRow
 							key={partnerId}
-							selected={isSelected}
-							onClick={() => handleSelectConversation(chat.friend)}
-							aria-label={`Conversation with ${chat.friend.name}`}
-							sx={{
-								mb: 0.5,
-								px: 1.5,
-								py: 1,
-								"&.Mui-selected": {
-									bgcolor: "action.selected",
-									"&:hover": { bgcolor: "action.selected" }
-								},
-								"&:hover": { bgcolor: "action.hover" }
-							}}
-						>
-							<ListItemAvatar sx={{ minWidth: 52 }}>
-								<Badge
-									color="success"
-									variant="dot"
-									invisible={!isOnline}
-									overlap="circular"
-									anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-								>
-									<Avatar
-										src={getOptimizedAvatar(chat.friend.profilePic || "", 50)}
-										alt={chat.friend.name || "User Avatar"}
-										sx={{ width: 40, height: 40 }}
-									/>
-								</Badge>
-							</ListItemAvatar>
-
-							<Box sx={{ flex: 1, minWidth: 0, mr: 1 }}>
-								<Typography
-									variant="subtitle2"
-									noWrap
-									sx={{
-										fontWeight: hasUnread ? 700 : 600,
-										color: "text.primary",
-									}}
-								>
-									{chat.friend.name}
-								</Typography>
-								{typingUserIds.has(partnerId) ? (
-									<Typography variant="caption" sx={{ color: "primary.main", fontWeight: 600, display: "block" }}>
-										typing...
-									</Typography>
-								) : (
-									<Typography
-										variant="body2"
-										noWrap
-										sx={{
-											color: hasUnread ? "text.primary" : "text.secondary",
-											fontWeight: hasUnread ? 600 : 400,
-										}}
-									>
-										{chat.lastMessage?.content || "No messages yet"}
-									</Typography>
-								)}
-							</Box>
-
-							<Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-end", justifyContent: "center", gap: 0.5, flexShrink: 0 }}>
-								{chat.lastMessage?.timestamp && (
-									<Typography
-										variant="caption"
-										sx={{
-											color: hasUnread ? "primary.main" : "text.secondary",
-											fontWeight: hasUnread ? 600 : 400,
-											whiteSpace: "nowrap"
-										}}
-									>
-										{formatRelativeTime(chat.lastMessage.timestamp)}
-									</Typography>
-								)}
-								{hasUnread && (
-									<Box
-										sx={{
-											minWidth: 20,
-											height: 20,
-											px: 0.75,
-											borderRadius: 10,
-											bgcolor: "primary.main",
-											color: "primary.contrastText",
-											fontSize: "0.7rem",
-											fontWeight: 700,
-											display: "flex",
-											alignItems: "center",
-											justifyContent: "center",
-											lineHeight: 1
-										}}
-									>
-										{chat.unreadCount > 99 ? "99+" : chat.unreadCount}
-									</Box>
-								)}
-							</Box>
-						</ListItemButton>
+							chat={chat}
+							selfId={selfId}
+							isSelected={Boolean(activeChat && idOf(activeChat) === partnerId)}
+							isOnline={onlineUserSet.has(String(partnerId))}
+							isTyping={typingUserIds.has(partnerId)}
+							onSelect={handleSelectConversation}
+						/>
 					);
-				})}
+				}) : null}
 
-				{!searchQuery && inboxFilter === "all" && (
+				{!searchQuery && inboxFilter === "all" ? (
 					<>
 						<Divider sx={{ my: 1 }} />
 						<Box sx={{ px: 1.5, py: 1 }}>
 							<Typography variant="overline" color="text.secondary">All friends</Typography>
 						</Box>
 
-						{friends.length === 0 && (
+						{friends.length === 0 ? (
 							<EmptyState
 								type="no-buddies"
 								title="You have no friends yet"
@@ -989,10 +1091,10 @@ const Messages = () => {
 								compact
 								bordered={false}
 							/>
-						)}
-						{friends.filter(f => !recentChats.some(c => idOf(c.friend) === idOf(f))).map(friend => {
+						) : null}
+						{friends.filter(f => !recentChatIdSet.has(String(idOf(f)))).map(friend => {
 							const fid = idOf(friend);
-							const isFriendOnline = onlineUsers.map(String).includes(String(fid));
+							const isFriendOnline = onlineUserSet.has(String(fid));
 							return (
 								<ListItemButton
 									key={fid}
@@ -1002,22 +1104,37 @@ const Messages = () => {
 										mb: 0.5,
 										px: 1.5,
 										py: 1,
-										"&:hover": { bgcolor: "action.hover" }
+										minHeight: 64,
+										borderRadius: 2,
+										"&:hover": { bgcolor: "action.hover" },
+										"&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 },
 									}}
 								>
-									<ListItemAvatar sx={{ minWidth: 52 }}>
+									<ListItemAvatar sx={{ minWidth: 56 }}>
 										<Badge
 											color="success"
 											variant="dot"
 											invisible={!isFriendOnline}
 											overlap="circular"
 											anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+											slotProps={{ badge: { "aria-label": isFriendOnline ? "Online" : undefined, role: isFriendOnline ? "img" : undefined } }}
+											sx={{
+												"& .MuiBadge-dot": {
+													width: 12,
+													height: 12,
+													borderRadius: "50%",
+													border: "2px solid",
+													borderColor: "background.paper",
+												},
+											}}
 										>
 											<Avatar
-												src={getOptimizedAvatar(friend.profilePic || "", 50)}
-												alt={friend.name || "User Avatar"}
-												sx={{ width: 40, height: 40 }}
-											/>
+												src={getOptimizedAvatar(friend.profilePic || "", 56)}
+												alt=""
+												sx={{ width: 48, height: 48, bgcolor: "primary.main", color: "primary.contrastText", fontWeight: 700 }}
+											>
+												{(friend.name || "P").charAt(0).toUpperCase()}
+											</Avatar>
 										</Badge>
 									</ListItemAvatar>
 									<ListItemText
@@ -1028,14 +1145,14 @@ const Messages = () => {
 							);
 						})}
 					</>
-				)}
+				) : null}
 			</List>
 		</Box>
 	);
 
 	const renderConversation = () => {
 		const isActiveOnline = activeChat
-			? onlineUsers.map(String).includes(String(idOf(activeChat)))
+			? onlineUserSet.has(String(idOf(activeChat)))
 			: false;
 
 		return (
@@ -1061,10 +1178,11 @@ const Messages = () => {
 								<IconButton
 									sx={{
 										display: { md: "none" },
-										width: 40,
-										height: 40,
-										minWidth: 40,
+										width: 44,
+										height: 44,
+										minWidth: 44,
 										flexShrink: 0,
+										"&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
 									}}
 									onClick={handleBackToInbox}
 									aria-label="Back to conversations"
@@ -1129,7 +1247,16 @@ const Messages = () => {
 								<IconButton
 									onClick={handleProfileClick}
 									aria-label="Player profile"
-									sx={{ width: 40, height: 40, color: "text.secondary", flexShrink: 0 }}
+									sx={{
+										width: 44,
+										height: 44,
+										color: "text.secondary",
+										flexShrink: 0,
+										transition: "background-color 0.15s ease, transform 0.15s ease",
+										"&:hover": { bgcolor: "action.hover", transform: "translateY(-2px)" },
+										"&:active": { transform: "scale(0.95)" },
+										"&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
+									}}
 								>
 									<InfoOutlinedIcon fontSize="small" />
 								</IconButton>
@@ -1163,7 +1290,7 @@ const Messages = () => {
 									/>
 									<Typography variant="h6" color="text.primary">{activeChat.name}</Typography>
 									<Typography variant="body2" color="text.secondary">
-										{friends.some(f => idOf(f) === idOf(activeChat)) ? "You are friends on GMU Badminton Connect" : "Not friends yet"}
+										{friendIdSet.has(String(idOf(activeChat))) ? "You are friends on GMU Badminton Connect" : "Not friends yet"}
 									</Typography>
 									{activeChat.checkInLocation && (
 										<Typography variant="body2" color="text.secondary">
@@ -1190,7 +1317,7 @@ const Messages = () => {
 											/>
 											<Typography variant="h6" color="text.primary">{activeChat.name}</Typography>
 											<Typography variant="body2" color="text.secondary">
-												{friends.some(f => idOf(f) === idOf(activeChat)) ? "You are friends on GMU Badminton Connect" : "Not friends yet"}
+												{friendIdSet.has(String(idOf(activeChat))) ? "You are friends on GMU Badminton Connect" : "Not friends yet"}
 											</Typography>
 											{activeChat.checkInLocation && (
 												<Typography variant="body2" color="text.secondary">
@@ -1397,11 +1524,14 @@ const Messages = () => {
 										onClick={() => fileInputRef.current?.click()}
 										sx={{
 											color: "primary.main",
-											width: 40,
-											height: 40,
-											minWidth: 40,
+											width: 44,
+											height: 44,
+											minWidth: 44,
 											flexShrink: 0,
-											"&:hover": { bgcolor: "action.hover" }
+											transition: "background-color 0.15s ease, transform 0.15s ease",
+											"&:hover": { bgcolor: "action.hover", transform: "translateY(-2px)" },
+											"&:active": { transform: "scale(0.95)" },
+											"&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
 										}}
 									>
 										{isUploadingImage ? (
@@ -1459,10 +1589,13 @@ const Messages = () => {
 									sx={{
 										bgcolor: "primary.main",
 										color: "primary.contrastText",
-										"&:hover": { bgcolor: "primary.dark" },
-										width: 40,
-										height: 40,
-										minWidth: 40,
+										transition: "background-color 0.15s ease, transform 0.15s ease",
+										"&:hover": { bgcolor: "primary.dark", transform: "translateY(-2px)" },
+										"&:active": { transform: "scale(0.95)" },
+										"&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
+										width: 44,
+										height: 44,
+										minWidth: 44,
 										flexShrink: 0,
 									}}
 								>
@@ -1478,11 +1611,14 @@ const Messages = () => {
 											disabled={!activeChat}
 											sx={{
 												color: "primary.main",
-												width: 40,
-												height: 40,
-												minWidth: 40,
+												width: 44,
+												height: 44,
+												minWidth: 44,
 												flexShrink: 0,
-												"&:hover": { bgcolor: "action.hover" }
+												transition: "background-color 0.15s ease, transform 0.15s ease",
+												"&:hover": { bgcolor: "action.hover", transform: "translateY(-2px)" },
+												"&:active": { transform: "scale(0.95)" },
+												"&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
 											}}
 										>
 											<ThumbUpOutlinedIcon fontSize="small" />
@@ -1755,34 +1891,6 @@ const Messages = () => {
 										fontWeight: 600,
 									}}
 								/>
-							</Box>
-
-							{/* Elo Stats */}
-							<Box sx={{ display: "flex", justifyContent: "space-between", width: "100%", mt: 2.5, gap: 1.5 }}>
-								<Box sx={{
-									flex: 1,
-									textAlign: "center",
-									p: 1.5,
-									bgcolor: "background.default",
-									borderRadius: 1.5,
-									border: "1px solid",
-									borderColor: "divider"
-								}}>
-									<Typography variant="h5" color="primary.main">{profileData.singlesElo || 1200}</Typography>
-									<Typography variant="overline" color="text.secondary">Singles</Typography>
-								</Box>
-								<Box sx={{
-									flex: 1,
-									textAlign: "center",
-									p: 1.5,
-									bgcolor: "background.default",
-									borderRadius: 1.5,
-									border: "1px solid",
-									borderColor: "divider"
-								}}>
-									<Typography variant="h5" color="info.main">{profileData.doublesElo || 1200}</Typography>
-									<Typography variant="overline" color="text.secondary">Doubles</Typography>
-								</Box>
 							</Box>
 
 							{/* Details */}

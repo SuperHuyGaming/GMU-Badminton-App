@@ -19,6 +19,14 @@ const PenIcon = () => (
 	</svg>
 );
 
+const focusRing = {
+	"&:focus-visible": {
+		outline: "2px solid",
+		outlineColor: "primary.main",
+		outlineOffset: 2,
+	},
+};
+
 export default function ProfileIntro({
 	profileData,
 	isOwnProfile,
@@ -31,9 +39,24 @@ export default function ProfileIntro({
 			sx={{ p: 3, borderRadius: 3, position: "sticky", top: 20 }}
 		>
 			<Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, mb: 3 }}>
-				<Box 
+				<Box
+					component="button"
+					type="button"
 					onClick={onFriendsClick}
-					sx={{ p: 1.5, bgcolor: 'action.hover', borderRadius: 1, textAlign: 'center', cursor: 'pointer', '&:hover': { bgcolor: 'action.selected' } }}
+					sx={{
+						p: 1.5,
+						minHeight: 44,
+						bgcolor: 'action.hover',
+						border: 0,
+						borderRadius: 1,
+						textAlign: 'center',
+						cursor: 'pointer',
+						fontFamily: 'inherit',
+						transition: 'background-color 0.2s ease, transform 0.1s ease',
+						'&:hover': { bgcolor: 'action.selected' },
+						'&:active': { transform: 'scale(0.98)' },
+						...focusRing,
+					}}
 				>
 					{(profileData.friends?.length || 0) > 0 ? (
 						<Typography variant="h5" color="text.primary">{profileData.friends.length}</Typography>
@@ -45,22 +68,6 @@ export default function ProfileIntro({
 				<Box sx={{ p: 1.5, bgcolor: 'action.hover', borderRadius: 1, textAlign: 'center' }}>
 					<Typography variant="h5" color="text.primary">{profileData.skillLevel || 'New'}</Typography>
 					<Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', fontWeight: 'bold', display: 'block' }}>Level</Typography>
-				</Box>
-				<Box sx={{ p: 1.5, bgcolor: 'action.hover', borderRadius: 1, textAlign: 'center' }}>
-					{(profileData.stats?.totalMatches || 0) > 0 ? (
-						<Typography variant="h5" color="text.primary">{profileData.stats.totalMatches}</Typography>
-					) : (
-						<Typography variant="body2" color="text.secondary" sx={{ my: 0.5, fontWeight: 500 }}>0 recorded</Typography>
-					)}
-					<Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', fontWeight: 'bold', display: 'block' }}>Matches</Typography>
-				</Box>
-				<Box sx={{ p: 1.5, bgcolor: 'action.hover', borderRadius: 1, textAlign: 'center' }}>
-					{(profileData.stats?.winStreak || 0) > 0 ? (
-						<Typography variant="h5" color="text.primary">{profileData.stats.winStreak}</Typography>
-					) : (
-						<Typography variant="body2" color="text.secondary" sx={{ my: 0.5, fontWeight: 500 }}>None</Typography>
-					)}
-					<Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', fontWeight: 'bold', display: 'block' }}>Win Streak</Typography>
 				</Box>
 			</Box>
 
@@ -98,12 +105,15 @@ export default function ProfileIntro({
 							aria-label="Edit profile info"
 							className="edit-btn"
 							onClick={onEditClick}
-							size="small"
 							sx={{
+								width: 44,
+								height: 44,
 								opacity: { xs: 1, sm: 0 }, // Always visible on mobile, hidden on desktop until hover
 								backgroundColor: "action.hover",
-								transition: "opacity 0.2s",
+								transition: "opacity 0.2s, transform 0.1s ease",
 								"&:hover": { backgroundColor: "action.selected" },
+								"&:active": { transform: "scale(0.94)" },
+								"&:focus-visible": { opacity: 1, ...focusRing["&:focus-visible"] },
 							}}
 						>
 							<PenIcon />
@@ -144,12 +154,15 @@ export default function ProfileIntro({
 							aria-label="Edit weapon info"
 							className="edit-btn"
 							onClick={onEditClick}
-							size="small"
 							sx={{
+								width: 44,
+								height: 44,
 								opacity: { xs: 1, sm: 0 },
 								backgroundColor: "action.hover",
-								transition: "opacity 0.2s",
+								transition: "opacity 0.2s, transform 0.1s ease",
 								"&:hover": { backgroundColor: "action.selected" },
+								"&:active": { transform: "scale(0.94)" },
+								"&:focus-visible": { opacity: 1, ...focusRing["&:focus-visible"] },
 							}}
 						>
 							<PenIcon />

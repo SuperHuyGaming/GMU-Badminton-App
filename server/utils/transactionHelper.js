@@ -20,6 +20,8 @@ function isStandaloneReplicaSetError(err) {
 		msg.includes("replica set member or mongos") ||
 		msg.includes("transaction numbers are only allowed") ||
 		msg.includes("does not support transactions") ||
+		// The driver's own error on a standalone server once a session is in play.
+		msg.includes("does not support retryable writes") ||
 		msg.includes("standalone")
 	);
 }

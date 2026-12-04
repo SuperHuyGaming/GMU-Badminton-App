@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import FloatingChatPopup from './FloatingChatPopup';
 import FloatingChatDock from './FloatingChatDock';
 import FeedbackFAB from './FeedbackFAB';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import FeedbackContext from '../context/FeedbackContext';
 import apiFetch from '../utils/api';
@@ -224,199 +225,73 @@ describe('Milestone 2 Empirical Stress Suite: Mobile Bottom Sheet & Floating Cha
         });
     });
 
-    describe('2. Mobile Dock Launcher & Layout Collision Safety (FloatingChatDock.jsx)', () => {
-        const renderDock = async () => {
+    describe('2. Dock on phones & layout next to the feedback button (FloatingChatDock.jsx)', () => {
+        const LocationProbe = () => {
+            const loc = useLocation();
+            return <div data-testid="location">{`${loc.pathname}${loc.search}`}</div>;
+        };
+
+        const renderDock = async (extra = null) => {
             let res;
             await act(async () => {
                 res = render(
                     <AuthContext.Provider value={{ user: mockUser, token: 'mock-token' }}>
-                        <FloatingChatDock />
+                        <MemoryRouter initialEntries={['/community']}>
+                            <Routes>
+                                <Route path="*" element={<><FloatingChatDock />{extra}<LocationProbe /></>} />
+                            </Routes>
+                        </MemoryRouter>
                     </AuthContext.Provider>
                 );
             });
             return res;
         };
 
-        it('suppresses circular chat heads on mobile viewport (<600px)', async () => {
+        it('on phones opens the full conversation instead of small windows or bubbles', async () => {
             setMobileViewport(true);
             await renderDock();
 
-            // Dispatch 4 chat activations to create multiple conversations
-            await act(async () => {
-                window.dispatchEvent(new CustomEvent('openChatWithUser', {
-                    detail: { _id: 'u1', name: 'Player 1' }
-                }));
-            });
-            await act(async () => {
-                window.dispatchEvent(new CustomEvent('openChatWithUser', {
-                    detail: { _id: 'u2', name: 'Player 2' }
-                }));
-            });
-            await act(async () => {
-                window.dispatchEvent(new CustomEvent('openChatWithUser', {
-                    detail: { _id: 'u3', name: 'Player 3' }
-                }));
-            });
-            await act(async () => {
-                window.dispatchEvent(new CustomEvent('openChatWithUser', {
-                    detail: { _id: 'u4', name: 'Player 4' }
-                }));
-            });
-
-            // On mobile, chat bubbles must NEVER be rendered in the DOM
-            expect(screen.queryAllByTestId(/^floating-chat-bubble-/)).toHaveLength(0);
-        });
-
-        it('empirically calculates cumulative total unread count across multiple conversations and bubbles with deduplication', async () => {
-            setMobileViewport(true);
-
-            // Mock recent conversations with distinct unread counts
-            apiFetch.mockImplementation(async (url) => {
-                if (url.includes('/api/messages/recent/')) {
-                    return {
-                        ok: true,
-                        json: async () => [
-                            { partner: { _id: 'partner-a', name: 'Alice' }, unreadCount: 4 },
-                            { partner: { _id: 'partner-b', name: 'Bob' }, unreadCount: 2 },
-                            { partner: { _id: 'partner-c', name: 'Charlie' }, unreadCount: 0 },
-                            { partner: { _id: 'partner-d', name: 'Diana' }, unreadCount: 7 }
-                        ]
-                    };
-                }
-                return { ok: true, json: async () => ({}) };
-            });
-
-            await renderDock();
-
-            const badge = () => screen.getByTestId('floating-chat-unread-badge').querySelector(':scope > .MuiBadge-badge');
-
-            // Cumulative sum = 4 + 2 + 0 + 7 = 13 unread messages
-            await waitFor(() => {
-                expect(badge()).toHaveTextContent('13');
-            });
-
-            // Now simulate live incoming message from partner-a (who already has unread messages)
-            await act(async () => {
-                mockSocketListeners.privateMessage({
-                    _id: 'live-msg-dedup-1',
-                    sender: { _id: 'partner-a', name: 'Alice' },
-                    receiver: { _id: 'user-emp-self-1', name: 'Tournament Challenger' },
-                    content: 'Another unread point!'
+            for (const n of [1, 2, 3, 4]) {
+                await act(async () => {
+                    window.dispatchEvent(new CustomEvent('openChatWithUser', {
+                        detail: { _id: `u${n}`, name: `Player ${n}` }
+                    }));
                 });
-            });
+            }
 
-            // Should update cleanly without duplicating partner-a
-            await waitFor(() => {
-                const count = parseInt(badge().textContent, 10);
-                expect(count).toBeGreaterThanOrEqual(13);
-            });
+            expect(screen.queryAllByTestId(/^floating-chat-bubble-/)).toHaveLength(0);
+            expect(screen.queryAllByTestId('floating-chat-window')).toHaveLength(0);
+            expect(screen.getByTestId('location')).toHaveTextContent('/messages?userId=u4');
         });
 
-        it('verifies 0 unread results in invisible badge and >99 unread is capped at 99+', async () => {
-            setMobileViewport(true);
+        it('keeps the bubble rail clear of the feedback button (no launcher button any more)', async () => {
+            await renderDock(
+                <FeedbackContext.Provider value={{
+                    isOpen: false,
+                    isMinimized: false,
+                    draft: null,
+                    openFeedbackModal: vi.fn(),
+                    maximizeFeedbackModal: vi.fn()
+                }}>
+                    <FeedbackFAB />
+                </FeedbackContext.Provider>
+            );
 
-            // Case A: 0 unreads -> invisible badge
-            apiFetch.mockImplementation(async (url) => {
-                if (url.includes('/api/messages/recent/')) {
-                    return {
-                        ok: true,
-                        json: async () => [
-                            { partner: { _id: 'p1', name: 'Alice' }, unreadCount: 0 }
-                        ]
-                    };
-                }
-                return { ok: true, json: async () => ({}) };
-            });
-
-            const viewA = await renderDock();
-            await waitFor(() => {
-                const badgeEl = screen.getByTestId('floating-chat-unread-badge').querySelector(':scope > .MuiBadge-badge');
-                expect(badgeEl).toHaveClass('MuiBadge-invisible');
-            });
-            viewA.unmount();
-
-            // Case B: 120 unreads -> Badge shows 99+
-            apiFetch.mockImplementation(async (url) => {
-                if (url.includes('/api/messages/recent/')) {
-                    return {
-                        ok: true,
-                        json: async () => [
-                            { partner: { _id: 'p1', name: 'Alice' }, unreadCount: 70 },
-                            { partner: { _id: 'p2', name: 'Bob' }, unreadCount: 50 }
-                        ]
-                    };
-                }
-                return { ok: true, json: async () => ({}) };
-            });
-
-            await renderDock();
-            await waitFor(() => {
-                const badgeEl = screen.getByTestId('floating-chat-unread-badge').querySelector(':scope > .MuiBadge-badge');
-                expect(badgeEl).toHaveTextContent('99+');
-                expect(screen.getByRole('button', { name: /Open Messenger Chat \(120 unread\)/i })).toBeInTheDocument();
-            });
-        });
-
-        it('verifies exact coordinates and 12px horizontal clearance with FeedbackFAB', async () => {
-            // Render both FloatingChatDock and FeedbackFAB
+            expect(screen.queryByTestId('floating-chat-launcher')).not.toBeInTheDocument();
             await act(async () => {
-                render(
-                    <AuthContext.Provider value={{ user: mockUser, token: 'mock-token' }}>
-                        <FeedbackContext.Provider value={{
-                            isOpen: false,
-                            isMinimized: false,
-                            draft: null,
-                            openFeedbackModal: vi.fn(),
-                            maximizeFeedbackModal: vi.fn()
-                        }}>
-                            <FloatingChatDock />
-                            <FeedbackFAB />
-                        </FeedbackContext.Provider>
-                    </AuthContext.Provider>
-                );
+                window.dispatchEvent(new CustomEvent('openChatWithUser', { detail: { _id: 'u1', name: 'Player 1' } }));
             });
+            fireEvent.click(screen.getByRole('button', { name: /minimize chat window/i }));
 
-            const dockRail = screen.getByTestId('floating-chat-dock-rail');
+            const dockRail = await screen.findByTestId('floating-chat-dock-rail');
             const feedbackContainer = screen.getByTestId('feedback-fab-container');
-            const launcherButton = screen.getByTestId('floating-chat-launcher');
-            const feedbackButton = screen.getByRole('button', { name: /Submit Feedback or Report Bug/i });
+            expect(screen.getByTestId('floating-chat-bubble-u1')).toBeInTheDocument();
 
-            expect(dockRail).toBeInTheDocument();
-            expect(feedbackContainer).toBeInTheDocument();
-            expect(launcherButton).toBeInTheDocument();
-            expect(feedbackButton).toBeInTheDocument();
-
-            // Geometry Specification Verification:
-            // Mobile (xs < 600px):
-            // FloatingChatDock Rail: right = 16px, bottom = 20px
-            // FloatingChat Launcher Button: width = 48px, height = 48px
-            // -> Launcher occupies [16px, 16px + 48px] = [16px, 64px] from right viewport edge
-            // FeedbackFAB Container: right = 76px, bottom = 20px
-            // FeedbackFAB Button: width = 48px, height = 48px
-            // -> FeedbackFAB occupies [76px, 76px + 48px] = [76px, 124px] from right viewport edge
-            // Clearance: 76px - 64px = 12px (strictly zero collision)
-            const dockRightXs = 16;
-            const launcherWidthXs = 48;
-            const feedbackRightXs = 76;
-            const horizontalClearanceXs = feedbackRightXs - (dockRightXs + launcherWidthXs);
-            expect(horizontalClearanceXs).toBe(12);
-
-            // Desktop (sm >= 600px):
-            // FloatingChatDock Rail: right = 20px, bottom = 24px
-            // FloatingChat Launcher Button: width = 56px, height = 56px
-            // -> Launcher occupies [20px, 20px + 56px] = [20px, 76px] from right viewport edge
-            // FeedbackFAB Container: right = 84px, bottom = 24px
-            // FeedbackFAB Button: width = 56px, height = 56px
-            // -> FeedbackFAB occupies [84px, 84px + 56px] = [84px, 140px] from right viewport edge
-            // Clearance: 84px - 76px = 8px (strictly zero collision)
+            // Desktop: rail at right 20px, bubbles 56px wide -> [20, 76]; FeedbackFAB starts at 84px.
             const dockRightSm = 20;
-            const launcherWidthSm = 56;
+            const bubbleWidth = 56;
             const feedbackRightSm = 84;
-            const horizontalClearanceSm = feedbackRightSm - (dockRightSm + launcherWidthSm);
-            expect(horizontalClearanceSm).toBe(8);
-
-            // Verify vertical baseline match:
-            // Both containers share bottom: { xs: 20, sm: 24 }
+            expect(feedbackRightSm - (dockRightSm + bubbleWidth)).toBe(8);
             expect(dockRail).toHaveStyle({ position: 'fixed' });
             expect(feedbackContainer).toHaveStyle({ position: 'fixed' });
         });
@@ -477,7 +352,9 @@ describe('Milestone 2 Empirical Stress Suite: Mobile Bottom Sheet & Floating Cha
 
             render(
                 <AuthContext.Provider value={{ user: mockUser, token: 'mock-token' }}>
-                    <FloatingChatDock />
+                    <MemoryRouter>
+                        <FloatingChatDock />
+                    </MemoryRouter>
                 </AuthContext.Provider>
             );
 
