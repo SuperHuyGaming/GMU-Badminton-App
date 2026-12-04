@@ -180,7 +180,7 @@ router.delete("/posts/:id", async (req, res) => {
 		const prevPost = typeof Post.findById === "function" ? await Promise.resolve(Post.findById(req.params.id)).catch(() => null) : null;
 		const wasAlreadyHidden = Boolean(prevPost && (prevPost.isFlagged || prevPost.status === "quarantined" || prevPost.status === "deleted"));
 
-		const deletedPost = await Post.findByIdAndUpdate(req.params.id, { status: "deleted" }, { new: true });
+		const deletedPost = await Post.findByIdAndUpdate(req.params.id, { status: "deleted", hiddenAt: new Date() }, { new: true });
 		if (!deletedPost)
 			return res.status(404).json({ message: "Post not found" });
 
@@ -239,6 +239,51 @@ router.delete("/posts/:id", async (req, res) => {
 	}
 });
 
+const HIDDEN_POSTS_LIMIT = 200;
+
+const toIsoDate = (value) => {
+	if (!value) return "";
+	const date = new Date(value);
+	return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+};
+
+router.get("/hidden-posts", async (req, res) => {
+	try {
+		const filter = { status: "deleted" };
+		const [posts, total] = await Promise.all([
+			Post.find(filter)
+				.select("title content authorId authorName createdAt timestamp updatedAt hiddenAt deletedAt visibility")
+				.sort({ hiddenAt: -1, deletedAt: -1, updatedAt: -1, createdAt: -1, timestamp: -1, _id: -1 })
+				.limit(HIDDEN_POSTS_LIMIT)
+				.lean(),
+			Post.countDocuments(filter),
+		]);
+
+		const items = (Array.isArray(posts) ? posts : []).map((post) => {
+			const createdAt = toIsoDate(post.createdAt || post.timestamp);
+			const hiddenRaw = post.hiddenAt || post.deletedAt || post.updatedAt || null;
+			const hiddenAt = hiddenRaw ? toIsoDate(hiddenRaw) || null : null;
+			return {
+				id: String(post._id),
+				title: post.title || "",
+				excerpt: String(post.content || "").replace(/\s+/g, " ").trim().slice(0, 140),
+				authorId: post.authorId ? String(post.authorId) : "",
+				authorName: post.authorName || "",
+				createdAt,
+				hiddenAt,
+				visibility: post.visibility || "PUBLIC",
+			};
+		});
+
+		res.json({
+			items,
+			total: typeof total === "number" ? total : items.length,
+		});
+	} catch (err) {
+		res.status(500).json({ message: "Server error fetching hidden posts" });
+	}
+});
+
 router.put("/posts/:id/restore", async (req, res) => {
 	try {
 		if (!mongoose.isValidObjectId(req.params.id)) {
@@ -254,6 +299,7 @@ router.put("/posts/:id/restore", async (req, res) => {
 		}
 
 		post.status = "active";
+		post.hiddenAt = null;
 		// Saving triggers PostSchema.post('save'), which upserts the ActivityFeed entry.
 		await post.save();
 		feedCache.invalidateFeed();

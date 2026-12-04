@@ -57,14 +57,59 @@ describe("SpamCheckPanel", () => {
 		scannedAt: "2026-03-11T08:00:00.000Z",
 	};
 
+	const mockHiddenPosts = {
+		items: [
+			{
+				id: "hidden_1",
+				title: "Free racket giveaway spam",
+				excerpt: "Click this shady link to claim a free racket right now",
+				authorId: "user_10",
+				authorName: "Promo Bot",
+				createdAt: "2026-03-12T15:00:00.000Z",
+				hiddenAt: "2026-03-13T09:00:00.000Z",
+				visibility: "PUBLIC",
+			},
+			{
+				id: "hidden_2",
+				title: "",
+				excerpt: "Untitled post excerpt that should still show clearly",
+				authorId: "user_11",
+				authorName: "Anon Spammer",
+				createdAt: "2026-03-08T11:00:00.000Z",
+				hiddenAt: null,
+				visibility: "PUBLIC",
+			},
+		],
+		total: 2,
+	};
+
+	const emptyHiddenPosts = { items: [], total: 0 };
+
+	function mockApiByRoute(overrides = {}) {
+		apiFetch.mockImplementation(async (url, options = {}) => {
+			const method = (options?.method || "GET").toUpperCase();
+			const key = `${method} ${url}`;
+			if (key in overrides) {
+				const handler = overrides[key];
+				return typeof handler === "function" ? handler(url, options) : handler;
+			}
+			if (key === "GET /api/admin/hidden-posts") {
+				return { ok: true, json: async () => emptyHiddenPosts };
+			}
+			throw new Error(`Unexpected apiFetch call: ${key}`);
+		});
+	}
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
 
 	it("runs spam check and renders summary, flagged items, view link for comments, and accounts", async () => {
-		apiFetch.mockResolvedValueOnce({
-			ok: true,
-			json: async () => mockReport,
+		mockApiByRoute({
+			"GET /api/admin/spam-report": {
+				ok: true,
+				json: async () => mockReport,
+			},
 		});
 
 		renderPanel();
@@ -89,9 +134,47 @@ describe("SpamCheckPanel", () => {
 	});
 
 	it("confirms before hiding a post, calls DELETE, switches to Restore, and calls PUT restore", async () => {
-		apiFetch.mockResolvedValueOnce({
-			ok: true,
-			json: async () => mockReport,
+		let hiddenNow = false;
+		mockApiByRoute({
+			"GET /api/admin/spam-report": {
+				ok: true,
+				json: async () => mockReport,
+			},
+			"GET /api/admin/hidden-posts": () => ({
+				ok: true,
+				json: async () =>
+					hiddenNow
+						? {
+								items: [
+									{
+										id: "post_1",
+										title: "Buy BTC now",
+										excerpt: "Buy BTC now for guaranteed returns",
+										authorId: "user_1",
+										authorName: "Crypto Bot",
+										createdAt: "2026-03-10T14:30:00.000Z",
+										hiddenAt: null,
+										visibility: "PUBLIC",
+									},
+								],
+								total: 1,
+							}
+						: emptyHiddenPosts,
+			}),
+			"DELETE /api/admin/posts/post_1": () => {
+				hiddenNow = true;
+				return {
+					ok: true,
+					json: async () => ({ message: "Post hidden. It can be restored." }),
+				};
+			},
+			"PUT /api/admin/posts/post_1/restore": () => {
+				hiddenNow = false;
+				return {
+					ok: true,
+					json: async () => ({ id: "post_1", status: "active", message: "Post restored." }),
+				};
+			},
 		});
 
 		renderPanel();
@@ -104,12 +187,7 @@ describe("SpamCheckPanel", () => {
 		expect(within(dialog).getByText("Hide this post? You can restore it later.")).toBeInTheDocument();
 
 		// DELETE must not have been called yet before confirmation
-		expect(apiFetch).toHaveBeenCalledTimes(1);
-
-		apiFetch.mockResolvedValueOnce({
-			ok: true,
-			json: async () => ({ message: "Post hidden. It can be restored." }),
-		});
+		expect(apiFetch).not.toHaveBeenCalledWith("/api/admin/posts/post_1", { method: "DELETE" });
 
 		fireEvent.click(within(dialog).getByRole("button", { name: /^hide post$/i }));
 
@@ -117,15 +195,10 @@ describe("SpamCheckPanel", () => {
 			expect(apiFetch).toHaveBeenCalledWith("/api/admin/posts/post_1", { method: "DELETE" });
 		});
 
-		const restoreBtn = await screen.findByRole("button", { name: /^restore$/i });
-		expect(restoreBtn).toBeInTheDocument();
+		const restoreButtons = await screen.findAllByRole("button", { name: /^restore$/i });
+		expect(restoreButtons.length).toBeGreaterThanOrEqual(1);
 
-		apiFetch.mockResolvedValueOnce({
-			ok: true,
-			json: async () => ({ id: "post_1", status: "active", message: "Post restored." }),
-		});
-
-		fireEvent.click(restoreBtn);
+		fireEvent.click(restoreButtons[0]);
 
 		await waitFor(() => {
 			expect(apiFetch).toHaveBeenCalledWith("/api/admin/posts/post_1/restore", { method: "PUT" });
@@ -135,20 +208,25 @@ describe("SpamCheckPanel", () => {
 	});
 
 	it("toggles account visibility with PUT /api/admin/users/:id/hide (true then false)", async () => {
-		apiFetch.mockResolvedValueOnce({
-			ok: true,
-			json: async () => mockReport,
+		let accountHidden = false;
+		mockApiByRoute({
+			"GET /api/admin/spam-report": {
+				ok: true,
+				json: async () => mockReport,
+			},
+			"PUT /api/admin/users/user_1/hide": (_url, options) => {
+				accountHidden = JSON.parse(options.body).hidden;
+				return {
+					ok: true,
+					json: async () => ({ id: "user_1", hidden: accountHidden }),
+				};
+			},
 		});
 
 		renderPanel();
 		fireEvent.click(screen.getByRole("button", { name: /run spam check/i }));
 
 		const hideAccountBtn = await screen.findByRole("button", { name: /hide from players/i });
-
-		apiFetch.mockResolvedValueOnce({
-			ok: true,
-			json: async () => ({ id: "user_1", hidden: true }),
-		});
 
 		fireEvent.click(hideAccountBtn);
 
@@ -163,11 +241,6 @@ describe("SpamCheckPanel", () => {
 		});
 
 		const showAgainBtn = await screen.findByRole("button", { name: /show again/i });
-
-		apiFetch.mockResolvedValueOnce({
-			ok: true,
-			json: async () => ({ id: "user_1", hidden: false }),
-		});
 
 		fireEvent.click(showAgainBtn);
 
@@ -185,14 +258,16 @@ describe("SpamCheckPanel", () => {
 	});
 
 	it("shows empty state when no spam items or accounts are found", async () => {
-		apiFetch.mockResolvedValueOnce({
-			ok: true,
-			json: async () => ({
-				items: [],
-				accounts: [],
-				skippedDeleted: 5,
-				scannedAt: "2026-03-11T08:00:00.000Z",
-			}),
+		mockApiByRoute({
+			"GET /api/admin/spam-report": {
+				ok: true,
+				json: async () => ({
+					items: [],
+					accounts: [],
+					skippedDeleted: 5,
+					scannedAt: "2026-03-11T08:00:00.000Z",
+				}),
+			},
 		});
 
 		renderPanel();
@@ -203,11 +278,153 @@ describe("SpamCheckPanel", () => {
 	});
 
 	it("shows inline error message if spam check fails", async () => {
-		apiFetch.mockRejectedValueOnce(new Error("Server error running spam check"));
+		mockApiByRoute({
+			"GET /api/admin/spam-report": () => Promise.reject(new Error("Server error running spam check")),
+		});
 
 		renderPanel();
 		fireEvent.click(screen.getByRole("button", { name: /run spam check/i }));
 
 		expect(await screen.findByRole("alert")).toHaveTextContent("Server error running spam check");
+	});
+
+	describe("Hidden posts section", () => {
+		it("loads and renders hidden posts from GET /api/admin/hidden-posts on mount", async () => {
+			mockApiByRoute({
+				"GET /api/admin/hidden-posts": {
+					ok: true,
+					json: async () => mockHiddenPosts,
+				},
+			});
+
+			renderPanel();
+
+			const section = await screen.findByRole("region", { name: /hidden posts/i });
+			expect(apiFetch).toHaveBeenCalledWith("/api/admin/hidden-posts");
+
+			expect(await within(section).findByText("Free racket giveaway spam")).toBeInTheDocument();
+			expect(within(section).getByText("Promo Bot")).toBeInTheDocument();
+			expect(within(section).getByText("Untitled post excerpt that should still show clearly")).toBeInTheDocument();
+			expect(within(section).getByText("Anon Spammer")).toBeInTheDocument();
+			expect(within(section).getAllByRole("button", { name: /^restore$/i })).toHaveLength(2);
+		});
+
+		it("calls PUT /api/admin/posts/:id/restore, removes the restored row, and shows success feedback", async () => {
+			mockApiByRoute({
+				"GET /api/admin/hidden-posts": {
+					ok: true,
+					json: async () => mockHiddenPosts,
+				},
+				"PUT /api/admin/posts/hidden_1/restore": {
+					ok: true,
+					json: async () => ({ id: "hidden_1", status: "active", message: "Post restored." }),
+				},
+			});
+
+			renderPanel();
+
+			const section = await screen.findByRole("region", { name: /hidden posts/i });
+			expect(await within(section).findByText("Free racket giveaway spam")).toBeInTheDocument();
+
+			const restoreButtons = within(section).getAllByRole("button", { name: /^restore$/i });
+			fireEvent.click(restoreButtons[0]);
+
+			await waitFor(() => {
+				expect(apiFetch).toHaveBeenCalledWith("/api/admin/posts/hidden_1/restore", { method: "PUT" });
+			});
+
+			await waitFor(() => {
+				expect(within(section).queryByText("Free racket giveaway spam")).not.toBeInTheDocument();
+			});
+			expect(within(section).getByText("Untitled post excerpt that should still show clearly")).toBeInTheDocument();
+			expect(await within(section).findByRole("status")).toHaveTextContent(/post restored/i);
+		});
+
+		it("keeps the row and shows an error message when restore fails", async () => {
+			mockApiByRoute({
+				"GET /api/admin/hidden-posts": {
+					ok: true,
+					json: async () => mockHiddenPosts,
+				},
+				"PUT /api/admin/posts/hidden_1/restore": {
+					ok: false,
+					json: async () => ({ message: "Failed to restore hidden post" }),
+				},
+			});
+
+			renderPanel();
+
+			const section = await screen.findByRole("region", { name: /hidden posts/i });
+			expect(await within(section).findByText("Free racket giveaway spam")).toBeInTheDocument();
+
+			const restoreButtons = within(section).getAllByRole("button", { name: /^restore$/i });
+			fireEvent.click(restoreButtons[0]);
+
+			expect(await within(section).findByRole("alert")).toHaveTextContent("Failed to restore hidden post");
+			expect(within(section).getByText("Free racket giveaway spam")).toBeInTheDocument();
+		});
+
+		it("renders empty state text when there are no hidden posts", async () => {
+			mockApiByRoute({
+				"GET /api/admin/hidden-posts": {
+					ok: true,
+					json: async () => emptyHiddenPosts,
+				},
+			});
+
+			renderPanel();
+
+			const section = await screen.findByRole("region", { name: /hidden posts/i });
+			expect(await within(section).findByText("No hidden posts.")).toBeInTheDocument();
+		});
+
+		it("refreshes hidden posts after hiding a post from the spam check results", async () => {
+			let hiddenPostsState = { items: [], total: 0 };
+			mockApiByRoute({
+				"GET /api/admin/spam-report": {
+					ok: true,
+					json: async () => mockReport,
+				},
+				"GET /api/admin/hidden-posts": () => ({
+					ok: true,
+					json: async () => hiddenPostsState,
+				}),
+				"DELETE /api/admin/posts/post_1": () => {
+					hiddenPostsState = {
+						items: [
+							{
+								id: "post_1",
+								title: "Crypto Promo Post",
+								excerpt: "Buy BTC now for guaranteed returns",
+								authorId: "user_1",
+								authorName: "Crypto Bot",
+								createdAt: "2026-03-10T14:30:00.000Z",
+								hiddenAt: null,
+								visibility: "PUBLIC",
+							},
+						],
+						total: 1,
+					};
+					return {
+						ok: true,
+						json: async () => ({ message: "Post hidden. It can be restored." }),
+					};
+				},
+			});
+
+			renderPanel();
+
+			const section = await screen.findByRole("region", { name: /hidden posts/i });
+			expect(await within(section).findByText("No hidden posts.")).toBeInTheDocument();
+
+			fireEvent.click(screen.getByRole("button", { name: /run spam check/i }));
+			fireEvent.click(await screen.findByRole("button", { name: /^hide post$/i }));
+
+			const dialog = await screen.findByRole("dialog");
+			fireEvent.click(within(dialog).getByRole("button", { name: /^hide post$/i }));
+
+			expect(await within(section).findByText("Crypto Promo Post")).toBeInTheDocument();
+			expect(within(section).getByText("Crypto Bot")).toBeInTheDocument();
+		});
 	});
 });
