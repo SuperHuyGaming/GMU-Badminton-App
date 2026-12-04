@@ -102,6 +102,7 @@ likedBy: { type: [String], default: [] },
 		default: 'active',
 		index: true,
 	},
+	spamReasons: { type: [String], default: [] },
 	reportCount: {
 		type: Number,
 		default: 0,
