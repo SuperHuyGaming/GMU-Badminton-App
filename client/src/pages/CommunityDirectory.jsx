@@ -91,6 +91,7 @@ const PlayerCard = memo(function PlayerCard({
                     aria-label={`${player.name}'s profile photo`}
                     className="player-card-photo"
                     sx={{
+                        color: 'inherit',
                         flexShrink: 0,
                         display: 'inline-block',
                         borderRadius: '50%',
@@ -211,22 +212,23 @@ const PlayerCard = memo(function PlayerCard({
                 )}
             </CardContent>
 
-            <Stack direction="row" spacing={1} sx={{ width: '100%', mt: 'auto', pt: 2 }}>
+            {/* The two buttons share the row and wrap onto two lines in a narrow card, so neither
+                label is ever cut off ("Add frien..."). */}
+            <Stack direction="row" useFlexGap sx={{ width: '100%', mt: 'auto', pt: 2, flexWrap: 'wrap', gap: 1 }}>
                 <FriendActionButton
                     targetUserId={player._id}
                     targetUserName={player.name}
                     initialStatus={player.friendshipStatus || (isRequested ? 'pending' : 'none')}
                     size="small"
-                    fullWidth
                     onStatusChange={(newStatus) => onStatusChange(player._id, newStatus)}
-                    sx={{ minHeight: 44 }}
+                    sx={{ flex: '1 1 auto', minWidth: 'max-content', minHeight: 44 }}
                 />
                 <Button
                     variant="outlined"
                     size="small"
                     startIcon={<ChatBubbleOutlineOutlinedIcon fontSize="small" />}
                     onClick={() => onOpenMessage(player)}
-                    sx={{ flexShrink: 0, minHeight: 44, px: 2, '&:active': { transform: 'scale(0.97)' }, ...focusRing }}
+                    sx={{ flex: '1 1 auto', minWidth: 'max-content', minHeight: 44, px: 2, '&:active': { transform: 'scale(0.97)' }, ...focusRing }}
                 >
                     Message
                 </Button>
@@ -270,6 +272,7 @@ const PlayerSearchRow = memo(function PlayerSearchRow({
                     aria-label={`${player.name}'s profile photo`}
                     className="player-card-photo"
                     sx={{
+                        color: 'inherit',
                         display: 'inline-block',
                         borderRadius: '50%',
                         overflow: 'hidden',
