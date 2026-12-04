@@ -129,6 +129,7 @@ router.put("/flagged/:id/approve", async (req, res) => {
 		post.status = "active";
 		post.reportCount = 0;
 		post.reports = [];
+		post.spamReasons = [];
 		await post.save();
 		feedCache.invalidateFeed();
 

@@ -18,6 +18,7 @@ const perUserKey = (req) => {
 const xss = require("xss");
 const { analyzeContent } = require("../utils/aiModeration");
 const { evaluateSpamHeuristics } = require("../utils/spamDetector");
+const { classifyText } = require("../utils/spamRules");
 const { parseDateRange } = require("../utils/dateRange");
 const feedCache = require("../utils/feedCache");
 const { computePostScore, computeFeedItemScore } = require("../utils/postScore");
@@ -1462,6 +1463,7 @@ router.post("/", authMiddleware, postLimiter, async (req, res) => {
 		
 		const isSpam = await checkSpam(cleanTitle) || await checkSpam(cleanContent);
 		const aiAnalysis = await analyzeContent(cleanTitle + " " + cleanContent);
+		const spamReasons = classifyText(`${cleanTitle}\n${cleanContent}`);
 
 		const authorId = (req.user.id || req.user.userId || req.user._id).toString();
 		const authorName = req.user.name || req.body.authorName || "Member";
@@ -1472,7 +1474,7 @@ router.post("/", authMiddleware, postLimiter, async (req, res) => {
 			content: cleanContent
 		});
 
-		const isFlagged = Boolean(isSpam || aiAnalysis.isFlagged || spamEvaluation.isSpam);
+		const isFlagged = Boolean(isSpam || aiAnalysis.isFlagged || spamEvaluation.isSpam || spamReasons.length > 0);
 		const status = isFlagged ? 'quarantined' : 'active';
 		const toxicityScore = spamEvaluation.score || aiAnalysis.score || 0;
 
@@ -1540,6 +1542,7 @@ router.post("/", authMiddleware, postLimiter, async (req, res) => {
 			authorId,
 			status,
 			isFlagged,
+			spamReasons,
 			toxicityScore,
 			originalPostId: cleanOriginalPostId,
 			sharedThought: cleanSharedThought,
@@ -1908,9 +1911,13 @@ router.put("/:postId", authMiddleware, async (req, res) => {
 
 		const wasInteractableBeforeEdit = isPostInteractable(post);
 		const aiAnalysis = await analyzeContent(cleanTitle + " " + cleanContent);
-		if (aiAnalysis.isFlagged || await checkSpam(cleanTitle) || await checkSpam(cleanContent)) {
+		const spamReasons = classifyText(`${cleanTitle}\n${cleanContent}`);
+		if (aiAnalysis.isFlagged || await checkSpam(cleanTitle) || await checkSpam(cleanContent) || spamReasons.length > 0) {
 			post.isFlagged = true;
 			post.status = "quarantined";
+			if (spamReasons.length > 0) {
+				post.spamReasons = spamReasons;
+			}
 			await post.save();
 			if (wasInteractableBeforeEdit && post.originalPostId) {
 				await decrementOriginalShareCount(req.io, post.originalPostId);
@@ -2042,6 +2049,7 @@ router.put("/reports/:postId/resolve", authMiddleware, adminMiddleware, async (r
 			post.reportCount = 0;
 			post.isFlagged = false;
 			post.status = "active";
+			post.spamReasons = [];
 			await post.save();
 			if (!wasInteractable && post.originalPostId) {
 				const orig = await loadPostLean(post.originalPostId);
@@ -2384,7 +2392,10 @@ router.post("/:postId/comments", authMiddleware, commentLimiter, async (req, res
 		}
 
 		const aiAnalysis = await analyzeContent(cleanContent);
-		if (aiAnalysis.isFlagged) {
+		// Comments and replies are refused outright (no review queue), so only the high-confidence
+		// crypto/scam rule applies here; posts use every rule and go to admin review instead.
+		const isCryptoSpam = classifyText(cleanContent).includes("crypto-spam");
+		if (aiAnalysis.isFlagged || isCryptoSpam) {
 			return res
 				.status(400)
 				.json({ message: "Comment rejected: Spam or toxicity detected." });
@@ -2460,7 +2471,10 @@ router.put("/:postId/comments/:commentId", authMiddleware, async (req, res) => {
 		if (comment.authorId?.toString() !== currentUserId && req.user.role !== "admin")
 			return res.status(403).json({ message: "Unauthorized" });
 		const aiAnalysis = await analyzeContent(cleanContent);
-		if (aiAnalysis.isFlagged)
+		// Comments and replies are refused outright (no review queue), so only the high-confidence
+		// crypto/scam rule applies here; posts use every rule and go to admin review instead.
+		const isCryptoSpam = classifyText(cleanContent).includes("crypto-spam");
+		if (aiAnalysis.isFlagged || isCryptoSpam)
 			return res.status(400).json({ message: "Comment rejected: Spam or toxicity detected." });
 
 		comment.content = cleanContent;
@@ -2549,7 +2563,10 @@ router.post(
 			if (!comment) return res.status(404).json({ message: "Comment not found" });
 
 			const aiAnalysis = await analyzeContent(cleanContent);
-			if (aiAnalysis.isFlagged) {
+			// Comments and replies are refused outright (no review queue), so only the high-confidence
+		// crypto/scam rule applies here; posts use every rule and go to admin review instead.
+		const isCryptoSpam = classifyText(cleanContent).includes("crypto-spam");
+			if (aiAnalysis.isFlagged || isCryptoSpam) {
 				return res
 					.status(400)
 					.json({ message: "Reply rejected: Spam or toxicity detected." });
@@ -2643,7 +2660,10 @@ router.put(
 			if (reply.authorId?.toString() !== currentUserId && req.user.role !== "admin")
 				return res.status(403).json({ message: "Unauthorized" });
 			const aiAnalysis = await analyzeContent(cleanContent);
-			if (aiAnalysis.isFlagged)
+			// Comments and replies are refused outright (no review queue), so only the high-confidence
+		// crypto/scam rule applies here; posts use every rule and go to admin review instead.
+		const isCryptoSpam = classifyText(cleanContent).includes("crypto-spam");
+			if (aiAnalysis.isFlagged || isCryptoSpam)
 				return res.status(400).json({ message: "Reply rejected: Spam or toxicity detected." });
 
 			reply.content = cleanContent;
