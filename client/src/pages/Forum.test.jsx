@@ -1399,25 +1399,12 @@ describe('Forum Page Component (Community Hub)', () => {
             expect(screen.queryByText('No upcoming tournaments')).not.toBeInTheDocument();
         });
 
-        it('does not invent a skill level for users without one', async () => {
+        it('leaves the profile card and skill level to the profile page (no duplicate card beside the feed)', async () => {
             apiFetch.mockResolvedValue({ ok: true, json: async () => ({ feed: [], hasMore: false }) });
             renderWithProviders();
-            expect(await screen.findByText('Set your level')).toBeInTheDocument();
-            expect(screen.queryByText('Intermediate')).not.toBeInTheDocument();
-            expect(screen.queryByTestId('profile-skill-level')).not.toBeInTheDocument();
-        });
-
-        it('shows the real skill level when the user has one', async () => {
-            apiFetch.mockResolvedValue({ ok: true, json: async () => ({ feed: [], hasMore: false }) });
-            render(
-                <AuthContext.Provider value={{ user: { ...mockUser, skillLevel: 'Advanced' }, token: 'fake-token' }}>
-                    <BrowserRouter>
-                        <Forum />
-                    </BrowserRouter>
-                </AuthContext.Provider>
-            );
-            expect(await screen.findByTestId('profile-skill-level')).toHaveTextContent('Advanced');
+            expect(await screen.findByTestId('facebook-composer-card')).toBeInTheDocument();
             expect(screen.queryByText('Set your level')).not.toBeInTheDocument();
+            expect(screen.queryByTestId('profile-skill-level')).not.toBeInTheDocument();
         });
 
         it('uses hasMore from the server to stop paging (no wasted request at the end)', async () => {

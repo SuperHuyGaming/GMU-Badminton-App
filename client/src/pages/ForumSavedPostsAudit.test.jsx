@@ -101,7 +101,7 @@ describe("Forum.jsx Saved Posts Audit (Bugs #8, #9, #11, #13, #14)", () => {
 		renderForum();
 		await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining("/api/feed?tab=latest")));
 
-		fireEvent.click(screen.getByRole("button", { name: "Saved Posts" }));
+		fireEvent.click(screen.getByRole("button", { name: "Saved" }));
 
 		await waitFor(() => {
 			expect(screen.getByTestId("saved-audit-card-p1")).toBeInTheDocument();
@@ -140,7 +140,7 @@ describe("Forum.jsx Saved Posts Audit (Bugs #8, #9, #11, #13, #14)", () => {
 		renderForum();
 		await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining("/api/feed?tab=latest")));
 
-		fireEvent.click(screen.getByRole("button", { name: "Saved Posts" }));
+		fireEvent.click(screen.getByRole("button", { name: "Saved" }));
 		await waitFor(() => expect(screen.getByTestId("saved-audit-card-p1")).toBeInTheDocument());
 
 		fireEvent.click(screen.getByTestId("unsave-btn-p1"));
@@ -176,7 +176,7 @@ describe("Forum.jsx Saved Posts Audit (Bugs #8, #9, #11, #13, #14)", () => {
 		renderForum();
 		await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining("/api/feed?tab=latest")));
 
-		fireEvent.click(screen.getByRole("button", { name: "Saved Posts" }));
+		fireEvent.click(screen.getByRole("button", { name: "Saved" }));
 
 		await waitFor(() => {
 			expect(screen.getByTestId("saved-audit-card-p1")).toBeInTheDocument();
@@ -210,7 +210,7 @@ describe("Forum.jsx Saved Posts Audit (Bugs #8, #9, #11, #13, #14)", () => {
 		renderForum();
 		await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining("/api/feed?tab=latest")));
 
-		fireEvent.click(screen.getByRole("button", { name: "Saved Posts" }));
+		fireEvent.click(screen.getByRole("button", { name: "Saved" }));
 		await waitFor(() => expect(screen.getByTestId("saved-audit-card-p-friends")).toBeInTheDocument());
 
 		// Another user's postCreated should NOT display "Load new posts" pill while on Saved tab
@@ -253,7 +253,7 @@ describe("Forum.jsx Saved Posts Audit (Bugs #8, #9, #11, #13, #14)", () => {
 		await waitFor(() => expect(screen.getByTestId("saved-audit-card-p99")).toBeInTheDocument());
 		const countBeforeSwitch = deepLinkFetchCount;
 
-		fireEvent.click(screen.getByRole("button", { name: "Saved Posts" }));
+		fireEvent.click(screen.getByRole("button", { name: "Saved" }));
 
 		await waitFor(() => {
 			expect(screen.getByTestId("saved-posts-empty-state")).toBeInTheDocument();
@@ -263,7 +263,7 @@ describe("Forum.jsx Saved Posts Audit (Bugs #8, #9, #11, #13, #14)", () => {
 		expect(deepLinkFetchCount).toBe(countBeforeSwitch);
 	});
 
-	it("Bug #14: clicking left-rail Saved Posts clears active category filter, and active filter empty state precedes No Saved Posts", async () => {
+	it("Bug #14: opening Saved from the filter chip clears active category filter, and active filter empty state precedes No Saved Posts", async () => {
 		const savedRequests = [];
 		apiFetch.mockImplementation(async (url) => {
 			if (url.startsWith("/api/feed?tab=saved")) {
@@ -293,8 +293,8 @@ describe("Forum.jsx Saved Posts Audit (Bugs #8, #9, #11, #13, #14)", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Gear & Equipment" }));
 		await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining("category=gear_exchange")));
 
-		// Click left-rail Saved Posts -> should clear category filter and load all saved posts
-		fireEvent.click(screen.getByRole("button", { name: "Saved Posts" }));
+		// Open Saved from the filter chip -> should clear category filter and load all saved posts
+		fireEvent.click(screen.getByRole("button", { name: "Saved" }));
 		await waitFor(() => {
 			expect(screen.getByTestId("saved-audit-card-p1")).toBeInTheDocument();
 		});
