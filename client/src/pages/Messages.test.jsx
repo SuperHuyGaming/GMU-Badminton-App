@@ -3,7 +3,7 @@
 // - our own message's socket echo must replace the optimistic copy, not duplicate it
 // - mark-as-read must fire exactly once per incoming message
 import { StrictMode } from 'react';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import Messages from './Messages';
@@ -188,5 +188,99 @@ describe('Messages page live chat', () => {
         await waitFor(() => expect(events.some((d) => d.partnerId === BOB._id && !d.optimistic)).toBe(true));
         expect(events.some((d) => d.partnerId === BOB._id && d.optimistic)).toBe(true);
         window.removeEventListener('chatRead', onRead);
+    });
+
+    it('omits the Elo stats panel from the player profile dialog', async () => {
+        apiFetch.mockImplementation(async (url) => {
+            if (url.startsWith('/api/friends/')) return json({ friends: [BOB] });
+            if (url.startsWith('/api/messages/recent/')) return json([]);
+            if (url.startsWith('/api/messages/read/')) return json({ message: 'ok' });
+            if (url.startsWith(`/api/messages/${ALICE.id}/${BOB._id}`)) return json({ messages: [], hasMore: false });
+            if (url === `/api/profile/${BOB._id}`) {
+                return json({
+                    _id: BOB._id,
+                    name: BOB.name,
+                    skillLevel: 'Intermediate',
+                    singlesElo: 1480,
+                    doublesElo: 1525,
+                    bio: 'Plays at RAC',
+                    preferredPlay: 'Doubles',
+                    racket: 'Astrox 88D',
+                });
+            }
+            return json({});
+        });
+
+        renderMessages();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Player profile' })).toBeInTheDocument());
+
+        fireEvent.click(screen.getByRole('button', { name: 'Player profile' }));
+
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByText('Plays at RAC')).toBeInTheDocument();
+        expect(within(dialog).getByText('Astrox 88D')).toBeInTheDocument();
+        expect(within(dialog).queryByText('1480')).not.toBeInTheDocument();
+        expect(within(dialog).queryByText('1525')).not.toBeInTheDocument();
+        expect(within(dialog).queryByText('Singles')).not.toBeInTheDocument();
+        expect(within(dialog).queryByText(/elo/i)).not.toBeInTheDocument();
+    });
+
+    it('renders conversation rows with "You:" preview, unread styling, online dot, time, and filters by name', async () => {
+        const CAROL = { _id: 'carol-3', name: 'Carol Lin', profilePic: '' };
+        localStorage.removeItem('activeChat');
+        apiFetch.mockImplementation(async (url) => {
+            if (url.startsWith('/api/friends/search/')) return json([]);
+            if (url.startsWith('/api/friends/')) return json({ friends: [BOB, CAROL] });
+            if (url.startsWith('/api/messages/recent/')) {
+                return json([
+                    {
+                        friend: BOB,
+                        lastMessage: {
+                            _id: 'lm-1',
+                            sender: { _id: ALICE.id },
+                            content: 'See you on court 2',
+                            timestamp: new Date(Date.now() - 4 * 60 * 1000).toISOString(),
+                        },
+                        unreadCount: 0,
+                    },
+                    {
+                        friend: CAROL,
+                        lastMessage: {
+                            _id: 'lm-2',
+                            sender: { _id: CAROL._id },
+                            content: 'Got new shuttles',
+                            timestamp: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
+                        },
+                        unreadCount: 2,
+                    },
+                ]);
+            }
+            return json({});
+        });
+
+        renderMessages();
+
+        const bobRow = await screen.findByRole('button', { name: 'Conversation with Bob Bot' });
+        expect(within(bobRow).getByText('You: See you on court 2')).toBeInTheDocument();
+        expect(within(bobRow).getByText('4m')).toBeInTheDocument();
+
+        const carolRow = screen.getByRole('button', { name: 'Conversation with Carol Lin' });
+        expect(within(carolRow).getByText('Got new shuttles')).toBeInTheDocument();
+        expect(within(carolRow).getByText('2')).toBeInTheDocument();
+
+        emitSocket('onlineUsersUpdate', [CAROL._id]);
+        await waitFor(() => {
+            expect(within(carolRow).getByLabelText('Online')).toBeInTheDocument();
+        });
+        expect(within(bobRow).queryByLabelText('Online')).not.toBeInTheDocument();
+
+        // Typing filters conversations locally by name
+        const searchInput = screen.getByRole('textbox', { name: 'Search users' });
+        fireEvent.change(searchInput, { target: { value: 'Carol' } });
+
+        await waitFor(() => {
+            expect(screen.queryByRole('button', { name: 'Conversation with Bob Bot' })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('button', { name: 'Conversation with Carol Lin' })).toBeInTheDocument();
     });
 });

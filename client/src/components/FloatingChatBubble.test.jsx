@@ -21,7 +21,22 @@ describe('FloatingChatBubble Component', () => {
         );
         expect(screen.getByTestId('floating-chat-bubble-user-bubble-1')).toBeInTheDocument();
         expect(screen.getByText('3')).toBeInTheDocument();
-        expect(screen.getByAltText('Taylor Lee')).toBeInTheDocument();
+        // The photo is decorative; the bubble itself carries the name (read once, not twice).
+        expect(screen.getByRole('button', { name: 'Chat with Taylor Lee' })).toBeInTheDocument();
+    });
+
+    it('describes the bubble with the name and last message shown on hover', () => {
+        render(
+            <FloatingChatBubble
+                bubble={mockBubble}
+                preview="You: see you at 7"
+                onClick={vi.fn()}
+                onDismiss={vi.fn()}
+            />
+        );
+        expect(screen.getByRole('button', { name: 'Chat with Taylor Lee' }))
+            .toHaveAccessibleDescription('Taylor Lee: You: see you at 7');
+        expect(screen.getByRole('button', { name: 'Remove chat with Taylor Lee' })).toBeInTheDocument();
     });
 
     it('calls onClick when bubble avatar is clicked', () => {

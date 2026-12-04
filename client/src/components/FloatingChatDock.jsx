@@ -1,8 +1,6 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import {
-    Box, Badge, Tooltip, IconButton, useTheme, useMediaQuery
-} from '@mui/material';
-import ChatBubbleOutlinedIcon from '@mui/icons-material/ChatBubbleOutlined';
+import { useState, useEffect, useRef, useCallback, useMemo, useReducer } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Box, useTheme, useMediaQuery } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
 import apiFetch from '../utils/api';
 import socket from '../utils/socket';
@@ -10,62 +8,51 @@ import { CHAT_READ_EVENT, idOf, mergeMessage, notifyChatRead } from '../utils/ch
 import FloatingChatPopup from './FloatingChatPopup';
 import FloatingChatBubble from './FloatingChatBubble';
 import { aboveBottomNav } from '../theme';
+import { dockReducer, initialDockState } from './chat/dockReducer';
+import { getPartner, previewText } from './chat/chatFormat';
 
-const getPartner = (c) => (c && (c.friend || c.partner || c.user)) || c || {};
-
+// Small chat windows docked at the bottom right, opened from the top-bar Chats list (or any
+// 'openChatWithUser' event). Minimize keeps a round bubble; close removes the chat.
 export default function FloatingChatDock() {
     const { user } = useAuth();
     const currentUserId = user?._id || user?.id;
+    const selfId = currentUserId ? String(currentUserId) : '';
+    const navigate = useNavigate();
 
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
-    // Up to 3 active popup windows docked at bottom
-    const [activeChats, setActiveChats] = useState([]);
-    // Up to 5 circular chat head bubbles stacked vertically on right edge
-    const [chatBubbles, setChatBubbles] = useState([]);
-
-    // Messages mapped by recipientId: { [partnerId]: Message[] }
+    const [dock, dispatch] = useReducer(dockReducer, initialDockState);
     const [messagesByChat, setMessagesByChat] = useState({});
     const [loadingByChat, setLoadingByChat] = useState({});
-
     const [recentConversations, setRecentConversations] = useState([]);
-    const [loadingRecents, setLoadingRecents] = useState(true);
-    const [onlineUserIds, setOnlineUserIds] = useState(new Set());
+    const [onlineUserIds, setOnlineUserIds] = useState(() => new Set());
     const [communityMembers, setCommunityMembers] = useState([]);
 
-    // Keep live refs for socket listeners to avoid re-binding
-    const activeChatsRef = useRef(activeChats);
+    // Live refs so socket listeners are bound once.
+    const dockRef = useRef(dock);
+    const isMobileRef = useRef(isMobile);
     useEffect(() => {
-        activeChatsRef.current = activeChats;
-    }, [activeChats]);
+        dockRef.current = dock;
+        isMobileRef.current = isMobile;
+    }, [dock, isMobile]);
 
-    const recentConversationsRef = useRef(recentConversations);
-    useEffect(() => {
-        recentConversationsRef.current = recentConversations;
-    }, [recentConversations]);
-
-    // Fetch messages for a specific recipient
     const fetchMessages = useCallback(async (recipientId) => {
-        if (!currentUserId || !recipientId) return;
+        if (!selfId || !recipientId) return;
         setLoadingByChat(prev => ({ ...prev, [recipientId]: true }));
         try {
-            const res = await apiFetch(`/api/messages/${currentUserId}/${recipientId}?page=1&limit=50`);
+            const res = await apiFetch(`/api/messages/${selfId}/${recipientId}?page=1&limit=50`);
             if (res.ok) {
                 const data = await res.json();
                 const list = Array.isArray(data) ? data : (data.messages || []);
                 setMessagesByChat(prev => ({ ...prev, [recipientId]: list }));
-
-                // Clear unread count for this partner in recentConversations & chatBubbles
                 setRecentConversations(prev => prev.map(c =>
                     idOf(getPartner(c)) === String(recipientId) && c.unreadCount ? { ...c, unreadCount: 0 } : c
                 ));
-                setChatBubbles(prev => prev.map(b =>
-                    String(b._id) === String(recipientId) && b.unreadCount ? { ...b, unreadCount: 0 } : b
-                ));
+                dispatch({ type: 'clearUnread', id: recipientId });
 
                 notifyChatRead(recipientId, { optimistic: true });
-                Promise.resolve(apiFetch(`/api/messages/read/${currentUserId}/${recipientId}`, { method: 'PUT' }))
+                Promise.resolve(apiFetch(`/api/messages/read/${selfId}/${recipientId}`, { method: 'PUT' }))
                     .then(() => notifyChatRead(recipientId))
                     .catch(() => {});
             }
@@ -74,192 +61,106 @@ export default function FloatingChatDock() {
         } finally {
             setLoadingByChat(prev => ({ ...prev, [recipientId]: false }));
         }
-    }, [currentUserId]);
+    }, [selfId]);
 
-    // Load recent conversations
     const fetchRecentConversations = useCallback(async () => {
-        if (!currentUserId) return;
-        setLoadingRecents(true);
+        if (!selfId) return;
         try {
-            const res = await apiFetch(`/api/messages/recent/${currentUserId}`);
+            const res = await apiFetch(`/api/messages/recent/${selfId}`);
             if (res.ok) {
                 const data = await res.json();
-                if (Array.isArray(data)) {
-                    setRecentConversations(data);
-                    if (data.length > 0) {
-                        const partner = getPartner(data[0]);
-                        const partnerId = partner?._id || partner?.id;
-                        if (partnerId) {
-                            const partnerName = partner.name || partner.username || (data[0]?.sender?.name) || 'Alex Chen';
-                            const target = {
-                                _id: String(partnerId),
-                                name: partnerName,
-                                avatarUrl: partner.avatarUrl || partner.profilePic || '',
-                                isMinimized: false,
-                                lastActive: Date.now()
-                            };
-                            setActiveChats(prev => {
-                                const pendingIdx = prev.findIndex(c => !c._id || c.isPending);
-                                if (pendingIdx >= 0) {
-                                    const next = [...prev];
-                                    next[pendingIdx] = target;
-                                    return next;
-                                }
-                                return prev;
-                            });
-                        }
-                    }
-                }
+                if (Array.isArray(data)) setRecentConversations(data);
             }
         } catch (err) {
             console.warn('[FloatingChatDock] Failed to load recent conversations:', err.message);
-        } finally {
-            setLoadingRecents(false);
         }
-    }, [currentUserId]);
+    }, [selfId]);
 
-    // Automatically load messages when a new active chat with _id is mounted
     useEffect(() => {
-        activeChats.forEach(c => {
-            if (c._id && !messagesByChat[c._id] && !loadingByChat[c._id]) {
-                fetchMessages(c._id);
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (selfId) fetchRecentConversations();
+    }, [selfId, fetchRecentConversations]);
+
+    // Load a window's messages the first time it opens.
+    useEffect(() => {
+        dock.windows.forEach(w => {
+            if (!w.isNewMessage && w._id && !messagesByChat[w._id] && !loadingByChat[w._id]) {
+                fetchMessages(w._id);
             }
         });
-    }, [activeChats, messagesByChat, loadingByChat, fetchMessages]);
+    }, [dock.windows, messagesByChat, loadingByChat, fetchMessages]);
 
-    // Open chat with target user
-    const openChatWithUser = useCallback((targetUser) => {
-        if (!targetUser) return;
-        const targetId = String(targetUser._id || targetUser.id || '');
-        if (!targetId || targetId === String(currentUserId)) return;
-
-        const normalizedUser = {
-            _id: targetId,
-            name: targetUser.name || targetUser.username || 'Badminton Player',
-            avatarUrl: targetUser.avatarUrl || targetUser.profilePic || '',
-            isMinimized: false,
-            lastActive: Date.now()
-        };
-
-        setActiveChats(prev => {
-            const existingIndex = prev.findIndex(c => String(c._id) === targetId);
-            if (existingIndex >= 0) {
-                // Already in active popups: expand and update lastActive
-                const updated = [...prev];
-                updated[existingIndex] = {
-                    ...updated[existingIndex],
-                    isMinimized: false,
-                    lastActive: Date.now()
-                };
-                return updated;
-            }
-
-            // If activeChats < 3, add as new popup
-            if (prev.length < 3) {
-                return [...prev, normalizedUser];
-            }
-
-            // If activeChats === 3, overflow least-recently-active to chatBubbles
-            let oldestIndex = 0;
-            let oldestTime = prev[0].lastActive || 0;
-            for (let i = 1; i < prev.length; i++) {
-                if ((prev[i].lastActive || 0) < oldestTime) {
-                    oldestTime = prev[i].lastActive || 0;
-                    oldestIndex = i;
-                }
-            }
-            const displaced = prev[oldestIndex];
-
-            // Move displaced to chatBubbles
-            if (displaced && displaced._id) {
-                setChatBubbles(bPrev => {
-                    const withoutDisplaced = bPrev.filter(b => String(b._id) !== String(displaced._id));
-                    return [{
-                        _id: displaced._id,
-                        name: displaced.name,
-                        avatarUrl: displaced.avatarUrl,
-                        unreadCount: 0
-                    }, ...withoutDisplaced].slice(0, 5);
-                });
-            }
-
-            const updated = [...prev];
-            updated[oldestIndex] = normalizedUser;
-            return updated;
+    const openChatWithUser = useCallback((target) => {
+        const id = String(idOf(target) || '');
+        if (!id || id === selfId) return;
+        // Phones: a small window does not fit, so open the full conversation instead.
+        if (isMobileRef.current) {
+            navigate(`/messages?userId=${encodeURIComponent(id)}`);
+            return;
+        }
+        dispatch({
+            type: 'open',
+            user: { _id: id, name: target.name || target.username || 'Badminton Player', avatarUrl: target.avatarUrl || target.profilePic || '' },
+            now: Date.now(),
         });
+    }, [selfId, navigate]);
 
-        // Ensure user is removed from chatBubbles since they are now an active popup
-        setChatBubbles(prev => prev.filter(b => String(b._id) !== targetId));
-
-        // Fetch messages if not yet loaded
-        fetchMessages(targetId);
-    }, [currentUserId, fetchMessages]);
-
-    // Listen to global 'openChatWithUser' event
+    // 'openChatWithUser' (top-bar Chats list, hover cards, directory) and 'openNewMessage' (pencil).
     useEffect(() => {
-        const handleOpenChat = (e) => {
-            if (e?.detail) {
-                openChatWithUser(e.detail);
+        const handleOpenChat = (e) => { if (e?.detail) openChatWithUser(e.detail); };
+        const handleNewMessage = () => {
+            if (isMobileRef.current) {
+                navigate('/messages');
+                return;
             }
+            dispatch({ type: 'openComposer', now: Date.now() });
         };
-
         window.addEventListener('openChatWithUser', handleOpenChat);
-        return () => window.removeEventListener('openChatWithUser', handleOpenChat);
-    }, [openChatWithUser]);
+        window.addEventListener('openNewMessage', handleNewMessage);
+        return () => {
+            window.removeEventListener('openChatWithUser', handleOpenChat);
+            window.removeEventListener('openNewMessage', handleNewMessage);
+        };
+    }, [openChatWithUser, navigate]);
 
-    // Initial load of recent conversations
+    // People to pick from in the New message window.
+    const composerOpen = dock.windows.some(w => w.isNewMessage);
     useEffect(() => {
-        if (currentUserId) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect
-            fetchRecentConversations();
-        }
-    }, [currentUserId, fetchRecentConversations]);
-
-    // Load available community members when an empty chat picker is active
-    useEffect(() => {
-        const hasEmptyPicker = activeChats.some(c => !c._id && !c.isMinimized);
-        if (!hasEmptyPicker || communityMembers.length > 0) return;
-
-        let isCancelled = false;
-        const fetchMembers = async () => {
+        if (!composerOpen || communityMembers.length > 0) return undefined;
+        let cancelled = false;
+        (async () => {
             try {
-                const res = await apiFetch('/api/forum/members?limit=8');
-                if (!isCancelled && res.ok) {
+                const res = await apiFetch('/api/forum/members?limit=50');
+                if (!cancelled && res.ok) {
                     const data = await res.json();
-                    if (Array.isArray(data?.users) && data.users.length > 0) {
-                        setCommunityMembers(data.users.filter(u => String(u._id || u.id) !== String(currentUserId)));
+                    if (Array.isArray(data?.users)) {
+                        setCommunityMembers(data.users.filter(u => String(idOf(u)) !== selfId));
                     }
                 }
             } catch (err) {
-                console.warn('[FloatingChatDock] Failed to load members for chat picker:', err.message);
+                console.warn('[FloatingChatDock] Failed to load people for a new message:', err.message);
             }
-        };
-        fetchMembers();
-        return () => { isCancelled = true; };
-    }, [activeChats, communityMembers.length, currentUserId]);
+        })();
+        return () => { cancelled = true; };
+    }, [composerOpen, communityMembers.length, selfId]);
 
-    // Listen to CHAT_READ_EVENT to sync unread counts across tabs/surfaces
+    // Read elsewhere (Messages page, another tab): clear counts here too.
     useEffect(() => {
         const handleChatRead = (e) => {
             const partnerId = e?.detail?.partnerId;
-            if (partnerId) {
-                setRecentConversations(prev => prev.map(c =>
-                    idOf(getPartner(c)) === partnerId && c.unreadCount ? { ...c, unreadCount: 0 } : c
-                ));
-                setChatBubbles(prev => prev.map(b =>
-                    String(b._id) === partnerId && b.unreadCount ? { ...b, unreadCount: 0 } : b
-                ));
-            }
+            if (!partnerId) return;
+            setRecentConversations(prev => prev.map(c =>
+                idOf(getPartner(c)) === partnerId && c.unreadCount ? { ...c, unreadCount: 0 } : c
+            ));
+            dispatch({ type: 'clearUnread', id: partnerId });
         };
-
         window.addEventListener(CHAT_READ_EVENT, handleChatRead);
         return () => window.removeEventListener(CHAT_READ_EVENT, handleChatRead);
     }, []);
 
-    // Socket listeners for real-time messaging
+    // Live messages and online dots.
     useEffect(() => {
-        if (!socket || !currentUserId) return;
-        const selfId = String(currentUserId);
+        if (!socket || !selfId) return undefined;
 
         const handlePrivateMessage = (msg) => {
             if (!msg) return;
@@ -269,359 +170,202 @@ export default function FloatingChatDock() {
             const partnerId = isMine ? recipientId : senderId;
             if (!partnerId) return;
 
-            const activeChat = activeChatsRef.current.find(c => String(c._id) === partnerId);
-            if (activeChat) {
-                // Conversation is an active popup window
+            const isOpen = dockRef.current.windows.some(w => String(w._id) === partnerId);
+            if (isOpen) {
                 setMessagesByChat(prev => ({
                     ...prev,
                     [partnerId]: mergeMessage(prev[partnerId] || [], msg, { selfId })
                 }));
+                if (!isMine) {
+                    Promise.resolve(apiFetch(`/api/messages/read/${selfId}/${partnerId}`, { method: 'PUT' }))
+                        .then(() => notifyChatRead(partnerId))
+                        .catch(() => {});
+                }
+                return;
+            }
 
-                if (!isMine) {
-                    if (!activeChat.isMinimized) {
-                        Promise.resolve(apiFetch(`/api/messages/read/${selfId}/${partnerId}`, { method: 'PUT' }))
-                            .then(() => notifyChatRead(partnerId))
-                            .catch(() => {});
-                    } else {
-                        // Minimized popup: bump unread count on bubble
-                        setChatBubbles(prev => prev.map(b =>
-                            String(b._id) === partnerId ? { ...b, unreadCount: (b.unreadCount || 0) + 1 } : b
-                        ));
-                    }
-                }
-            } else {
-                // Partner not currently in activeChats
-                if (!isMine) {
-                    setChatBubbles(prev => {
-                        const existing = prev.find(b => String(b._id) === partnerId);
-                        if (existing) {
-                            return prev.map(b => String(b._id) === partnerId ? { ...b, unreadCount: (b.unreadCount || 0) + 1 } : b);
-                        }
-                        const newBubble = {
-                            _id: partnerId,
-                            name: (typeof msg.sender === 'object' ? msg.sender.name : null) || 'Badminton Player',
-                            avatarUrl: (typeof msg.sender === 'object' ? (msg.sender.avatarUrl || msg.sender.profilePic) : '') || '',
-                            unreadCount: 1
-                        };
-                        return [newBubble, ...prev].slice(0, 5);
-                    });
-                    fetchRecentConversations();
-                }
+            if (!isMine) {
+                const sender = typeof msg.sender === 'object' && msg.sender ? msg.sender : {};
+                dispatch({
+                    type: 'incoming',
+                    partner: {
+                        _id: partnerId,
+                        name: sender.name || 'Badminton Player',
+                        avatarUrl: sender.avatarUrl || sender.profilePic || '',
+                    },
+                    preview: msg.content || '',
+                });
+                // Drop a stale copy so the window loads fresh history when it opens.
+                setMessagesByChat(prev => {
+                    if (!prev[partnerId]) return prev;
+                    const next = { ...prev };
+                    delete next[partnerId];
+                    return next;
+                });
+                fetchRecentConversations();
             }
         };
 
         const handleOnlineUsers = (users) => {
             if (Array.isArray(users)) {
-                setOnlineUserIds(new Set(users.map(u => (typeof u === 'string' ? u : u._id || u.id))));
+                setOnlineUserIds(new Set(users.map(u => String(typeof u === 'string' ? u : idOf(u)))));
             }
         };
 
         socket.on('privateMessage', handlePrivateMessage);
         socket.on('onlineUsersUpdate', handleOnlineUsers);
-
         return () => {
             socket.off('privateMessage', handlePrivateMessage);
             socket.off('onlineUsersUpdate', handleOnlineUsers);
         };
-    }, [currentUserId, fetchRecentConversations]);
+    }, [selfId, fetchRecentConversations]);
 
-    // Send message handler
     const handleSendMessage = useCallback(async (chatId, content) => {
         const trimmed = content.trim();
-        if (!trimmed || !chatId || !currentUserId) return;
+        if (!trimmed || !chatId || !selfId) return;
 
         const optimisticId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const targetChat = activeChatsRef.current.find(c => String(c._id) === String(chatId));
-
+        const targetChat = dockRef.current.windows.find(w => String(w._id) === String(chatId));
         const newMsg = {
             _id: optimisticId,
             content: trimmed,
-            sender: { _id: currentUserId, name: user?.name || 'You', avatarUrl: user?.avatarUrl || '' },
+            sender: { _id: selfId, name: user?.name || 'You', avatarUrl: user?.avatarUrl || '' },
             receiver: { _id: chatId, name: targetChat?.name || 'Player' },
             createdAt: new Date().toISOString()
         };
 
-        setMessagesByChat(prev => ({
-            ...prev,
-            [chatId]: [...(prev[chatId] || []), newMsg]
-        }));
+        setMessagesByChat(prev => ({ ...prev, [chatId]: [...(prev[chatId] || []), newMsg] }));
+        dispatch({ type: 'touch', id: chatId, now: Date.now() });
 
-        // Update active chat's lastActive timestamp
-        setActiveChats(prev => prev.map(c =>
-            String(c._id) === String(chatId) ? { ...c, lastActive: Date.now() } : c
-        ));
+        const dropOptimistic = () => setMessagesByChat(prev => ({
+            ...prev,
+            [chatId]: (prev[chatId] || []).filter(m => m._id !== optimisticId)
+        }));
 
         try {
             const res = await apiFetch('/api/messages', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    senderId: currentUserId,
-                    receiverId: chatId,
-                    content: trimmed
-                })
+                body: JSON.stringify({ senderId: selfId, receiverId: chatId, content: trimmed })
             });
             if (res.ok) {
                 const saved = await res.json();
                 if (saved && saved._id) {
                     setMessagesByChat(prev => ({
                         ...prev,
-                        [chatId]: mergeMessage(prev[chatId] || [], saved, { selfId: String(currentUserId), tempId: optimisticId })
+                        [chatId]: mergeMessage(prev[chatId] || [], saved, { selfId, tempId: optimisticId })
                     }));
                 }
             } else {
-                // Drop optimistic copy on failure
-                setMessagesByChat(prev => ({
-                    ...prev,
-                    [chatId]: (prev[chatId] || []).filter(m => m._id !== optimisticId)
-                }));
+                dropOptimistic();
             }
         } catch (err) {
             console.warn('[FloatingChatDock] Message send failed:', err.message);
-            setMessagesByChat(prev => ({
-                ...prev,
-                [chatId]: (prev[chatId] || []).filter(m => m._id !== optimisticId)
-            }));
+            dropOptimistic();
         }
-    }, [currentUserId, user]);
+    }, [selfId, user]);
 
-    // Minimize handler
-    const handleMinimizeChat = useCallback((chatId) => {
-        setActiveChats(prev => prev.map(c =>
-            String(c._id) === String(chatId) ? { ...c, isMinimized: !c.isMinimized } : c
-        ));
-    }, []);
-
-    // Close handler
-    const handleCloseChat = useCallback((chatId) => {
-        setActiveChats(prev => {
-            const closed = prev.find(c => String(c._id) === String(chatId));
-            if (closed && closed._id) {
-                // Register in chatBubbles for quick 1-click re-access
-                setChatBubbles(bPrev => {
-                    const without = bPrev.filter(b => String(b._id) !== String(closed._id));
-                    return [{
-                        _id: closed._id,
-                        name: closed.name,
-                        avatarUrl: closed.avatarUrl,
-                        unreadCount: 0
-                    }, ...without].slice(0, 5);
-                });
-            }
-            return prev.filter(c => String(c._id) !== String(chatId));
-        });
-    }, []);
-
-    // Bubble click handler: restore to active popup
-    const handleBubbleClick = useCallback((bubbleId) => {
-        const bubble = chatBubbles.find(b => String(b._id) === String(bubbleId));
-        if (bubble) {
-            openChatWithUser(bubble);
-        }
-    }, [chatBubbles, openChatWithUser]);
-
-    // Bubble dismiss handler: completely remove
-    const handleBubbleDismiss = useCallback((bubbleId) => {
-        const id = String(bubbleId);
-        setChatBubbles(prev => prev.filter(b => String(b._id) !== id));
-        setActiveChats(prev => prev.filter(c => String(c._id) !== id));
-    }, []);
-
-    // Member selection in empty picker popup
-    const handleSelectCommunityMember = useCallback((member) => {
-        const memberId = String(member._id || member.id);
-        setActiveChats(prev => prev.map(c =>
-            !c._id ? {
-                _id: memberId,
-                name: member.name,
-                avatarUrl: member.profilePic || member.avatarUrl || '',
-                isMinimized: false,
-                lastActive: Date.now()
-            } : c
-        ));
-        fetchMessages(memberId);
-    }, [fetchMessages]);
-
-    // Switch conversation partner from popup menu
-    const handleSwitchConversation = useCallback((newPartner) => {
-        openChatWithUser(newPartner);
-    }, [openChatWithUser]);
-
-    // Launcher click handler
-    const handleLauncherClick = useCallback(() => {
-        if (activeChats.length > 0) {
-            // Expand any minimized active chats
-            setActiveChats(prev => prev.map(c => ({ ...c, isMinimized: false })));
-            return;
-        }
-
-        if (recentConversations.length > 0) {
-            const partner = getPartner(recentConversations[0]);
-            const partnerId = partner?._id || partner?.id;
-            if (partnerId) {
-                openChatWithUser({
-                    _id: String(partnerId),
-                    name: partner.name || partner.username || 'Alex Chen',
-                    avatarUrl: partner.avatarUrl || partner.profilePic || ''
-                });
-                return;
-            }
-        }
-
-        // If recents are still loading, open a pending chat that will populate once loaded
-        if (loadingRecents) {
-            setActiveChats([{
-                _id: '',
-                name: 'Badminton Chat',
-                avatarUrl: '',
-                isMinimized: false,
-                isPending: true,
-                lastActive: Date.now()
-            }]);
-            return;
-        }
-
-        // No recent conversations: open an empty picker window
-        setActiveChats([{
-            _id: '',
-            name: 'Badminton Chat',
-            avatarUrl: '',
-            isMinimized: false,
-            isPending: false,
-            lastActive: Date.now()
-        }]);
-    }, [activeChats.length, recentConversations, loadingRecents, openChatWithUser]);
-
-    const unreadTotal = useMemo(() => {
-        const unreadMap = new Map();
+    // The last thing said in a chat: from the open window's messages, else the recent list.
+    const recentById = useMemo(() => {
+        const map = new Map();
         recentConversations.forEach(c => {
             const pid = idOf(getPartner(c));
-            if (pid) {
-                unreadMap.set(String(pid), Number(c?.unreadCount) || 0);
-            }
+            if (pid) map.set(String(pid), c);
         });
-        chatBubbles.forEach(b => {
-            const bid = String(b._id || b.id || '');
-            if (bid) {
-                const current = unreadMap.get(bid) || 0;
-                unreadMap.set(bid, Math.max(current, Number(b.unreadCount) || 0));
-            }
+        return map;
+    }, [recentConversations]);
+
+    const lastPreviewFor = useCallback((id) => {
+        const list = messagesByChat[id];
+        if (list && list.length > 0) {
+            const last = list[list.length - 1];
+            return previewText({ lastMessage: last }, selfId);
+        }
+        const conv = recentById.get(String(id));
+        return conv ? previewText(conv, selfId) : '';
+    }, [messagesByChat, recentById, selfId]);
+
+    const handleMinimizeChat = useCallback((chatId) => {
+        dispatch({ type: 'minimize', id: chatId, preview: lastPreviewFor(chatId) });
+    }, [lastPreviewFor]);
+
+    const handleCloseChat = useCallback((chatId) => {
+        dispatch({ type: 'close', id: chatId });
+    }, []);
+
+    const handleBubbleClick = useCallback((bubbleId) => {
+        const bubble = dockRef.current.bubbles.find(b => String(b._id) === String(bubbleId));
+        if (bubble) openChatWithUser(bubble);
+    }, [openChatWithUser]);
+
+    const handleBubbleDismiss = useCallback((bubbleId) => {
+        dispatch({ type: 'dismissBubble', id: bubbleId });
+    }, []);
+
+    const handlePickRecipient = useCallback((member) => {
+        const id = String(idOf(member) || '');
+        if (!id) return;
+        dispatch({
+            type: 'pickRecipient',
+            user: { _id: id, name: member.name || 'Badminton Player', avatarUrl: member.profilePic || member.avatarUrl || '' },
+            now: Date.now(),
         });
-        return Array.from(unreadMap.values()).reduce((sum, n) => sum + n, 0);
-    }, [recentConversations, chatBubbles]);
+    }, []);
 
-    if (!currentUserId) return null;
+    const handleViewProfile = useCallback((personId) => {
+        if (personId) navigate(`/profile/${personId}`);
+    }, [navigate]);
 
-    const topPartner = recentConversations.length > 0 ? getPartner(recentConversations[0]) : null;
-    const isLauncherPartnerOnline = topPartner?._id ? onlineUserIds.has(String(topPartner._id)) : false;
-
-    // All active popups are either non-existent or minimized
-    const allMinimized = activeChats.length === 0 || activeChats.every(c => c.isMinimized);
-
-    // On mobile screens (<600px), collapse multiple windows to only the latest active one
-    const displayedChats = isMobile && activeChats.length > 0
-        ? [activeChats[activeChats.length - 1]]
-        : activeChats;
+    if (!selfId) return null;
 
     return (
         <>
-            {/* DOCKED ACTIVE POPUP WINDOWS */}
-            {displayedChats.map((chat, idx) => (
+            {isMobile ? null : dock.windows.map((chat, idx) => (
                 <FloatingChatPopup
-                    key={chat._id || `empty-${idx}`}
+                    key={chat._id}
                     chat={chat}
                     index={idx}
-                    isMobile={isMobile}
-                    isOnline={chat._id ? onlineUserIds.has(String(chat._id)) : false}
+                    isMobile={false}
+                    isOnline={chat.isNewMessage ? false : onlineUserIds.has(String(chat._id))}
                     messages={messagesByChat[chat._id] || []}
                     loadingMessages={Boolean(loadingByChat[chat._id])}
-                    currentUserId={currentUserId}
+                    currentUserId={selfId}
                     onSendMessage={handleSendMessage}
                     onMinimize={handleMinimizeChat}
                     onClose={handleCloseChat}
                     communityMembers={communityMembers}
-                    onSelectCommunityMember={handleSelectCommunityMember}
-                    recentConversations={recentConversations}
-                    onSwitchConversation={handleSwitchConversation}
+                    onSelectCommunityMember={handlePickRecipient}
+                    onViewProfile={handleViewProfile}
                 />
             ))}
 
-            {/* VERTICAL CHAT HEAD RAIL */}
-            <Box
-                data-testid="floating-chat-dock-rail"
-                sx={{
-                    position: 'fixed',
-                    right: { xs: 16, sm: 20 },
-                    bottom: { xs: aboveBottomNav(16), md: 24 },
-                    zIndex: (t) => t.zIndex.speedDial + 10, // above page content, below drawers and dialogs
-                    display: 'flex',
-                    flexDirection: 'column-reverse',
-                    gap: 1,
-                    alignItems: 'center'
-                }}
-            >
-                {/* Primary Collapsed Launcher */}
-                {allMinimized && (
-                    <Badge
-                        data-testid="floating-chat-unread-badge"
-                        badgeContent={unreadTotal}
-                        max={99}
-                        color="error"
-                        invisible={unreadTotal === 0}
-                        overlap="circular"
-                        sx={{
-                            '& .MuiBadge-badge': {
-                                zIndex: 1,
-                                pointerEvents: 'none',
-                                fontSize: { xs: '0.7rem', sm: '0.75rem' },
-                                height: { xs: 18, sm: 20 },
-                                minWidth: { xs: 18, sm: 20 }
-                            }
-                        }}
-                    >
-                        <Tooltip title="Open Messenger Chat">
-                            <IconButton
-                                data-testid="floating-chat-launcher"
-                                aria-label={unreadTotal > 0 ? `Open Messenger Chat (${unreadTotal} unread)` : "Open Messenger Chat"}
-                                onClick={handleLauncherClick}
-                                sx={{
-                                    width: { xs: 48, sm: 56 },
-                                    height: { xs: 48, sm: 56 },
-                                    bgcolor: 'primary.main',
-                                    color: 'primary.contrastText',
-                                    boxShadow: 4,
-                                    '&:hover': { bgcolor: 'primary.dark', boxShadow: 5 }
-                                }}
-                            >
-                                <Badge
-                                    color="success"
-                                    variant="dot"
-                                    invisible={!isLauncherPartnerOnline}
-                                    overlap="circular"
-                                    anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                                >
-                                    <ChatBubbleOutlinedIcon sx={{ fontSize: { xs: 22, sm: 26 } }} />
-                                </Badge>
-                            </IconButton>
-                        </Tooltip>
-                    </Badge>
-                )}
-
-                {/* Circular Chat Head Bubbles (up to 5) */}
-                {!isMobile && chatBubbles
-                    .filter(b => !activeChats.some(a => String(a._id) === String(b._id)))
-                    .map((bubble, i) => (
+            {/* Minimized chats: round profile-photo bubbles on the right edge. */}
+            {isMobile || dock.bubbles.length === 0 ? null : (
+                <Box
+                    data-testid="floating-chat-dock-rail"
+                    sx={{
+                        position: 'fixed',
+                        right: { xs: 16, sm: 20 },
+                        bottom: { xs: aboveBottomNav(16), md: 24 },
+                        zIndex: (t) => t.zIndex.speedDial + 10, // above page content, below drawers and dialogs
+                        display: 'flex',
+                        flexDirection: 'column-reverse',
+                        gap: 1.5,
+                        alignItems: 'center'
+                    }}
+                >
+                    {dock.bubbles.map((bubble) => (
                         <FloatingChatBubble
                             key={bubble._id}
                             bubble={bubble}
-                            index={i}
+                            preview={bubble.preview || lastPreviewFor(bubble._id)}
                             isOnline={onlineUserIds.has(String(bubble._id))}
                             onClick={handleBubbleClick}
                             onDismiss={handleBubbleDismiss}
                         />
-                    ))
-                }
-            </Box>
+                    ))}
+                </Box>
+            )}
         </>
     );
 }

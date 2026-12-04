@@ -1,21 +1,97 @@
 import PropTypes from 'prop-types';
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { Fragment, useState, useRef, useEffect, useCallback, useDeferredValue, useMemo } from 'react';
 import {
-    Box, Paper, Typography, Avatar, IconButton, OutlinedInput,
-    Badge, Tooltip, CircularProgress, Menu, MenuItem, ListItemAvatar, ListItemText, Button,
+    Box, Paper, Typography, Avatar, IconButton, OutlinedInput, ButtonBase, ListItemButton,
+    Badge, Tooltip, CircularProgress, Menu, MenuItem,
     useTheme, useMediaQuery
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import RemoveIcon from '@mui/icons-material/Remove';
 import AddIcon from '@mui/icons-material/Add';
 import SendIcon from '@mui/icons-material/Send';
-import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
+import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import AddCircleOutlineRoundedIcon from '@mui/icons-material/AddCircleOutlineRounded';
 import ThumbUpOutlinedIcon from '@mui/icons-material/ThumbUpOutlined';
 import { markChatVisible, idOf } from '../utils/chatState';
 import EmptyState from './EmptyState';
+import { formatDividerTime, formatSentAgo, needsTimeDivider } from './chat/chatFormat';
 
-const getPartnerFromConv = (c) => (c && (c.friend || c.partner || c.user)) || c || {};
+const HEADER_BUTTON_SX = {
+    color: 'text.secondary',
+    width: 44,
+    height: 44,
+    transition: 'background-color 0.15s ease, transform 0.15s ease',
+    '&:hover': { bgcolor: 'action.hover', transform: 'translateY(-2px)' },
+    '&:active': { transform: 'scale(0.92)' },
+    '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+};
+
+// "To:" list in the New message window: people to start a chat with.
+function RecipientPicker({ members, onPick }) {
+    const [query, setQuery] = useState('');
+    const deferredQuery = useDeferredValue(query);
+    const toRef = useRef(null);
+    useEffect(() => {
+        toRef.current?.focus();
+    }, []);
+    const shown = useMemo(() => {
+        const q = deferredQuery.trim().toLowerCase();
+        return q ? members.filter((m) => (m.name || '').toLowerCase().includes(q)) : members;
+    }, [members, deferredQuery]);
+
+    return (
+        <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
+                <Typography component="label" htmlFor="new-message-to" variant="body2" sx={{ fontWeight: 600 }}>
+                    To:
+                </Typography>
+                <OutlinedInput
+                    id="new-message-to"
+                    inputRef={toRef}
+                    fullWidth
+                    size="small"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search people"
+                    inputProps={{ role: 'combobox', 'aria-label': 'To', 'aria-expanded': true, 'aria-controls': 'new-message-people', 'aria-autocomplete': 'list' }}
+                    sx={{ borderRadius: 3, fontSize: '0.875rem', '& fieldset': { border: 'none' } }}
+                />
+            </Box>
+            <Box id="new-message-people" sx={{ flex: 1, overflowY: 'auto', p: 0.5 }}>
+                {shown.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 3 }}>
+                        {members.length === 0 ? 'Loading people...' : 'No one matches that name.'}
+                    </Typography>
+                ) : shown.map((m) => (
+                    <ListItemButton
+                        key={idOf(m)}
+                        component="button"
+                        aria-label={`Chat with ${m.name}`}
+                        onClick={() => onPick(m)}
+                        sx={{ gap: 1.25, borderRadius: 2, minHeight: 52, width: '100%', textAlign: 'left' }}
+                    >
+                        <Avatar src={m.profilePic || m.avatarUrl} alt="" sx={{ width: 36, height: 36, fontSize: '0.85rem' }}>
+                            {m.name ? m.name.charAt(0).toUpperCase() : 'P'}
+                        </Avatar>
+                        <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{m.name}</Typography>
+                            {m.skillLevel ? (
+                                <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+                                    {m.skillLevel}
+                                </Typography>
+                            ) : null}
+                        </Box>
+                    </ListItemButton>
+                ))}
+            </Box>
+        </Box>
+    );
+}
+
+RecipientPicker.propTypes = {
+    members: PropTypes.arrayOf(PropTypes.object).isRequired,
+    onPick: PropTypes.func.isRequired,
+};
 
 export default function FloatingChatPopup({
     chat,
@@ -31,22 +107,31 @@ export default function FloatingChatPopup({
     onClose,
     communityMembers = [],
     onSelectCommunityMember,
-    recentConversations = [],
-    onSwitchConversation
+    onViewProfile
 }) {
     const theme = useTheme();
     const mediaQueryMobile = useMediaQuery(theme.breakpoints.down('sm'));
     const isMobile = isMobileProp !== undefined ? Boolean(isMobileProp) : mediaQueryMobile;
 
     const activeTarget = chat || partnerProp || {};
-    const partnerId = String(activeTarget._id || activeTarget.id || '');
-    const partnerName = activeTarget.name || activeTarget.username || (partnerId ? 'Badminton Player' : 'Badminton Chat');
+    const windowId = String(activeTarget._id || activeTarget.id || '');
+    // The "New message" window has no partner yet: it shows a To: search instead of a chat.
+    const partnerId = activeTarget.isNewMessage ? '' : windowId;
+    const isComposer = !partnerId;
+    const partnerName = isComposer ? 'New message' : (activeTarget.name || activeTarget.username || 'Badminton Player');
     const avatarUrl = activeTarget.avatarUrl || activeTarget.profilePic || '';
     const initial = partnerName ? partnerName.charAt(0).toUpperCase() : 'P';
     const isMinimized = Boolean(activeTarget.isMinimized);
 
     const [inputMessage, setInputMessage] = useState('');
-    const [conversationsMenuAnchor, setConversationsMenuAnchor] = useState(null);
+    const [profileMenuAnchor, setProfileMenuAnchor] = useState(null);
+
+    const viewProfile = () => {
+        setProfileMenuAnchor(null);
+        if (!partnerId) return;
+        if (onViewProfile) onViewProfile(partnerId);
+        else window.location.assign(`/profile/${partnerId}`);
+    };
 
     // Visual viewport & keyboard offset tracking for mobile ergonomics
     const [viewportHeight, setViewportHeight] = useState(() =>
@@ -194,11 +279,11 @@ export default function FloatingChatPopup({
             }}
         >
             <Box
-                data-testid={`floating-chat-popup-${partnerId || 'new'}`}
+                data-testid={`floating-chat-popup-${windowId || 'new'}`}
                 sx={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%', minHeight: 0 }}
             >
                 {/* TOP DRAG HANDLE PILL (MOBILE ONLY) */}
-                {isMobile && !isMinimized && (
+                {isMobile && !isMinimized ? (
                     <Box
                         data-testid="bottom-sheet-drag-handle"
                         role="button"
@@ -238,11 +323,11 @@ export default function FloatingChatPopup({
                             }}
                         />
                     </Box>
-                )}
+                ) : null}
                 {/* POPUP HEADER */}
                 <Box
                     onClick={() => {
-                        if (isMinimized) onMinimize?.(partnerId);
+                        if (isMinimized) onMinimize?.(windowId);
                     }}
                     sx={{
                         px: 1.5,
@@ -258,107 +343,89 @@ export default function FloatingChatPopup({
                         userSelect: 'none'
                     }}
                 >
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, overflow: 'hidden', minWidth: 0 }}>
-                        <Badge
-                            color="success"
-                            variant="dot"
-                            invisible={!isOnline}
-                            overlap="circular"
-                            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                        >
-                            <Avatar
-                                src={avatarUrl}
-                                alt={partnerName}
-                                onClick={(e) => {
-                                    if (!isMinimized && partnerId) {
-                                        e.stopPropagation();
-                                        window.open(`/profile/${partnerId}`, '_blank');
-                                    }
-                                }}
-                                sx={{
-                                    width: 30,
-                                    height: 30,
-                                    fontSize: '0.8rem',
-                                    bgcolor: 'primary.main',
-                                    color: 'primary.contrastText',
-                                    cursor: (!isMinimized && partnerId) ? 'pointer' : 'default',
-                                    transition: 'opacity 0.15s ease',
-                                    '&:hover': (!isMinimized && partnerId) ? { opacity: 0.85 } : {}
-                                }}
-                            >
-                                {initial}
-                            </Avatar>
-                        </Badge>
-
-                        <Box
-                            sx={{ minWidth: 0, cursor: (!isMinimized && partnerId) ? 'pointer' : 'default' }}
+                    {isComposer ? (
+                        <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, px: 0.5 }}>
+                            New message
+                        </Typography>
+                    ) : (
+                        <ButtonBase
+                            aria-label={`Options for ${partnerName}`}
+                            aria-haspopup="menu"
+                            aria-expanded={Boolean(profileMenuAnchor)}
                             onClick={(e) => {
-                                if (!isMinimized && partnerId) {
-                                    e.stopPropagation();
-                                    window.open(`/profile/${partnerId}`, '_blank');
-                                }
+                                e.stopPropagation();
+                                if (isMinimized) onMinimize?.(windowId);
+                                else setProfileMenuAnchor(e.currentTarget);
+                            }}
+                            sx={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 1,
+                                minWidth: 0,
+                                minHeight: 40,
+                                pl: 0.5,
+                                pr: 0.75,
+                                borderRadius: 2,
+                                textAlign: 'left',
+                                transition: 'background-color 0.15s ease',
+                                '&:hover': { bgcolor: 'action.hover' },
+                                '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main' },
                             }}
                         >
-                            <Typography
-                                variant="subtitle2"
-                                noWrap
-                                sx={{
-                                    lineHeight: 1.25,
-                                    '&:hover': (!isMinimized && partnerId) ? { textDecoration: 'underline' } : {}
-                                }}
+                            <Badge
+                                color="success"
+                                variant="dot"
+                                invisible={!isOnline}
+                                overlap="circular"
+                                anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
                             >
-                                {partnerName}
-                            </Typography>
-                            {!isMinimized && (
-                                <Typography
-                                    variant="caption"
-                                    sx={{
-                                        color: !partnerId ? 'text.secondary' : (isOnline ? 'success.main' : 'text.secondary'),
-                                        display: 'block',
-                                        lineHeight: 1.15
-                                    }}
+                                <Avatar
+                                    src={avatarUrl}
+                                    alt=""
+                                    sx={{ width: 32, height: 32, fontSize: '0.8rem', bgcolor: 'primary.main', color: 'primary.contrastText' }}
                                 >
-                                    {!partnerId ? 'Choose a player' : (isOnline ? 'Active now' : 'Offline')}
+                                    {initial}
+                                </Avatar>
+                            </Badge>
+                            <Box sx={{ minWidth: 0 }}>
+                                <Typography variant="subtitle2" noWrap sx={{ lineHeight: 1.25, fontWeight: 700 }}>
+                                    {partnerName}
                                 </Typography>
-                            )}
-                        </Box>
-                    </Box>
+                                {!isMinimized ? (
+                                    <Typography
+                                        variant="caption"
+                                        sx={{ color: isOnline ? 'success.main' : 'text.secondary', display: 'block', lineHeight: 1.15 }}
+                                    >
+                                        {isOnline ? 'Active now' : 'Offline'}
+                                    </Typography>
+                                ) : null}
+                            </Box>
+                            <KeyboardArrowDownIcon fontSize="small" sx={{ color: 'text.secondary', flexShrink: 0 }} />
+                        </ButtonBase>
+                    )}
 
                     {/* Header Controls */}
                     <Box
                         sx={{ display: 'flex', alignItems: 'center', gap: 0.25, flexShrink: 0 }}
                         onClick={(e) => e.stopPropagation()}
                     >
-                        {!isMinimized && recentConversations.length > 1 && onSwitchConversation && (
-                            <Tooltip title="Switch Conversation">
+                        {isComposer ? null : (
+                            <Tooltip title={isMinimized ? 'Restore' : 'Minimize'}>
                                 <IconButton
-                                    size="small"
-                                    aria-label="Switch conversation partner"
-                                    onClick={(e) => setConversationsMenuAnchor(e.currentTarget)}
-                                    sx={{ color: 'text.secondary', p: 0.5 }}
+                                    aria-label="Minimize chat window"
+                                    onClick={() => onMinimize?.(windowId)}
+                                    sx={HEADER_BUTTON_SX}
                                 >
-                                    <PeopleAltIcon fontSize="small" />
+                                    {isMinimized ? <AddIcon fontSize="small" /> : <RemoveIcon fontSize="small" />}
                                 </IconButton>
                             </Tooltip>
                         )}
 
-                        <Tooltip title={isMinimized ? 'Restore' : 'Minimize'}>
-                            <IconButton
-                                size="small"
-                                aria-label="Minimize chat window"
-                                onClick={() => onMinimize?.(partnerId)}
-                                sx={{ color: 'text.secondary', p: 0.5 }}
-                            >
-                                {isMinimized ? <AddIcon fontSize="small" /> : <RemoveIcon fontSize="small" />}
-                            </IconButton>
-                        </Tooltip>
-
                         <Tooltip title="Close">
                             <IconButton
-                                size="small"
                                 aria-label="Close chat window"
-                                onClick={() => onClose?.(partnerId)}
-                                sx={{ color: 'text.secondary', p: 0.5 }}
+                                onClick={() => onClose?.(windowId)}
+                                sx={HEADER_BUTTON_SX}
                             >
                                 <CloseIcon fontSize="small" />
                             </IconButton>
@@ -366,51 +433,24 @@ export default function FloatingChatPopup({
                     </Box>
                 </Box>
 
-                {/* SWITCH CONVERSATION MENU */}
-                {recentConversations.length > 1 && (
-                    <Menu
-                        anchorEl={conversationsMenuAnchor}
-                        open={Boolean(conversationsMenuAnchor)}
-                        onClose={() => setConversationsMenuAnchor(null)}
-                        slotProps={{ paper: { sx: { width: 260, maxHeight: 300 } } }}
-                    >
-                        <Typography variant="overline" sx={{ px: 2, py: 0.5, display: 'block', color: 'text.secondary' }}>
-                            Recent Chats
-                        </Typography>
-                        {recentConversations.map((c, i) => {
-                            const p = getPartnerFromConv(c);
-                            const pId = p._id || p.id;
-                            const isSelected = partnerId === String(pId);
-                            return (
-                                <MenuItem
-                                    key={pId || i}
-                                    selected={isSelected}
-                                    onClick={() => {
-                                        onSwitchConversation?.({
-                                            _id: pId,
-                                            name: p.name || p.username || 'Player',
-                                            avatarUrl: p.avatarUrl || p.profilePic || ''
-                                        });
-                                        setConversationsMenuAnchor(null);
-                                    }}
-                                >
-                                    <ListItemAvatar sx={{ minWidth: 40 }}>
-                                        <Avatar src={p.avatarUrl || p.profilePic} sx={{ width: 28, height: 28, fontSize: '0.75rem' }}>
-                                            {p.name ? p.name.charAt(0) : 'U'}
-                                        </Avatar>
-                                    </ListItemAvatar>
-                                    <ListItemText
-                                        primary={p.name || 'Player'}
-                                        slotProps={{ primary: { variant: 'body2', sx: { fontWeight: isSelected ? 700 : 500 } } }}
-                                    />
-                                </MenuItem>
-                            );
-                        })}
-                    </Menu>
-                )}
+                {/* NAME MENU */}
+                <Menu
+                    anchorEl={profileMenuAnchor}
+                    open={Boolean(profileMenuAnchor)}
+                    onClose={() => setProfileMenuAnchor(null)}
+                    slotProps={{ paper: { sx: { minWidth: 180 } } }}
+                >
+                    <MenuItem onClick={viewProfile} sx={{ minHeight: 44 }}>View profile</MenuItem>
+                </Menu>
+
+
+                {/* NEW MESSAGE: To: search instead of a chat */}
+                {!isMinimized && isComposer ? (
+                    <RecipientPicker members={communityMembers} onPick={(m) => onSelectCommunityMember?.(m)} />
+                ) : null}
 
                 {/* EXPANDED BODY & FOOTER */}
-                {!isMinimized && (
+                {!isMinimized && !isComposer ? (
                     <>
                         {/* MESSAGE STREAM */}
                         <Box
@@ -429,56 +469,6 @@ export default function FloatingChatPopup({
                                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
                                     <CircularProgress size={24} />
                                 </Box>
-                            ) : !partnerId ? (
-                                <Box sx={{ p: 0.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                                    <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', mb: 0.5 }}>
-                                        Select a badminton partner to start chatting
-                                    </Typography>
-                                    {(communityMembers.length > 0 ? communityMembers : [
-                                        { _id: '65f01a1b2c3d4e5f6a7b8c91', name: 'Alex Chen', role: 'Advanced Singles' },
-                                        { _id: '65f01a1b2c3d4e5f6a7b8c92', name: 'David Kim', role: 'Intermediate Doubles' }
-                                    ]).map((m) => (
-                                        <Box
-                                            key={m._id || m.id}
-                                            onClick={() => onSelectCommunityMember?.(m)}
-                                            sx={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'space-between',
-                                                p: 1,
-                                                borderRadius: 1,
-                                                bgcolor: 'background.paper',
-                                                border: '1px solid',
-                                                borderColor: 'divider',
-                                                cursor: 'pointer',
-                                                transition: 'background-color 0.15s ease',
-                                                '&:hover': { bgcolor: 'action.hover' }
-                                            }}
-                                        >
-                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
-                                                <Avatar src={m.profilePic || m.avatarUrl} sx={{ width: 32, height: 32, fontSize: '0.8rem' }}>
-                                                    {m.name ? m.name.charAt(0) : 'U'}
-                                                </Avatar>
-                                                <Box sx={{ minWidth: 0 }}>
-                                                    <Typography variant="subtitle2" noWrap>
-                                                        {m.name}
-                                                    </Typography>
-                                                    <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
-                                                        {m.skillLevel || m.role || 'Member'}
-                                                    </Typography>
-                                                </Box>
-                                            </Box>
-                                            <Button
-                                                size="small"
-                                                variant="outlined"
-                                                aria-label={`Chat with ${m.name}`}
-                                                sx={{ flexShrink: 0 }}
-                                            >
-                                                Chat
-                                            </Button>
-                                        </Box>
-                                    ))}
-                                </Box>
                             ) : messages.length === 0 ? (
                                 <Box sx={{ m: 'auto', width: '100%' }}>
                                     <EmptyState
@@ -494,10 +484,22 @@ export default function FloatingChatPopup({
                                     const senderId = idOf(m.sender);
                                     const isSelf = String(senderId) === String(currentUserId);
                                     const isThumbsUp = m.content === '👍' || m.content === '👍🏻' || m.content === '👍🏼';
+                                    const sentAt = m.createdAt || m.timestamp;
+                                    const showDivider = sentAt && needsTimeDivider(messages[idx - 1], m);
+                                    const isLastAndMine = isSelf && idx === messages.length - 1;
 
                                     return (
+                                        <Fragment key={m._id || m.id || idx}>
+                                        {showDivider ? (
+                                            <Typography
+                                                variant="caption"
+                                                color="text.secondary"
+                                                sx={{ alignSelf: 'center', my: 0.5, fontWeight: 600 }}
+                                            >
+                                                {formatDividerTime(sentAt)}
+                                            </Typography>
+                                        ) : null}
                                         <Box
-                                            key={m._id || m.id || idx}
                                             sx={{
                                                 display: 'flex',
                                                 alignItems: 'flex-end',
@@ -506,13 +508,13 @@ export default function FloatingChatPopup({
                                                 alignSelf: isSelf ? 'flex-end' : 'flex-start'
                                             }}
                                         >
-                                            {!isSelf && (
+                                            {!isSelf ? (
                                                 <Avatar
                                                     src={avatarUrl}
-                                                    alt={partnerName}
+                                                    alt=""
                                                     sx={{
-                                                        width: 24,
-                                                        height: 24,
+                                                        width: 28,
+                                                        height: 28,
                                                         fontSize: '0.65rem',
                                                         bgcolor: 'primary.main',
                                                         color: 'primary.contrastText',
@@ -522,7 +524,7 @@ export default function FloatingChatPopup({
                                                 >
                                                     {initial}
                                                 </Avatar>
-                                            )}
+                                            ) : null}
                                             <Tooltip
                                                 title={m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
                                                 placement={isSelf ? 'left' : 'right'}
@@ -556,6 +558,12 @@ export default function FloatingChatPopup({
                                                 )}
                                             </Tooltip>
                                         </Box>
+                                        {isLastAndMine && sentAt ? (
+                                            <Typography variant="caption" color="text.secondary" sx={{ alignSelf: 'flex-end', mt: -0.5 }}>
+                                                {formatSentAgo(sentAt)}
+                                            </Typography>
+                                        ) : null}
+                                        </Fragment>
                                     );
                                 })
                             )}
@@ -586,9 +594,12 @@ export default function FloatingChatPopup({
                                         disabled={!partnerId}
                                         sx={{
                                             color: 'primary.main',
-                                            width: 36,
-                                            height: 36,
-                                            '&:hover': { bgcolor: 'action.hover' }
+                                            width: 44,
+                                            height: 44,
+                                            transition: 'background-color 0.15s ease, transform 0.15s ease',
+                                            '&:hover': { bgcolor: 'action.hover', transform: 'translateY(-2px)' },
+                                            '&:active': { transform: 'scale(0.95)' },
+                                            '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
                                         }}
                                     >
                                         <AddCircleOutlineRoundedIcon fontSize="small" />
@@ -632,14 +643,18 @@ export default function FloatingChatPopup({
                                     aria-label="Send message"
                                     size="small"
                                     sx={{
-                                        width: 36,
-                                        height: 36,
+                                        width: 44,
+                                        height: 44,
                                         bgcolor: 'primary.main',
                                         color: 'primary.contrastText',
                                         flexShrink: 0,
+                                        transition: 'background-color 0.15s ease, transform 0.15s ease',
                                         '&:hover': {
-                                            bgcolor: 'primary.dark'
-                                        }
+                                            bgcolor: 'primary.dark',
+                                            transform: 'translateY(-2px)'
+                                        },
+                                        '&:active': { transform: 'scale(0.95)' },
+                                        '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
                                     }}
                                 >
                                     <SendIcon fontSize="small" />
@@ -654,13 +669,17 @@ export default function FloatingChatPopup({
                                             disabled={!partnerId}
                                             size="small"
                                             sx={{
-                                                width: 36,
-                                                height: 36,
+                                                width: 44,
+                                                height: 44,
                                                 color: 'primary.main',
                                                 flexShrink: 0,
+                                                transition: 'background-color 0.15s ease, transform 0.15s ease',
                                                 '&:hover': {
                                                     bgcolor: 'action.hover',
-                                                }
+                                                    transform: 'translateY(-2px)',
+                                                },
+                                                '&:active': { transform: 'scale(0.95)' },
+                                                '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
                                             }}
                                         >
                                             <ThumbUpOutlinedIcon fontSize="small" />
@@ -670,7 +689,7 @@ export default function FloatingChatPopup({
                             )}
                         </Box>
                     </>
-                )}
+                ) : null}
             </Box>
         </Paper>
     );
@@ -706,6 +725,5 @@ FloatingChatPopup.propTypes = {
     onClose: PropTypes.func,
     communityMembers: PropTypes.arrayOf(PropTypes.object),
     onSelectCommunityMember: PropTypes.func,
-    recentConversations: PropTypes.arrayOf(PropTypes.object),
-    onSwitchConversation: PropTypes.func
+    onViewProfile: PropTypes.func
 };
