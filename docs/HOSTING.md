@@ -17,6 +17,10 @@ Production deploys automatically from the **`main`** branch using `render.yaml`:
 | **Redis** | `gmu-redis-cluster` (Free Redis) | Managed by Render | Internal-only cache (`allkeys-lru`, `ipAllowList: []`) used for caching, rate limiting (`server/config/redis.js`), and the Socket.IO Redis adapter (`server/server.js`). |
 | **MongoDB** | External (e.g. MongoDB Atlas) | Not in `render.yaml` | Stores users, posts, matches, messages, and tournaments. Connected through `MONGO_URI`. **Must be a replica set** (Atlas M0 free tier already is). |
 
+> **Addresses people use:** production is **https://gmubadmintonschedule.bentruong.dev** and staging is **https://staging.gmubadmintonschedule.bentruong.dev** (custom domain on Render, HTTPS by Render). Use only these two in links, docs and settings; the `*.onrender.com` names still work underneath but are not shared.
+>
+> **Staging needs one Render setting:** on the staging website, Redirects/Rewrites: Source `/*`, Destination `/index.html`, Action **Rewrite**. Without it, any direct link or refresh (e.g. `/auth`, `/signup`) on staging returns a 404. Production already has it.
+
 > **Live service names (checked in the Render dashboard on 2026-12-03):** the services were created by hand, so their names differ from `render.yaml`. The API is **`gmu-badminton-api`** (https://gmu-badminton-api.onrender.com) and the website is **`GMU-Badminton-OpenPlaySchedule`** (https://gmu-badminton-openplayschedule.onrender.com), both in the Render project "GMU Badminton App". Its API already has `JWT_SECRET`, `MONGO_URI`, `NODE_ENV`, `ADDITIONAL_ALLOWED_ORIGINS`, Cloudinary and Gemini keys set; `REDIS_URL` is not set (the app falls back to in-memory caching).
 
 ### Staging
@@ -62,7 +66,7 @@ In Render Dashboard → **`gmu-badminton-api`** → **Environment**, check every
 | --- | --- | --- |
 | `REDIS_URL` | Wired automatically from `gmu-redis-cluster` by `render.yaml`. | The server still starts, but caching, rate limiting (`server/config/redis.js`), and Socket.IO (`server/server.js`) fall back to single-process memory. |
 | `ENCRYPTION_KEY` | A long, random 32+ character secret for direct message encryption at rest (`server/utils/encryption.js`). | Falls back to `JWT_SECRET` (or a hardcoded dev fallback if neither is set). **Keep this value stable** once real users send DMs, or older messages will display `[Message could not be decrypted]`. |
-| `FRONTEND_URL` | Your primary live website URL, e.g. `https://gmu-badminton-app.onrender.com` (no trailing slash). | Defaults to `https://gmu-badminton-app.onrender.com` for shared links (`server/routes/forum.js`). |
+| `FRONTEND_URL` | Your primary live website URL, production: `https://gmubadmintonschedule.bentruong.dev`, staging: `https://staging.gmubadmintonschedule.bentruong.dev` (no trailing slash). | Defaults to `https://gmubadmintonschedule.bentruong.dev` for shared links (`server/routes/forum.js`). |
 | `ADDITIONAL_ALLOWED_ORIGINS` | Comma-separated extra frontend URLs (no trailing slashes) if you use a custom domain or another Render URL, e.g. `https://gmubadminton.com,https://www.gmubadminton.com`. | `server/server.js` already allows `localhost`, `*.gmu.edu`, `https://*gmu-*.onrender.com`, and a few preset Render URLs. If your live site uses any other domain and it is not in `FRONTEND_URL` or `ADDITIONAL_ALLOWED_ORIGINS`, browsers will block API calls and Socket.IO with CORS errors. |
 | `NODE_OPTIONS` | `--max-old-space-size=300` | `server/server.js` logs a warning on Render's 512 MB free tier because Node's default V8 heap limit (>450 MB) can trigger out-of-memory container restarts. |
 

@@ -24,11 +24,8 @@ describe('MemberHoverCard Component', () => {
     role: 'Member',
     skillLevel: 'Advanced',
     bio: 'Badminton enthusiast and tournament competitor',
-    singlesElo: 1450,
-    doublesElo: 1420,
     isOnline: true,
     friendshipStatus: 'none',
-    stats: { winStreak: 4, winRate: 75 },
     currentCourtCheckIn: { courtNumber: 3 },
   };
 
@@ -58,10 +55,10 @@ describe('MemberHoverCard Component', () => {
     expect(screen.getByTestId('member-hover-card-popover')).toBeInTheDocument();
     expect(screen.getByText('Sarah Connor')).toBeInTheDocument();
     expect(screen.getByText('Advanced')).toBeInTheDocument();
-    expect(screen.getByText('1450')).toBeInTheDocument();
-    expect(screen.getByText('1420')).toBeInTheDocument();
     expect(screen.getByText(/Checked in at RAC Court 3/i)).toBeInTheDocument();
-    expect(screen.getByText(/4 Match Win Streak!/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Singles Elo/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Doubles Elo/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Match Win Streak/i)).not.toBeInTheDocument();
   });
 
   it('dispatches openChatWithUser event when clicking Message', async () => {
@@ -127,8 +124,6 @@ describe('MemberHoverCard Component', () => {
           _id: 'user_fetched_99',
           name: 'Elena Rostova',
           skillLevel: 'Intermediate',
-          singlesElo: 1350,
-          doublesElo: 1310,
           isOnline: false,
           friendshipStatus: 'none',
         },

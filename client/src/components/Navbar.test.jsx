@@ -4,7 +4,6 @@ import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Navbar from './Navbar';
 import SearchResults from '../pages/SearchResults';
-import Leaderboard from '../pages/Leaderboard';
 import FriendsTab from './profile/FriendsTab';
 import apiFetch from '../utils/api';
 import { AuthContext } from '../context/AuthContext';
@@ -317,47 +316,6 @@ describe('Navbar Component & Global Search UI', () => {
 
         const navSearch = screen.getByPlaceholderText('Search GMU Badminton...');
         const pageSearch = screen.getByPlaceholderText('Search players, posts, or keywords...');
-
-        expect(document.activeElement).not.toBe(pageSearch);
-        expect(document.activeElement).not.toBe(navSearch);
-
-        // Press '/'
-        fireEvent.keyDown(window, { key: '/', code: 'Slash' });
-        expect(document.activeElement).toBe(pageSearch);
-        expect(document.activeElement).not.toBe(navSearch);
-
-        pageSearch.blur();
-
-        // Press 'Ctrl+K'
-        fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-        expect(document.activeElement).toBe(pageSearch);
-        expect(document.activeElement).not.toBe(navSearch);
-    });
-
-    it('focuses Leaderboard search input and prevents Navbar focus on "/" and "Ctrl+K"', async () => {
-        apiFetch.mockResolvedValue({
-            ok: true,
-            json: async () => [],
-        });
-
-        window.history.pushState({}, 'Leaderboard', '/leaderboard');
-        const queryClient = new QueryClient();
-
-        render(
-            <AuthContext.Provider value={{ user: mockUser, logout: vi.fn() }}>
-                <ColorModeContext.Provider value={{ toggleColorMode: vi.fn() }}>
-                    <QueryClientProvider client={queryClient}>
-                        <BrowserRouter>
-                            <Navbar />
-                            <Leaderboard />
-                        </BrowserRouter>
-                    </QueryClientProvider>
-                </ColorModeContext.Provider>
-            </AuthContext.Provider>
-        );
-
-        const navSearch = screen.getByPlaceholderText('Search GMU Badminton...');
-        const pageSearch = screen.getByLabelText('Search Player');
 
         expect(document.activeElement).not.toBe(pageSearch);
         expect(document.activeElement).not.toBe(navSearch);

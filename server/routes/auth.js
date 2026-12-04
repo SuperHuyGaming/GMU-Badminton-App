@@ -57,6 +57,7 @@ router.post("/register", authLimiter, validateRegistration, async (req, res, nex
 			email,
 			password: hashedPassword,
 			skillLevel: skillLevel || "D Level",
+			onboardingComplete: false,
 		});
 		await user.save();
 
@@ -76,6 +77,8 @@ router.post("/register", authLimiter, validateRegistration, async (req, res, nex
 				skillLevel: user.skillLevel,
 				role: user.role,
 				profilePic: user.profilePic,
+				// Only sent when the account has a value: older accounts stay undefined (no wizard).
+				...(typeof user.onboardingComplete === "boolean" ? { onboardingComplete: user.onboardingComplete } : {}),
 			},
 		});
 	} catch (error) {
@@ -118,6 +121,8 @@ router.post("/login", authLimiter, validateLogin, async (req, res, next) => {
 				skillLevel: user.skillLevel,
 				role: user.role,
 				profilePic: user.profilePic,
+				// Only sent when the account has a value: older accounts stay undefined (no wizard).
+				...(typeof user.onboardingComplete === "boolean" ? { onboardingComplete: user.onboardingComplete } : {}),
 			},
 		});
 	} catch (error) {

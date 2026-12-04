@@ -3,7 +3,6 @@ import { describe, it, expect } from 'vitest';
 import {
     PostSkeleton,
     ListRowSkeleton,
-    LeaderboardRowSkeleton,
     CardGridSkeleton,
     ProfileSkeleton,
     DashboardSkeleton,
@@ -18,12 +17,6 @@ describe('Skeleton Components', () => {
 
     it('renders ListRowSkeleton without crashing', () => {
         const { container } = render(<ListRowSkeleton />);
-        const skeletons = container.querySelectorAll('.MuiSkeleton-root');
-        expect(skeletons.length).toBeGreaterThan(0);
-    });
-
-    it('renders LeaderboardRowSkeleton without crashing', () => {
-        const { container } = render(<LeaderboardRowSkeleton />);
         const skeletons = container.querySelectorAll('.MuiSkeleton-root');
         expect(skeletons.length).toBeGreaterThan(0);
     });

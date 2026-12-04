@@ -20,4 +20,25 @@ describe("ProfileIntro friends count", () => {
 		expect(screen.getByText("Hidden")).toBeInTheDocument();
 		expect(screen.queryByText("None yet")).not.toBeInTheDocument();
 	});
+
+	it("does not show Matches or Win Streak stats", () => {
+		render(
+			<ProfileIntro
+				profileData={{
+					...base,
+					friends: ["a"],
+					skillLevel: "B Level",
+					stats: { totalMatches: 14, winStreak: 5 },
+				}}
+				isOwnProfile={false}
+				onFriendsClick={() => {}}
+			/>
+		);
+		expect(screen.getByText("Friends")).toBeInTheDocument();
+		expect(screen.getByText("Level")).toBeInTheDocument();
+		expect(screen.queryByText(/matches/i)).not.toBeInTheDocument();
+		expect(screen.queryByText(/win streak/i)).not.toBeInTheDocument();
+		expect(screen.queryByText("14")).not.toBeInTheDocument();
+		expect(screen.queryByText("5")).not.toBeInTheDocument();
+	});
 });

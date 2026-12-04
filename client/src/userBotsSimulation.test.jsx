@@ -9,7 +9,6 @@ import Tournaments from './pages/Tournaments';
 import TournamentBracket from './components/TournamentBracket';
 import CourtQueueViewer from './components/CourtQueueViewer';
 import UmpireDigitalPad from './components/UmpireDigitalPad';
-import PendingMatchesPrompt from './components/PendingMatchesPrompt';
 import PostCard from './components/PostCard';
 import {
     calculateServiceCourt,
@@ -29,24 +28,8 @@ vi.mock('./utils/socket', () => ({
     }
 }));
 
-let mockPendingMatchesList = [];
-
 vi.mock('./utils/api', () => ({
-    default: vi.fn((endpoint) => {
-        if (typeof endpoint === 'string' && endpoint.includes('/api/matches/pending')) {
-            return Promise.resolve({
-                ok: true,
-                status: 200,
-                json: () => Promise.resolve(mockPendingMatchesList)
-            });
-        }
-        if (typeof endpoint === 'string' && endpoint.includes('/api/matches/')) {
-            return Promise.resolve({
-                ok: true,
-                status: 200,
-                json: () => Promise.resolve({ success: true })
-            });
-        }
+    default: vi.fn(() => {
         return Promise.resolve({
             ok: true,
             status: 200,
@@ -387,83 +370,6 @@ describe('🤖 5-USER SYNTHETIC BOT SUITE: END-TO-END FEATURE EXPLORATION', () =
     // USER BOT 5: Maya Patel (Competitive Player & Community Contributor)
     // =========================================================================
     describe('User Bot 5: Maya Patel (Competitive Player & Community Contributor)', () => {
-        it('Maya verifies pending opponent match score prompt, reviews scores, and accepts result', async () => {
-            localStorage.setItem('accessToken', 'mock-valid-token');
-            mockPendingMatchesList = [
-                {
-                    _id: 'match-p1',
-                    type: 'Singles',
-                    team1Score: 21,
-                    team2Score: 18,
-                    submittedBy: { _id: 'user-opponent-1', name: 'Marcus Brody' }
-                }
-            ];
-
-            render(<PendingMatchesPrompt />);
-
-            await waitFor(() => {
-                expect(screen.getByText(/Match Score Verification/i)).toBeInTheDocument();
-            });
-
-            expect(screen.getByText(/Marcus Brody/i)).toBeInTheDocument();
-            expect(screen.getByText(/reported a Singles match score against you \(21 - 18\)/i)).toBeInTheDocument();
-
-            const acceptBtn = screen.getByRole('button', { name: /Accept/i });
-            fireEvent.click(acceptBtn);
-
-            await waitFor(() => {
-                expect(screen.queryByText(/Match Score Verification/i)).not.toBeInTheDocument();
-            });
-        });
-
-        it('Maya receives conflicting match submission from opponent and submits dispute', async () => {
-            localStorage.setItem('accessToken', 'mock-valid-token');
-            mockPendingMatchesList = [
-                {
-                    _id: 'match-p2',
-                    type: 'Doubles',
-                    team1Score: 21,
-                    team2Score: 19,
-                    submittedBy: { _id: 'user-opponent-2', name: 'Kevin Lin' }
-                }
-            ];
-
-            render(<PendingMatchesPrompt />);
-
-            await waitFor(() => {
-                expect(screen.getByText(/Match Score Verification/i)).toBeInTheDocument();
-            });
-
-            expect(screen.getByText(/Kevin Lin/i)).toBeInTheDocument();
-            expect(screen.getByText(/reported a Doubles match score against you \(21 - 19\)/i)).toBeInTheDocument();
-
-            const disputeBtn = screen.getByRole('button', { name: /Dispute/i });
-            fireEvent.click(disputeBtn);
-
-            await waitFor(() => {
-                expect(screen.queryByText(/Match Score Verification/i)).not.toBeInTheDocument();
-            });
-        });
-
-        it('Maya confirms pending match polling stops when session token is missing or unauthenticated', async () => {
-            localStorage.removeItem('accessToken');
-            localStorage.removeItem('token');
-            mockPendingMatchesList = [
-                {
-                    _id: 'match-p3',
-                    type: 'Singles',
-                    team1Score: 21,
-                    team2Score: 15,
-                    submittedBy: { _id: 'user-opponent-1', name: 'Marcus Brody' }
-                }
-            ];
-
-            const { container } = render(<PendingMatchesPrompt />);
-
-            expect(screen.queryByText(/Match Score Verification/i)).not.toBeInTheDocument();
-            expect(container.firstChild).toBeNull();
-        });
-
         it('Maya explores Community Feed, engages with reaction chips, and toggles comment accordion', async () => {
             localStorage.setItem('accessToken', 'mock-valid-token');
             localStorage.setItem('token', 'mock-valid-token');

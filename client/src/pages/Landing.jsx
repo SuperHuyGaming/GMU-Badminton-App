@@ -1,7 +1,6 @@
 // Signed-out home: what the club app does and the two ways in (join, or browse public tournaments).
 import { Box, Typography, Button, Paper, List, ListItem, ListItemAvatar, ListItemText, Divider } from "@mui/material";
 import EventAvailableOutlinedIcon from "@mui/icons-material/EventAvailableOutlined";
-import LeaderboardOutlinedIcon from "@mui/icons-material/LeaderboardOutlined";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import BadgeOutlinedIcon from "@mui/icons-material/BadgeOutlined";
 import { useNavigate } from "react-router-dom";
@@ -9,7 +8,6 @@ import { useVisits } from "../hooks/useVisits";
 
 const FEATURES = [
 	{ title: "Live RAC Status", desc: "See when the Linn Gym courts are open for drop-in before you head over.", Icon: EventAvailableOutlinedIcon },
-	{ title: "Elo Leaderboards", desc: "Report matches to get a singles and doubles rating and see where you stand.", Icon: LeaderboardOutlinedIcon },
 	{ title: "Active Forum", desc: "Find doubles partners, trade gear and plan sessions with other members.", Icon: ForumOutlinedIcon },
 	{ title: "Player Profiles", desc: "Your level, racket and play style, so partners know what to expect.", Icon: BadgeOutlinedIcon },
 ];
@@ -36,7 +34,7 @@ export default function Landing() {
 					Mason Badminton Connect
 				</Typography>
 				<Typography variant="body1" color="text.secondary" sx={{ mb: 3, maxWidth: 520, fontSize: "1.0625rem" }}>
-					A student-run community platform for George Mason University badminton players. Connect, rank up, and hit the courts.
+					A student-run community platform for George Mason University badminton players. Connect, find partners, and hit the courts.
 				</Typography>
 				<Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
 					<Button variant="contained" size="large" onClick={() => navigate("/auth")}>
