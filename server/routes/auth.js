@@ -27,14 +27,40 @@ const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 const EMAILS_PER_HOUR = 3;
 const HOUR_MS = 60 * 60 * 1000;
 const MIN_PASSWORD = 6;
+// bcrypt reads only the first 72 bytes; anything longer would be silently ignored.
+const MAX_PASSWORD_BYTES = 72;
 
 const FORGOT_ANSWER = "If that email has an account, a reset link is on its way.";
 const BAD_LINK = "This link is invalid or has expired.";
-const SHORT_PASSWORD = `Password must be at least ${MIN_PASSWORD} characters.`;
 const GOOGLE_ONLY = "This account uses Google sign-in. Continue with Google, or use Forgot password to add a password.";
+const NO_EMAIL_SERVICE = "Email is not set up yet. Please try again later.";
 
-const isValidPassword = (value) => typeof value === "string" && value.length >= MIN_PASSWORD && value.length <= 200;
+// What is wrong with a new password, or null when it is fine.
+const passwordProblem = (value) => {
+	if (typeof value !== "string" || value.length < MIN_PASSWORD) {
+		return `Password must be at least ${MIN_PASSWORD} characters.`;
+	}
+	if (Buffer.byteLength(value, "utf8") > MAX_PASSWORD_BYTES) {
+		return `Password must be at most ${MAX_PASSWORD_BYTES} characters.`;
+	}
+	return null;
+};
 const hashPassword = async (password) => bcrypt.hash(password, await bcrypt.genSalt(10));
+
+// Per-account limit for "resend confirmation link" (the IP limit alone lets one account flood).
+const verifySendLimiter = rateLimit({
+	windowMs: 15 * 60 * 1000,
+	max: 5,
+	keyGenerator: (req) => `verify-send:${req.user?.userId || ""}`,
+	skip: (req) => req.method === "OPTIONS",
+	message: { message: "Please wait before asking for another link." },
+});
+
+// A fresh session for this device, after other devices were signed out.
+const newSession = async (user) => ({
+	accessToken: generateAccessToken(user),
+	refreshToken: await RefreshToken.createToken(user),
+});
 
 // Helper to generate access token
 const generateAccessToken = (user) => {
@@ -73,7 +99,8 @@ const userPayload = (user, overrides = {}) => ({
 async function sendVerificationEmail(userId, email) {
 	const { token } = await issueToken({ userId, type: "verify", ttlMs: VERIFY_TTL_MS });
 	const link = `${getSiteUrl()}/verify-email?token=${token}`;
-	await sendEmail({ to: email, ...verifyEmailEmail(link) });
+	const { sent } = await sendEmail({ to: email, ...verifyEmailEmail(link) });
+	return sent;
 }
 
 // POST: Register a new user
@@ -169,21 +196,21 @@ router.post("/forgot-password", authLimiter, async (req, res, next) => {
 			return res.status(400).json({ message: "Please enter a valid email address." });
 		}
 
-		const user = await User.findOne({ email });
-		if (user) {
-			try {
-				const recent = await countRecentTokens({ userId: user._id, type: "reset", windowMs: HOUR_MS });
-				if (recent < EMAILS_PER_HOUR) {
-					const { token } = await issueToken({ userId: user._id, type: "reset", ttlMs: RESET_TTL_MS });
-					const link = `${getSiteUrl()}/reset-password?token=${token}`;
-					await sendEmail({ to: user.email, ...resetPasswordEmail(link) });
-				}
-			} catch (err) {
-				console.error("Password reset email failed:", err?.message || err);
-			}
-		}
-
+		// Answer first, then look up and send: members and non-members get the same answer in the
+		// same time.
 		res.json({ message: FORGOT_ANSWER });
+
+		try {
+			const user = await User.findOne({ email });
+			if (!user) return;
+			const recent = await countRecentTokens({ userId: user._id, type: "reset", windowMs: HOUR_MS });
+			if (recent >= EMAILS_PER_HOUR) return;
+			const { token } = await issueToken({ userId: user._id, type: "reset", ttlMs: RESET_TTL_MS });
+			const link = `${getSiteUrl()}/reset-password?token=${token}`;
+			await sendEmail({ to: user.email, ...resetPasswordEmail(link) });
+		} catch (err) {
+			console.error("Password reset email failed:", err?.message || err);
+		}
 	} catch (error) {
 		next(error);
 	}
@@ -194,8 +221,9 @@ router.post("/reset-password", authLimiter, async (req, res, next) => {
 	try {
 		const { token, password } = req.body || {};
 		// Check the password first: a typo must not use up the one-time link.
-		if (!isValidPassword(password)) {
-			return res.status(400).json({ message: SHORT_PASSWORD });
+		const problem = passwordProblem(password);
+		if (problem) {
+			return res.status(400).json({ message: problem });
 		}
 
 		const userId = await consumeToken({ token, type: "reset" });
@@ -237,7 +265,7 @@ router.post("/verify-email", authLimiter, async (req, res, next) => {
 });
 
 // POST: Send (or resend) the confirmation link to the signed-in member.
-router.post("/verify-email/send", authMiddleware, async (req, res, next) => {
+router.post("/verify-email/send", authMiddleware, verifySendLimiter, async (req, res, next) => {
 	try {
 		const user = await User.findById(req.user.userId);
 		if (!user) return res.status(404).json({ message: "Account not found." });
@@ -251,7 +279,10 @@ router.post("/verify-email/send", authMiddleware, async (req, res, next) => {
 			return res.status(429).json({ message: "Please wait before asking for another link." });
 		}
 
-		await sendVerificationEmail(user._id, user.email);
+		const sent = await sendVerificationEmail(user._id, user.email);
+		if (!sent && process.env.NODE_ENV === "production") {
+			return res.status(503).json({ message: NO_EMAIL_SERVICE });
+		}
 		res.json({ message: "Confirmation email sent." });
 	} catch (error) {
 		next(error);
@@ -276,22 +307,27 @@ router.get("/account", authMiddleware, async (req, res, next) => {
 });
 
 // POST: Add a password to an account that has none (one made with Google).
-router.post("/set-password", authMiddleware, async (req, res, next) => {
+router.post("/set-password", authMiddleware, authLimiter, async (req, res, next) => {
 	try {
 		const { password } = req.body || {};
-		if (!isValidPassword(password)) {
-			return res.status(400).json({ message: SHORT_PASSWORD });
+		const problem = passwordProblem(password);
+		if (problem) {
+			return res.status(400).json({ message: problem });
 		}
 
-		const user = await User.findById(req.user.userId);
-		if (!user) return res.status(404).json({ message: "Account not found." });
-		if (user.password) {
+		// Write only if the account still has no password, in one step, so two requests can't race.
+		const user = await User.findOneAndUpdate(
+			{ _id: req.user.userId, $or: [{ password: { $exists: false } }, { password: null }, { password: "" }] },
+			{ $set: { password: await hashPassword(password) } },
+			{ new: true }
+		);
+		if (!user) {
 			return res.status(400).json({ message: "This account already has a password." });
 		}
 
-		user.password = await hashPassword(password);
-		await user.save();
-		res.json({ message: "Password set.", hasPassword: true });
+		// A new way in was added: sign out every other device, keep this one.
+		await RefreshToken.deleteMany({ user: user._id });
+		res.json({ message: "Password set.", hasPassword: true, ...(await newSession(user)) });
 	} catch (error) {
 		next(error);
 	}
@@ -301,8 +337,9 @@ router.post("/set-password", authMiddleware, async (req, res, next) => {
 router.post("/change-password", authMiddleware, authLimiter, async (req, res, next) => {
 	try {
 		const { currentPassword, newPassword } = req.body || {};
-		if (!isValidPassword(newPassword)) {
-			return res.status(400).json({ message: SHORT_PASSWORD });
+		const problem = passwordProblem(newPassword);
+		if (problem) {
+			return res.status(400).json({ message: problem });
 		}
 
 		const user = await User.findById(req.user.userId);
@@ -318,7 +355,9 @@ router.post("/change-password", authMiddleware, authLimiter, async (req, res, ne
 
 		user.password = await hashPassword(newPassword);
 		await user.save();
-		res.json({ message: "Password changed." });
+		// Sign out every other device (someone else may know the old password); keep this one.
+		await RefreshToken.deleteMany({ user: user._id });
+		res.json({ message: "Password changed.", ...(await newSession(user)) });
 	} catch (error) {
 		next(error);
 	}

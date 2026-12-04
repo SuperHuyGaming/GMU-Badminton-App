@@ -200,19 +200,10 @@ describe("account and passwords for signed-in members", () => {
 	});
 
 	it("POST /set-password adds a password to an account that has none", async () => {
-		const user = makeUser({ googleId: "g-1" });
-		User.findById = jest.fn().mockResolvedValue(user);
+		User.findOneAndUpdate = jest.fn().mockResolvedValue(makeUser({ googleId: "g-1", password: "hash" }));
 		const res = await call("post", "/api/auth/set-password").set("Authorization", bearer()).send({ password: "first-pass" });
 		expect(res.statusCode).toBe(200);
-		expect(res.body).toEqual({ message: "Password set.", hasPassword: true });
-		expect(await bcrypt.compare("first-pass", user.password)).toBe(true);
-	});
-
-	it("POST /set-password refuses when a password already exists (use change password)", async () => {
-		User.findById = jest.fn().mockResolvedValue(makeUser({ password: "hash" }));
-		const res = await call("post", "/api/auth/set-password").set("Authorization", bearer()).send({ password: "another-pass" });
-		expect(res.statusCode).toBe(400);
-		expect(res.body.message).toBe("This account already has a password.");
+		expect(res.body).toMatchObject({ message: "Password set.", hasPassword: true });
 	});
 
 	it("POST /change-password needs the current password", async () => {
@@ -229,6 +220,71 @@ describe("account and passwords for signed-in members", () => {
 		expect(right.statusCode).toBe(200);
 		expect(right.body.message).toBe("Password changed.");
 		expect(await bcrypt.compare("next-pass", user.password)).toBe(true);
+	});
+});
+
+describe("hardening from the security reviews", () => {
+	it("forgot-password answers before doing the lookup and email work (response time reveals nothing)", async () => {
+		let release;
+		User.findOne = jest.fn(() => new Promise((r) => { release = () => r(makeUser()); }));
+		const res = await call("post", "/api/auth/forgot-password").send({ email: "maya@example.com" });
+		expect(res.statusCode).toBe(200);
+		expect(res.body.message).toBe(SAME_ANSWER);
+		release(); // the account lookup only finishes after the answer was sent
+		await new Promise((r) => setImmediate(r));
+		await new Promise((r) => setImmediate(r));
+		expect(sendEmail).toHaveBeenCalled();
+	});
+
+	it("change-password signs out every other device and returns a fresh session for this one", async () => {
+		const user = makeUser({ password: await bcrypt.hash("current-pass", 4) });
+		User.findById = jest.fn().mockResolvedValue(user);
+		const res = await call("post", "/api/auth/change-password").set("Authorization", bearer())
+			.send({ currentPassword: "current-pass", newPassword: "next-pass" });
+		expect(res.statusCode).toBe(200);
+		expect(RefreshToken.deleteMany).toHaveBeenCalledWith({ user: USER_ID });
+		expect(res.body.accessToken).toEqual(expect.any(String));
+		expect(res.body.refreshToken).toBe("REFRESH");
+	});
+
+	it("set-password writes only if the account still has no password (one atomic step) and signs out other devices", async () => {
+		const updated = makeUser({ password: "new-hash" });
+		User.findOneAndUpdate = jest.fn().mockResolvedValue(updated);
+		const res = await call("post", "/api/auth/set-password").set("Authorization", bearer()).send({ password: "first-pass" });
+		expect(res.statusCode).toBe(200);
+		const [filter, update] = User.findOneAndUpdate.mock.calls[0];
+		expect(filter).toEqual({ _id: USER_ID, $or: [{ password: { $exists: false } }, { password: null }, { password: "" }] });
+		expect(await bcrypt.compare("first-pass", update.$set.password)).toBe(true);
+		expect(RefreshToken.deleteMany).toHaveBeenCalledWith({ user: USER_ID });
+		expect(res.body.refreshToken).toBe("REFRESH");
+	});
+
+	it("set-password refuses when a password appeared meanwhile (the atomic step found nothing)", async () => {
+		User.findOneAndUpdate = jest.fn().mockResolvedValue(null);
+		const res = await call("post", "/api/auth/set-password").set("Authorization", bearer()).send({ password: "first-pass" });
+		expect(res.statusCode).toBe(400);
+		expect(res.body.message).toBe("This account already has a password.");
+	});
+
+	it("refuses passwords longer than 72 bytes (bcrypt would silently ignore the rest)", async () => {
+		const res = await call("post", "/api/auth/reset-password").send({ token: "TOKEN123", password: "x".repeat(73) });
+		expect(res.statusCode).toBe(400);
+		expect(res.body.message).toBe("Password must be at most 72 characters.");
+		expect(consumeToken).not.toHaveBeenCalled();
+	});
+
+	it("verify-email/send answers 503 when email is not set up in production, instead of claiming it sent", async () => {
+		User.findById = jest.fn().mockResolvedValue(makeUser());
+		sendEmail.mockResolvedValue({ sent: false });
+		const prev = process.env.NODE_ENV;
+		process.env.NODE_ENV = "production";
+		try {
+			const res = await call("post", "/api/auth/verify-email/send").set("Authorization", bearer());
+			expect(res.statusCode).toBe(503);
+			expect(res.body.message).toBe("Email is not set up yet. Please try again later.");
+		} finally {
+			process.env.NODE_ENV = prev;
+		}
 	});
 });
 

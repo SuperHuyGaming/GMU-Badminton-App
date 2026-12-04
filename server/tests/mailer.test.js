@@ -47,11 +47,28 @@ describe("mailer (Resend over HTTPS, console fallback)", () => {
 
 	it("without a key outside production, prints the email (with its link) for local testing", async () => {
 		delete process.env.RESEND_API_KEY;
+		delete process.env.RENDER;
 		process.env.NODE_ENV = "development";
 		const result = await sendEmail(message);
 		expect(result).toEqual({ sent: false });
 		expect(global.fetch).not.toHaveBeenCalled();
 		expect(logSpy.mock.calls.flat().join(" ")).toContain("SECRET");
+	});
+
+	it("on Render (staging too) never prints the body, whatever NODE_ENV says", async () => {
+		delete process.env.RESEND_API_KEY;
+		process.env.NODE_ENV = "staging";
+		process.env.RENDER = "true";
+		await sendEmail(message);
+		const printed = [...logSpy.mock.calls, ...console.warn.mock.calls].flat().join(" ");
+		expect(printed).not.toContain("SECRET");
+	});
+
+	it("gives Resend 10 seconds, then gives up", async () => {
+		process.env.RESEND_API_KEY = "re_test_key";
+		global.fetch.mockResolvedValue({ ok: true });
+		await sendEmail(message);
+		expect(global.fetch.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
 	});
 
 	it("without a key in production, never prints the email body (a link in logs would be a way in)", async () => {
