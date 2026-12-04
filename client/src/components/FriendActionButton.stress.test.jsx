@@ -205,13 +205,13 @@ describe('FriendActionButton Empirical Stress & Robustness Tests', () => {
       // Resolve the promise
       resolveApi({ ok: true, json: async () => ({ message: 'Success' }) });
 
-      await waitFor(() => {
-        expect(toast.success).toHaveBeenCalledWith('Friend request sent to Dave!', expect.anything());
-      });
+      // The toast fires on click (optimistic), so wait for the reply to unlock the button instead:
+      // waiting on the toast passed instantly and raced the unlock on slower CI machines.
+      expect(toast.success).toHaveBeenCalledWith('Friend request sent to Dave!', expect.anything());
+      await waitFor(() => expect(button).not.toBeDisabled());
 
       // Showing Request Sent, no spinner, and tappable again to cancel
       expect(button).toHaveTextContent('Request Sent');
-      expect(button).not.toBeDisabled();
       expect(container.querySelector('.MuiCircularProgress-root')).toBeNull();
     });
 
