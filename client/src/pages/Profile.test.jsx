@@ -257,3 +257,34 @@ describe('Profile friend button keeps a just-taken action', () => {
 		expect(screen.queryByRole('button', { name: 'Add friend for Eve' })).not.toBeInTheDocument();
 	});
 });
+
+describe('Profile Friends tab navigation wiring', () => {
+	it('navigates cleanly to a friend profile and resets to posts tab when clicking a friend row', async () => {
+		apiFetch.mockImplementation(async (url) => {
+			if (url === '/api/profile') {
+				return { ok: true, json: async () => ({ _id: 'user-a', name: 'Alice', friends: ['user-b'] }) };
+			}
+			if (url === '/api/profile/user-b') {
+				return { ok: true, json: async () => ({ _id: 'user-b', name: 'Bob', friends: ['user-a'], friendshipStatus: 'friends' }) };
+			}
+			if (url.startsWith('/api/friends/user-a/list')) {
+				return { ok: true, json: async () => ({ friends: [{ _id: 'user-b', name: 'Bob', profilePic: '', mutualFriendsCount: 2 }], nextCursor: null }) };
+			}
+			if (url === '/api/forum/user/user-a' || url === '/api/forum/user/user-b') {
+				return { ok: true, json: async () => ([]) };
+			}
+			return { ok: true, json: async () => ({}) };
+		});
+
+		renderProfile(['/profile']);
+
+		fireEvent.click(await screen.findByRole('tab', { name: /friends/i }));
+		const bobLink = await screen.findByRole('link', { name: 'Bob' });
+		fireEvent.click(bobLink);
+
+		await waitFor(() => {
+			expect(screen.getByRole('heading', { level: 1, name: 'Bob' })).toBeInTheDocument();
+			expect(screen.getByRole('tab', { name: /posts/i })).toHaveAttribute('aria-selected', 'true');
+		});
+	});
+});

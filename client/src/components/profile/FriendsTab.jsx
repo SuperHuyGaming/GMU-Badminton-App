@@ -1,6 +1,10 @@
-/* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
-import { useState, useEffect, useRef } from 'react';
-import { Box, Typography, TextField, InputAdornment, Grid, Card, Avatar, Button, Skeleton, Popover, IconButton, Tabs, Tab } from '@mui/material';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import PropTypes from 'prop-types';
+import { Link as RouterLink } from 'react-router-dom';
+import {
+    Avatar, Box, Button, Card, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
+    IconButton, InputAdornment, Link, Skeleton, Tab, Tabs, TextField, Typography,
+} from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -8,225 +12,316 @@ import apiFetch from '../../utils/api';
 import FriendActionButton from '../FriendActionButton';
 import { useAuth } from '../../context/AuthContext';
 import { getOptimizedAvatar } from '../../utils/image';
+import FriendRow from './FriendRow';
 
-const QuickPeekPopover = ({ anchorEl, handleClose, player, stats }) => {
-    const open = Boolean(anchorEl);
-    if (!player) return null;
+const EMPTY = [];
 
-    return (
-        <Popover
-            id="mouse-over-popover"
-            sx={{ pointerEvents: 'none' }}
-            open={open}
-            anchorEl={anchorEl}
-            anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-            transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-            onClose={handleClose}
-            disableRestoreFocus
-            PaperProps={{ elevation: 3, sx: { borderRadius: 3, p: 2, minWidth: 220, mb: 1 } }}
-        >
-            <Box sx={{ textAlign: 'center' }}>
-                <Avatar src={getOptimizedAvatar(player.profilePic)} sx={{ width: 64, height: 64, mx: 'auto', mb: 1, border: 2, borderColor: 'divider' }}  alt="User Avatar" />
-                <Typography variant="subtitle1" fontWeight="bold">
-                    {player.name}
-                </Typography>
-                {stats && (
-                    <Box sx={{ display: 'flex', justifyContent: 'center', gap: 2, mt: 1 }}>
-                        <Box>
-                            <Typography variant="body2" color="text.secondary">Win Rate</Typography>
-                            <Typography variant="subtitle2" fontWeight="bold">{stats.winRate}%</Typography>
-                        </Box>
-                        <Box>
-                            <Typography variant="body2" color="text.secondary">Matches</Typography>
-                            <Typography variant="subtitle2" fontWeight="bold">{stats.matchesPlayed}</Typography>
-                        </Box>
-                    </Box>
-                )}
-            </Box>
-        </Popover>
-    );
+const focusRing = {
+    '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+};
+
+// Comfortable thumb targets and room between neighbouring buttons wherever Add friend appears.
+const addFriendSx = { minHeight: 44, px: 2 };
+
+const listGridSx = {
+    display: 'grid',
+    gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+    gap: 2,
+    mt: 2,
 };
 
 const PeopleYouMayKnow = ({ user }) => {
-    const [recommended, setRecommended] = useState([]);
-    const [loading, setLoading] = useState(true);
+    const [recommendedState, setRecommendedState] = useState({ loaded: false, items: [] });
 
     useEffect(() => {
+        let cancelled = false;
         const fetchRecommended = async () => {
             try {
                 const res = await apiFetch('/api/matchmaking/discover');
                 const data = await res.json();
-                setRecommended(data.recommended || []);
+                if (!cancelled) {
+                    setRecommendedState({ loaded: true, items: data.recommended || [] });
+                }
             } catch (err) {
                 console.error(err);
-            } finally {
-                setLoading(false);
+                if (!cancelled) {
+                    setRecommendedState({ loaded: true, items: [] });
+                }
             }
         };
         fetchRecommended();
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
-    if (loading) {
+    if (!recommendedState.loaded) {
         return (
-            <Box sx={{ display: 'flex', gap: 2.5, overflowX: 'auto' }}>
+            <Box sx={{ display: 'flex', gap: 2, overflowX: 'auto', mt: 3 }}>
                 {[1, 2, 3].map((n) => (
-                    <Card key={n} sx={{ minWidth: 200, p: 2, borderRadius: 3, flexShrink: 0 }}>
-                        <Skeleton variant="circular" width={60} height={60} sx={{ mx: 'auto', mb: 1 }} />
+                    <Card key={n} sx={{ minWidth: 200, p: 2.5, borderRadius: '12px', flexShrink: 0 }}>
+                        <Skeleton variant="circular" width={88} height={88} sx={{ mx: 'auto', mb: 1.5 }} />
                         <Skeleton variant="text" width="80%" sx={{ mx: 'auto' }} />
-                        <Skeleton variant="rounded" width="100%" height={32} sx={{ mt: 1 }} />
+                        <Skeleton variant="rounded" width="100%" height={44} sx={{ mt: 2 }} />
                     </Card>
                 ))}
             </Box>
         );
     }
 
+    const recommended = recommendedState.items;
     if (recommended.length === 0) return null;
 
     return (
-        <Box sx={{ mt: 4 }}>
+        <Box sx={{ mt: 4, textAlign: 'left' }}>
             <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>
                 People You May Know
             </Typography>
             <Box sx={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                {recommended.length > 3 && (
-                    <IconButton aria-label="Scroll people you may know left" 
-                        size="small" 
+                {recommended.length > 3 ? (
+                    <IconButton
+                        aria-label="Scroll people you may know left"
                         onClick={() => document.getElementById('pymk-scroll')?.scrollBy({ left: -250, behavior: 'smooth' })}
-                        sx={{ position: 'absolute', left: -16, zIndex: 2, bgcolor: 'background.paper', boxShadow: 3, '&:hover': { bgcolor: 'action.hover' } }}
+                        sx={{
+                            position: 'absolute',
+                            left: -16,
+                            zIndex: 2,
+                            width: 44,
+                            height: 44,
+                            bgcolor: 'background.paper',
+                            boxShadow: 3,
+                            transition: 'transform 0.1s ease, background-color 0.2s ease',
+                            '&:hover': { bgcolor: 'action.hover' },
+                            '&:active': { transform: 'scale(0.94)' },
+                            ...focusRing,
+                        }}
                     >
                         <ChevronLeftIcon />
                     </IconButton>
-                )}
-                <Box 
-                    id="pymk-scroll" 
-                    sx={{ display: 'flex', gap: 2, overflowX: 'auto', scrollSnapType: 'x mandatory', pb: 1, scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}
+                ) : null}
+                <Box
+                    id="pymk-scroll"
+                    sx={{ display: 'flex', gap: 2, overflowX: 'auto', scrollSnapType: 'x mandatory', py: 1, px: 0.5, scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}
                 >
                     {recommended.map(player => (
-                        <Card 
-                            key={player._id} 
-                            sx={{ 
-                                minWidth: 200, 
-                                p: 2, 
-                                borderRadius: 3, 
-                                flexShrink: 0, 
-                                scrollSnapAlign: 'start', 
+                        <Card
+                            key={player._id}
+                            data-testid={`pymk-card-${player._id}`}
+                            sx={{
+                                width: 200,
+                                p: 2.5,
+                                borderRadius: '12px',
+                                flexShrink: 0,
+                                scrollSnapAlign: 'start',
                                 textAlign: 'center',
                                 border: '1px solid',
                                 borderColor: 'divider',
-                                transition: 'transform 0.25s ease, box-shadow 0.25s ease',
-                                '& img': { transition: 'transform 0.35s ease' },
+                                transition: 'transform 0.2s ease, box-shadow 0.2s ease',
+                                '& img': { transition: 'transform 0.3s ease' },
+                                '& .pymk-name': { transition: 'color 0.15s ease' },
                                 '&:hover': {
-                                    transform: 'translateY(-4px)',
-                                    boxShadow: 3,
-                                    '& .friend-card-title': {
-                                        color: 'primary.main',
-                                    },
-                                    '& img': {
-                                        transform: 'scale(1.04)',
-                                    },
+                                    transform: 'translateY(-2px)',
+                                    boxShadow: 2,
+                                    '& img': { transform: 'scale(1.02)' },
+                                    '& .pymk-name': { color: 'primary.main' },
+                                },
+                                '@media (prefers-reduced-motion: reduce)': {
+                                    transition: 'none',
+                                    '& img': { transition: 'none' },
+                                    '&:hover': { transform: 'none', '& img': { transform: 'none' } },
                                 },
                             }}
                         >
-                            <Avatar src={getOptimizedAvatar(player.profilePic)} sx={{ width: 64, height: 64, mx: 'auto', mb: 1 }}  alt="User Avatar" />
-                            <Typography className="friend-card-title" variant="subtitle1" fontWeight="bold" noWrap sx={{ transition: 'color 0.2s ease' }}>
+                            <Box
+                                component={RouterLink}
+                                to={`/profile/${player._id}`}
+                                aria-label={`${player.name}'s profile photo`}
+                                sx={{ display: 'inline-block', borderRadius: '50%', overflow: 'hidden', lineHeight: 0, mb: 1.5, ...focusRing }}
+                            >
+                                <Avatar src={getOptimizedAvatar(player.profilePic)} alt="" sx={{ width: 88, height: 88, fontSize: 32 }}>
+                                    {player.name?.charAt(0)?.toUpperCase()}
+                                </Avatar>
+                            </Box>
+                            <Link
+                                component={RouterLink}
+                                to={`/profile/${player._id}`}
+                                underline="hover"
+                                color="text.primary"
+                                noWrap
+                                className="pymk-name"
+                                sx={{ display: 'block', fontWeight: 700, fontSize: '1rem', borderRadius: 0.5, ...focusRing }}
+                            >
                                 {player.name}
-                            </Typography>
-                            <Box sx={{ mt: 1.5 }}>
-                                <FriendActionButton targetUserId={player._id} targetUserName={player.name} initialStatus={player.friendshipStatus || (user?.friends?.includes(player._id) ? 'friends' : 'none')} />
+                            </Link>
+                            <Box sx={{ mt: 2 }}>
+                                <FriendActionButton
+                                    targetUserId={player._id}
+                                    targetUserName={player.name}
+                                    initialStatus={player.friendshipStatus || (user?.friends?.includes(player._id) ? 'friends' : 'none')}
+                                    fullWidth
+                                    sx={addFriendSx}
+                                />
                             </Box>
                         </Card>
                     ))}
                 </Box>
-                {recommended.length > 3 && (
-                    <IconButton aria-label="Scroll people you may know right" 
-                        size="small" 
+                {recommended.length > 3 ? (
+                    <IconButton
+                        aria-label="Scroll people you may know right"
                         onClick={() => document.getElementById('pymk-scroll')?.scrollBy({ left: 250, behavior: 'smooth' })}
-                        sx={{ position: 'absolute', right: -16, zIndex: 2, bgcolor: 'background.paper', boxShadow: 3, '&:hover': { bgcolor: 'action.hover' } }}
+                        sx={{
+                            position: 'absolute',
+                            right: -16,
+                            zIndex: 2,
+                            width: 44,
+                            height: 44,
+                            bgcolor: 'background.paper',
+                            boxShadow: 3,
+                            transition: 'transform 0.1s ease, background-color 0.2s ease',
+                            '&:hover': { bgcolor: 'action.hover' },
+                            '&:active': { transform: 'scale(0.94)' },
+                            ...focusRing,
+                        }}
                     >
                         <ChevronRightIcon />
                     </IconButton>
-                )}
+                ) : null}
             </Box>
         </Box>
     );
 };
 
+PeopleYouMayKnow.propTypes = { user: PropTypes.object };
+
+const RowsSkeleton = () => (
+    <Box sx={listGridSx}>
+        {[1, 2, 3, 4].map(n => (
+            <Box key={n} sx={{ display: 'flex', alignItems: 'center', gap: 2, p: 2, borderRadius: '12px', border: '1px solid', borderColor: 'divider' }}>
+                <Skeleton variant="circular" width={88} height={88} />
+                <Box sx={{ flexGrow: 1 }}>
+                    <Skeleton variant="text" width="60%" />
+                    <Skeleton variant="text" width="40%" />
+                </Box>
+            </Box>
+        ))}
+    </Box>
+);
+
 export default function FriendsTab({ profileId, isOwnProfile }) {
     const { user } = useAuth();
     const [subTab, setSubTab] = useState('all');
     const [searchQuery, setSearchQuery] = useState('');
-    const [friends, setFriends] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [hasMore, setHasMore] = useState(true);
-    const [cursor, setCursor] = useState(null);
+    const [friendsState, setFriendsState] = useState({ key: null, items: [], cursor: null, hasMore: false });
+    const [requestsState, setRequestsState] = useState({ key: null, items: [] });
+    const [confirmUnfriend, setConfirmUnfriend] = useState(null);
     const observerTarget = useRef(null);
+    const isLoadingMoreRef = useRef(false);
 
-    // Popover states
-    const [peekAnchorEl, setPeekAnchorEl] = useState(null);
-    const [peekPlayer, setPeekPlayer] = useState(null);
+    const currentUserId = (user?.id || user?._id)?.toString();
+    const activeSubTab = !isOwnProfile && subTab === 'requests' ? 'all' : subTab;
+    const showingRequests = isOwnProfile && activeSubTab === 'requests';
 
-    const getPlayerStats = (player) => {
-        if (!player) return { winRate: 60, matchesPlayed: 20, streak: 2 };
-        const str = String(player._id || player.name || 'player');
-        let hash = 0;
-        for (let i = 0; i < str.length; i++) { hash = (hash << 5) - hash + str.charCodeAt(i); hash |= 0; }
-        const absHash = Math.abs(hash);
-        return { winRate: (absHash % 41) + 40, matchesPlayed: (absHash % 45) + 5, streak: (absHash % 4) + 1 };
-    };
+    const listQueryKey = profileId && !showingRequests ? `${profileId}:${activeSubTab}:${searchQuery}` : null;
+    const loading = Boolean(listQueryKey && friendsState.key !== listQueryKey);
+    const friends = friendsState.key === listQueryKey ? friendsState.items : EMPTY;
+    const cursor = friendsState.key === listQueryKey ? friendsState.cursor : null;
+    const hasMore = friendsState.key === listQueryKey ? friendsState.hasMore : false;
 
-    const handlePeekOpen = (event, player) => {
-        setPeekAnchorEl(event.currentTarget);
-        setPeekPlayer(player);
-    };
+    const requestsLoading = Boolean(showingRequests && profileId && requestsState.key !== profileId);
+    const requests = requestsState.key === profileId ? requestsState.items : EMPTY;
 
-    const handlePeekClose = () => {
-        setPeekAnchorEl(null);
-        setPeekPlayer(null);
-    };
+    useEffect(() => {
+        if (!profileId) return;
+        let cancelled = false;
 
-    const fetchFriends = async (reset = false) => {
-        try {
-            if (reset) {
-                setLoading(true);
-                setCursor(null);
+        if (showingRequests) {
+            const loadRequests = async () => {
+                try {
+                    const res = await apiFetch(`/api/friends/${profileId}`);
+                    if (!res.ok) throw new Error('Failed to fetch friend requests');
+                    const data = await res.json();
+                    if (!cancelled) {
+                        setRequestsState({ key: profileId, items: data.friendRequests || [] });
+                    }
+                } catch (err) {
+                    console.error(err);
+                    if (!cancelled) {
+                        setRequestsState({ key: profileId, items: [] });
+                    }
+                }
+            };
+            loadRequests();
+            return () => {
+                cancelled = true;
+            };
+        }
+
+        const loadFirstPage = async () => {
+            try {
+                const url = `/api/friends/${profileId}/list?tab=${activeSubTab}&search=${encodeURIComponent(searchQuery)}`;
+                const res = await apiFetch(url);
+                if (!res.ok) throw new Error('Failed to fetch friends');
+                const data = await res.json();
+                const page = data.friends || [];
+                const nextCursor = data.nextCursor || (page.length > 0 ? page[page.length - 1]._id : null);
+                // The server answers with nextCursor; older responses used hasMore.
+                const more = Boolean(data.nextCursor) || data.hasMore === true;
+                if (!cancelled) {
+                    setFriendsState({ key: listQueryKey, items: page, cursor: nextCursor, hasMore: more });
+                }
+            } catch (err) {
+                console.error(err);
+                if (!cancelled) {
+                    setFriendsState({ key: listQueryKey, items: [], cursor: null, hasMore: false });
+                }
             }
-            const currentCursor = reset ? null : cursor;
-            let url = `/api/friends/${profileId}/list?tab=${subTab}&search=${encodeURIComponent(searchQuery)}`;
-            if (currentCursor) url += `&cursor=${encodeURIComponent(currentCursor)}`;
+        };
 
+        loadFirstPage();
+        return () => {
+            cancelled = true;
+        };
+    }, [profileId, showingRequests, activeSubTab, searchQuery, listQueryKey]);
+
+    const loadMoreFriends = useCallback(async () => {
+        if (!profileId || !listQueryKey || !cursor || !hasMore || isLoadingMoreRef.current) return;
+        isLoadingMoreRef.current = true;
+        try {
+            const url = `/api/friends/${profileId}/list?tab=${activeSubTab}&search=${encodeURIComponent(searchQuery)}&cursor=${encodeURIComponent(cursor)}`;
             const res = await apiFetch(url);
             if (!res.ok) throw new Error('Failed to fetch friends');
             const data = await res.json();
-            
-            setFriends(prev => reset ? data.friends : [...prev, ...data.friends]);
-            setHasMore(data.hasMore);
-            if (data.friends.length > 0) {
-                setCursor(data.friends[data.friends.length - 1]._id);
-            }
+            const page = data.friends || [];
+            const nextCursor = data.nextCursor || (page.length > 0 ? page[page.length - 1]._id : cursor);
+            const more = Boolean(data.nextCursor) || data.hasMore === true;
+
+            setFriendsState(prev => {
+                if (prev.key !== listQueryKey) return prev;
+                return {
+                    ...prev,
+                    items: [...prev.items, ...page],
+                    cursor: nextCursor,
+                    hasMore: more,
+                };
+            });
         } catch (err) {
             console.error(err);
         } finally {
-            setLoading(false);
+            isLoadingMoreRef.current = false;
         }
-    };
+    }, [profileId, listQueryKey, cursor, hasMore, activeSubTab, searchQuery]);
 
     useEffect(() => {
-        fetchFriends(true);
-    }, [subTab, searchQuery, profileId]);
-
-    useEffect(() => {
-        if (!hasMore || loading) return;
+        if (showingRequests || !hasMore || loading) return;
         const observer = new IntersectionObserver((entries) => {
-            if (entries[0].isIntersecting && hasMore && !loading) {
-                fetchFriends(false);
+            if (entries[0].isIntersecting) {
+                loadMoreFriends();
             }
         }, { threshold: 0.1 });
 
         if (observerTarget.current) observer.observe(observerTarget.current);
         return () => observer.disconnect();
-    }, [hasMore, loading, cursor, subTab, searchQuery]);
-
-    const filteredFriends = friends; // No client side filter here since it's infinite scroll, but we can if we want.
+    }, [showingRequests, hasMore, loading, loadMoreFriends]);
 
     const searchInputRef = useRef(null);
     const [isFocused, setIsFocused] = useState(false);
@@ -235,12 +330,12 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
         const handleGlobalKeyDown = (e) => {
             const targetTag = e.target?.tagName;
             const activeTag = document.activeElement?.tagName;
-            const isEditing = 
-                ['INPUT', 'TEXTAREA', 'SELECT'].includes(targetTag) || 
-                ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) || 
-                e.target?.isContentEditable || 
+            const isEditing =
+                ['INPUT', 'TEXTAREA', 'SELECT'].includes(targetTag) ||
+                ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) ||
+                e.target?.isContentEditable ||
                 document.activeElement?.isContentEditable;
-            
+
             if (isEditing) return;
 
             const isSlash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
@@ -260,173 +355,209 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
         return () => window.removeEventListener('keydown', handleGlobalKeyDown, true);
     }, []);
 
-    const handleUnfriend = async (friendId) => {
+    const askUnfriend = useCallback((person) => setConfirmUnfriend(person), []);
+
+    const handleUnfriend = async () => {
+        const person = confirmUnfriend;
+        setConfirmUnfriend(null);
+        if (!person) return;
         try {
-            await apiFetch('/api/friends/remove', {
+            const res = await apiFetch('/api/friends/remove', {
                 method: 'POST',
-                body: JSON.stringify({ userId: user.id, friendId })
+                body: JSON.stringify({ friendId: person._id }),
             });
-            setFriends(prev => prev.filter(f => f._id !== friendId));
+            if (res && res.ok === false) throw new Error('Failed to unfriend');
+            setFriendsState(prev => ({
+                ...prev,
+                items: prev.items.filter(f => f._id !== person._id),
+            }));
         } catch (err) {
             console.error(err);
         }
     };
 
+    // Requests are fetched whole; search filters them here.
+    const visibleRequests = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return q ? requests.filter(r => (r.name || '').toLowerCase().includes(q)) : requests;
+    }, [requests, searchQuery]);
+
+    let body;
+    if (showingRequests) {
+        if (requestsLoading && requests.length === 0) body = <RowsSkeleton />;
+        else if (visibleRequests.length > 0) {
+            body = (
+                <Box sx={listGridSx}>
+                    {visibleRequests.map(person => (
+                        <FriendRow
+                            key={person._id}
+                            person={person}
+                            actionMode="friend-button"
+                            friendshipStatus="request_received"
+                        />
+                    ))}
+                </Box>
+            );
+        } else {
+            body = (
+                <Typography variant="body1" color="text.secondary" sx={{ mt: 4, textAlign: 'center' }}>
+                    No friend requests right now.
+                </Typography>
+            );
+        }
+    } else if (loading && friends.length === 0) {
+        body = <RowsSkeleton />;
+    } else if (friends.length > 0) {
+        body = (
+            <Box sx={listGridSx}>
+                {friends.map(friend => {
+                    const isSelf = Boolean(currentUserId && String(currentUserId) === String(friend._id));
+                    const actionMode = isOwnProfile ? 'menu' : (isSelf ? 'none' : 'friend-button');
+                    const status = friend.friendshipStatus || (user?.friends?.includes(friend._id) ? 'friends' : 'none');
+                    return (
+                        <FriendRow
+                            key={friend._id}
+                            person={friend}
+                            actionMode={actionMode}
+                            friendshipStatus={status}
+                            onUnfriend={isOwnProfile ? askUnfriend : undefined}
+                        />
+                    );
+                })}
+                <div ref={observerTarget} style={{ height: 20, gridColumn: '1 / -1' }} />
+            </Box>
+        );
+    } else {
+        body = (
+            <Box sx={{ mt: 4, textAlign: 'center' }}>
+                <Typography variant="h6" color="text.secondary">
+                    No friends found.
+                </Typography>
+                <PeopleYouMayKnow user={user} />
+            </Box>
+        );
+    }
+
     return (
-        <Box sx={{ width: '100%' }}>
-            <Box sx={{ position: 'sticky', top: 64, zIndex: 10, bgcolor: 'background.default', pb: 2, pt: 1 }}>
-                <Grid container spacing={2} alignItems="center">
-                    <Grid item xs={12} md={6}>
-                        <Tabs value={subTab} onChange={(e, val) => setSubTab(val)} textColor="primary" indicatorColor="primary">
-                            <Tab label="All Friends" value="all" />
-                            <Tab label="Mutual Friends" value="mutual" />
-                            <Tab label="Recently Added" value="recent" />
-                        </Tabs>
-                    </Grid>
-                    <Grid item xs={12} md={6}>
-                        <TextField
-                            fullWidth
-                            size="small"
-                            placeholder="Search friends..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            inputRef={searchInputRef}
-                            onFocus={() => setIsFocused(true)}
-                            onBlur={() => setIsFocused(false)}
-                            slotProps={{
-                                htmlInput: {
+        <Box sx={{ width: '100%', px: { xs: 0, sm: 1 } }}>
+            <Box sx={{ position: 'sticky', top: 64, zIndex: 10, bgcolor: 'background.default', pb: 2, pt: 2 }}>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
+                    <Typography variant="h6" component="h2" fontWeight="bold" sx={{ mr: 'auto' }}>
+                        Friends
+                    </Typography>
+                    <TextField
+                        size="small"
+                        placeholder="Search friends..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        inputRef={searchInputRef}
+                        onFocus={() => setIsFocused(true)}
+                        onBlur={() => setIsFocused(false)}
+                        slotProps={{
+                            htmlInput: {
+                                'data-page-search': 'true',
+                                'aria-label': 'Search friends',
+                            },
+                            input: {
+                                inputProps: {
                                     'data-page-search': 'true',
                                 },
-                                input: {
-                                    inputProps: {
-                                        'data-page-search': 'true',
-                                    },
-                                    startAdornment: (
-                                        <InputAdornment position="start">
-                                            <SearchIcon color="action" />
-                                        </InputAdornment>
-                                    ),
-                                    endAdornment: !isFocused && !searchQuery ? (
-                                        <InputAdornment position="end">
-                                            <Typography 
-                                                variant="caption" 
-                                                sx={{ 
-                                                    bgcolor: 'action.hover', 
-                                                    px: 0.9, 
-                                                    py: 0.4, 
-                                                    borderRadius: 1, 
-                                                    color: 'text.secondary', 
-                                                    fontWeight: 'bold', 
-                                                    fontSize: '0.75rem',
-                                                    display: { xs: 'none', sm: 'inline-flex' }, 
-                                                    pointerEvents: 'none' 
-                                                }}
-                                            >
-                                                /
-                                            </Typography>
-                                        </InputAdornment>
-                                    ) : null
-                                }
-                            }}
-                            sx={{ bgcolor: 'background.paper', borderRadius: 1 }}
-                        />
-                    </Grid>
-                </Grid>
+                                startAdornment: (
+                                    <InputAdornment position="start">
+                                        <SearchIcon color="action" />
+                                    </InputAdornment>
+                                ),
+                                endAdornment: !isFocused && !searchQuery ? (
+                                    <InputAdornment position="end">
+                                        <Typography
+                                            variant="caption"
+                                            sx={{
+                                                bgcolor: 'action.hover',
+                                                px: 0.9,
+                                                py: 0.4,
+                                                borderRadius: 1,
+                                                color: 'text.secondary',
+                                                fontWeight: 'bold',
+                                                fontSize: '0.75rem',
+                                                display: { xs: 'none', sm: 'inline-flex' },
+                                                pointerEvents: 'none',
+                                            }}
+                                        >
+                                            /
+                                        </Typography>
+                                    </InputAdornment>
+                                ) : null,
+                            },
+                        }}
+                        sx={{ width: { xs: '100%', sm: 260 }, bgcolor: 'background.paper', borderRadius: 1, '& .MuiInputBase-root': { minHeight: 44 } }}
+                    />
+                    {isOwnProfile ? (
+                        <Box sx={{ display: 'flex', gap: 1 }}>
+                            <Button
+                                color="primary"
+                                onClick={() => setSubTab('requests')}
+                                aria-pressed={showingRequests}
+                                sx={{ minHeight: 44, px: 2, fontWeight: 600, '&:active': { transform: 'scale(0.97)' }, ...focusRing }}
+                            >
+                                Friend requests
+                            </Button>
+                            <Button
+                                color="primary"
+                                component={RouterLink}
+                                to="/matchmaking"
+                                sx={{ minHeight: 44, px: 2, fontWeight: 600, '&:active': { transform: 'scale(0.97)' }, ...focusRing }}
+                            >
+                                Find friends
+                            </Button>
+                        </Box>
+                    ) : null}
+                </Box>
+                <Tabs
+                    value={activeSubTab}
+                    onChange={(e, val) => setSubTab(val)}
+                    textColor="primary"
+                    indicatorColor="primary"
+                    variant="scrollable"
+                    scrollButtons={false}
+                    sx={{ mt: 1, '& .MuiTab-root': { minHeight: 48, textTransform: 'none', fontWeight: 600, ...focusRing } }}
+                >
+                    <Tab label="All Friends" value="all" />
+                    <Tab label="Mutual Friends" value="mutual" />
+                    <Tab label="Recently Added" value="recent" />
+                    {isOwnProfile ? <Tab label="Requests" value="requests" /> : null}
+                </Tabs>
             </Box>
 
-            {loading && friends.length === 0 ? (
-                <Grid container spacing={2} mt={1}>
-                    {[1, 2, 3, 4].map(n => (
-                        <Grid item xs={12} sm={6} key={n}>
-                            <Card sx={{ display: 'flex', alignItems: 'center', p: 2, borderRadius: 3 }}>
-                                <Skeleton variant="circular" width={56} height={56} />
-                                <Box sx={{ ml: 2, flexGrow: 1 }}>
-                                    <Skeleton variant="text" width="60%" />
-                                    <Skeleton variant="text" width="40%" />
-                                </Box>
-                            </Card>
-                        </Grid>
-                    ))}
-                </Grid>
-            ) : filteredFriends.length > 0 ? (
-                <Grid container spacing={2} mt={1}>
-                    {filteredFriends.map(friend => (
-                        <Grid item xs={12} sm={6} key={friend._id}>
-                            <Card 
-                                sx={{ 
-                                    display: 'flex', 
-                                    alignItems: 'center', 
-                                    p: 2, 
-                                    borderRadius: 3,
-                                    border: '1px solid',
-                                    borderColor: 'divider',
-                                    transition: 'transform 0.25s ease, box-shadow 0.25s ease',
-                                    '& img': { transition: 'transform 0.35s ease' },
-                                    '&:hover': {
-                                        transform: 'translateY(-4px)',
-                                        boxShadow: 3,
-                                        '& .friend-card-title': {
-                                            color: 'primary.main',
-                                        },
-                                        '& img': {
-                                            transform: 'scale(1.04)',
-                                        },
-                                    },
-                                }}
-                            >
-                                <Avatar
-                                    src={getOptimizedAvatar(friend.profilePic)}
-                                    sx={{ width: 64, height: 64, cursor: 'pointer' }}
-                                    onMouseEnter={(e) => handlePeekOpen(e, friend)}
-                                    alt="User Avatar"
-                                    onMouseLeave={handlePeekClose}
-                                />
-                                <Box sx={{ ml: 2, flexGrow: 1, minWidth: 0 }}>
-                                    <Typography className="friend-card-title" variant="subtitle1" fontWeight="bold" noWrap sx={{ transition: 'color 0.2s ease' }}>
-                                        {friend.name}
-                                    </Typography>
-                                    {friend.mutualCount > 0 && (
-                                        <Typography variant="body2" color="text.secondary">
-                                            {friend.mutualCount} mutual friends
-                                        </Typography>
-                                    )}
-                                </Box>
-                                <Box sx={{ display: 'flex', gap: 1 }}>
-                                    {isOwnProfile ? (
-                                        <>
-                                            <Button variant="outlined" size="small" onClick={() => window.location.href='/messages'}>
-                                                Message
-                                            </Button>
-                                            <Button variant="outlined" color="error" size="small" onClick={() => handleUnfriend(friend._id)}>
-                                                Unfriend
-                                            </Button>
-                                        </>
-                                    ) : (
-                                        user?.id !== friend._id && (
-                                            <FriendActionButton targetUserId={friend._id} targetUserName={friend.name} initialStatus={friend.friendshipStatus || (user?.friends?.includes(friend._id) ? 'friends' : 'none')} />
-                                        )
-                                    )}
-                                </Box>
-                            </Card>
-                        </Grid>
-                    ))}
-                    <div ref={observerTarget} style={{ height: 20, width: '100%' }} />
-                </Grid>
-            ) : (
-                <Box sx={{ mt: 4, textAlign: 'center' }}>
-                    <Typography variant="h6" color="text.secondary">
-                        No friends found.
-                    </Typography>
-                    <PeopleYouMayKnow user={user} />
-                </Box>
-            )}
+            {body}
 
-            <QuickPeekPopover
-                anchorEl={peekAnchorEl}
-                handleClose={handlePeekClose}
-                player={peekPlayer}
-                stats={getPlayerStats(peekPlayer)}
-            />
+            <Dialog
+                open={Boolean(confirmUnfriend)}
+                onClose={() => setConfirmUnfriend(null)}
+                aria-labelledby="unfriend-dialog-title"
+                slotProps={{ paper: { sx: { borderRadius: '12px', p: 1 } } }}
+            >
+                <DialogTitle id="unfriend-dialog-title">
+                    {confirmUnfriend ? `Remove ${confirmUnfriend.name} from your friends?` : ''}
+                </DialogTitle>
+                <DialogContent>
+                    <DialogContentText>
+                        You can send a new friend request any time.
+                    </DialogContentText>
+                </DialogContent>
+                <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
+                    <Button onClick={() => setConfirmUnfriend(null)} sx={{ minHeight: 44, px: 2, '&:active': { transform: 'scale(0.97)' }, ...focusRing }}>
+                        Cancel
+                    </Button>
+                    <Button onClick={handleUnfriend} variant="contained" color="error" sx={{ minHeight: 44, px: 2, '&:active': { transform: 'scale(0.97)' }, ...focusRing }}>
+                        Unfriend
+                    </Button>
+                </DialogActions>
+            </Dialog>
         </Box>
     );
 }
+
+FriendsTab.propTypes = {
+    profileId: PropTypes.string,
+    isOwnProfile: PropTypes.bool,
+};
