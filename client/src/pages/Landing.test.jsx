@@ -5,6 +5,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import Landing from './Landing';
 import { createAppTheme } from '../theme';
 import { ServerStatusContext } from '../context/ServerStatusContext';
+import { AuthContext } from '../context/AuthContext';
 
 vi.mock('../hooks/useVisits', () => ({
 	useVisits: vi.fn(),
@@ -60,16 +61,18 @@ function mockMatchMedia({ reducedMotion = false, mobile = false } = {}) {
 	});
 }
 
-function renderLanding({ ready = true, mode = 'light', visits = null } = {}) {
+function renderLanding({ ready = true, mode = 'light', visits = null, user = null } = {}) {
 	useVisits.mockReturnValue(visits);
 	const theme = createAppTheme(mode);
 	return render(
 		<ThemeProvider theme={theme}>
-			<ServerStatusContext.Provider value={{ ready }}>
-				<MemoryRouter>
-					<Landing />
-				</MemoryRouter>
-			</ServerStatusContext.Provider>
+			<AuthContext.Provider value={{ user }}>
+				<ServerStatusContext.Provider value={{ ready }}>
+					<MemoryRouter>
+						<Landing />
+					</MemoryRouter>
+				</ServerStatusContext.Provider>
+			</AuthContext.Provider>
 		</ThemeProvider>
 	);
 }
@@ -125,6 +128,15 @@ describe('Landing showcase page', () => {
 		expect(screen.getByText(/4 online now/i)).toBeInTheDocument();
 		expect(screen.getByText(/1,250 visitors/i)).toBeInTheDocument();
 		expect(screen.getAllByText(/gmubadmintonschedule\.bentruong\.dev/i).length).toBeGreaterThanOrEqual(1);
+	});
+
+	it('offers signed-in members "Open the app" instead of Sign up and Sign in (the /about link)', () => {
+		renderLanding({ user: { id: 'u1', name: 'Maya Chen' } });
+
+		expect(screen.getByRole('link', { name: /open the app/i })).toHaveAttribute('href', '/');
+		expect(screen.queryByRole('link', { name: /sign up/i })).not.toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: /sign in/i })).not.toBeInTheDocument();
+		expect(screen.getByRole('link', { name: /browse tournaments/i })).toBeInTheDocument();
 	});
 
 	it('renders the server status pill with aria-live="polite" for both warming and ready states', () => {

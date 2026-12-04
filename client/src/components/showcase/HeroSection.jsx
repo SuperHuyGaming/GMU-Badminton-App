@@ -2,6 +2,8 @@ import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { Link as RouterLink } from "react-router-dom";
 import { motion } from "framer-motion";
+import { useContext } from "react";
+import { AuthContext } from "../../context/AuthContext";
 import { useServerStatus } from "../../context/ServerStatusContext";
 import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 
@@ -26,6 +28,7 @@ const buttonMotionSx = {
 };
 
 export default function HeroSection({ visits }) {
+	const signedIn = Boolean(useContext(AuthContext)?.user);
 	const { ready } = useServerStatus();
 	const reducedMotion = usePrefersReducedMotion();
 
@@ -148,26 +151,35 @@ export default function HeroSection({ visits }) {
 						gap: 1.5,
 					}}
 				>
-					<Button
-						component={RouterLink}
-						to="/auth?mode=signup"
-						variant="contained"
-						color="primary"
-						size="large"
-						sx={buttonMotionSx}
-					>
-						Sign up
-					</Button>
-					<Button
-						component={RouterLink}
-						to="/auth"
-						variant="outlined"
-						color="primary"
-						size="large"
-						sx={buttonMotionSx}
-					>
-						Sign in
-					</Button>
+					{signedIn ? (
+						// Signed-in members can open /about too; they go straight back into the app.
+						<Button component={RouterLink} to="/" variant="contained" color="primary" size="large" sx={buttonMotionSx}>
+							Open the app
+						</Button>
+					) : (
+						<>
+							<Button
+								component={RouterLink}
+								to="/auth?mode=signup"
+								variant="contained"
+								color="primary"
+								size="large"
+								sx={buttonMotionSx}
+							>
+								Sign up
+							</Button>
+							<Button
+								component={RouterLink}
+								to="/auth"
+								variant="outlined"
+								color="primary"
+								size="large"
+								sx={buttonMotionSx}
+							>
+								Sign in
+							</Button>
+						</>
+					)}
 					<Button
 						component={RouterLink}
 						to="/tournaments"
