@@ -2,6 +2,8 @@ import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { Link as RouterLink } from "react-router-dom";
 import { motion } from "framer-motion";
+import { useContext } from "react";
+import { AuthContext } from "../../context/AuthContext";
 import { useServerStatus } from "../../context/ServerStatusContext";
 import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 
@@ -26,6 +28,7 @@ const buttonMotionSx = {
 };
 
 export default function HeroSection({ visits }) {
+	const signedIn = Boolean(useContext(AuthContext)?.user);
 	const { ready } = useServerStatus();
 	const reducedMotion = usePrefersReducedMotion();
 
@@ -148,26 +151,35 @@ export default function HeroSection({ visits }) {
 						gap: 1.5,
 					}}
 				>
-					<Button
-						component={RouterLink}
-						to="/auth?mode=signup"
-						variant="contained"
-						color="primary"
-						size="large"
-						sx={buttonMotionSx}
-					>
-						Sign up
-					</Button>
-					<Button
-						component={RouterLink}
-						to="/auth"
-						variant="outlined"
-						color="primary"
-						size="large"
-						sx={buttonMotionSx}
-					>
-						Sign in
-					</Button>
+					{signedIn ? (
+						// Signed-in members can open /about too; they go straight back into the app.
+						<Button component={RouterLink} to="/" variant="contained" color="primary" size="large" sx={buttonMotionSx}>
+							Open the app
+						</Button>
+					) : (
+						<>
+							<Button
+								component={RouterLink}
+								to="/auth?mode=signup"
+								variant="contained"
+								color="primary"
+								size="large"
+								sx={buttonMotionSx}
+							>
+								Sign up
+							</Button>
+							<Button
+								component={RouterLink}
+								to="/auth"
+								variant="outlined"
+								color="primary"
+								size="large"
+								sx={buttonMotionSx}
+							>
+								Sign in
+							</Button>
+						</>
+					)}
 					<Button
 						component={RouterLink}
 						to="/tournaments"
@@ -222,6 +234,10 @@ export default function HeroSection({ visits }) {
 				<Box
 					component="img"
 					src="/showcase/hero.jpg"
+					// Phones download the 640px WebP (~22 KB) instead of the 1280px JPEG; it is the page's
+					// largest paint, so its size decides how fast the page looks loaded.
+					srcSet="/showcase/hero-640.webp 640w, /showcase/hero-1280.webp 1280w"
+					sizes="(min-width: 900px) 50vw, 100vw"
 					alt="The app's Community feed with a doubles drop-in post, chat and upcoming tournaments (demo data)"
 					width={1280}
 					height={800}

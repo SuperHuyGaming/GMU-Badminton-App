@@ -163,6 +163,15 @@ const AnimatedRoutes = () => {
 							)
 						}
 					/>
+					{/* The shareable showcase link (résumé, LinkedIn): the same page for everyone, signed in or not. */}
+					<Route
+						path="/about"
+						element={
+							<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
+								<Landing />
+							</motion.div>
+						}
+					/>
 					<Route
 						path="/forum" element={<ForumRedirect />}
 					/>
