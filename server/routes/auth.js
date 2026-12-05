@@ -1,6 +1,5 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
 const rateLimit = require("express-rate-limit");
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
@@ -10,6 +9,10 @@ const { issueToken, consumeToken, countRecentTokens } = require("../services/aut
 const { sendEmail } = require("../services/mailer");
 const { resetPasswordEmail, verifyEmailEmail } = require("../services/authEmails");
 const { getSiteUrl } = require("../utils/siteUrl");
+const { generateAccessToken, userPayload, newSession } = require("../services/sessions");
+const { verifyGoogleCredential } = require("../services/googleIdentity");
+const { findOrLinkGoogleUser, GoogleAccountConflict } = require("../services/googleAccounts");
+const { testLoginAllowed } = require("../config/testLogin");
 
 const router = express.Router();
 
@@ -20,7 +23,6 @@ const authLimiter = rateLimit({
 	message: { message: "Too many attempts from this IP, please try again after 15 minutes." },
 });
 
-const { JWT_SECRET } = require("../config/jwtSecret");
 
 const RESET_TTL_MS = 30 * 60 * 1000;
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -54,45 +56,6 @@ const verifySendLimiter = rateLimit({
 	keyGenerator: (req) => `verify-send:${req.user?.userId || ""}`,
 	skip: (req) => req.method === "OPTIONS",
 	message: { message: "Please wait before asking for another link." },
-});
-
-// A fresh session for this device, after other devices were signed out.
-const newSession = async (user) => ({
-	accessToken: generateAccessToken(user),
-	refreshToken: await RefreshToken.createToken(user),
-});
-
-// Helper to generate access token
-const generateAccessToken = (user) => {
-	return jwt.sign(
-		{
-			id: user._id.toString(),
-			userId: user._id.toString(),
-			role: user.role,
-			name: user.name,
-		},
-		JWT_SECRET,
-		{ expiresIn: "15m" },
-	);
-};
-
-// The user object the sign-in screens get. hasPassword/emailVerified drive the password settings
-// and the "confirm your email" banner; the password hash itself is never sent.
-const userPayload = (user, overrides = {}) => ({
-	id: user._id,
-	name: user.name,
-	firstName: user.firstName,
-	lastName: user.lastName,
-	internalId: user.internalId,
-	email: user.email,
-	skillLevel: user.skillLevel,
-	role: user.role,
-	profilePic: user.profilePic,
-	// Only sent when the account has a value: older accounts stay undefined (no wizard).
-	...(typeof user.onboardingComplete === "boolean" ? { onboardingComplete: user.onboardingComplete } : {}),
-	emailVerified: Boolean(user.emailVerified),
-	hasPassword: Boolean(user.password),
-	...overrides,
 });
 
 // Sends a confirmation link. Failures are logged, never shown: email is a convenience here.
@@ -185,6 +148,50 @@ router.post("/login", authLimiter, validateLogin, async (req, res, next) => {
 		});
 	} catch (error) {
 		next(error);
+	}
+});
+
+// Google sign-in is switched on per environment, without a code release (GOOGLE_AUTH_ENABLED).
+const googleClientId = () => (process.env.GOOGLE_CLIENT_ID || "").trim();
+const googleEnabled = () => String(process.env.GOOGLE_AUTH_ENABLED || "").trim().toLowerCase() === "true" && Boolean(googleClientId());
+
+// GET: What the sign-in page should offer.
+router.get("/config", (req, res) => {
+	const enabled = googleEnabled();
+	res.json({
+		googleEnabled: enabled,
+		googleClientId: enabled ? googleClientId() : null,
+		testLoginEnabled: testLoginAllowed(process.env),
+	});
+});
+
+// POST: Sign in (or up) with a Google ID token from Google Identity Services.
+router.post("/google", authLimiter, async (req, res, next) => {
+	if (!googleEnabled()) return res.status(404).json({ message: "Not found" });
+	const credential = req.body?.credential;
+	if (typeof credential !== "string" || credential.length === 0 || credential.length > 4096) {
+		return res.status(400).json({ message: "Google sign-in failed. Please try again." });
+	}
+
+	let profile;
+	try {
+		profile = await verifyGoogleCredential(credential, googleClientId());
+	} catch (err) {
+		console.error("Google token rejected:", err?.message || err);
+		return res.status(400).json({ message: "Google sign-in failed. Please try again." });
+	}
+
+	try {
+		const { user, isNewUser } = await findOrLinkGoogleUser(profile);
+		res.json({ ...(await newSession(user)), user: userPayload(user), isNewUser });
+	} catch (err) {
+		if (err instanceof GoogleAccountConflict) {
+			return res.status(409).json({ message: "That email belongs to an account linked to a different Google account." });
+		}
+		if (/not verified/i.test(err?.message || "")) {
+			return res.status(400).json({ message: "Google sign-in failed. Please try again." });
+		}
+		next(err);
 	}
 });
 
