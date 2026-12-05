@@ -195,6 +195,13 @@ app.use(express.urlencoded({ limit: "1mb", extended: true }));
 
 const authRoutes = require("./routes/auth");
 app.use("/api/auth", authRoutes);
+// Tester sign-in: staging and local only. A bad setting stops the server rather than going live.
+const { assertSafeTestLoginConfig, testLoginAllowed } = require("./config/testLogin");
+assertSafeTestLoginConfig(process.env);
+if (testLoginAllowed(process.env)) {
+	app.use("/api/auth", require("./routes/testLogin"));
+	console.warn("[test-login] Tester sign-in is ON (APP_ENV=" + process.env.APP_ENV + ").");
+}
 const forumRoutes = require("./routes/forum");
 app.use("/api/forum", forumRoutes);
 const { router: profileRoutes } = require("./routes/profile");
