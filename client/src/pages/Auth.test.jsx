@@ -111,4 +111,26 @@ describe('Auth sign-up stepper', () => {
             expect(screen.getByRole('button', { name: /^Next$/i })).not.toBeDisabled();
         });
     });
+
+    it('shows the Forgot password link on Login and the Privacy notice link on both Login and Sign Up', () => {
+        render(
+            <AuthContext.Provider value={{ user: null, login: vi.fn() }}>
+                <MemoryRouter initialEntries={['/auth']}>
+                    <Auth />
+                </MemoryRouter>
+            </AuthContext.Provider>
+        );
+
+        const forgotLink = screen.getByRole('link', { name: /Forgot password\?/i });
+        expect(forgotLink).toHaveAttribute('href', '/forgot-password');
+
+        expect(screen.getByText(/By continuing you agree to how we handle data:/i)).toBeInTheDocument();
+        const privacyLink = screen.getByRole('link', { name: /^Privacy$/i });
+        expect(privacyLink).toHaveAttribute('href', '/privacy');
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Sign Up' }));
+        expect(screen.queryByRole('link', { name: /Forgot password\?/i })).not.toBeInTheDocument();
+        expect(screen.getByText(/By continuing you agree to how we handle data:/i)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /^Privacy$/i })).toHaveAttribute('href', '/privacy');
+    });
 });

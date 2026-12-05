@@ -14,8 +14,13 @@ const Landing = React.lazy(() => import("./pages/Landing"));
 const Tournaments = React.lazy(() => import("./pages/Tournaments"));
 const CommunityDirectory = React.lazy(() => import("./pages/CommunityDirectory"));
 const SearchResults = React.lazy(() => import("./pages/SearchResults"));
+const Privacy = React.lazy(() => import("./pages/Privacy"));
+const ForgotPassword = React.lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = React.lazy(() => import("./pages/ResetPassword"));
+const VerifyEmail = React.lazy(() => import("./pages/VerifyEmail"));
 const NotFound = React.lazy(() => import("./pages/NotFound"));
 const OnboardingWizard = React.lazy(() => import("./components/OnboardingWizard"));
+import EmailVerificationBanner from "./components/EmailVerificationBanner";
 import PushNotificationPrompt from "./components/PushNotificationPrompt";
 import PWAInstallPrompt from "./components/PWAInstallPrompt";
 import FloatingChatDock from "./components/FloatingChatDock";
@@ -148,6 +153,38 @@ const AnimatedRoutes = () => {
 					<Route
 						path="/register"
 						element={!user ? <Navigate to="/auth?mode=signup" state={location.state} replace /> : <Navigate to={getSafeReturnTo(location.state)} replace />}
+					/>
+					<Route
+						path="/privacy"
+						element={
+							<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
+								<Privacy />
+							</motion.div>
+						}
+					/>
+					<Route
+						path="/forgot-password"
+						element={
+							<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
+								<ForgotPassword />
+							</motion.div>
+						}
+					/>
+					<Route
+						path="/reset-password"
+						element={
+							<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
+								<ResetPassword />
+							</motion.div>
+						}
+					/>
+					<Route
+						path="/verify-email"
+						element={
+							<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
+								<VerifyEmail />
+							</motion.div>
+						}
 					/>
 					<Route
 						path="/"
@@ -387,6 +424,7 @@ function App() {
 							}}
 						>
 							<PageFrame>
+								{user && <EmailVerificationBanner autoFetch={false} />}
 								<RouteErrorBoundary>
 									<AnimatedRoutes />
 								</RouteErrorBoundary>
