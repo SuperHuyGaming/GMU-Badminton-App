@@ -9,7 +9,7 @@ const { issueToken, consumeToken, countRecentTokens } = require("../services/aut
 const { sendEmail } = require("../services/mailer");
 const { resetPasswordEmail, verifyEmailEmail } = require("../services/authEmails");
 const { getSiteUrl } = require("../utils/siteUrl");
-const { generateAccessToken, userPayload, newSession } = require("../services/sessions");
+const { generateAccessToken, userPayload, newSession, issuedBeforeCredentialChange } = require("../services/sessions");
 const { verifyGoogleCredential } = require("../services/googleIdentity");
 const { findOrLinkGoogleUser, GoogleAccountConflict } = require("../services/googleAccounts");
 const { testLoginAllowed } = require("../config/testLogin");
@@ -240,6 +240,7 @@ router.post("/reset-password", authLimiter, async (req, res, next) => {
 		}
 
 		user.password = await hashPassword(password);
+		user.credentialsChangedAt = new Date();
 		// Reading the email proves the address works.
 		user.emailVerified = true;
 		if (!user.emailVerifiedAt) user.emailVerifiedAt = new Date();
@@ -322,10 +323,18 @@ router.post("/set-password", authMiddleware, authLimiter, async (req, res, next)
 			return res.status(400).json({ message: problem });
 		}
 
+		// A session that started before the last credential change may not add a password (closes the
+		// gap where a pre-registered account's old token sets one right after the owner links Google).
+		const current = await User.findById(req.user.userId);
+		if (!current) return res.status(404).json({ message: "Account not found." });
+		if (issuedBeforeCredentialChange(req.user, current)) {
+			return res.status(401).json({ message: "Please sign in again." });
+		}
+
 		// Write only if the account still has no password, in one step, so two requests can't race.
 		const user = await User.findOneAndUpdate(
 			{ _id: req.user.userId, $or: [{ password: { $exists: false } }, { password: null }, { password: "" }] },
-			{ $set: { password: await hashPassword(password) } },
+			{ $set: { password: await hashPassword(password), credentialsChangedAt: new Date() } },
 			{ new: true }
 		);
 		if (!user) {
@@ -351,6 +360,9 @@ router.post("/change-password", authMiddleware, authLimiter, async (req, res, ne
 
 		const user = await User.findById(req.user.userId);
 		if (!user) return res.status(404).json({ message: "Account not found." });
+		if (issuedBeforeCredentialChange(req.user, user)) {
+			return res.status(401).json({ message: "Please sign in again." });
+		}
 		if (!user.password) {
 			return res.status(400).json({ message: "This account has no password yet. Use Set a password." });
 		}
@@ -361,6 +373,7 @@ router.post("/change-password", authMiddleware, authLimiter, async (req, res, ne
 		}
 
 		user.password = await hashPassword(newPassword);
+		user.credentialsChangedAt = new Date();
 		await user.save();
 		// Sign out every other device (someone else may know the old password); keep this one.
 		await RefreshToken.deleteMany({ user: user._id });

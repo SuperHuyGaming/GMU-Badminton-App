@@ -41,4 +41,12 @@ const newSession = async (user) => ({
 	refreshToken: await RefreshToken.createToken(user),
 });
 
-module.exports = { generateAccessToken, userPayload, newSession };
+// True when the access token was issued before the account's credentials last changed, so it
+// belongs to a session that should have ended (JWT iat is in whole seconds).
+const issuedBeforeCredentialChange = (decodedToken, user) => {
+	if (!user || !user.credentialsChangedAt) return false;
+	const changedSec = Math.floor(new Date(user.credentialsChangedAt).getTime() / 1000);
+	return typeof decodedToken?.iat !== "number" || decodedToken.iat < changedSec;
+};
+
+module.exports = { generateAccessToken, userPayload, newSession, issuedBeforeCredentialChange };

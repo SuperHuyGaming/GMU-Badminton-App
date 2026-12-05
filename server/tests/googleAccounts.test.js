@@ -75,6 +75,8 @@ describe("findOrLinkGoogleUser", () => {
 		expect(user.emailVerifiedAt).toBeInstanceOf(Date);
 		expect(user.googleId).toBe("google-sub-1");
 		expect(RefreshToken.deleteMany).toHaveBeenCalledWith({ user: user._id });
+		// Stamps the change, so access tokens issued before it can no longer change the password.
+		expect(user.credentialsChangedAt).toBeInstanceOf(Date);
 	});
 
 	it("refuses when the email's account is linked to a different Google account", async () => {

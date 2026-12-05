@@ -18,6 +18,9 @@ const userSchema = new mongoose.Schema({
 	// Confirmed by the emailed link, a password reset, or Google.
 	emailVerified: { type: Boolean, default: false },
 	emailVerifiedAt: { type: Date },
+	// Last password reset/set/change or takeover-guard reset. Access tokens issued before it may not
+	// change credentials (they are stateless and live up to 15 minutes).
+	credentialsChangedAt: { type: Date },
 
 	role: {
 		type: String,

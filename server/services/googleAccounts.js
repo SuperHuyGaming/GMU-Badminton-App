@@ -32,6 +32,7 @@ async function linkExisting(user, profile) {
 		user.password = undefined;
 		user.emailVerified = true;
 		user.emailVerifiedAt = new Date();
+		user.credentialsChangedAt = new Date();
 		await user.save();
 		await RefreshToken.deleteMany({ user: user._id });
 		return user;
