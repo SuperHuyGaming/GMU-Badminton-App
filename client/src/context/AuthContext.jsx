@@ -59,6 +59,9 @@ export const AuthProvider = ({ children }) => {
 
 		return () => {
 			active = false;
+			// Let the next run fetch again (React StrictMode runs effects twice in development; without
+			// this the second run would skip the fetch and the first one's result is discarded).
+			fetchedAccountUserRef.current = null;
 		};
 	}, [userId]);
 
