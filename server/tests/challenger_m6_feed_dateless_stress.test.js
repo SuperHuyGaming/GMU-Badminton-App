@@ -855,7 +855,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             expect(publicRes.status).toBe(200);
             const foundInPublic = publicRes.body.tournaments.find(t => t.tournamentName === "2026 George Washington Open");
             expect(foundInPublic).toBeUndefined();
-        });
+        }, 20000); // CI machines are slower: this ingestion path timed out at the 5 s default
 
         test("3.5 Malformed Date String Resiliency: PUT with 'TBD' date handled gracefully without server crash", async () => {
             const proposalId = new mongoose.Types.ObjectId().toString();
