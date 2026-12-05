@@ -6,13 +6,16 @@ jest.mock("../models/RefreshToken");
 jest.mock("../services/googleIdentity", () => ({ verifyGoogleCredential: jest.fn() }));
 jest.mock("../services/googleAccounts", () => {
 	class GoogleAccountConflict extends Error {}
-	return { findOrLinkGoogleUser: jest.fn(), GoogleAccountConflict };
+	class GoogleEmailAmbiguous extends Error {}
+	class GoogleEmailUnverified extends Error {}
+	const actual = jest.requireActual("../services/googleAccounts");
+	return { findOrLinkGoogleUser: jest.fn(), GoogleAccountConflict, GoogleEmailAmbiguous, GoogleEmailUnverified, findByEmailAnyCase: actual.findByEmailAnyCase };
 });
 
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
 const { verifyGoogleCredential } = require("../services/googleIdentity");
-const { findOrLinkGoogleUser, GoogleAccountConflict } = require("../services/googleAccounts");
+const { findOrLinkGoogleUser, GoogleAccountConflict, GoogleEmailAmbiguous, GoogleEmailUnverified } = require("../services/googleAccounts");
 const authRoutes = require("../routes/auth");
 const testLoginRoutes = require("../routes/testLogin");
 
@@ -116,18 +119,43 @@ describe("POST /api/auth/google", () => {
 	});
 });
 
+describe("POST /api/auth/google, more cases", () => {
+	it("tells an existing member when their old password was switched off", async () => {
+		verifyGoogleCredential.mockResolvedValue({ sub: "g1", email: "maya@gmu.edu", emailVerified: true });
+		findOrLinkGoogleUser.mockResolvedValue({ user: member(), isNewUser: false, passwordCleared: true });
+		const res = await call("post", "/api/auth/google").send({ credential: "id-token" });
+		expect(res.body.passwordCleared).toBe(true);
+	});
+
+	it("explains capital-letter duplicates differently from a different Google account", async () => {
+		verifyGoogleCredential.mockResolvedValue({ sub: "g1", email: "maya@gmu.edu", emailVerified: true });
+		findOrLinkGoogleUser.mockRejectedValue(new GoogleEmailAmbiguous("dupes"));
+		const res = await call("post", "/api/auth/google").send({ credential: "id-token" });
+		expect(res.statusCode).toBe(409);
+		expect(res.body.message).toBe("More than one account uses this email. Please contact the club to merge them.");
+	});
+
+	it("answers 400 (not 500) when Google has not verified the email", async () => {
+		verifyGoogleCredential.mockResolvedValue({ sub: "g1", email: "maya@gmu.edu", emailVerified: false });
+		findOrLinkGoogleUser.mockRejectedValue(new GoogleEmailUnverified("unverified"));
+		const res = await call("post", "/api/auth/google").send({ credential: "id-token" });
+		expect(res.statusCode).toBe(400);
+	});
+});
+
 describe("POST /api/auth/test-login", () => {
-	const staging = { APP_ENV: "staging", ENABLE_TEST_LOGIN: "true", TEST_LOGIN_SECRET: "letmein-123", TEST_LOGIN_ALLOWLIST: "tester@gmu.edu" };
+	const SECRET = "letmein-123-letmein-123-xyz";
+	const staging = { APP_ENV: "staging", ENABLE_TEST_LOGIN: "true", TEST_LOGIN_SECRET: SECRET, TEST_LOGIN_ALLOWLIST: "tester@gmu.edu" };
 
 	it("does not exist (404) unless the switch is on, even with the right secret", async () => {
-		const res = await call("post", "/api/auth/test-login").set("X-Test-Login-Secret", "letmein-123").send({ email: "tester@gmu.edu" });
+		const res = await call("post", "/api/auth/test-login").set("X-Test-Login-Secret", SECRET).send({ email: "tester@gmu.edu" });
 		expect(res.statusCode).toBe(404);
 	});
 
 	it("on staging signs in an allow-listed tester with the secret, and logs the use", async () => {
 		Object.assign(process.env, staging);
-		User.findOne = jest.fn().mockResolvedValue(member({ email: "tester@gmu.edu" }));
-		const res = await call("post", "/api/auth/test-login").set("X-Test-Login-Secret", "letmein-123").send({ email: "tester@gmu.edu" });
+		User.find = jest.fn().mockResolvedValue([member({ email: "tester@gmu.edu" })]);
+		const res = await call("post", "/api/auth/test-login").set("X-Test-Login-Secret", SECRET).send({ email: "tester@gmu.edu" });
 		expect(res.statusCode).toBe(200);
 		expect(res.body.refreshToken).toBe("REFRESH");
 		expect(console.log.mock.calls.flat().join(" ")).toMatch(/test-login.*tester@gmu.edu/);
@@ -135,18 +163,25 @@ describe("POST /api/auth/test-login", () => {
 
 	it("refuses a wrong secret or an email not on the list", async () => {
 		Object.assign(process.env, staging);
-		User.findOne = jest.fn().mockResolvedValue(member());
+		User.find = jest.fn().mockResolvedValue([member()]);
 		const wrong = await call("post", "/api/auth/test-login").set("X-Test-Login-Secret", "nope").send({ email: "tester@gmu.edu" });
 		expect(wrong.statusCode).toBe(403);
 		expect(wrong.body.message).toBe("Test sign-in refused.");
-		const stranger = await call("post", "/api/auth/test-login").set("X-Test-Login-Secret", "letmein-123").send({ email: "maya@gmu.edu" });
+		const stranger = await call("post", "/api/auth/test-login").set("X-Test-Login-Secret", SECRET).send({ email: "maya@gmu.edu" });
 		expect(stranger.statusCode).toBe(403);
+	});
+
+	it("finds the tester's account whatever capitals they type", async () => {
+		Object.assign(process.env, staging);
+		User.find = jest.fn().mockResolvedValue([member({ email: "tester@gmu.edu" })]);
+		const res = await call("post", "/api/auth/test-login").set("X-Test-Login-Secret", SECRET).send({ email: "Tester@GMU.edu" });
+		expect(res.statusCode).toBe(200);
 	});
 
 	it("refuses an allowed tester email that has no account (it never creates accounts)", async () => {
 		Object.assign(process.env, staging);
-		User.findOne = jest.fn().mockResolvedValue(null);
-		const res = await call("post", "/api/auth/test-login").set("X-Test-Login-Secret", "letmein-123").send({ email: "tester@gmu.edu" });
+		User.find = jest.fn().mockResolvedValue([]);
+		const res = await call("post", "/api/auth/test-login").set("X-Test-Login-Secret", SECRET).send({ email: "tester@gmu.edu" });
 		expect(res.statusCode).toBe(403);
 	});
 });

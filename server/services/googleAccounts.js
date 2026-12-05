@@ -4,22 +4,30 @@
 // Account takeover guard: anyone can sign up with someone else's email address (sign-up does not
 // prove the mailbox). If such an UNCONFIRMED account is linked to the real owner's Google sign-in,
 // whoever made it would still know its password. So before linking an unconfirmed account we
-// remove its password and sign it out everywhere; Google has just proven who owns the email.
+// remove its password, sign it out everywhere and stamp credentialsChangedAt (older access tokens
+// can then no longer set a password); Google has just proven who owns the email.
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
 
 class GoogleAccountConflict extends Error {}
+class GoogleEmailAmbiguous extends Error {}
+class GoogleEmailUnverified extends Error {}
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-async function findByEmailAnyCase(email) {
-	const matches = await User.find({ email: new RegExp(`^${escapeRegex(email)}$`, "i") });
+// The account for an email in any capitals. A confirmed account always wins over unconfirmed
+// look-alikes (one of those could be a squatter's); among equals the exact spelling wins; anything
+// still ambiguous is refused rather than guessed.
+async function findByEmailAnyCase(email, preloaded) {
+	const matches = preloaded || (await User.find({ email: new RegExp(`^${escapeRegex(email)}$`, "i") }));
 	if (!matches || matches.length === 0) return null;
-	if (matches.length === 1) return matches[0];
-	// Older accounts may differ only in capitals: use the exact match, never guess.
-	const exact = matches.find((u) => u.email === email);
+
+	const confirmed = matches.filter((u) => u.emailVerified);
+	const pool = confirmed.length > 0 ? confirmed : matches;
+	if (pool.length === 1) return pool[0];
+	const exact = pool.find((u) => u.email === email);
 	if (exact) return exact;
-	throw new GoogleAccountConflict("Several accounts use this email with different capitals");
+	throw new GoogleEmailAmbiguous("Several accounts use this email with different capitals");
 }
 
 async function linkExisting(user, profile) {
@@ -28,17 +36,22 @@ async function linkExisting(user, profile) {
 	}
 	user.googleId = profile.sub;
 	if (!user.profilePic && profile.picture) user.profilePic = profile.picture;
-	if (!user.emailVerified) {
-		user.password = undefined;
-		user.emailVerified = true;
-		user.emailVerifiedAt = new Date();
-		user.credentialsChangedAt = new Date();
+
+	if (user.emailVerified) {
 		await user.save();
-		await RefreshToken.deleteMany({ user: user._id });
-		return user;
+		return { user, passwordCleared: false };
 	}
+
+	const hadPassword = Boolean(user.password);
+	user.password = undefined;
+	user.emailVerified = true;
+	user.emailVerifiedAt = new Date();
+	user.credentialsChangedAt = new Date();
+	// Sign out before AND after saving: if anything fails in between, no old session survives.
+	await RefreshToken.deleteMany({ user: user._id });
 	await user.save();
-	return user;
+	await RefreshToken.deleteMany({ user: user._id });
+	return { user, passwordCleared: hadPassword };
 }
 
 async function createFromProfile(profile, email) {
@@ -61,26 +74,35 @@ async function createFromProfile(profile, email) {
 
 async function findOrLinkGoogleUser(profile) {
 	if (!profile || !profile.emailVerified) {
-		throw new Error("Google email is not verified");
+		throw new GoogleEmailUnverified("Google email is not verified");
 	}
 
 	const linked = await User.findOne({ googleId: profile.sub });
-	if (linked) return { user: linked, isNewUser: false };
+	if (linked) return { user: linked, isNewUser: false, passwordCleared: false };
 
 	const email = String(profile.email).trim().toLowerCase();
 	const existing = await findByEmailAnyCase(email);
-	if (existing) return { user: await linkExisting(existing, profile), isNewUser: false };
+	if (existing) return { ...(await linkExisting(existing, profile)), isNewUser: false };
 
 	try {
-		return { user: await createFromProfile(profile, email), isNewUser: true };
+		return { user: await createFromProfile(profile, email), isNewUser: true, passwordCleared: false };
 	} catch (err) {
-		// Two first sign-ins at once: the other request created it; use that account.
 		if (err && err.code === 11000) {
+			// Two first sign-ins at once: the other request created it; use that account.
 			const winner = await User.findOne({ googleId: profile.sub });
-			if (winner) return { user: winner, isNewUser: false };
+			if (winner) return { user: winner, isNewUser: false, passwordCleared: false };
+			// Someone signed up with this email meanwhile: link to it instead.
+			const raced = await findByEmailAnyCase(email);
+			if (raced) return { ...(await linkExisting(raced, profile)), isNewUser: false };
 		}
 		throw err;
 	}
 }
 
-module.exports = { findOrLinkGoogleUser, GoogleAccountConflict };
+module.exports = {
+	findOrLinkGoogleUser,
+	findByEmailAnyCase,
+	GoogleAccountConflict,
+	GoogleEmailAmbiguous,
+	GoogleEmailUnverified,
+};

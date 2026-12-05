@@ -3,9 +3,9 @@
 // server.js mounts this router only when testLoginAllowed(); every request is checked again here.
 const express = require("express");
 const rateLimit = require("express-rate-limit");
-const User = require("../models/User");
 const { testLoginAllowed, checkTestLogin } = require("../config/testLogin");
 const { userPayload, newSession } = require("../services/sessions");
+const { findByEmailAnyCase } = require("../services/googleAccounts");
 
 const router = express.Router();
 
@@ -26,7 +26,12 @@ router.post("/test-login", testLoginLimiter, async (req, res, next) => {
 		}
 
 		// Only existing accounts: testers sign up normally once; this never creates accounts.
-		const user = await User.findOne({ email });
+		let user = null;
+		try {
+			user = await findByEmailAnyCase(email.toLowerCase());
+		} catch (_) {
+			user = null; // ambiguous capitals: refuse like an unknown email
+		}
 		if (!user) return res.status(403).json({ message: "Test sign-in refused." });
 
 		console.log(`[test-login] ${email} signed in at ${new Date().toISOString()} from ${req.ip}`);

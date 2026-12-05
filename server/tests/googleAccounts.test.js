@@ -3,7 +3,7 @@ jest.mock("../models/RefreshToken");
 
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
-const { findOrLinkGoogleUser, GoogleAccountConflict } = require("../services/googleAccounts");
+const { findOrLinkGoogleUser, GoogleAccountConflict, GoogleEmailUnverified, findByEmailAnyCase } = require("../services/googleAccounts");
 
 const PROFILE = {
 	sub: "google-sub-1",
@@ -36,7 +36,7 @@ beforeEach(() => {
 
 describe("findOrLinkGoogleUser", () => {
 	it("refuses a Google account whose email Google has not verified", async () => {
-		await expect(findOrLinkGoogleUser({ ...PROFILE, emailVerified: false })).rejects.toThrow(/not verified/i);
+		await expect(findOrLinkGoogleUser({ ...PROFILE, emailVerified: false })).rejects.toBeInstanceOf(GoogleEmailUnverified);
 	});
 
 	it("signs in the member already linked to this Google account", async () => {
@@ -44,7 +44,7 @@ describe("findOrLinkGoogleUser", () => {
 		User.findOne = jest.fn().mockResolvedValue(user);
 		const result = await findOrLinkGoogleUser(PROFILE);
 		expect(User.findOne).toHaveBeenCalledWith({ googleId: "google-sub-1" });
-		expect(result).toEqual({ user, isNewUser: false });
+		expect(result).toEqual({ user, isNewUser: false, passwordCleared: false });
 	});
 
 	it("links a confirmed member with the same email (any capitals), keeping their password", async () => {
@@ -94,7 +94,7 @@ describe("findOrLinkGoogleUser", () => {
 
 	it("with two accounts differing only in capitals and no exact match, refuses rather than guess", async () => {
 		User.find = jest.fn().mockResolvedValue([stored({ email: "Maya@gmu.edu" }), stored({ email: "MAYA@gmu.edu" })]);
-		await expect(findOrLinkGoogleUser(PROFILE)).rejects.toBeInstanceOf(GoogleAccountConflict);
+		await expect(findOrLinkGoogleUser(PROFILE)).rejects.toThrow(/different capitals/);
 	});
 
 	it("creates a new member from the Google profile, confirmed, with onboarding still to do", async () => {
@@ -128,6 +128,36 @@ describe("findOrLinkGoogleUser", () => {
 		User.mockImplementation((data) => ({ ...data, save: jest.fn().mockRejectedValue(Object.assign(new Error("dup"), { code: 11000 })) }));
 		User.findOne = jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(winner);
 		const result = await findOrLinkGoogleUser(PROFILE);
-		expect(result).toEqual({ user: winner, isNewUser: false });
+		expect(result).toEqual({ user: winner, isNewUser: false, passwordCleared: false });
+	});
+
+	it("a confirmed account always beats an unconfirmed look-alike that differs only in capitals", async () => {
+		const real = stored({ _id: "real", email: "Maya@gmu.edu", emailVerified: true });
+		const squatter = stored({ _id: "squat", email: "maya@gmu.edu", emailVerified: false });
+		User.find = jest.fn().mockResolvedValue([squatter, real]);
+		const result = await findOrLinkGoogleUser(PROFILE);
+		expect(result.user).toBe(real);
+		expect(squatter.save).not.toHaveBeenCalled();
+	});
+
+	it("an unconfirmed look-alike cannot block Google sign-in for the confirmed owner", async () => {
+		const real = stored({ _id: "real", email: "Maya@gmu.edu", emailVerified: true });
+		const squatter = stored({ _id: "squat", email: "MAYA@gmu.edu", emailVerified: false });
+		expect(await findByEmailAnyCase("maya@gmu.edu", [squatter, real])).toBe(real);
+	});
+
+	it("signs the pre-registered account out before AND after saving the link (a failure in between leaves no session)", async () => {
+		const user = stored({ emailVerified: false });
+		User.find = jest.fn().mockResolvedValue([user]);
+		await findOrLinkGoogleUser(PROFILE);
+		expect(RefreshToken.deleteMany).toHaveBeenCalledTimes(2);
+		expect(RefreshToken.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(user.save.mock.invocationCallOrder[0]);
+	});
+
+	it("reports when it switched off an existing password, so the screen can explain it", async () => {
+		const user = stored({ emailVerified: false, password: "old" });
+		User.find = jest.fn().mockResolvedValue([user]);
+		const result = await findOrLinkGoogleUser(PROFILE);
+		expect(result.passwordCleared).toBe(true);
 	});
 });

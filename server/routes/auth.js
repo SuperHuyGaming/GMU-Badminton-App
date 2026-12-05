@@ -11,7 +11,12 @@ const { resetPasswordEmail, verifyEmailEmail } = require("../services/authEmails
 const { getSiteUrl } = require("../utils/siteUrl");
 const { generateAccessToken, userPayload, newSession, issuedBeforeCredentialChange } = require("../services/sessions");
 const { verifyGoogleCredential } = require("../services/googleIdentity");
-const { findOrLinkGoogleUser, GoogleAccountConflict } = require("../services/googleAccounts");
+const {
+	findOrLinkGoogleUser,
+	GoogleAccountConflict,
+	GoogleEmailAmbiguous,
+	GoogleEmailUnverified,
+} = require("../services/googleAccounts");
 const { testLoginAllowed } = require("../config/testLogin");
 
 const router = express.Router();
@@ -182,13 +187,16 @@ router.post("/google", authLimiter, async (req, res, next) => {
 	}
 
 	try {
-		const { user, isNewUser } = await findOrLinkGoogleUser(profile);
-		res.json({ ...(await newSession(user)), user: userPayload(user), isNewUser });
+		const { user, isNewUser, passwordCleared } = await findOrLinkGoogleUser(profile);
+		res.json({ ...(await newSession(user)), user: userPayload(user), isNewUser, passwordCleared: Boolean(passwordCleared) });
 	} catch (err) {
 		if (err instanceof GoogleAccountConflict) {
 			return res.status(409).json({ message: "That email belongs to an account linked to a different Google account." });
 		}
-		if (/not verified/i.test(err?.message || "")) {
+		if (err instanceof GoogleEmailAmbiguous) {
+			return res.status(409).json({ message: "More than one account uses this email. Please contact the club to merge them." });
+		}
+		if (err instanceof GoogleEmailUnverified) {
 			return res.status(400).json({ message: "Google sign-in failed. Please try again." });
 		}
 		next(err);

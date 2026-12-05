@@ -7,6 +7,10 @@ const { OAuth2Client } = require("google-auth-library");
 const client = new OAuth2Client();
 
 async function verifyGoogleCredential(credential, clientId) {
+	// Without an audience the library would accept tokens issued for ANY Google app.
+	if (typeof clientId !== "string" || !clientId.trim()) {
+		throw new Error("Google client id is required");
+	}
 	const ticket = await client.verifyIdToken({ idToken: credential, audience: clientId });
 	const p = ticket.getPayload() || {};
 	if (!p.sub || !p.email) throw new Error("Google token has no account id or email");
