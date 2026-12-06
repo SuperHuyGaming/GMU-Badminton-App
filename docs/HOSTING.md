@@ -130,40 +130,38 @@ on Render's free static hosting (it never sleeps), and MongoDB Atlas stays where
 
 > Offers and amounts change. Check **https://education.github.com/pack** for what you actually got.
 
-### Which host
+### Which host: Heroku
 
-| | DigitalOcean App Platform (recommended) | Heroku |
-| --- | --- | --- |
-| Pack offer (check yours) | One-off credit, usually for 1 year | Monthly credit, usually for 2 years |
-| Always-on plan | Basic, 512 MB | **Basic** dyno, 512 MB (the cheaper *Eco* dyno sleeps, so skip it) |
-| Our `server/` subfolder | Built in: set *Source directory* to `server` | Needs an extra "subdir" buildpack |
-| Socket.IO (chat) | Supported | Supported |
-| Auto-deploy from `main` | Yes | Yes |
+Checked on 2026-12-06: the Pack no longer has DigitalOcean. **Heroku** gives $13/month credit for
+24 months, which covers one **Basic** dyno (512 MB, always on, about $7/month). Skip the cheaper
+*Eco* dyno: it sleeps like Render's free plan. Microsoft Azure ($100 once) is the fallback.
 
-DigitalOcean is simpler here because the API lives in a subfolder. Pick Heroku if that is the credit
-you have; the steps are the same idea.
+### Steps (Heroku)
 
-### Steps (DigitalOcean)
-
-1. **Create** → **App** → GitHub → repo `GMU-Badminton-App`, branch **`main`**, *Source directory*
-   `server`, autodeploy on.
-2. Resource type **Web Service**, run command `node --max-old-space-size=300 server.js`, HTTP port
-   `5005`, plan **Basic 512 MB**. (`npm start` asks Node for 450 MB, too much for a 512 MB box.)
-3. **Environment variables**: copy every variable from Render → `gmu-badminton-api` → Environment
-   (`NODE_ENV`, `APP_ENV`, `JWT_SECRET`, `ENCRYPTION_KEY` if set, `MONGO_URI`, Cloudinary, Gemini,
-   `FRONTEND_URL`, `ADDITIONAL_ALLOWED_ORIGINS`, Google/Resend ones from `docs/RELEASE_4_SETUP.md`).
-   **`JWT_SECRET` and `ENCRYPTION_KEY` must be exactly the same**, or everyone is logged out and
-   old direct messages cannot be read. Do not add `PORT`; the platform sets it.
-4. **Health check** path: `/api/status` (the same one Render uses).
-5. **Custom domain**: add `api.gmubadmintonschedule.bentruong.dev` and create the `CNAME` it asks
-   for in your DNS. A domain of our own means a future move is only a DNS change.
-6. **MongoDB Atlas → Network Access**: keep `0.0.0.0/0`, or add the app's outbound IPs.
-7. Test the new API directly: `https://api.gmubadmintonschedule.bentruong.dev/api/status` and
+1. Claim the Pack offer at https://www.heroku.com/github-students and confirm the credit shows
+   under **Account → Billing**. (Heroku asks for a card to verify; the credit pays the dyno.)
+2. Claude adds two small files at the repo root (a `package.json` that installs `server/` and a
+   `Procfile` with `web: cd server && node --max-old-space-size=300 server.js`), because Heroku
+   builds from the repo root and our API lives in `server/`. That ships through `develop` → `main`.
+3. Heroku dashboard → **New → Create new app** (e.g. `gmu-badminton-api`, region United States).
+4. **Deploy** tab → GitHub → repo `GMU-Badminton-App` → **Enable Automatic Deploys** from `main`
+   → **Deploy Branch** once.
+5. **Resources** tab → change the dyno type to **Basic**.
+6. **Settings → Reveal Config Vars**: copy every variable from Render → `gmu-badminton-api` →
+   Environment (`NODE_ENV`, `APP_ENV`, `JWT_SECRET`, `ENCRYPTION_KEY` if set, `MONGO_URI`,
+   Cloudinary, Gemini, `FRONTEND_URL`, `ADDITIONAL_ALLOWED_ORIGINS`, Google/Resend ones from
+   `docs/RELEASE_4_SETUP.md`). **`JWT_SECRET` and `ENCRYPTION_KEY` must be exactly the same**, or
+   everyone is logged out and old direct messages cannot be read. Do not add `PORT`.
+7. **Settings → Domains → Add domain** `api.gmubadmintonschedule.bentruong.dev`; create the
+   `CNAME` it shows in your DNS. Turn on **Automatic Certificate Management** (HTTPS). Custom
+   domains need a paid dyno, which Basic is.
+8. **MongoDB Atlas → Network Access**: keep `0.0.0.0/0` (Heroku has no fixed outbound IPs).
+9. Test the new API directly: `https://api.gmubadmintonschedule.bentruong.dev/api/status` and
    `/api/auth/config` should answer.
-8. **Switch the website over**: Render → `GMU-Badminton-OpenPlaySchedule` → Environment →
-   `VITE_API_URL` = `https://api.gmubadmintonschedule.bentruong.dev` → save and redeploy. The
-   website's address does not change, so CORS and Google sign-in need no change.
-9. Smoke test (section 3). Sign in, post, open chat. Keep the old Render API running for a week.
+10. **Switch the website over**: Render → `GMU-Badminton-OpenPlaySchedule` → Environment →
+    `VITE_API_URL` = `https://api.gmubadmintonschedule.bentruong.dev` → save and redeploy. The
+    website's address does not change, so CORS and Google sign-in need no change.
+11. Smoke test (section 3). Sign in, post, open chat. Keep the old Render API running for a week.
 
 **Undo:** set `VITE_API_URL` back to `https://gmu-badminton-api.onrender.com` and redeploy the site.
 
@@ -171,6 +169,6 @@ you have; the steps are the same idea.
 
 ### Other Pack offers worth a look
 
-- **MongoDB Atlas credit**: only if the free M0 tier runs out of space or you want backups.
-- **Error monitoring (e.g. Sentry)**: catches crashes real members hit.
+- **MongoDB Atlas credit ($50)**: only if the free M0 tier runs out of space or you want backups.
+- **Sentry** (free student plan): catches crashes real members hit.
 - A free domain is not needed; `bentruong.dev` already works.
