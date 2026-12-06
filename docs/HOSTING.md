@@ -138,7 +138,7 @@ Checked on 2026-12-06: the Pack no longer has DigitalOcean. **Heroku** gives $13
 
 ### Steps (Heroku)
 
-1. Claim the Pack offer at https://www.heroku.com/github-students and confirm the credit shows
+1. Claim the offer from the Heroku card on https://education.github.com/pack/offers and confirm the credit shows
    under **Account → Billing**. (Heroku asks for a card to verify; the credit pays the dyno.)
 2. Claude adds two small files at the repo root (a `package.json` that installs `server/` and a
    `Procfile` with `web: cd server && node --max-old-space-size=300 server.js`), because Heroku
