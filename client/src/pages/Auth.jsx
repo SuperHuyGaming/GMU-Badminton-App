@@ -68,6 +68,9 @@ export default function Auth() {
 
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [activeStep, setActiveStep] = useState(0);
+	// Set when someone used Google but has no account yet: they finish signing up with that Google
+	// sign-in (no password). Signing in with Google never creates an account on its own.
+	const [googleSignup, setGoogleSignup] = useState(null);
 
 	useEffect(() => {
 		let active = true;
@@ -153,6 +156,22 @@ export default function Auth() {
 			login(data.user, data.accessToken, data.refreshToken, welcomeMsg);
 			navigate(getSafeReturnTo(location.state), { replace: true });
 		} catch (err) {
+			if (err?.status === 404 && err?.data?.code === "NO_ACCOUNT") {
+				const profile = err.data.profile || {};
+				setGoogleSignup({ credential, email: profile.email || "" });
+				setFormData((prev) => ({
+					...prev,
+					email: profile.email || "",
+					password: "",
+					firstName: profile.firstName || "",
+					lastName: profile.lastName || "",
+				}));
+				const nextParams = new URLSearchParams(searchParams);
+				nextParams.set("mode", "signup");
+				setSearchParams(nextParams, { replace: true, state: location.state });
+				setActiveStep(1);
+				return;
+			}
 			if (err?.status === 404) {
 				setError("Google sign-in is not available right now.");
 			} else {
@@ -162,7 +181,7 @@ export default function Auth() {
 			isGoogleSubmittingRef.current = false;
 			setIsGoogleSubmitting(false);
 		}
-	}, [location.state, login, navigate]);
+	}, [location.state, login, navigate, searchParams, setSearchParams]);
 
 	const googleCallbackRef = useRef(handleGoogleCredential);
 	useEffect(() => {
@@ -250,7 +269,7 @@ export default function Auth() {
 
 	const handleNext = () => {
 		setError(null);
-		if (activeStep === 0) {
+		if (activeStep === 0 && !googleSignup) {
 			if (!formData.email || !formData.password) {
 				setError("Email and password are required.");
 				return;
@@ -294,9 +313,55 @@ export default function Auth() {
 		}
 	};
 
+	const switchToEmailSignup = () => {
+		setGoogleSignup(null);
+		setFormData((prev) => ({ ...prev, email: "", password: "" }));
+		setActiveStep(0);
+		setError(null);
+	};
+
+	const completeGoogleSignup = async () => {
+		if (!formData.firstName.trim() || !formData.lastName.trim()) {
+			setError("First Name and Last Name are required.");
+			return;
+		}
+		setError(null);
+		setIsSubmitting(true);
+		try {
+			const res = await apiFetch("/api/auth/google", {
+				method: "POST",
+				body: JSON.stringify({
+					credential: googleSignup.credential,
+					mode: "signup",
+					firstName: formData.firstName.trim(),
+					lastName: formData.lastName.trim(),
+					skillLevel: formData.skillLevel,
+				}),
+			});
+			const data = await res.json();
+			const welcomeMsg = data.isNewUser ? `Welcome to the courts, ${data.user.name}!` : `Welcome back, ${data.user.name}!`;
+			login(data.user, data.accessToken, data.refreshToken, welcomeMsg);
+			navigate(getSafeReturnTo(location.state), { replace: true });
+		} catch (err) {
+			// A Google sign-in is only good for a while; if it ran out, start again from the button.
+			if (err?.status === 400 && /Google sign-in failed/.test(err?.data?.message || "")) {
+				setGoogleSignup(null);
+				setError("Your Google sign-in timed out. Press Continue with Google again to finish signing up.");
+			} else {
+				setError(err?.data?.message || err?.message || "Could not create your account. Please try again.");
+			}
+		} finally {
+			setIsSubmitting(false);
+		}
+	};
+
 	const handleSubmit = async (e) => {
 		if (e) e.preventDefault();
 		if (isSubmitting || isGoogleSubmitting) return;
+		if (!isLogin && googleSignup) {
+			await completeGoogleSignup();
+			return;
+		}
 		setError(null);
 		setIsSubmitting(true);
 
@@ -331,6 +396,21 @@ export default function Auth() {
 	const renderSignupStep = () => {
 		switch (activeStep) {
 			case 0:
+				if (googleSignup) {
+					return (
+						<Box key="step1-google">
+							<Typography variant="subtitle2" sx={{ mb: 1 }}>
+								Signing up with Google
+							</Typography>
+							<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+								Your account will use {googleSignup.email}. You sign in with Google, so no password is needed.
+							</Typography>
+							<Button type="button" variant="text" onClick={switchToEmailSignup} sx={{ minHeight: 44, px: 0 }}>
+								Use email and password instead
+							</Button>
+						</Box>
+					);
+				}
 				return (
 					<Box key="step1">
 						<Typography variant="subtitle2" sx={{ mb: 1 }}>
@@ -427,6 +507,7 @@ export default function Auth() {
 							}
 							setSearchParams(nextParams, { replace: true, state: location.state });
 							setError(null);
+							setGoogleSignup(null);
 							if (!nextIsLogin) setActiveStep(0); // Reset wizard on switch
 						}}
 						variant="fullWidth"
@@ -445,7 +526,13 @@ export default function Auth() {
 					</Alert>
 				)}
 
-				{showGoogleSignIn && (
+				{!isLogin && googleSignup && (
+					<Alert severity="info" sx={{ mb: 2 }}>
+						No account for {googleSignup.email} yet. Check your name and level below to create one.
+					</Alert>
+				)}
+
+				{showGoogleSignIn && !(!isLogin && googleSignup) && (
 					<Box sx={{ mb: 2 }}>
 						<Box
 							ref={googleButtonRef}
@@ -581,7 +668,7 @@ export default function Auth() {
 							</Button>
 							{activeStep === steps.length - 1 ? (
 								<Button variant="contained" onClick={handleSubmit} disabled={isSubmitting || isGoogleSubmitting || !serverReady} sx={{ minHeight: 44 }}>
-									{isSubmitting ? <CircularProgress size={24} color="inherit" /> : !serverReady ? <><CircularProgress size={16} color="inherit" sx={{ mr: 1 }} />Almost ready…</> : "Complete Setup"}
+									{isSubmitting ? <CircularProgress size={24} color="inherit" /> : !serverReady ? <><CircularProgress size={16} color="inherit" sx={{ mr: 1 }} />Almost ready…</> : googleSignup ? "Create account" : "Complete Setup"}
 								</Button>
 							) : (
 								<Button variant="contained" onClick={handleNext} disabled={isGoogleSubmitting} sx={{ minHeight: 44 }}>

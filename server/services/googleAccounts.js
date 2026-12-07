@@ -1,6 +1,11 @@
 // server/services/googleAccounts.js
 // Finds, links or creates the member for a verified Google profile.
 //
+// Signing IN never creates an account: a Google account with no member account gets
+// GoogleNoAccount (with the Google name and email, to fill in the sign-up form). Only an explicit
+// sign-up, with the names and skill level the person confirmed, creates one. So a deleted account
+// stays deleted until its owner signs up again on purpose.
+//
 // Account takeover guard: anyone can sign up with someone else's email address (sign-up does not
 // prove the mailbox). If such an UNCONFIRMED account is linked to the real owner's Google sign-in,
 // whoever made it would still know its password. So before linking an unconfirmed account we
@@ -12,6 +17,12 @@ const RefreshToken = require("../models/RefreshToken");
 class GoogleAccountConflict extends Error {}
 class GoogleEmailAmbiguous extends Error {}
 class GoogleEmailUnverified extends Error {}
+class GoogleNoAccount extends Error {
+	constructor(profile) {
+		super("No account for this Google account");
+		this.profile = profile;
+	}
+}
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -54,12 +65,19 @@ async function linkExisting(user, profile) {
 	return { user, passwordCleared: hadPassword };
 }
 
-async function createFromProfile(profile, email) {
-	const name = profile.name || [profile.givenName, profile.familyName].filter(Boolean).join(" ") || email.split("@")[0];
+async function createFromProfile(profile, email, signup = {}) {
+	const firstName = (signup.firstName || "").trim() || profile.givenName || undefined;
+	const lastName = (signup.lastName || "").trim() || profile.familyName || undefined;
+	const name =
+		(signup.firstName && signup.lastName ? `${firstName} ${lastName}` : "") ||
+		profile.name ||
+		[profile.givenName, profile.familyName].filter(Boolean).join(" ") ||
+		email.split("@")[0];
 	const user = new User({
 		name,
-		firstName: profile.givenName || undefined,
-		lastName: profile.familyName || undefined,
+		firstName,
+		lastName,
+		...(signup.skillLevel ? { skillLevel: signup.skillLevel } : {}),
 		internalId: `UID-${Math.floor(10000 + Math.random() * 90000)}`,
 		email,
 		googleId: profile.sub,
@@ -72,7 +90,7 @@ async function createFromProfile(profile, email) {
 	return user;
 }
 
-async function findOrLinkGoogleUser(profile) {
+async function findOrLinkGoogleUser(profile, { signup = null } = {}) {
 	if (!profile || !profile.emailVerified) {
 		throw new GoogleEmailUnverified("Google email is not verified");
 	}
@@ -84,8 +102,12 @@ async function findOrLinkGoogleUser(profile) {
 	const existing = await findByEmailAnyCase(email);
 	if (existing) return { ...(await linkExisting(existing, profile)), isNewUser: false };
 
+	if (!signup) {
+		throw new GoogleNoAccount({ email, firstName: profile.givenName || "", lastName: profile.familyName || "" });
+	}
+
 	try {
-		return { user: await createFromProfile(profile, email), isNewUser: true, passwordCleared: false };
+		return { user: await createFromProfile(profile, email, signup), isNewUser: true, passwordCleared: false };
 	} catch (err) {
 		if (err && err.code === 11000) {
 			// Two first sign-ins at once: the other request created it; use that account.
@@ -105,4 +127,5 @@ module.exports = {
 	GoogleAccountConflict,
 	GoogleEmailAmbiguous,
 	GoogleEmailUnverified,
+	GoogleNoAccount,
 };
