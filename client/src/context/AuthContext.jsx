@@ -1,6 +1,7 @@
 // client/src/context/AuthContext.jsx
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import apiFetch from "../utils/api";
+import { clear as clearChatCache } from "../utils/chatCache";
 import { toast } from "react-hot-toast";
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -31,8 +32,11 @@ export const AuthProvider = ({ children }) => {
 	}, []);
 
 	useEffect(() => {
-		if (localStorage.getItem("justLoggedOut")) {
-			setToastMessage("You have been successfully logged out.");
+		const justLoggedOut = localStorage.getItem("justLoggedOut");
+		if (justLoggedOut) {
+			setToastMessage(
+				justLoggedOut === "deleted" ? "Your account has been deleted." : "You have been successfully logged out."
+			);
 			localStorage.removeItem("justLoggedOut");
 		}
 	// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -99,9 +103,11 @@ export const AuthProvider = ({ children }) => {
 		setToastMessage(customMessage || `Welcome back, ${userData.name}!`);
 	}, [setToastMessage]);
 
-	const logout = React.useCallback(async () => {
+	const logout = React.useCallback(async (options) => {
+		const accountDeleted = options?.accountDeleted === true;
 		const refreshToken = localStorage.getItem("refreshToken");
-		if (refreshToken) {
+		// A deleted account has no session left to end on the server.
+		if (refreshToken && !accountDeleted) {
 			await apiFetch("/api/auth/logout", {
 				method: "POST",
 				body: JSON.stringify({ refreshToken }),
@@ -114,14 +120,35 @@ export const AuthProvider = ({ children }) => {
 				// Ignore storage access errors
 			}
 		}
+		clearChatCache();
 		localStorage.removeItem("accessToken");
 		localStorage.removeItem("refreshToken");
 		localStorage.removeItem("user");
 		fetchedAccountUserRef.current = null;
 		setAccountState(null);
 		setUser(null);
-		localStorage.setItem("justLoggedOut", "true");
+		localStorage.setItem("justLoggedOut", accountDeleted ? "deleted" : "true");
 		window.location.href = "/";
+	}, [userId]);
+
+	// Follow a sign-out or account switch made in another tab.
+	useEffect(() => {
+		const onStorage = (event) => {
+			if (!userId || (event.key !== null && event.key !== "user")) return;
+			let nextId = null;
+			try {
+				const next = JSON.parse(localStorage.getItem("user"));
+				nextId = next?.id || next?._id || null;
+			} catch {
+				// Treat unreadable data as signed out
+			}
+			if (String(nextId) === String(userId)) return;
+			clearChatCache();
+			setUser(null);
+			if (nextId) window.location.href = "/";
+		};
+		window.addEventListener("storage", onStorage);
+		return () => window.removeEventListener("storage", onStorage);
 	}, [userId]);
 
 	const updateUser = React.useCallback((updatedUser) => {

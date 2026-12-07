@@ -95,7 +95,7 @@ describe('Personal Dashboard Page Component (Phase 1)', () => {
 
         expect(screen.getByText(/Court status/i)).toBeInTheDocument();
         expect(screen.getByText(/RAC Linn Gym Court B/i)).toBeInTheDocument();
-        expect(screen.getByText(/Estimated Court Availability/i)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Check Mason Recreation/i })).toBeInTheDocument();
     });
 
     it('3. Does not show Elo ratings, Recent Matches, View Leaderboard, Log Match, or Pending Match Verifications', async () => {

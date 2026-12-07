@@ -93,7 +93,7 @@ export default function PWAInstallPrompt() {
 						size="small"
 						aria-label="Dismiss install prompt"
 						onClick={handleDismiss}
-						sx={{ color: "text.secondary", mt: -0.5, mr: -0.5, minWidth: 40, minHeight: 40 }}
+						sx={{ color: "text.secondary", mt: -0.5, mr: -0.5, minWidth: { xs: 44, sm: 40 }, minHeight: { xs: 44, sm: 40 } }}
 					>
 						<CloseIcon fontSize="small" />
 					</IconButton>
@@ -104,7 +104,7 @@ export default function PWAInstallPrompt() {
 						color="inherit"
 						size="small"
 						onClick={handleDismiss}
-						sx={{ minHeight: 40 }}
+						sx={{ minHeight: { xs: 44, sm: 40 } }}
 					>
 						Not now
 					</Button>
@@ -113,7 +113,7 @@ export default function PWAInstallPrompt() {
 						color="primary"
 						size="small"
 						onClick={handleInstallClick}
-						sx={{ minHeight: 40 }}
+						sx={{ minHeight: { xs: 44, sm: 40 } }}
 					>
 						Install
 					</Button>

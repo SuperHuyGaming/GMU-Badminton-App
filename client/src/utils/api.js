@@ -1,3 +1,5 @@
+import { clear as clearChatCache } from "./chatCache";
+
 let API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 if (API_URL && !API_URL.startsWith("http")) {
     API_URL = "https://" + API_URL;
@@ -67,11 +69,22 @@ const apiFetch = async (endpoint, options = {}) => {
 
 			isRefreshing = true;
 
-			const refreshResponse = await fetch(`${API_URL}/api/auth/refreshtoken`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ refreshToken }),
-			});
+			let refreshResponse;
+			try {
+				refreshResponse = await fetch(`${API_URL}/api/auth/refreshtoken`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ refreshToken }),
+					// Not the caller's signal: cancelling one request must not lose the new refresh token.
+					...(typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(60000) } : {}),
+				});
+			} catch (error) {
+				// Without this reset, one dropped connection left every later request waiting forever.
+				console.warn("Network error during token refresh:", error);
+				isRefreshing = false;
+				processQueue(error);
+				return { ok: false, status: 0, json: async () => ({ message: "Network offline" }) };
+			}
 
 			if (refreshResponse.ok) {
 				const data = await refreshResponse.json();
@@ -87,7 +100,8 @@ const apiFetch = async (endpoint, options = {}) => {
 					...options,
 					headers,
 				});
-			} else {
+			} else if (refreshResponse.status === 401 || refreshResponse.status === 403) {
+				clearChatCache();
 				localStorage.removeItem("accessToken");
 				localStorage.removeItem("refreshToken");
 				localStorage.removeItem("user");
@@ -98,9 +112,15 @@ const apiFetch = async (endpoint, options = {}) => {
 				
 				window.location.href = "/auth";
 				throw new Error("Session expired, please log in again.");
+			} else {
+				// Transient 5xx (e.g. server waking up): keep the session intact.
+				isRefreshing = false;
+				processQueue(new Error(`Refresh failed with status ${refreshResponse.status}`));
+				response = refreshResponse;
 			}
 		} else {
 			// If we got 401 and there's no refreshToken at all (e.g., legacy token user), log them out immediately
+			clearChatCache();
 			localStorage.removeItem("accessToken");
 			localStorage.removeItem("refreshToken");
 			localStorage.removeItem("user");

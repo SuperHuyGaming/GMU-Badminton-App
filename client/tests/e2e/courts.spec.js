@@ -3,7 +3,7 @@ import { stubApi, signInAs, PLAYER } from './helpers.js';
 
 // The Dashboard's RAC court widget reads the court schedule from the Java
 // tournament service (http://localhost:8081/api/v1/courts/status on localhost)
-// and falls back to a built-in weekly schedule when that service is down.
+// and falls back to src/data/gymSchedule.js when that service is down.
 const COURT_STATUS = '**/api/v1/courts/status';
 
 const HOUR = 60 * 60 * 1000;
@@ -43,8 +43,7 @@ test.describe('RAC court status (Dashboard)', () => {
     await page.goto('/');
     await expect(page.getByText('Court status')).toBeVisible();
     await expect(page.getByText('Open for play', { exact: true })).toBeVisible();
-    await expect(page.getByText('Dedicated Drop-In Badminton (Open Play)')).toBeVisible();
-    await expect(page.getByText('100% Dedicated')).toBeVisible();
+    await expect(page.getByText(/^Drop-in badminton until /)).toBeVisible();
   });
 
   test('shows PRACTICE IN SESSION during club practice', async ({ page }) => {
@@ -58,16 +57,16 @@ test.describe('RAC court status (Dashboard)', () => {
 
     await page.goto('/');
     await expect(page.getByText('Practice in session', { exact: true })).toBeVisible();
-    await expect(page.getByText('Club Reserved')).toBeVisible();
+    await expect(page.getByText(/^Club practice until /)).toBeVisible();
   });
 
-  test('falls back to the built-in weekly schedule when the court service is down', async ({ page }) => {
+  test('falls back to the published schedule when the court service is down', async ({ page }) => {
     await page.route(COURT_STATUS, (route) => route.abort('connectionrefused'));
 
     await page.goto('/');
     await expect(page.getByText('Court status')).toBeVisible();
     await expect(page.getByText('RAC Linn Gym Court B')).toBeVisible();
-    // The fallback lists the regular weekly sessions.
-    await expect(page.getByText('Club Badminton Practice').first()).toBeVisible();
+    // Sessions depend on today's date (covered by gymSchedule.test.js); the link is always there.
+    await expect(page.getByRole('link', { name: 'Check Mason Recreation' })).toBeVisible();
   });
 });

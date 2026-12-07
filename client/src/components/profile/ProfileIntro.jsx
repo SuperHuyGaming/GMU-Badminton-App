@@ -36,7 +36,13 @@ export default function ProfileIntro({
 	return (
 		<Paper
 			elevation={2}
-			sx={{ p: 3, borderRadius: 3, position: "sticky", top: 20 }}
+			sx={{
+				p: { xs: 2, md: 3 },
+				borderRadius: { xs: 0, md: 3 },
+				mx: { xs: -2, sm: -3, md: 0 },
+				position: { xs: "static", md: "sticky" },
+				top: 20,
+			}}
 		>
 			<Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, mb: 3 }}>
 				<Box

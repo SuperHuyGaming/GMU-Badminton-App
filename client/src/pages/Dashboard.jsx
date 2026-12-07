@@ -8,11 +8,11 @@ import {
 	Chip,
 	TextField,
 	IconButton,
+	Link,
 	Dialog,
 	DialogTitle,
 	DialogContent,
 	DialogActions as MuiDialogActions,
-	LinearProgress,
 	Card,
 	CardContent,
 	Stack,
@@ -27,6 +27,8 @@ import PageHeader from "../components/layout/PageHeader";
 import EmptyState from "../components/EmptyState";
 import { useNavigate } from "react-router-dom";
 import apiFetch from "../utils/api";
+import { getGymSchedule } from "../utils/gymSchedule";
+import { SCHEDULE_URL } from "../data/gymSchedule";
 import socket from "../utils/socket";
 import { useAuth } from "../context/AuthContext";
 
@@ -35,7 +37,7 @@ export default function Dashboard() {
 	const { user: authUser } = useAuth();
 	const currentUser = authUser || JSON.parse(localStorage.getItem("user")) || {};
 
-	const [schedule, setSchedule] = useState(null);
+	const [schedule, setSchedule] = useState(() => getGymSchedule());
 	const [announcements, setAnnouncements] = useState([]);
 	const [loading, setLoading] = useState(true);
 
@@ -53,7 +55,7 @@ export default function Dashboard() {
 					setAnnouncements(await announcementsRes.json());
 				}
 
-				// Fetch Java Court Schedule or fallback
+				// Use the court service when there is one; otherwise keep the published schedule
 				let apiUrl = import.meta.env.VITE_TOURNAMENT_API_URL;
 				const isLocalNetwork = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.startsWith('192.168.') || window.location.hostname.startsWith('10.');
 				
@@ -74,26 +76,6 @@ export default function Dashboard() {
 						console.error("Failed to fetch RAC schedule", e);
 					}
 				}
-
-				// FALLBACK: Mock Weekly Schedule
-				const now = new Date();
-				const getNextDay = (dayOfWeek) => {
-					const d = new Date(now);
-					d.setDate(d.getDate() + ((dayOfWeek + 7 - d.getDay()) % 7));
-					return d;
-				};
-
-				const fallbackSchedule = {
-					facilityName: "RAC Linn Gym Court B",
-					timeSlots: [
-						{ startTime: getNextDay(1).setHours(17, 0, 0), endTime: getNextDay(1).setHours(19, 0, 0), status: 'CLUB_ONLY', eventName: 'Club Badminton Practice' },
-						{ startTime: getNextDay(2).setHours(16, 30, 0), endTime: getNextDay(2).setHours(18, 30, 0), status: 'DEDICATED', eventName: 'Dedicated Drop In Badminton ct. B' },
-						{ startTime: getNextDay(4).setHours(19, 0, 0), endTime: getNextDay(4).setHours(21, 0, 0), status: 'DEDICATED', eventName: 'Dedicated Drop in Badminton...' },
-						{ startTime: getNextDay(6).setHours(18, 0, 0), endTime: getNextDay(6).setHours(20, 0, 0), status: 'CLUB_ONLY', eventName: 'Club Badminton Practice' }
-					]
-				};
-				fallbackSchedule.timeSlots.sort((a, b) => a.startTime - b.startTime);
-				setSchedule(fallbackSchedule);
 
 			} catch (err) {
 				console.error("Failed to load dashboard data", err);
@@ -170,19 +152,27 @@ export default function Dashboard() {
 	const isCourtOpen = activeSlot?.status === "DEDICATED";
 	const isClubPractice = activeSlot?.status === "CLUB_ONLY";
 	
+	const isOpenRec = activeSlot?.status === "OPEN_REC";
+
+	const slotDay = (slot) => new Date(slot.startTime).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+	const slotTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 	const currentCourtStatusText = isCourtOpen
-		? "Dedicated Drop-In Badminton (Open Play)"
+		? `Drop-in badminton until ${slotTime(activeSlot.endTime)}`
 		: isClubPractice
-		? "Club Practice in Session (Linn Gym ct. B)"
+		? `Club practice until ${slotTime(activeSlot.endTime)}`
+		: isOpenRec
+		? `Open to everyone until ${slotTime(activeSlot.endTime)}`
 		: nextSlot
-		? `Court Available for Open Rec (Next Session: ${new Date(nextSlot.startTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})`
-		: "Court Schedule Concluded for Today";
+		? `Next: ${slotDay(nextSlot)} at ${slotTime(nextSlot.startTime)}`
+		: "Nothing scheduled in the next 7 days";
 
 	const courtStatus = isCourtOpen
 		? { label: "Open for play", color: "success" }
 		: isClubPractice
 		? { label: "Practice in session", color: "warning" }
-		: { label: "Open recreation", color: "default" };
+		: isOpenRec
+		? { label: "Open recreation", color: "success" }
+		: { label: "No session now", color: "default" };
 	const timeRange = (slot) =>
 		`${new Date(slot.startTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} – ${new Date(slot.endTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
 
@@ -193,10 +183,10 @@ export default function Dashboard() {
 				subtitle={`${currentUser?.name || "Player"} · ${currentUser?.skillLevel || "Intermediate"} · ${currentUser?.homeUniversity || "George Mason University"}`}
 				actions={
 					<>
-						<Button variant="contained" startIcon={<GroupOutlinedIcon />} onClick={() => navigate("/matchmaking")}>
+						<Button variant="contained" startIcon={<GroupOutlinedIcon />} onClick={() => navigate("/matchmaking")} sx={{ minHeight: { xs: 44, md: undefined }, flex: { xs: "1 1 auto", sm: "0 0 auto" } }}>
 							Find Players
 						</Button>
-						<Button variant="outlined" startIcon={<EmojiEventsOutlinedIcon />} onClick={() => navigate("/tournaments")}>
+						<Button variant="outlined" startIcon={<EmojiEventsOutlinedIcon />} onClick={() => navigate("/tournaments")} sx={{ minHeight: { xs: 44, md: undefined }, flex: { xs: "1 1 auto", sm: "0 0 auto" } }}>
 							Tournaments
 						</Button>
 					</>
@@ -205,7 +195,17 @@ export default function Dashboard() {
 
 			<Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) 340px" }, gap: 3, alignItems: "start" }}>
 				{/* Court status */}
-				<Card component="section" aria-labelledby="court-status-heading" sx={{ minWidth: 0 }}>
+				<Card
+					component="section"
+					aria-labelledby="court-status-heading"
+					sx={{
+						minWidth: 0,
+						mx: { xs: -2, sm: 0 },
+						borderRadius: { xs: 0, sm: undefined },
+						borderLeft: { xs: 0, sm: undefined },
+						borderRight: { xs: 0, sm: undefined },
+					}}
+				>
 						<CardContent>
 							<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 2, mb: 2 }}>
 								<Box sx={{ minWidth: 0 }}>
@@ -213,7 +213,7 @@ export default function Dashboard() {
 										<Box
 											component="span"
 											aria-hidden="true"
-											sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: isCourtOpen ? "success.main" : isClubPractice ? "warning.main" : "text.disabled" }}
+											sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: isCourtOpen || isOpenRec ? "success.main" : isClubPractice ? "warning.main" : "text.disabled" }}
 										/>
 										<Typography variant="overline" color="text.secondary" id="court-status-heading" component="h2">
 											Court status
@@ -230,23 +230,14 @@ export default function Dashboard() {
 								<Chip label={courtStatus.label} color={courtStatus.color} size="small" variant={courtStatus.color === "default" ? "outlined" : "filled"} />
 							</Box>
 
-							<Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.75 }}>
-								<Typography variant="caption" color="text.secondary">
-									Estimated Court Availability
+							{schedule?.notices?.map((text) => (
+								<Typography key={text} variant="body2" sx={{ mb: 1 }}>
+									{text}
 								</Typography>
-								<Typography variant="caption" fontWeight={600}>
-									{isCourtOpen ? "100% Dedicated" : isClubPractice ? "Club Reserved" : "Shared Rec"}
-								</Typography>
-							</Box>
-							<LinearProgress
-								variant="determinate"
-								value={isCourtOpen ? 100 : isClubPractice ? 35 : 60}
-								color={isCourtOpen ? "success" : isClubPractice ? "warning" : "primary"}
-								sx={{ height: 6, borderRadius: 3, mb: 3 }}
-							/>
+							))}
 
 							<Typography variant="subtitle2" component="h3" sx={{ mb: 1.5 }}>
-								Badminton hours this week
+								Badminton hours, next 7 days
 							</Typography>
 							<Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" }, gap: 1.5 }}>
 								{schedule?.timeSlots?.map((slot, index) => {
@@ -268,7 +259,7 @@ export default function Dashboard() {
 													{new Date(slot.startTime).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}
 												</Typography>
 												<Chip
-													label={slot.status === "DEDICATED" ? "Open" : slot.status === "CLUB_ONLY" ? "Club" : "Rec"}
+													label={slot.status === "DEDICATED" ? "Drop-in" : slot.status === "CLUB_ONLY" ? "Club" : "Rec"}
 													size="small"
 													variant="outlined"
 													color={slot.status === "DEDICATED" ? "success" : slot.status === "CLUB_ONLY" ? "warning" : "default"}
@@ -285,11 +276,28 @@ export default function Dashboard() {
 									);
 								})}
 							</Box>
+							<Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+								{schedule?.outdated ? "The new schedule isn't here yet. " : "Times can change. "}
+								<Link href={SCHEDULE_URL} target="_blank" rel="noopener noreferrer">
+									Check Mason Recreation
+								</Link>
+							</Typography>
 						</CardContent>
 				</Card>
 
 				{/* Club updates */}
-				<Card component="section" aria-labelledby="club-updates-heading" sx={{ position: { lg: "sticky" }, top: { lg: 80 } }}>
+				<Card
+					component="section"
+					aria-labelledby="club-updates-heading"
+					sx={{
+						position: { lg: "sticky" },
+						top: { lg: 80 },
+						mx: { xs: -2, sm: 0 },
+						borderRadius: { xs: 0, sm: undefined },
+						borderLeft: { xs: 0, sm: undefined },
+						borderRight: { xs: 0, sm: undefined },
+					}}
+				>
 					<CardContent>
 						<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 2 }}>
 							<Typography variant="h6" component="h2" id="club-updates-heading">
@@ -313,7 +321,7 @@ export default function Dashboard() {
 									size="small"
 									sx={{ mb: 1 }}
 								/>
-								<Button variant="contained" size="small" onClick={handlePostUpdate} disabled={isPosting || !newUpdateText.trim()}>
+								<Button variant="contained" size="small" onClick={handlePostUpdate} disabled={isPosting || !newUpdateText.trim()} sx={{ minHeight: { xs: 44, md: undefined }, width: { xs: "100%", sm: "auto" } }}>
 									{isPosting ? "Posting..." : "Publish Announcement"}
 								</Button>
 							</Box>
@@ -332,7 +340,7 @@ export default function Dashboard() {
 						) : announcements.length === 0 ? (
 							<EmptyState compact bordered={false} type="no-posts" title="No club updates" description="Announcements from club officers show up here." />
 						) : (
-							<Stack divider={<Divider flexItem />} spacing={2} sx={{ maxHeight: 560, overflowY: "auto", pr: 0.5 }}>
+							<Stack divider={<Divider flexItem />} spacing={2} sx={{ maxHeight: { xs: "none", md: 560 }, overflowY: { xs: "visible", md: "auto" }, pr: { xs: 0, md: 0.5 } }}>
 								{announcements.map((a) => (
 									<Box key={a._id}>
 										<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.75 }}>
@@ -348,7 +356,7 @@ export default function Dashboard() {
 												</Box>
 											</Box>
 											{currentUser?.role === "admin" && (
-												<IconButton size="small" onClick={() => setDeleteUpdateId(a._id)} aria-label="Delete announcement" sx={{ color: "text.secondary", "&:hover": { color: "error.main" } }}>
+												<IconButton size="small" onClick={() => setDeleteUpdateId(a._id)} aria-label="Delete announcement" sx={{ color: "text.secondary", minWidth: { xs: 44, md: undefined }, minHeight: { xs: 44, md: undefined }, "&:hover": { color: "error.main" } }}>
 													<DeleteOutlineOutlinedIcon fontSize="small" />
 												</IconButton>
 											)}

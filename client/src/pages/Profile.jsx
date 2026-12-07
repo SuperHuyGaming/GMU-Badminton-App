@@ -469,7 +469,7 @@ export default function Profile() {
 							flexShrink: 0,
 						}}
 					>
-						<Box sx={{ position: "sticky", top: 20 }}>
+						<Box sx={{ position: { xs: "static", md: "sticky" }, top: 20 }}>
 							<ProfileIntro
 								profileData={profileData}
 								isOwnProfile={isOwnProfile}
@@ -559,11 +559,12 @@ export default function Profile() {
 							<Paper
 								elevation={1}
 								sx={{
-									p: 4,
-									borderRadius: 3,
+									p: { xs: 3, md: 4 },
+									borderRadius: { xs: 0, md: 3 },
+									mx: { xs: -2, sm: -3, md: 0 },
+									width: { xs: "calc(100% + 32px)", sm: "calc(100% + 48px)", md: "100%" },
 									textAlign: "center",
 									backgroundColor: "background.paper",
-									width: "100%",
 								}}
 							>
 								<Typography

@@ -1,17 +1,13 @@
-import { render, screen, act, within } from '@testing-library/react';
+import { render, screen, act, within, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material/styles';
 import Landing from './Landing';
+import { shouldShowBuildStory } from '../components/showcase/buildStoryVisibility';
 import { createAppTheme } from '../theme';
 import { ServerStatusContext } from '../context/ServerStatusContext';
 import { AuthContext } from '../context/AuthContext';
-
-vi.mock('../hooks/useVisits', () => ({
-	useVisits: vi.fn(),
-}));
-
-import { useVisits } from '../hooks/useVisits';
+import FeedbackContext from '../context/FeedbackContext';
 
 let intersectionCallbacks = [];
 
@@ -61,10 +57,16 @@ function mockMatchMedia({ reducedMotion = false, mobile = false } = {}) {
 	});
 }
 
-function renderLanding({ ready = true, mode = 'light', visits = null, user = null } = {}) {
-	useVisits.mockReturnValue(visits);
+function setLocationHostname(hostname) {
+	Object.defineProperty(window, 'location', {
+		configurable: true,
+		value: { ...window.location, hostname },
+	});
+}
+
+function renderLanding({ ready = true, mode = 'light', user = null, feedbackValue = undefined } = {}) {
 	const theme = createAppTheme(mode);
-	return render(
+	const tree = (
 		<ThemeProvider theme={theme}>
 			<AuthContext.Provider value={{ user }}>
 				<ServerStatusContext.Provider value={{ ready }}>
@@ -75,12 +77,38 @@ function renderLanding({ ready = true, mode = 'light', visits = null, user = nul
 			</AuthContext.Provider>
 		</ThemeProvider>
 	);
+
+	if (feedbackValue !== undefined) {
+		return render(
+			<FeedbackContext.Provider value={feedbackValue}>
+				{tree}
+			</FeedbackContext.Provider>
+		);
+	}
+	return render(tree);
 }
+
+describe('shouldShowBuildStory allowlist', () => {
+	it('allows only staging and local dev hostnames', () => {
+		expect(shouldShowBuildStory('staging.gmubadmintonschedule.bentruong.dev')).toBe(true);
+		expect(shouldShowBuildStory('STAGING.GMUBADMINTONSCHEDULE.BENTRUONG.DEV')).toBe(true);
+		expect(shouldShowBuildStory('localhost')).toBe(true);
+		expect(shouldShowBuildStory('127.0.0.1')).toBe(true);
+	});
+
+	it('hides the build story on production and every other host', () => {
+		expect(shouldShowBuildStory('gmubadmintonschedule.bentruong.dev')).toBe(false);
+		expect(shouldShowBuildStory('www.gmubadmintonschedule.bentruong.dev')).toBe(false);
+		expect(shouldShowBuildStory('example.com')).toBe(false);
+		expect(shouldShowBuildStory('')).toBe(false);
+	});
+});
 
 describe('Landing showcase page', () => {
 	let originalIntersectionObserver;
 	let originalMatchMedia;
 	let originalFetch;
+	let originalLocation;
 	let playSpy;
 	let pauseSpy;
 
@@ -89,6 +117,7 @@ describe('Landing showcase page', () => {
 		originalIntersectionObserver = globalThis.IntersectionObserver;
 		originalMatchMedia = window.matchMedia;
 		originalFetch = globalThis.fetch;
+		originalLocation = window.location;
 
 		globalThis.IntersectionObserver = MockIntersectionObserver;
 		window.matchMedia = mockMatchMedia({ reducedMotion: false });
@@ -102,11 +131,15 @@ describe('Landing showcase page', () => {
 		globalThis.IntersectionObserver = originalIntersectionObserver;
 		window.matchMedia = originalMatchMedia;
 		globalThis.fetch = originalFetch;
+		Object.defineProperty(window, 'location', {
+			configurable: true,
+			value: originalLocation,
+		});
 		vi.restoreAllMocks();
 	});
 
-	it('renders the hero h1, one-liner, hard facts, and three CTA links with correct destinations', () => {
-		renderLanding({ visits: { live: 4, total: 1250 } });
+	it('renders the hero h1, one-liner, CTA links, responsive picture, and no visits counter or Live at line', () => {
+		const { container } = renderLanding();
 
 		expect(
 			screen.getByRole('heading', { level: 1, name: 'Mason Badminton Connect' })
@@ -117,17 +150,27 @@ describe('Landing showcase page', () => {
 			)
 		).toBeInTheDocument();
 
-		const signUp = screen.getByRole('link', { name: /sign up/i });
-		const signIn = screen.getByRole('link', { name: /sign in/i });
-		const tournaments = screen.getByRole('link', { name: /browse tournaments/i });
+		expect(screen.getByRole('link', { name: /sign up/i })).toHaveAttribute('href', '/auth?mode=signup');
+		expect(screen.getByRole('link', { name: /sign in/i })).toHaveAttribute('href', '/auth');
+		expect(screen.getByRole('link', { name: /browse tournaments/i })).toHaveAttribute('href', '/tournaments');
 
-		expect(signUp).toHaveAttribute('href', '/auth?mode=signup');
-		expect(signIn).toHaveAttribute('href', '/auth');
-		expect(tournaments).toHaveAttribute('href', '/tournaments');
+		expect(screen.queryByText(/live at/i)).not.toBeInTheDocument();
+		expect(screen.queryByText(/online now/i)).not.toBeInTheDocument();
+		expect(screen.queryByText(/visitors/i)).not.toBeInTheDocument();
 
-		expect(screen.getByText(/4 online now/i)).toBeInTheDocument();
-		expect(screen.getByText(/1,250 visitors/i)).toBeInTheDocument();
-		expect(screen.getAllByText(/gmubadmintonschedule\.bentruong\.dev/i).length).toBeGreaterThanOrEqual(1);
+		const picture = container.querySelector('picture');
+		expect(picture).not.toBeNull();
+		const phoneSource = picture.querySelector('source[media="(max-width:599.95px)"]');
+		expect(phoneSource).not.toBeNull();
+		expect(phoneSource).toHaveAttribute('srcset', '/showcase/hero-phone.webp');
+		expect(phoneSource).toHaveAttribute('width', '696');
+		expect(phoneSource).toHaveAttribute('height', '616');
+
+		const heroImg = picture.querySelector('img');
+		expect(heroImg).toHaveAttribute('src', '/showcase/hero.jpg');
+		expect(heroImg).toHaveAttribute('width', '1280');
+		expect(heroImg).toHaveAttribute('height', '800');
+		expect(heroImg).toHaveAttribute('fetchpriority', 'high');
 	});
 
 	it('offers signed-in members "Open the app" instead of Sign up and Sign in (the /about link)', () => {
@@ -139,22 +182,27 @@ describe('Landing showcase page', () => {
 		expect(screen.getByRole('link', { name: /browse tournaments/i })).toBeInTheDocument();
 	});
 
-	it('renders the server status pill with aria-live="polite" for both warming and ready states', () => {
+	it('shows the preparing pill while warming and leaves the aria-live status region empty when ready', () => {
 		const { rerender } = renderLanding({ ready: false });
-		const statusPill = screen.getByRole('status');
-		expect(statusPill).toHaveAttribute('aria-live', 'polite');
-		expect(within(statusPill).getByText('Preparing the app…')).toBeInTheDocument();
+		const statusRegion = screen.getByRole('status');
+		expect(statusRegion).toHaveAttribute('aria-live', 'polite');
+		expect(within(statusRegion).getByText('Preparing the app…')).toBeInTheDocument();
 
 		rerender(
 			<ThemeProvider theme={createAppTheme('light')}>
-				<ServerStatusContext.Provider value={{ ready: true }}>
-					<MemoryRouter>
-						<Landing />
-					</MemoryRouter>
-				</ServerStatusContext.Provider>
+				<AuthContext.Provider value={{ user: null }}>
+					<ServerStatusContext.Provider value={{ ready: true }}>
+						<MemoryRouter>
+							<Landing />
+						</MemoryRouter>
+					</ServerStatusContext.Provider>
+				</AuthContext.Provider>
 			</ThemeProvider>
 		);
-		expect(within(screen.getByRole('status')).getByText('Ready')).toBeInTheDocument();
+		const readyStatus = screen.getByRole('status');
+		expect(readyStatus).toHaveAttribute('aria-live', 'polite');
+		expect(readyStatus).toBeEmptyDOMElement();
+		expect(screen.queryByText(/^Ready$/)).not.toBeInTheDocument();
 	});
 
 	it('renders 4 feature blocks each with a lazy video media slot, webm source, and poster', () => {
@@ -191,13 +239,14 @@ describe('Landing showcase page', () => {
 		});
 	});
 
-	it('renders all 5 build story chapters with their titles and lazy photo slots', () => {
+	it('lazy-loads all 5 build story chapters on staging and local dev hosts', async () => {
+		setLocationHostname('staging.gmubadmintonschedule.bentruong.dev');
 		const { container } = renderLanding();
 
-		expect(screen.getByRole('heading', { level: 2, name: /how i built it/i })).toBeInTheDocument();
+		expect(await screen.findByRole('heading', { level: 2, name: /how i built it/i })).toBeInTheDocument();
 
 		const chapterTitles = [
-			'2025 — The idea',
+			'2025: The idea',
 			'Proposing it',
 			'The first version',
 			'Real players',
@@ -212,6 +261,16 @@ describe('Landing showcase page', () => {
 		storyImgs.forEach((img) => {
 			expect(img).toHaveAttribute('loading', 'lazy');
 		});
+	});
+
+	it('hides the build story section on the production hostname', async () => {
+		setLocationHostname('gmubadmintonschedule.bentruong.dev');
+		renderLanding();
+
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(screen.queryByRole('heading', { level: 2, name: /how i built it/i })).not.toBeInTheDocument();
 	});
 
 	it('renders the About me section with name, school, email and LinkedIn links and no resume/phone', () => {
@@ -234,55 +293,40 @@ describe('Landing showcase page', () => {
 		expect(screen.queryByRole('link', { name: /tel:/i })).not.toBeInTheDocument();
 	});
 
-	it('renders the recruiter section with stack chips, accessible architecture diagram, exact numbers, GitHub link, and footer domain', () => {
-		renderLanding();
+	it('removes the recruiter section and renders the footer with Privacy, GitHub, Send feedback, and domain', () => {
+		const openFeedbackModal = vi.fn();
+		renderLanding({ feedbackValue: { openFeedbackModal } });
 
 		expect(
-			screen.getByRole('heading', { level: 2, name: /for recruiters: how it's built/i })
-		).toBeInTheDocument();
+			screen.queryByRole('heading', { level: 2, name: /for recruiters/i })
+		).not.toBeInTheDocument();
+		expect(screen.queryByRole('img', { name: /architecture/i })).not.toBeInTheDocument();
 
-		const expectedTech = [
-			'React 19',
-			'Vite',
-			'Material UI',
-			'Node.js + Express',
-			'MongoDB (Mongoose)',
-			'Socket.IO',
-			'Render',
-			'GitHub Actions',
-			'Vitest',
-			'Jest',
-			'Playwright',
-		];
-		const stackList = screen.getByRole('list', { name: /built with technologies/i });
-		expectedTech.forEach((tech) => {
-			expect(within(stackList).getByText(tech)).toBeInTheDocument();
-		});
+		const footer = screen.getByRole('contentinfo');
+		expect(within(footer).getByText(/gmubadmintonschedule\.bentruong\.dev/i)).toBeInTheDocument();
 
-		const diagram = screen.getByRole('img', { name: /architecture/i });
-		expect(diagram.tagName.toLowerCase()).toBe('svg');
-		expect(diagram.querySelector('title')).not.toBeNull();
+		const privacyLink = within(footer).getByRole('link', { name: /^Privacy$/i });
+		expect(privacyLink).toHaveAttribute('href', '/privacy');
 
-		expect(screen.getByText('About 1,440 server tests and 990 client tests')).toBeInTheDocument();
-		expect(screen.getByText('A two-user browser test runs on every pull request')).toBeInTheDocument();
-		expect(
-			screen.getByText('Race conditions in friend requests verified against a real MongoDB')
-		).toBeInTheDocument();
-
-		const githubLink = screen.getByRole('link', { name: /source code on github/i });
+		const githubLink = within(footer).getByRole('link', { name: /source on github/i });
 		expect(githubLink).toHaveAttribute('href', 'https://github.com/SuperHuyGaming/GMU-Badminton-App');
 		expect(githubLink).toHaveAttribute('target', '_blank');
 		expect(githubLink.getAttribute('rel')).toContain('noopener');
 
-		const footer = screen.getByRole('contentinfo');
-		expect(within(footer).getByText(/gmubadmintonschedule\.bentruong\.dev/i)).toBeInTheDocument();
-		const privacyLink = within(footer).getByRole('link', { name: /^Privacy$/i });
-		expect(privacyLink).toHaveAttribute('href', '/privacy');
+		const feedbackButton = within(footer).getByRole('button', { name: /send feedback/i });
+		fireEvent.click(feedbackButton);
+		expect(openFeedbackModal).toHaveBeenCalledWith({ type: 'feedback' });
 	});
 
-	it('makes no fetch requests besides the mocked visits hook', () => {
+	it('handles clicking Send feedback safely when rendered without a FeedbackProvider', () => {
 		renderLanding();
-		expect(useVisits).toHaveBeenCalledWith('badminton', 'gmubadmintonschedule.bentruong.dev');
+		const footer = screen.getByRole('contentinfo');
+		const feedbackButton = within(footer).getByRole('button', { name: /send feedback/i });
+		expect(() => fireEvent.click(feedbackButton)).not.toThrow();
+	});
+
+	it('makes no fetch requests on mount', () => {
+		renderLanding();
 		expect(globalThis.fetch).not.toHaveBeenCalled();
 	});
 
@@ -307,7 +351,6 @@ describe('Landing showcase page', () => {
 		window.matchMedia = mockMatchMedia({ reducedMotion: false });
 		renderLanding();
 
-		// Before entering viewport, play is not called
 		expect(playSpy).not.toHaveBeenCalled();
 
 		act(() => {
@@ -325,15 +368,7 @@ describe('Landing showcase page', () => {
 		const { container } = renderLanding({ mode: 'dark' });
 		const h1s = container.querySelectorAll('h1');
 		expect(h1s).toHaveLength(1);
-		// No h4+ skipped without h3
 		const h4s = container.querySelectorAll('h4');
 		expect(h4s).toHaveLength(0);
-	});
-
-	it('renders the stacked vertical architecture SVG on phone viewports', () => {
-		window.matchMedia = mockMatchMedia({ mobile: true });
-		renderLanding();
-		const diagram = screen.getByRole('img', { name: /architecture/i });
-		expect(diagram).toHaveAttribute('viewBox', '0 0 340 430');
 	});
 });

@@ -207,7 +207,7 @@ export default function PasswordSettingsSection() {
 						color="primary"
 						size="large"
 						disabled={submitting}
-						sx={{ minHeight: 44, px: 3, borderRadius: 2 }}
+						sx={{ minHeight: { xs: 48, sm: 44 }, width: { xs: "100%", sm: "auto" }, px: 3, borderRadius: 2 }}
 					>
 						{submitting ? (
 							<CircularProgress size={22} color="inherit" />

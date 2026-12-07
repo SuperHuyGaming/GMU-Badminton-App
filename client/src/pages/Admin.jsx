@@ -36,9 +36,10 @@ import EmptyState from "../components/EmptyState";
 import apiFetch from "../utils/api";
 import FeedbackManager from "../components/admin/FeedbackManager";
 import SpamCheckPanel from "../components/admin/SpamCheckPanel";
+import VisitorStats from "../components/admin/VisitorStats";
 
 const TAB_SX = {
-	minHeight: 44,
+	minHeight: { xs: 48, md: 44 },
 	"&:focus-visible": {
 		outline: "2px solid",
 		outlineColor: "primary.main",
@@ -217,7 +218,7 @@ export default function Admin() {
 				aria-label="Admin sections"
 				variant="scrollable"
 				scrollButtons="auto"
-				sx={{ mb: 3, borderBottom: 1, borderColor: "divider" }}
+				sx={{ mb: 3, mx: { xs: -2, sm: 0 }, px: { xs: 2, sm: 0 }, borderBottom: 1, borderColor: "divider" }}
 			>
 				<Tab label="Overview" id="admin-tab-0" aria-controls="admin-tabpanel-0" sx={TAB_SX} />
 				<Tab label="Spam check" id="admin-tab-1" aria-controls="admin-tabpanel-1" sx={TAB_SX} />
@@ -232,6 +233,9 @@ export default function Admin() {
 			{activeTab === 0 && (
 				<Box role="tabpanel" id="admin-tabpanel-0" aria-labelledby="admin-tab-0">
 					<Stack spacing={3}>
+				{/* Visitor Stats */}
+				<VisitorStats />
+
 				{/* Tournament Approvals */}
 				<SectionCard
 					icon={<EmojiEventsOutlinedIcon fontSize="small" color="action" />}
@@ -242,7 +246,7 @@ export default function Admin() {
 							variant="outlined"
 							component={RouterLink}
 							to="/admin/tournaments"
-							sx={{ minHeight: 40 }}
+							sx={{ minHeight: { xs: 44, md: 40 }, width: { xs: "100%", sm: "auto" } }}
 						>
 							Open Tournament Approvals
 						</Button>
@@ -333,7 +337,7 @@ export default function Admin() {
 											variant="contained"
 											color="primary"
 											onClick={() => handleApprovePost(post._id)}
-											sx={{ minHeight: 40 }}
+											sx={{ minHeight: { xs: 44, md: 40 } }}
 										>
 											Approve (Not Spam)
 										</Button>
@@ -341,7 +345,7 @@ export default function Admin() {
 											variant="outlined"
 											color="error"
 											onClick={() => promptDelete("spam", post._id)}
-											sx={{ minHeight: 40 }}
+											sx={{ minHeight: { xs: 44, md: 40 } }}
 										>
 											Delete Spam
 										</Button>
@@ -430,7 +434,7 @@ export default function Admin() {
 											variant="contained"
 											color="primary"
 											onClick={() => handleApproveMessage(msg._id)}
-											sx={{ minHeight: 40 }}
+											sx={{ minHeight: { xs: 44, md: 40 } }}
 										>
 											Dismiss Flag
 										</Button>
@@ -438,7 +442,7 @@ export default function Admin() {
 											variant="outlined"
 											color="error"
 											onClick={() => promptDelete("message", msg._id)}
-											sx={{ minHeight: 40 }}
+											sx={{ minHeight: { xs: 44, md: 40 } }}
 										>
 											Censor Message
 										</Button>
@@ -466,7 +470,7 @@ export default function Admin() {
 							description="Direct message logs will appear here."
 						/>
 					) : (
-						<TableContainer sx={{ width: "100%", overflowX: "auto", maxHeight: 400 }}>
+						<TableContainer sx={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch", maxHeight: { xs: "none", md: 400 } }}>
 							<Table size="small" stickyHeader sx={{ minWidth: 600 }}>
 								<TableHead>
 									<TableRow>
@@ -521,7 +525,7 @@ export default function Admin() {
 													size="small"
 													onClick={() => promptDelete("message", msg._id)}
 													disabled={msg.isDeletedByAdmin}
-													sx={{ minHeight: 40 }}
+													sx={{ minHeight: { xs: 44, md: 40 } }}
 												>
 													Censor
 												</Button>
@@ -551,7 +555,7 @@ export default function Admin() {
 							description="Registered accounts will appear here."
 						/>
 					) : (
-						<TableContainer sx={{ width: "100%", overflowX: "auto" }}>
+						<TableContainer sx={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
 							<Table size="small" sx={{ minWidth: 520 }}>
 								<TableHead>
 									<TableRow>
@@ -581,7 +585,7 @@ export default function Admin() {
 													size="small"
 													onClick={() => promptDelete("user", u._id)}
 													disabled={u.role === "admin"}
-													sx={{ minHeight: 40 }}
+													sx={{ minHeight: { xs: 44, md: 40 } }}
 												>
 													Delete
 												</Button>
@@ -611,7 +615,7 @@ export default function Admin() {
 							description="Published posts will appear here."
 						/>
 					) : (
-						<TableContainer sx={{ width: "100%", overflowX: "auto" }}>
+						<TableContainer sx={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
 							<Table size="small" sx={{ minWidth: 560 }}>
 								<TableHead>
 									<TableRow>
@@ -646,7 +650,7 @@ export default function Admin() {
 													color="error"
 													size="small"
 													onClick={() => promptDelete("post", p._id)}
-													sx={{ minHeight: 40 }}
+													sx={{ minHeight: { xs: 44, md: 40 } }}
 												>
 													Delete
 												</Button>
@@ -709,7 +713,7 @@ export default function Admin() {
 						onClick={closeDelete}
 						color="inherit"
 						disabled={deleting}
-						sx={{ minHeight: 40 }}
+						sx={{ minHeight: { xs: 44, md: 40 } }}
 					>
 						Cancel
 					</Button>
@@ -718,7 +722,7 @@ export default function Admin() {
 						variant="contained"
 						color="error"
 						disabled={deleting}
-						sx={{ minHeight: 40 }}
+						sx={{ minHeight: { xs: 44, md: 40 } }}
 					>
 						{deleting ? "Deleting…" : "Delete"}
 					</Button>

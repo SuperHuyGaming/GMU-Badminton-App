@@ -7,8 +7,6 @@ import { AuthContext } from "../../context/AuthContext";
 import { useServerStatus } from "../../context/ServerStatusContext";
 import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 
-const PRODUCTION_DOMAIN = "gmubadmintonschedule.bentruong.dev";
-
 const buttonMotionSx = {
 	minHeight: 44,
 	px: 2.75,
@@ -27,7 +25,13 @@ const buttonMotionSx = {
 	},
 };
 
-export default function HeroSection({ visits }) {
+const fullWidthPhoneButtonSx = {
+	...buttonMotionSx,
+	width: { xs: "100%", sm: "auto" },
+	minHeight: { xs: 48, sm: 44 },
+};
+
+export default function HeroSection() {
 	const signedIn = Boolean(useContext(AuthContext)?.user);
 	const { ready } = useServerStatus();
 	const reducedMotion = usePrefersReducedMotion();
@@ -45,7 +49,8 @@ export default function HeroSection({ visits }) {
 				display: "flex",
 				flexDirection: "column",
 				justifyContent: "center",
-				py: { xs: 5, sm: 7, md: 9 },
+				pt: { xs: 2, sm: 7, md: 9 },
+				pb: { xs: 7, sm: 7, md: 9 },
 				borderBottom: 1,
 				borderColor: "divider",
 			}}
@@ -55,202 +60,184 @@ export default function HeroSection({ visits }) {
 					display: "grid",
 					gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) minmax(0, 1.05fr)" },
 					alignItems: "center",
-					gap: { xs: 4, md: 6 },
+					gap: { xs: 3, md: 6 },
 				}}
 			>
-			<motion.div initial={heroInitial} animate={heroAnimate} transition={heroTransition}>
-				<Box
-					sx={{
-						display: "flex",
-						flexWrap: "wrap",
-						alignItems: "center",
-						gap: 1.5,
-						mb: 3,
-					}}
-				>
+				<motion.div initial={heroInitial} animate={heroAnimate} transition={heroTransition}>
 					<Box
 						role="status"
 						aria-live="polite"
-						sx={(theme) => ({
-							display: "inline-flex",
-							alignItems: "center",
-							gap: 1,
-							px: 1.5,
-							py: 0.5,
-							borderRadius: 999,
-							border: `1px solid ${alpha(theme.palette.primary.main, 0.28)}`,
-							bgcolor: alpha(theme.palette.primary.main, theme.palette.mode === "light" ? 0.06 : 0.14),
-							color: "text.primary",
-							fontSize: "0.8125rem",
-							fontWeight: 600,
-							lineHeight: 1.4,
-						})}
+						sx={(theme) =>
+							ready
+								? {
+										height: 0,
+										overflow: "hidden",
+										m: 0,
+										p: 0,
+									}
+								: {
+										display: "inline-flex",
+										alignItems: "center",
+										gap: 1,
+										px: 1.5,
+										py: 0.5,
+										mb: { xs: 2, sm: 3 },
+										borderRadius: 999,
+										border: `1px solid ${alpha(theme.palette.primary.main, 0.28)}`,
+										bgcolor: alpha(theme.palette.primary.main, theme.palette.mode === "light" ? 0.06 : 0.14),
+										color: "text.primary",
+										fontSize: "0.8125rem",
+										fontWeight: 600,
+										lineHeight: 1.4,
+									}
+						}
 					>
-						{ready ? (
-							<Box
-								component="span"
-								aria-hidden="true"
-								sx={{
-									width: 8,
-									height: 8,
-									borderRadius: "50%",
-									bgcolor: "success.main",
-									flexShrink: 0,
-								}}
-							/>
-						) : (
-							<CircularProgress
-								size={12}
-								thickness={5}
-								aria-hidden="true"
-								sx={{ color: "primary.main", flexShrink: 0 }}
-							/>
+						{!ready && (
+							<>
+								<CircularProgress
+									size={12}
+									thickness={5}
+									aria-hidden="true"
+									sx={{ color: "primary.main", flexShrink: 0 }}
+								/>
+								<span>Preparing the app…</span>
+							</>
 						)}
-						<span>{ready ? "Ready" : "Preparing the app…"}</span>
 					</Box>
 
-					<Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
-						Live at {PRODUCTION_DOMAIN}
+					<Typography
+						id="showcase-hero-heading"
+						variant="h1"
+						sx={{
+							fontSize: { xs: "2.125rem", sm: "2.875rem", md: "3.5rem" },
+							fontWeight: 800,
+							lineHeight: 1.08,
+							letterSpacing: "-0.025em",
+							mb: { xs: 1.5, sm: 2.5 },
+							maxWidth: 780,
+							color: "text.primary",
+						}}
+					>
+						Mason Badminton Connect
 					</Typography>
-				</Box>
 
-				<Typography
-					id="showcase-hero-heading"
-					variant="h1"
-					sx={{
-						fontSize: { xs: "2.125rem", sm: "2.875rem", md: "3.5rem" },
-						fontWeight: 800,
-						lineHeight: 1.08,
-						letterSpacing: "-0.025em",
-						mb: 2.5,
-						maxWidth: 780,
-						color: "text.primary",
-					}}
-				>
-					Mason Badminton Connect
-				</Typography>
+					<Typography
+						variant="body1"
+						color="text.secondary"
+						sx={{
+							fontSize: { xs: "1rem", sm: "1.0625rem", md: "1.25rem" },
+							lineHeight: 1.55,
+							maxWidth: 660,
+							mb: { xs: 3, sm: 4 },
+						}}
+					>
+						The club app for George Mason badminton players: court times, partners, tournaments and chat in one place.
+					</Typography>
 
-				<Typography
-					variant="body1"
-					color="text.secondary"
-					sx={{
-						fontSize: { xs: "1.0625rem", md: "1.25rem" },
-						lineHeight: 1.55,
-						maxWidth: 660,
-						mb: 4,
-					}}
-				>
-					The club app for George Mason badminton players: court times, partners, tournaments and chat in one place.
-				</Typography>
-
-				<Box
-					sx={{
-						display: "flex",
-						flexWrap: "wrap",
-						alignItems: "center",
-						gap: 1.5,
-					}}
-				>
-					{signedIn ? (
-						// Signed-in members can open /about too; they go straight back into the app.
-						<Button component={RouterLink} to="/" variant="contained" color="primary" size="large" sx={buttonMotionSx}>
-							Open the app
-						</Button>
-					) : (
-						<>
+					<Box
+						sx={{
+							display: "flex",
+							flexDirection: { xs: "column", sm: "row" },
+							flexWrap: { xs: "nowrap", sm: "wrap" },
+							alignItems: { xs: "stretch", sm: "center" },
+							gap: 1.5,
+						}}
+					>
+						{signedIn ? (
+							// Signed-in members can open /about too; they go straight back into the app.
 							<Button
 								component={RouterLink}
-								to="/auth?mode=signup"
+								to="/"
 								variant="contained"
 								color="primary"
 								size="large"
-								sx={buttonMotionSx}
+								sx={fullWidthPhoneButtonSx}
 							>
-								Sign up
+								Open the app
 							</Button>
-							<Button
-								component={RouterLink}
-								to="/auth"
-								variant="outlined"
-								color="primary"
-								size="large"
-								sx={buttonMotionSx}
-							>
-								Sign in
-							</Button>
-						</>
-					)}
-					<Button
-						component={RouterLink}
-						to="/tournaments"
-						variant="text"
-						color="primary"
-						size="large"
-						sx={buttonMotionSx}
-					>
-						Browse tournaments
-					</Button>
-				</Box>
-
-				{visits && (
-					<Typography
-						variant="body2"
-						color="text.secondary"
-						sx={{
-							mt: 3.5,
-							display: "flex",
-							alignItems: "center",
-							gap: 1,
-							fontWeight: 500,
-						}}
-					>
-						<Box
-							component="span"
-							aria-hidden="true"
+						) : (
+							<>
+								<Button
+									component={RouterLink}
+									to="/auth?mode=signup"
+									variant="contained"
+									color="primary"
+									size="large"
+									sx={fullWidthPhoneButtonSx}
+								>
+									Sign up
+								</Button>
+								<Button
+									component={RouterLink}
+									to="/auth"
+									variant="outlined"
+									color="primary"
+									size="large"
+									sx={fullWidthPhoneButtonSx}
+								>
+									Sign in
+								</Button>
+							</>
+						)}
+						<Button
+							component={RouterLink}
+							to="/tournaments"
+							variant="text"
+							color="primary"
+							size="large"
 							sx={{
-								width: 8,
-								height: 8,
-								borderRadius: "50%",
-								bgcolor: "success.main",
-								flexShrink: 0,
+								...buttonMotionSx,
+								alignSelf: { xs: "center", sm: "auto" },
+								px: { xs: 2, sm: 2.75 },
+							}}
+						>
+							Browse tournaments
+						</Button>
+					</Box>
+				</motion.div>
+
+				{/* The real product (demo data) next to the pitch so visitors see the app right away. */}
+				<Box
+					sx={{
+						borderRadius: 3,
+						overflow: "hidden",
+						border: 1,
+						borderColor: "divider",
+						boxShadow: "0 18px 40px rgba(0, 51, 25, 0.12)",
+						bgcolor: "background.paper",
+						lineHeight: 0,
+					}}
+				>
+					<picture>
+						<source
+							media="(max-width:599.95px)"
+							srcSet="/showcase/hero-phone.webp"
+							type="image/webp"
+							width={696}
+							height={616}
+						/>
+						<source
+							srcSet="/showcase/hero-640.webp 640w, /showcase/hero-1280.webp 1280w"
+							sizes="(min-width: 900px) 50vw, 100vw"
+							type="image/webp"
+						/>
+						<Box
+							component="img"
+							src="/showcase/hero.jpg"
+							alt="The app's Community feed with a doubles drop-in post, chat and upcoming tournaments (demo data)"
+							width={1280}
+							height={800}
+							fetchPriority="high"
+							sx={{
+								width: "100%",
+								height: "auto",
+								display: "block",
+								transition: reducedMotion ? "none" : "transform 0.35s ease",
+								"&:hover": reducedMotion ? {} : { transform: "scale(1.02)" },
 							}}
 						/>
-						{visits.live} online now · {visits.total.toLocaleString()} visitors
-					</Typography>
-				)}
-			</motion.div>
-			{/* The real product (fake demo data) next to the pitch: a recruiter sees the app at once. */}
-			<Box
-				sx={{
-					borderRadius: 3,
-					overflow: "hidden",
-					border: 1,
-					borderColor: "divider",
-					boxShadow: "0 18px 40px rgba(0, 51, 25, 0.12)",
-					bgcolor: "background.paper",
-					lineHeight: 0,
-				}}
-			>
-				<Box
-					component="img"
-					src="/showcase/hero.jpg"
-					// Phones download the 640px WebP (~22 KB) instead of the 1280px JPEG; it is the page's
-					// largest paint, so its size decides how fast the page looks loaded.
-					srcSet="/showcase/hero-640.webp 640w, /showcase/hero-1280.webp 1280w"
-					sizes="(min-width: 900px) 50vw, 100vw"
-					alt="The app's Community feed with a doubles drop-in post, chat and upcoming tournaments (demo data)"
-					width={1280}
-					height={800}
-					fetchPriority="high"
-					sx={{
-						width: "100%",
-						height: "auto",
-						display: "block",
-						transition: reducedMotion ? "none" : "transform 0.35s ease",
-						"&:hover": reducedMotion ? {} : { transform: "scale(1.02)" },
-					}}
-				/>
-			</Box>
+					</picture>
+				</Box>
 			</Box>
 		</Box>
 	);

@@ -39,8 +39,10 @@ describe('Privacy page', () => {
 		expect(within(table).getByText(/stored with Cloudinary/i)).toBeInTheDocument();
 		expect(within(table).getByText(/usage analytics \(pages visited, buttons used\)/i)).toBeInTheDocument();
 		expect(within(table).getByText(/via PostHog/i)).toBeInTheDocument();
-		expect(within(table).getByText(/visit counts/i)).toBeInTheDocument();
-		expect(within(table).getByText(/visitor counter on the home page/i)).toBeInTheDocument();
+		expect(within(table).getByText(/visit counts \(a scrambled random ID for your browser plus first and last visit times, no name or IP address\)/i)).toBeInTheDocument();
+		expect(within(table).getByText(/stored in our database/i)).toBeInTheDocument();
+		expect(within(table).getByText(/seen only by club admins/i)).toBeInTheDocument();
+		expect(within(table).queryByText(/visitor counter on the home page/i)).toBeNull();
 
 		expect(screen.getByText(/nothing is sold or used for advertising/i)).toBeInTheDocument();
 		expect(screen.getByText(/never see your Google password and cannot read your Gmail, contacts or Drive/i)).toBeInTheDocument();

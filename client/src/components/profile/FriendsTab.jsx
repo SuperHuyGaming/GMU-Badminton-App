@@ -57,7 +57,16 @@ const PeopleYouMayKnow = ({ user }) => {
 
     if (!recommendedState.loaded) {
         return (
-            <Box sx={{ display: 'flex', gap: 2, overflowX: 'auto', mt: 3 }}>
+            <Box
+                sx={{
+                    display: 'flex',
+                    gap: 2,
+                    overflowX: 'auto',
+                    mt: { xs: 2, md: 3 },
+                    mx: { xs: -2, sm: -3, md: 0 },
+                    px: { xs: 2, sm: 3, md: 0 },
+                }}
+            >
                 {[1, 2, 3].map((n) => (
                     <Card key={n} sx={{ minWidth: 200, p: 2.5, borderRadius: '12px', flexShrink: 0 }}>
                         <Skeleton variant="circular" width={88} height={88} sx={{ mx: 'auto', mb: 1.5 }} />
@@ -73,8 +82,8 @@ const PeopleYouMayKnow = ({ user }) => {
     if (recommended.length === 0) return null;
 
     return (
-        <Box sx={{ mt: 4, textAlign: 'left' }}>
-            <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>
+        <Box sx={{ mt: { xs: 2.5, md: 4 }, textAlign: 'left' }}>
+            <Typography variant="h6" fontWeight="bold" sx={{ mb: { xs: 1.5, md: 2 } }}>
                 People You May Know
             </Typography>
             <Box sx={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
@@ -83,6 +92,7 @@ const PeopleYouMayKnow = ({ user }) => {
                         aria-label="Scroll people you may know left"
                         onClick={() => document.getElementById('pymk-scroll')?.scrollBy({ left: -250, behavior: 'smooth' })}
                         sx={{
+                            display: { xs: 'none', md: 'inline-flex' },
                             position: 'absolute',
                             left: -16,
                             zIndex: 2,
@@ -101,29 +111,47 @@ const PeopleYouMayKnow = ({ user }) => {
                 ) : null}
                 <Box
                     id="pymk-scroll"
-                    sx={{ display: 'flex', gap: 2, overflowX: 'auto', scrollSnapType: 'x mandatory', py: 1, px: 0.5, scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}
+                    sx={{
+                        display: 'flex',
+                        gap: { xs: 1.5, md: 2 },
+                        overflowX: 'auto',
+                        scrollSnapType: 'x mandatory',
+                        scrollPaddingLeft: { xs: '16px', sm: '24px', md: '4px' },
+                        py: 1,
+                        mx: { xs: -2, sm: -3, md: 0 },
+                        px: { xs: 2, sm: 3, md: 0.5 },
+                        WebkitOverflowScrolling: 'touch',
+                        overscrollBehaviorX: 'contain',
+                        scrollbarWidth: 'none',
+                        '&::-webkit-scrollbar': { display: 'none' },
+                    }}
                 >
                     {recommended.map(player => (
                         <Card
                             key={player._id}
                             data-testid={`pymk-card-${player._id}`}
                             sx={{
-                                width: 200,
-                                p: 2.5,
+                                width: { xs: 184, md: 200 },
+                                p: { xs: 2, md: 2.5 },
                                 borderRadius: '12px',
                                 flexShrink: 0,
                                 scrollSnapAlign: 'start',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
                                 textAlign: 'center',
                                 border: '1px solid',
                                 borderColor: 'divider',
                                 transition: 'transform 0.2s ease, box-shadow 0.2s ease',
                                 '& img': { transition: 'transform 0.3s ease' },
                                 '& .pymk-name': { transition: 'color 0.15s ease' },
-                                '&:hover': {
-                                    transform: 'translateY(-2px)',
-                                    boxShadow: 2,
-                                    '& img': { transform: 'scale(1.02)' },
-                                    '& .pymk-name': { color: 'primary.main' },
+                                '@media (hover: hover)': {
+                                    '&:hover': {
+                                        transform: 'translateY(-2px)',
+                                        boxShadow: 2,
+                                        '& img': { transform: 'scale(1.02)' },
+                                        '& .pymk-name': { color: 'primary.main' },
+                                    },
                                 },
                                 '@media (prefers-reduced-motion: reduce)': {
                                     transition: 'none',
@@ -147,13 +175,24 @@ const PeopleYouMayKnow = ({ user }) => {
                                 to={`/profile/${player._id}`}
                                 underline="hover"
                                 color="text.primary"
-                                noWrap
                                 className="pymk-name"
-                                sx={{ display: 'block', fontWeight: 700, fontSize: '1rem', borderRadius: 0.5, ...focusRing }}
+                                sx={{
+                                    display: '-webkit-box',
+                                    WebkitLineClamp: 2,
+                                    WebkitBoxOrient: 'vertical',
+                                    overflow: 'hidden',
+                                    wordBreak: 'break-word',
+                                    lineHeight: 1.35,
+                                    minHeight: '2.7em',
+                                    fontWeight: 700,
+                                    fontSize: '1rem',
+                                    borderRadius: 0.5,
+                                    ...focusRing,
+                                }}
                             >
                                 {player.name}
                             </Link>
-                            <Box sx={{ mt: 2 }}>
+                            <Box sx={{ mt: 'auto', pt: 2, width: '100%' }}>
                                 <FriendActionButton
                                     targetUserId={player._id}
                                     targetUserName={player.name}
@@ -170,6 +209,7 @@ const PeopleYouMayKnow = ({ user }) => {
                         aria-label="Scroll people you may know right"
                         onClick={() => document.getElementById('pymk-scroll')?.scrollBy({ left: 250, behavior: 'smooth' })}
                         sx={{
+                            display: { xs: 'none', md: 'inline-flex' },
                             position: 'absolute',
                             right: -16,
                             zIndex: 2,
@@ -429,9 +469,9 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
         );
     } else {
         body = (
-            <Box sx={{ mt: 4, textAlign: 'center' }}>
-                <Typography variant="h6" color="text.secondary">
-                    No friends found.
+            <Box sx={{ mt: { xs: 2, md: 4 }, textAlign: 'center' }}>
+                <Typography variant="body1" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    {searchQuery.trim() ? 'No matching friends.' : 'No friends yet'}
                 </Typography>
                 <PeopleYouMayKnow user={user} />
             </Box>
@@ -439,9 +479,20 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
     }
 
     return (
-        <Box sx={{ width: '100%', px: { xs: 0, sm: 1 } }}>
-            <Box sx={{ position: 'sticky', top: 64, zIndex: 10, bgcolor: 'background.default', pb: 2, pt: 2 }}>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
+        <Box sx={{ width: '100%', px: { xs: 0, md: 1 } }}>
+            <Box
+                sx={{
+                    position: 'sticky',
+                    top: { xs: 'calc(56px + env(safe-area-inset-top))', md: 64 },
+                    zIndex: 10,
+                    bgcolor: 'background.default',
+                    pb: { xs: 1, md: 2 },
+                    pt: { xs: 1.5, md: 2 },
+                    mx: { xs: -2, sm: -3, md: 0 },
+                    px: { xs: 2, sm: 3, md: 0 },
+                }}
+            >
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: { xs: 1.5, md: 2 } }}>
                     <Typography variant="h6" component="h2" fontWeight="bold" sx={{ mr: 'auto' }}>
                         Friends
                     </Typography>
@@ -492,20 +543,46 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
                         sx={{ width: { xs: '100%', sm: 260 }, bgcolor: 'background.paper', borderRadius: 1, '& .MuiInputBase-root': { minHeight: 44 } }}
                     />
                     {isOwnProfile ? (
-                        <Box sx={{ display: 'flex', gap: 1 }}>
+                        <Box
+                            sx={{
+                                display: { xs: 'grid', md: 'flex' },
+                                gridTemplateColumns: { xs: '1fr 1fr', md: 'none' },
+                                width: { xs: '100%', md: 'auto' },
+                                gap: { xs: 1.5, md: 1 },
+                            }}
+                        >
                             <Button
+                                variant="outlined"
                                 color="primary"
                                 onClick={() => setSubTab('requests')}
                                 aria-pressed={showingRequests}
-                                sx={{ minHeight: 44, px: 2, fontWeight: 600, '&:active': { transform: 'scale(0.97)' }, ...focusRing }}
+                                sx={{
+                                    minHeight: 44,
+                                    px: { xs: 1.5, md: 2 },
+                                    fontWeight: 600,
+                                    whiteSpace: 'nowrap',
+                                    bgcolor: showingRequests ? 'action.selected' : undefined,
+                                    borderColor: { xs: showingRequests ? 'primary.main' : 'divider', md: 'transparent' },
+                                    '&:active': { transform: 'scale(0.97)' },
+                                    ...focusRing,
+                                }}
                             >
                                 Friend requests
                             </Button>
                             <Button
+                                variant="outlined"
                                 color="primary"
                                 component={RouterLink}
                                 to="/matchmaking"
-                                sx={{ minHeight: 44, px: 2, fontWeight: 600, '&:active': { transform: 'scale(0.97)' }, ...focusRing }}
+                                sx={{
+                                    minHeight: 44,
+                                    px: { xs: 1.5, md: 2 },
+                                    fontWeight: 600,
+                                    whiteSpace: 'nowrap',
+                                    borderColor: { xs: 'divider', md: 'transparent' },
+                                    '&:active': { transform: 'scale(0.97)' },
+                                    ...focusRing,
+                                }}
                             >
                                 Find friends
                             </Button>
@@ -519,7 +596,14 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
                     indicatorColor="primary"
                     variant="scrollable"
                     scrollButtons={false}
-                    sx={{ mt: 1, '& .MuiTab-root': { minHeight: 48, textTransform: 'none', fontWeight: 600, ...focusRing } }}
+                    sx={{
+                        mt: 1.5,
+                        mx: { xs: -2, sm: -3, md: 0 },
+                        px: { xs: 2, sm: 3, md: 0 },
+                        borderBottom: { xs: 1, md: 0 },
+                        borderColor: 'divider',
+                        '& .MuiTab-root': { minHeight: 48, textTransform: 'none', fontWeight: 600, ...focusRing },
+                    }}
                 >
                     <Tab label="All Friends" value="all" />
                     <Tab label="Mutual Friends" value="mutual" />

@@ -970,7 +970,7 @@ END:VCALENDAR`;
     }, [calendarSelectedDate, tournamentsByDate]);
 
     return (
-        <Box sx={{ minWidth: 0 }}>
+        <Box sx={{ minWidth: 0, pb: { xs: 'calc(24px + env(safe-area-inset-bottom))', md: 0 } }}>
             <PageHeader
                 title="Tournaments"
                 subtitle="Upcoming collegiate and open badminton events in the DMV area."
@@ -987,7 +987,7 @@ END:VCALENDAR`;
                                         startIcon={clearing ? <CircularProgress size={16} color="inherit" /> : <RestartAltOutlinedIcon fontSize="small" />}
                                         onClick={() => setClearDialogOpen(true)}
                                         disabled={clearing || loading}
-                                        sx={{ minHeight: 40 }}
+                                        sx={{ minHeight: { xs: 44, md: 40 } }}
                                     >
                                         {clearing ? 'Resetting...' : 'Clear & Reset'}
                                     </Button>
@@ -999,7 +999,7 @@ END:VCALENDAR`;
                                 color="primary"
                                 startIcon={<AddOutlinedIcon />}
                                 onClick={handleOpenSubmitDiscovery}
-                                sx={{ minHeight: 40 }}
+                                sx={{ minHeight: { xs: 44, md: 40 } }}
                             >
                                 Submit tournament
                             </Button>
@@ -1030,7 +1030,7 @@ END:VCALENDAR`;
                     sx={{
                         flex: { xs: '1 1 100%', sm: '1 1 240px' },
                         minWidth: 0,
-                        '& .MuiOutlinedInput-root': { minHeight: 40 },
+                        '& .MuiOutlinedInput-root': { minHeight: { xs: 44, md: 40 } },
                     }}
                     slotProps={{
                         input: {
@@ -1090,12 +1090,13 @@ END:VCALENDAR`;
                     aria-label="tournament view mode"
                     sx={{
                         '& .MuiToggleButton-root': {
-                            minHeight: 40,
-                            px: 1.5,
+                            minHeight: { xs: 44, md: 40 },
+                            px: { xs: 1.25, sm: 1.5 },
                             textTransform: 'none',
                             fontWeight: 600,
                             gap: 0.5,
                         },
+                        '& .MuiSvgIcon-root': { display: { xs: 'none', sm: 'block' } },
                     }}
                 >
                     <ToggleButton value="list" aria-label="List View">
@@ -1113,7 +1114,7 @@ END:VCALENDAR`;
                         color="inherit"
                         startIcon={<FilterListOutlinedIcon fontSize="small" />}
                         onClick={() => setFiltersOpen(true)}
-                        sx={{ minHeight: 40, borderColor: 'divider' }}
+                        sx={{ minHeight: { xs: 44, md: 40 }, borderColor: 'divider' }}
                     >
                         Filters
                     </Button>
@@ -1126,7 +1127,7 @@ END:VCALENDAR`;
                     aria-label="Sort tournaments"
                     startIcon={<SortOutlinedIcon fontSize="small" />}
                     onClick={(e) => setSortAnchorEl(e.currentTarget)}
-                    sx={{ minHeight: 40, borderColor: 'divider' }}
+                    sx={{ minHeight: { xs: 44, md: 40 }, borderColor: 'divider', '& .MuiButton-startIcon': { display: { xs: 'none', sm: 'inherit' } } }}
                 >
                     Sort
                 </Button>
@@ -1169,8 +1170,8 @@ END:VCALENDAR`;
                             onClick={handleRefresh}
                             disabled={refreshing || loading}
                             sx={{
-                                width: 40,
-                                height: 40,
+                                width: { xs: 44, md: 40 },
+                                height: { xs: 44, md: 40 },
                                 border: 1,
                                 borderColor: 'divider',
                                 borderRadius: 1,
@@ -1188,7 +1189,7 @@ END:VCALENDAR`;
                         variant="text"
                         size="small"
                         onClick={handleClearFilters}
-                        sx={{ minHeight: 40 }}
+                        sx={{ minHeight: { xs: 44, md: 40 } }}
                     >
                         Clear filters
                     </Button>
@@ -1211,12 +1212,16 @@ END:VCALENDAR`;
                     flexWrap: 'nowrap',
                     gap: 1,
                     mb: 3,
+                    mx: { xs: -2, sm: 0 },
+                    px: { xs: 2, sm: 0 },
                     alignItems: 'center',
                     overflowX: 'auto',
+                    WebkitOverflowScrolling: 'touch',
                     pb: 0.5,
                     scrollbarWidth: 'none',
                     msOverflowStyle: 'none',
                     '&::-webkit-scrollbar': { display: 'none' },
+                    '& .MuiChip-root': { height: { xs: 36, sm: 24 } },
                 }}
             >
                 {[
@@ -1349,11 +1354,13 @@ END:VCALENDAR`;
                                     flexDirection: 'column',
                                     cursor: 'pointer',
                                     overflow: 'hidden',
-                                    '&:hover': {
-                                        transform: 'translateY(-2px)',
-                                        boxShadow: 3,
-                                        '& .tournament-title': {
-                                            color: 'primary.main',
+                                    '@media (hover: hover)': {
+                                        '&:hover': {
+                                            transform: 'translateY(-2px)',
+                                            boxShadow: 3,
+                                            '& .tournament-title': {
+                                                color: 'primary.main',
+                                            },
                                         },
                                     },
                                 }}
@@ -1519,7 +1526,7 @@ END:VCALENDAR`;
                                                                 disabled={waitlistLoading[tId]}
                                                                 onClick={(e) => handleLeaveWaitlist(e, tournament)}
                                                                 aria-label="Leave Waitlist"
-                                                                sx={{ minHeight: 36 }}
+                                                                sx={{ minHeight: { xs: 44, md: 36 } }}
                                                             >
                                                                 Leave waitlist
                                                             </Button>
@@ -1532,7 +1539,7 @@ END:VCALENDAR`;
                                                             disabled={waitlistLoading[tId]}
                                                             onClick={(e) => handleJoinWaitlist(e, tournament)}
                                                             aria-label="Join Waitlist"
-                                                            sx={{ minHeight: 36 }}
+                                                            sx={{ minHeight: { xs: 44, md: 36 } }}
                                                         >
                                                             Join waitlist
                                                         </Button>
@@ -1546,7 +1553,7 @@ END:VCALENDAR`;
                                                         startIcon={attending ? <CheckCircleOutlinedIcon fontSize="small" /> : null}
                                                         onClick={(e) => handleToggleRsvp(e, tournament)}
                                                         aria-label={attending ? 'Remove RSVP' : "RSVP I'm Going"}
-                                                        sx={{ minHeight: 36 }}
+                                                        sx={{ minHeight: { xs: 44, md: 36 } }}
                                                     >
                                                         {attending ? 'Going' : 'RSVP'}
                                                     </Button>
@@ -1566,7 +1573,7 @@ END:VCALENDAR`;
                                                     e.stopPropagation();
                                                     setSelectedTournament(tournament);
                                                 }}
-                                                sx={{ minHeight: 40, whiteSpace: 'nowrap' }}
+                                                sx={{ minHeight: { xs: 44, md: 40 }, whiteSpace: 'nowrap' }}
                                             >
                                                 View details
                                             </Button>
@@ -1582,7 +1589,7 @@ END:VCALENDAR`;
                                                         target="_blank"
                                                         rel="noopener noreferrer"
                                                         endIcon={<LaunchOutlinedIcon sx={{ fontSize: 15 }} />}
-                                                        sx={{ minHeight: 40, whiteSpace: 'nowrap' }}
+                                                        sx={{ minHeight: { xs: 44, md: 40 }, whiteSpace: 'nowrap' }}
                                                     >
                                                         Visit host club
                                                     </Button>
@@ -1597,20 +1604,20 @@ END:VCALENDAR`;
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     endIcon={<LaunchOutlinedIcon sx={{ fontSize: 15 }} />}
-                                                    sx={{ minHeight: 40, borderColor: 'divider', whiteSpace: 'nowrap' }}
+                                                    sx={{ minHeight: { xs: 44, md: 40 }, borderColor: 'divider', whiteSpace: 'nowrap' }}
                                                 >
                                                     Register
                                                 </Button>
                                             ) : null}
                                         </Box>
 
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
                                             <Tooltip title="Share tournament link">
                                                 <IconButton
                                                     onClick={(e) => handleShareTournament(e, tournament)}
                                                     sx={{
-                                                        width: 40,
-                                                        height: 40,
+                                                        width: { xs: 44, md: 40 },
+                                                        height: { xs: 44, md: 40 },
                                                         color: 'text.secondary',
                                                         border: 1,
                                                         borderColor: 'divider',
@@ -1627,8 +1634,8 @@ END:VCALENDAR`;
                                                 <IconButton
                                                     onClick={(e) => handleExportICS(e, tournament)}
                                                     sx={{
-                                                        width: 40,
-                                                        height: 40,
+                                                        width: { xs: 44, md: 40 },
+                                                        height: { xs: 44, md: 40 },
                                                         color: 'text.secondary',
                                                         border: 1,
                                                         borderColor: 'divider',
@@ -2041,7 +2048,7 @@ END:VCALENDAR`;
 
                                             {/* Original Caption / Post Details */}
                                             {selectedTournament.originalCaption && (
-                                                <Box sx={{ bgcolor: 'action.hover', p: 1.5, borderRadius: 1, maxHeight: 160, overflowY: 'auto' }}>
+                                                <Box sx={{ bgcolor: 'action.hover', p: 1.5, borderRadius: 1, maxHeight: { xs: 'none', md: 160 }, overflowY: { xs: 'visible', md: 'auto' } }}>
                                                     <Typography variant="overline" color="text.secondary" display="block">
                                                         Post details
                                                     </Typography>
@@ -2166,10 +2173,18 @@ END:VCALENDAR`;
 
             {/* ADVANCED FILTERS DRAWER */}
             <Drawer anchor="right" open={filtersOpen} onClose={() => setFiltersOpen(false)} ModalProps={{ disableRestoreFocus: true }}>
-                <Box sx={{ width: { xs: 280, sm: 320 }, p: 3 }}>
+                <Box
+                    sx={{
+                        width: { xs: '80vw', sm: 320 },
+                        maxWidth: 320,
+                        px: { xs: 2.5, sm: 3 },
+                        pt: { xs: 'calc(20px + env(safe-area-inset-top))', sm: 3 },
+                        pb: { xs: 'calc(20px + env(safe-area-inset-bottom))', sm: 3 },
+                    }}
+                >
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                         <Typography variant="h6">Filters</Typography>
-                        <IconButton size="small" onClick={() => setFiltersOpen(false)} aria-label="Close filters" sx={{ width: 40, height: 40 }}>
+                        <IconButton size="small" onClick={() => setFiltersOpen(false)} aria-label="Close filters" sx={{ width: 44, height: 44 }}>
                             <CloseOutlinedIcon fontSize="small" />
                         </IconButton>
                     </Box>
@@ -2228,7 +2243,7 @@ END:VCALENDAR`;
                             color="primary"
                             fullWidth
                             onClick={() => setFiltersOpen(false)}
-                            sx={{ minHeight: 40 }}
+                            sx={{ minHeight: { xs: 48, sm: 40 } }}
                         >
                             Apply filters
                         </Button>
@@ -2240,7 +2255,7 @@ END:VCALENDAR`;
                                 handleClearFilters();
                                 setFiltersOpen(false);
                             }}
-                            sx={{ minHeight: 40, borderColor: 'divider' }}
+                            sx={{ minHeight: { xs: 44, sm: 40 }, borderColor: 'divider' }}
                         >
                             Clear filters
                         </Button>

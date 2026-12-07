@@ -6,8 +6,12 @@ import { isNavActive, visibleNav } from "./navItems";
 // Phone bottom bar with the main destinations. Signed-in users only; signed-out visitors use the drawer.
 export default function BottomNav({ badges = {} }) {
 	const { user } = useAuth();
-	const { pathname } = useLocation();
+	const { pathname, search, state } = useLocation();
 	if (!user) return null;
+	const isMessagesThread =
+		(pathname === "/messages" || pathname.startsWith("/messages/")) &&
+		Boolean(new URLSearchParams(search).get("userId") || state?.targetUserId);
+	if (isMessagesThread) return null;
 	const items = visibleNav(user).filter((i) => i.bottom);
 	const current = items.find((i) => isNavActive(i, pathname));
 
@@ -26,6 +30,7 @@ export default function BottomNav({ badges = {} }) {
 				borderTop: 1,
 				borderColor: "divider",
 				pb: "env(safe-area-inset-bottom)",
+				overscrollBehavior: "none",
 			}}
 		>
 			<BottomNavigation showLabels value={current?.path ?? false}>

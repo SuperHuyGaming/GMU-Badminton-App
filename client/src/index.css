@@ -48,6 +48,20 @@ textarea:focus-visible {
   -webkit-appearance: none;
 }
 
+@media (max-width: 899.95px) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+
+  html.messages-mobile-lock,
+  body.messages-mobile-lock {
+    overflow: hidden;
+    height: 100%;
+    overscroll-behavior: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

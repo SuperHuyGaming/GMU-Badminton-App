@@ -18,7 +18,9 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import apiFetch from "../../utils/api";
 
-const norm = (v) => String(v || "").trim().toLowerCase();
+// Phone keyboards and paste can add invisible characters around the email.
+const cleanEmail = (v) => String(v || "").replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim().toLowerCase();
+const DELETE_TIMEOUT_MS = 60000;
 
 export default function DeleteAccountSection() {
 	const { logout } = useAuth();
@@ -47,8 +49,15 @@ export default function DeleteAccountSection() {
 
 	if (!account) return null;
 
-	const emailMatches = norm(typedEmail) !== "" && norm(typedEmail) === norm(account.email);
-	const canDelete = emailMatches && (!account.hasPassword || password.length > 0) && !deleting;
+	// The delete button stays tappable: a greyed-out button gives no clue what is missing.
+	const missing = () => {
+		if (!cleanEmail(typedEmail)) return "Type your email to confirm.";
+		if (cleanEmail(typedEmail) !== cleanEmail(account.email)) {
+			return `That email doesn't match. Type ${account.email} exactly.`;
+		}
+		if (account.hasPassword && !password) return "Type your password to confirm.";
+		return "";
+	};
 
 	const close = () => {
 		if (deleting) return;
@@ -59,14 +68,25 @@ export default function DeleteAccountSection() {
 	};
 
 	const handleDelete = async () => {
-		if (!canDelete) return;
+		if (deleting) return;
+		const problem = missing();
+		if (problem) {
+			setError(problem);
+			return;
+		}
 		setDeleting(true);
 		setError("");
 		try {
-			const body = { confirmEmail: typedEmail.trim() };
+			const body = { confirmEmail: cleanEmail(typedEmail) };
 			if (account.hasPassword) body.password = password;
-			const res = await apiFetch("/api/auth/account", { method: "DELETE", body: JSON.stringify(body) });
+			const res = await apiFetch("/api/auth/account", {
+				method: "DELETE",
+				body: JSON.stringify(body),
+				// Never spin forever; a timeout shows the error below.
+				...(typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(DELETE_TIMEOUT_MS) } : {}),
+			});
 			const data = await res.json().catch(() => ({}));
+			if (res.status === 0) throw new Error("Could not reach the server. Check your connection and try again.");
 			if (!res.ok) throw new Error(data.message || "Could not delete your account. Please try again.");
 		} catch (err) {
 			setError(err.message || "Could not delete your account. Please try again.");
@@ -75,7 +95,7 @@ export default function DeleteAccountSection() {
 		}
 		// The account is gone; sign out of this device even if the sign-out call itself fails.
 		try {
-			await logout();
+			await logout({ accountDeleted: true });
 		} catch {
 			localStorage.removeItem("accessToken");
 			localStorage.removeItem("refreshToken");
@@ -102,23 +122,26 @@ export default function DeleteAccountSection() {
 				</DialogTitle>
 				<DialogContent>
 					<Typography id="delete-account-desc" variant="body2" sx={{ mb: 2 }}>
-						This permanently deletes your profile and your posts, comments and messages, your marketplace
-						listings and your friend connections. Match results and tournament records stay for the other
-						players. This cannot be undone.
+						This permanently deletes your profile, posts, comments, marketplace listings and friend connections.
+						Messages you sent stay with the people you sent them to. Match results and tournament records
+						stay for the other players. This cannot be undone.
 					</Typography>
-					{error && (
-						<Alert severity="error" role="alert" sx={{ mb: 2 }}>
-							{error}
-						</Alert>
-					)}
+					<Typography variant="body2" sx={{ mb: 1, overflowWrap: "anywhere" }}>
+						To confirm, type <strong>{account.email}</strong>
+					</Typography>
 					<TextField
 						fullWidth
 						margin="dense"
-						label={`Type your email (${account.email}) to confirm`}
+						label="Your email"
+						type="email"
 						value={typedEmail}
-						onChange={(e) => setTypedEmail(e.target.value)}
+						onChange={(e) => {
+							setTypedEmail(e.target.value);
+							setError("");
+						}}
 						onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
 						autoComplete="off"
+						slotProps={{ htmlInput: { inputMode: "email", autoCapitalize: "none", autoCorrect: "off", spellCheck: false } }}
 						disabled={deleting}
 					/>
 					{account.hasPassword && (
@@ -128,18 +151,27 @@ export default function DeleteAccountSection() {
 							label="Password"
 							type="password"
 							value={password}
-							onChange={(e) => setPassword(e.target.value)}
+							onChange={(e) => {
+								setPassword(e.target.value);
+								setError("");
+							}}
 							onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
 							autoComplete="current-password"
 							disabled={deleting}
 						/>
 					)}
 				</DialogContent>
+				{/* Outside the scrolling area, so a phone keyboard can't hide it. */}
+				{error && (
+					<Alert severity="error" role="alert" sx={{ mx: 3, mt: 1, flexShrink: 0, overflowWrap: "anywhere" }}>
+						{error}
+					</Alert>
+				)}
 				<DialogActions>
-					<Button type="button" onClick={close} color="inherit" disabled={deleting} sx={{ minHeight: 40 }}>
+					<Button type="button" onClick={close} color="inherit" disabled={deleting} sx={{ minHeight: 44 }}>
 						Cancel
 					</Button>
-					<Button type="button" onClick={handleDelete} variant="contained" color="error" disabled={!canDelete} sx={{ minHeight: 40 }}>
+					<Button type="button" onClick={handleDelete} variant="contained" color="error" disabled={deleting} sx={{ minHeight: 44 }}>
 						{deleting ? <CircularProgress size={20} color="inherit" aria-label="Deleting" /> : "Delete permanently"}
 					</Button>
 				</DialogActions>

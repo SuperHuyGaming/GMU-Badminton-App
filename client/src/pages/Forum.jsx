@@ -1181,23 +1181,28 @@ export default function Forum() {
 							}
 						}}
 						sx={{
-							width: '100%',
-							maxWidth: '100%',
+							mx: { xs: -2, sm: 0 },
+							width: { xs: 'calc(100% + 32px)', sm: '100%' },
+							maxWidth: { xs: 'none', sm: '100%' },
 							p: { xs: 1.5, sm: 2 },
-							borderRadius: { xs: 2.5, sm: 3 },
+							borderRadius: { xs: 0, sm: 3 },
 							border: '1px solid',
+							borderLeft: { xs: 0, sm: '1px solid' },
+							borderRight: { xs: 0, sm: '1px solid' },
 							borderColor: 'divider',
 							bgcolor: 'background.paper',
 							display: 'flex',
 							alignItems: 'center',
 							gap: 1.5,
 							cursor: 'pointer',
-							boxShadow: 1,
+							boxShadow: { xs: 0, sm: 1 },
 							transition: 'transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease',
-							'&:hover': {
-								transform: 'translateY(-2px)',
-								borderColor: 'primary.light',
-								boxShadow: 2
+							'@media (hover: hover)': {
+								'&:hover': {
+									transform: 'translateY(-2px)',
+									borderColor: 'primary.light',
+									boxShadow: 2
+								}
 							}
 						}}
 					>
@@ -1246,8 +1251,8 @@ export default function Forum() {
 				{/* UNIFIED FILTER STRIP (Categories + Trending) */}
 				<Box 
 					sx={{ 
-						width: '100%', maxWidth: '100%', display: 'flex', gap: 1, overflowX: 'auto', px: 0.5, py: 0.5, alignItems: 'center',
-						scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } 
+						mx: { xs: -2, sm: 0 }, width: { xs: 'calc(100% + 32px)', sm: '100%' }, maxWidth: { xs: 'none', sm: '100%' }, display: 'flex', gap: 1, overflowX: 'auto', px: { xs: 2, sm: 0.5 }, py: 0.5, alignItems: 'center',
+						WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } 
 					}}
 					data-testid="trending-tags-strip"
 					role="region"
@@ -1480,14 +1485,17 @@ export default function Forum() {
 									<Paper
 										elevation={0}
 										sx={{
-											p: 0, borderRadius: 4, overflow: 'hidden', border: "1px solid", borderColor: "divider",
+											mx: { xs: -2, sm: 0 }, width: { xs: 'calc(100% + 32px)', sm: '100%' },
+											p: 0, borderRadius: { xs: 0, sm: 4 }, overflow: 'hidden', border: "1px solid", borderLeft: { xs: 0, sm: "1px solid" }, borderRight: { xs: 0, sm: "1px solid" }, borderColor: "divider",
 											display: 'flex', flexDirection: 'column',
 											bgcolor: 'background.paper',
 											transition: 'transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease',
-											'&:hover': {
-												transform: 'translateY(-4px)',
-												boxShadow: 1,
-												borderColor: 'primary.main'
+											'@media (hover: hover)': {
+												'&:hover': {
+													transform: 'translateY(-4px)',
+													boxShadow: 1,
+													borderColor: 'primary.main'
+												}
 											}
 										}}
 									>
@@ -1850,7 +1858,8 @@ export default function Forum() {
 						alignItems: "center",
 						justifyContent: "space-between",
 						px: 3,
-						py: 2,
+						pt: { xs: "calc(16px + env(safe-area-inset-top))", md: 2 },
+						pb: 2,
 						borderBottom: "1px solid",
 						borderColor: "divider",
 						position: "relative",
@@ -1866,7 +1875,7 @@ export default function Forum() {
 						aria-label="Close"
 						onClick={closeComposer}
 						size="small"
-						sx={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)" }}
+						sx={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", minWidth: 44, minHeight: 44 }}
 					>
 						<CloseIcon fontSize="small" />
 					</IconButton>
@@ -1937,9 +1946,9 @@ export default function Forum() {
 										aria-label="Post category"
 										inputProps={{ 'aria-label': 'Post category' }}
 										sx={{
-											fontSize: "0.8rem",
+											fontSize: "0.875rem",
 											fontWeight: 600,
-											height: 28,
+											height: { xs: 44, sm: 28 },
 											borderRadius: 4,
 											bgcolor: "action.hover",
 											"& .MuiSelect-select": { py: 0.4, px: 1.2 }
@@ -1965,9 +1974,9 @@ export default function Forum() {
 										aria-label="Post privacy"
 										inputProps={{ 'aria-label': 'Post privacy' }}
 										sx={{
-											fontSize: "0.8rem",
+											fontSize: "0.875rem",
 											fontWeight: 600,
-											height: 28,
+											height: { xs: 44, sm: 28 },
 											borderRadius: 4,
 											bgcolor: "action.hover",
 											"& .MuiSelect-select": { py: 0.4, px: 1.2 }
@@ -2518,7 +2527,7 @@ export default function Forum() {
 										component="span"
 										color={postImages.length > 0 ? "success" : "default"}
 										size="small"
-										sx={{ bgcolor: "background.paper", border: "1px solid", borderColor: "divider" }}
+										sx={{ bgcolor: "background.paper", border: "1px solid", borderColor: "divider", minWidth: { xs: 44, sm: undefined }, minHeight: { xs: 44, sm: undefined } }}
 									>
 										<AddPhotoAlternateIcon fontSize="small" />
 									</IconButton>
@@ -2530,7 +2539,7 @@ export default function Forum() {
 									onClick={() => setShowTagsSelector(!showTagsSelector)}
 									color={newPost.tags.length > 0 ? "primary" : "default"}
 									size="small"
-									sx={{ bgcolor: "background.paper", border: "1px solid", borderColor: "divider" }}
+									sx={{ bgcolor: "background.paper", border: "1px solid", borderColor: "divider", minWidth: { xs: 44, sm: undefined }, minHeight: { xs: 44, sm: undefined } }}
 								>
 									<LocalOfferIcon fontSize="small" />
 								</IconButton>
@@ -2540,7 +2549,7 @@ export default function Forum() {
 								<Button
 									size="small"
 									onClick={() => setShowTitleInput(true)}
-									sx={{ textTransform: "none", fontSize: "0.75rem", color: "text.secondary", fontWeight: "bold" }}
+									sx={{ textTransform: "none", fontSize: "0.8rem", color: "text.secondary", fontWeight: "bold", minHeight: { xs: 44, sm: undefined } }}
 								>
 									+ Title
 								</Button>
@@ -2642,24 +2651,24 @@ export default function Forum() {
 						</Box>
 					)}
 				</DialogContent>
-				<DialogActions sx={{ px: 3, pb: 2.5 }}>
+				<DialogActions sx={{ px: { xs: 2, sm: 3 }, pb: { xs: "calc(16px + env(safe-area-inset-bottom))", sm: 2.5 } }}>
 					{Boolean(newPost.title || newPost.content || postImages.length > 0 || (newPost.tags && newPost.tags.length > 0)) && (
 						<Button 
 							onClick={handleClearDraft} 
 							color="error" 
 							size="small"
-							sx={{ fontWeight: "bold", mr: "auto" }}
+							sx={{ fontWeight: "bold", mr: "auto", minHeight: { xs: 44, sm: undefined } }}
 						>
 							Clear Draft
 						</Button>
 					)}
 
-					<Button onClick={closeComposer} color="inherit" sx={{ fontWeight: "bold" }}>Cancel</Button>
+					<Button onClick={closeComposer} color="inherit" sx={{ fontWeight: "bold", minHeight: { xs: 44, sm: undefined } }}>Cancel</Button>
 					<Button 
 						onClick={handleSubmit} 
 						variant="contained" 
 						disabled={!isFormValid || isUploadingImage} 
-						sx={{ fontWeight: "bold", px: 4, borderRadius: 2 }}
+						sx={{ fontWeight: "bold", px: 4, borderRadius: 2, minHeight: { xs: 44, sm: undefined } }}
 					>
 						{isUploadingImage ? (
 							<Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -2681,14 +2690,18 @@ export default function Forum() {
 					onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
 					sx={{
 						position: 'fixed',
-						// Stacked above the 56px Messenger / feedback FABs (bottom 24, right 24) so they never overlap.
-						bottom: { xs: 96, sm: 100 },
-						right: { xs: 28, sm: 32 },
+						// Stacked above the bottom nav / Messenger FAB so they never overlap.
+						bottom: { xs: 'calc(128px + env(safe-area-inset-bottom))', md: 100 },
+						right: { xs: 16, md: 32 },
+						width: 44,
+						height: 44,
 						zIndex: 1100,
 						bgcolor: 'primary.main',
 						color: 'primary.contrastText',
 						boxShadow: 4,
-						'&:hover': { bgcolor: 'primary.dark', transform: 'translateY(-3px)' },
+						'@media (hover: hover)': {
+							'&:hover': { bgcolor: 'primary.dark', transform: 'translateY(-3px)' },
+						},
 						transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
 					}}
 				>

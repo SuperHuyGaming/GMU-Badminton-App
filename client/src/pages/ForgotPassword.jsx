@@ -62,8 +62,8 @@ export default function ForgotPassword() {
 	};
 
 	return (
-		<Box sx={{ maxWidth: 440, mx: "auto", mt: { xs: 1, md: 6 } }}>
-			<Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 }, overflow: "hidden" }}>
+		<Box sx={{ maxWidth: 440, mx: "auto", mt: { xs: 1, md: 6 }, pb: { xs: "calc(24px + env(safe-area-inset-bottom))", md: 0 } }}>
+			<Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 4 }, overflow: "hidden" }}>
 				<Typography variant="h1" sx={{ mb: 0.5 }}>
 					Forgot password
 				</Typography>
@@ -102,7 +102,7 @@ export default function ForgotPassword() {
 						color="primary"
 						size="large"
 						disabled={submitting}
-						sx={{ mt: 2.5, minHeight: 44 }}
+						sx={{ mt: 2.5, minHeight: { xs: 48, sm: 44 } }}
 					>
 						{submitting ? <CircularProgress size={24} color="inherit" /> : "Send reset link"}
 					</Button>

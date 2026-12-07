@@ -398,7 +398,7 @@ export default function SearchResults() {
                         inputRef={searchInputRef}
                         onFocus={() => setIsSearchFocused(true)}
                         onBlur={() => setIsSearchFocused(false)}
-                        sx={{ flex: '1 1 220px' }}
+                        sx={{ flex: '1 1 220px', '& .MuiOutlinedInput-root': { minHeight: { xs: 44, sm: undefined } } }}
                         slotProps={{
                             htmlInput: {
                                 'data-page-search': 'true',
@@ -438,6 +438,7 @@ export default function SearchResults() {
                                             <IconButton
                                                 size="small"
                                                 aria-label="Clear search"
+                                                sx={{ minWidth: { xs: 44, sm: undefined }, minHeight: { xs: 44, sm: undefined } }}
                                                 onClick={() => {
                                                     setLocalSearchInput('');
                                                     searchInputRef.current?.focus();
@@ -455,7 +456,7 @@ export default function SearchResults() {
                         variant="contained"
                         color="primary"
                         type="submit"
-                        sx={{ flexShrink: 0, minHeight: { xs: 40, sm: 38 } }}
+                        sx={{ flexShrink: 0, minHeight: { xs: 44, sm: 38 } }}
                     >
                         Search
                     </Button>
@@ -512,7 +513,7 @@ export default function SearchResults() {
                                     size="small"
                                     startIcon={<FilterListOutlinedIcon fontSize="small" />}
                                     onClick={() => setMobileFiltersOpen(true)}
-                                    sx={{ minHeight: 40 }}
+                                    sx={{ minHeight: 44 }}
                                 >
                                     {activeFilterCount > 0 ? `Filters (${activeFilterCount})` : 'Filters'}
                                 </Button>
@@ -523,7 +524,7 @@ export default function SearchResults() {
                                     variant="text"
                                     color="primary"
                                     onClick={handleResetAllFilters}
-                                    sx={{ minHeight: { xs: 40, sm: undefined } }}
+                                    sx={{ minHeight: { xs: 44, sm: undefined } }}
                                 >
                                     Reset All Filters
                                 </Button>
@@ -635,7 +636,7 @@ export default function SearchResults() {
                                             sx={{
                                                 whiteSpace: 'nowrap',
                                                 flexShrink: 0,
-                                                minHeight: { xs: 40, sm: 32 },
+                                                minHeight: { xs: 44, sm: 32 },
                                                 width: { xs: '100%', sm: 'auto' },
                                             }}
                                         >
@@ -742,6 +743,7 @@ export default function SearchResults() {
                     paper: {
                         sx: {
                             p: 2,
+                            pb: 'calc(16px + env(safe-area-inset-bottom))',
                             borderTopLeftRadius: 12,
                             borderTopRightRadius: 12,
                             maxHeight: '85vh',
@@ -760,6 +762,7 @@ export default function SearchResults() {
                                 variant="text"
                                 color="primary"
                                 onClick={handleResetAllFilters}
+                                sx={{ minHeight: 44 }}
                             >
                                 Reset All Filters
                             </Button>
@@ -767,7 +770,7 @@ export default function SearchResults() {
                         <IconButton
                             aria-label="Close filters"
                             onClick={() => setMobileFiltersOpen(false)}
-                            sx={{ minWidth: 40, minHeight: 40 }}
+                            sx={{ minWidth: 44, minHeight: 44 }}
                         >
                             <CloseIcon fontSize="small" />
                         </IconButton>
@@ -779,7 +782,7 @@ export default function SearchResults() {
                     color="primary"
                     fullWidth
                     onClick={() => setMobileFiltersOpen(false)}
-                    sx={{ mt: 2, minHeight: 44 }}
+                    sx={{ mt: 2, minHeight: 48 }}
                 >
                     Show results
                 </Button>

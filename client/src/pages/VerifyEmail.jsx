@@ -74,8 +74,8 @@ export default function VerifyEmail() {
 	}, [token]);
 
 	return (
-		<Box sx={{ maxWidth: 440, mx: "auto", mt: { xs: 1, md: 6 } }}>
-			<Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 }, overflow: "hidden" }}>
+		<Box sx={{ maxWidth: 440, mx: "auto", mt: { xs: 1, md: 6 }, pb: { xs: "calc(24px + env(safe-area-inset-bottom))", md: 0 } }}>
+			<Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 4 }, overflow: "hidden" }}>
 				<Typography variant="h1" sx={{ mb: 2 }}>
 					Confirm email
 				</Typography>
@@ -98,7 +98,7 @@ export default function VerifyEmail() {
 							variant="contained"
 							fullWidth
 							size="large"
-							sx={{ minHeight: 44 }}
+							sx={{ minHeight: { xs: 48, sm: 44 } }}
 						>
 							{user ? "Go to home" : "Sign in"}
 						</Button>
@@ -116,7 +116,7 @@ export default function VerifyEmail() {
 							variant="outlined"
 							fullWidth
 							size="large"
-							sx={{ minHeight: 44 }}
+							sx={{ minHeight: { xs: 48, sm: 44 } }}
 						>
 							{user ? "Go to home" : "Back to sign in"}
 						</Button>

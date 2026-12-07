@@ -21,7 +21,7 @@ describe('EmailVerificationBanner', () => {
 		);
 
 		await new Promise((r) => setTimeout(r, 30));
-		expect(screen.queryByText(/Confirm your email to secure your account/i)).not.toBeInTheDocument();
+		expect(screen.queryByText(/Confirm your email/i)).not.toBeInTheDocument();
 		expect(apiFetch).not.toHaveBeenCalled();
 	});
 
@@ -41,7 +41,7 @@ describe('EmailVerificationBanner', () => {
 		await waitFor(() => {
 			expect(apiFetch).toHaveBeenCalledWith('/api/auth/account');
 		});
-		expect(screen.queryByText(/Confirm your email to secure your account/i)).not.toBeInTheDocument();
+		expect(screen.queryByText(/Confirm your email/i)).not.toBeInTheDocument();
 	});
 
 	it('shows the banner when emailVerified: false and resends confirmation link via POST /api/auth/verify-email/send', async () => {
@@ -69,7 +69,7 @@ describe('EmailVerificationBanner', () => {
 			</AuthContext.Provider>
 		);
 
-		expect(await screen.findByText(/Confirm your email to secure your account/i)).toBeInTheDocument();
+		expect(await screen.findByText(/Confirm your email/i)).toBeInTheDocument();
 
 		fireEvent.click(screen.getByRole('button', { name: /Resend link/i }));
 
@@ -103,7 +103,7 @@ describe('EmailVerificationBanner', () => {
 			</AuthContext.Provider>
 		);
 
-		expect(await screen.findByText(/Confirm your email to secure your account/i)).toBeInTheDocument();
+		expect(await screen.findByText(/Confirm your email/i)).toBeInTheDocument();
 		fireEvent.click(screen.getByRole('button', { name: /Resend link/i }));
 
 		const alert = await screen.findByRole('alert');
@@ -123,11 +123,11 @@ describe('EmailVerificationBanner', () => {
 			</AuthContext.Provider>
 		);
 
-		expect(await screen.findByText(/Confirm your email to secure your account/i)).toBeInTheDocument();
+		expect(await screen.findByText(/Confirm your email/i)).toBeInTheDocument();
 		fireEvent.click(screen.getByRole('button', { name: /Dismiss/i }));
 
 		await waitFor(() => {
-			expect(screen.queryByText(/Confirm your email to secure your account/i)).not.toBeInTheDocument();
+			expect(screen.queryByText(/Confirm your email/i)).not.toBeInTheDocument();
 		});
 
 		unmount();
@@ -139,7 +139,7 @@ describe('EmailVerificationBanner', () => {
 		);
 
 		await new Promise((r) => setTimeout(r, 30));
-		expect(screen.queryByText(/Confirm your email to secure your account/i)).not.toBeInTheDocument();
+		expect(screen.queryByText(/Confirm your email/i)).not.toBeInTheDocument();
 	});
 
 	it('loads GET /api/auth/account only once per session inside AuthProvider', async () => {
@@ -156,7 +156,7 @@ describe('EmailVerificationBanner', () => {
 			</AuthProvider>
 		);
 
-		expect(await screen.findByText(/Confirm your email to secure your account/i)).toBeInTheDocument();
+		expect(await screen.findByText(/Confirm your email/i)).toBeInTheDocument();
 
 		rerender(
 			<AuthProvider>

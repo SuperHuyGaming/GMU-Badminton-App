@@ -147,7 +147,14 @@ export default function ProfileHeader({
 	return (
 		<Paper
 			variant="outlined"
-			sx={{ borderRadius: 1.5, overflow: "hidden", mb: 3 }}
+			sx={{
+				borderRadius: { xs: 0, md: 1.5 },
+				borderLeft: { xs: 0, md: undefined },
+				borderRight: { xs: 0, md: undefined },
+				mx: { xs: -2, sm: -3, md: 0 },
+				overflow: "hidden",
+				mb: 3,
+			}}
 		>
 			{/* --- COVER PHOTO --- */}
 			<Box
@@ -191,6 +198,7 @@ export default function ProfileHeader({
 							right: { xs: 12, sm: 16 },
 							bgcolor: 'background.paper',
 							color: 'text.primary',
+							minHeight: { xs: 44, sm: undefined },
 							boxShadow: 2,
 							'&:hover': { bgcolor: 'background.paper', boxShadow: 3 }
 						}}
@@ -344,7 +352,7 @@ export default function ProfileHeader({
 					</Typography>
 				</Box>
 
-				<Box sx={{ pb: { sm: 2 }, pt: { xs: 2, sm: 0 }, display: 'flex', gap: 1, alignItems: 'center' }}>
+				<Box sx={{ pb: { sm: 2 }, pt: { xs: 2, sm: 0 }, display: 'flex', flexWrap: 'wrap', justifyContent: { xs: 'center', sm: 'flex-end' }, gap: 1, alignItems: 'center' }}>
 					<IconButton
 						aria-label="Share profile"
 						onClick={handleShare}
@@ -417,9 +425,12 @@ export default function ProfileHeader({
 						onClick={() => setViewerImage(null)}
 						sx={{
 							position: "absolute",
-							top: -40,
-							right: -40,
+							top: { xs: 8, sm: -40 },
+							right: { xs: 8, sm: -40 },
 							color: "white",
+							bgcolor: { xs: "rgba(0,0,0,0.6)", sm: "transparent" },
+							minWidth: 44,
+							minHeight: 44,
 						}}
 					>
 						<CloseIcon />
