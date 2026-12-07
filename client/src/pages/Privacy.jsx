@@ -66,7 +66,7 @@ export default function Privacy() {
 				Privacy
 			</Typography>
 			<Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-				We collect only what runs the club app, never sell it, and you can ask us to delete it.
+				We collect only what runs the club app, never sell it, and you can delete your account yourself at any time.
 			</Typography>
 
 			<Typography variant="h2" sx={{ mb: 2, fontSize: { xs: "1.25rem", md: "1.5rem" } }}>
@@ -151,7 +151,15 @@ export default function Privacy() {
 				</ListItem>
 				<ListItem>
 					<Typography variant="body1">
-						To delete your account or get a copy of your data, email{" "}
+						To delete your account, sign in and go to Profile, then Edit profile, then Data &amp; Privacy, then
+						Delete account. It removes your profile, posts, comments, listings and friend connections right away.
+						Messages you sent stay with the people you sent them to, shown as from an unavailable account. The same
+						page lets you download a copy of your data first.
+					</Typography>
+				</ListItem>
+				<ListItem>
+					<Typography variant="body1">
+						Questions about your data:{" "}
 						<Link
 							href="mailto:bentruong.swe@gmail.com"
 							sx={{
