@@ -67,11 +67,21 @@ const apiFetch = async (endpoint, options = {}) => {
 
 			isRefreshing = true;
 
-			const refreshResponse = await fetch(`${API_URL}/api/auth/refreshtoken`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ refreshToken }),
-			});
+			let refreshResponse;
+			try {
+				refreshResponse = await fetch(`${API_URL}/api/auth/refreshtoken`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ refreshToken }),
+					signal: options.signal,
+				});
+			} catch (error) {
+				// Without this reset, one dropped connection left every later request waiting forever.
+				console.warn("Network error during token refresh:", error);
+				isRefreshing = false;
+				processQueue(error);
+				return { ok: false, status: 0, json: async () => ({ message: "Network offline" }) };
+			}
 
 			if (refreshResponse.ok) {
 				const data = await refreshResponse.json();
