@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useInRouterContext, useLocation } from "react-router-dom";
 import { Box, Button, IconButton, Paper, Typography } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import MarkEmailUnreadOutlinedIcon from "@mui/icons-material/MarkEmailUnreadOutlined";
@@ -16,7 +17,7 @@ const readSessionDismissed = (userId) => {
 	}
 };
 
-export default function EmailVerificationBanner({ autoFetch = true } = {}) {
+function EmailVerificationBannerInner({ autoFetch = true, hideOnSmallScreens = false } = {}) {
 	const auth = useAuth();
 	const { user, updateAccount } = auth;
 	const hasContextAccount = "account" in auth;
@@ -141,7 +142,7 @@ export default function EmailVerificationBanner({ autoFetch = true } = {}) {
 				py: 1,
 				bgcolor: "background.paper",
 				borderColor: "divider",
-				display: "flex",
+				display: hideOnSmallScreens ? { xs: "none", md: "flex" } : "flex",
 				flexWrap: "wrap",
 				alignItems: "center",
 				justifyContent: "space-between",
@@ -167,7 +168,7 @@ export default function EmailVerificationBanner({ autoFetch = true } = {}) {
 				</Box>
 			</Box>
 
-			<Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexShrink: 0 }}>
+			<Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
 				<Button
 					size="small"
 					variant="outlined"
@@ -186,5 +187,34 @@ export default function EmailVerificationBanner({ autoFetch = true } = {}) {
 				</IconButton>
 			</Box>
 		</Paper>
+	);
+}
+
+function RouteAwareEmailVerificationBanner({ autoFetch, hideOnSmallScreens }) {
+	const { pathname } = useLocation();
+	const onMessages = pathname === "/messages" || pathname.startsWith("/messages/");
+	return (
+		<EmailVerificationBannerInner
+			autoFetch={autoFetch}
+			hideOnSmallScreens={hideOnSmallScreens || onMessages}
+		/>
+	);
+}
+
+export default function EmailVerificationBanner({ autoFetch = true, hideOnSmallScreens = false } = {}) {
+	const inRouter = useInRouterContext();
+	if (inRouter) {
+		return (
+			<RouteAwareEmailVerificationBanner
+				autoFetch={autoFetch}
+				hideOnSmallScreens={hideOnSmallScreens}
+			/>
+		);
+	}
+	return (
+		<EmailVerificationBannerInner
+			autoFetch={autoFetch}
+			hideOnSmallScreens={hideOnSmallScreens}
+		/>
 	);
 }

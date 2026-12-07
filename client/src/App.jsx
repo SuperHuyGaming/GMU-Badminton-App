@@ -3,16 +3,24 @@ import React, { useEffect, createContext, useMemo, useState, Suspense } from "re
 import { Toaster } from 'react-hot-toast';
 import { useAuth } from "./context/AuthContext";
 import Navbar from "./components/Navbar";
+import {
+	useTabPreload,
+	loadDashboard,
+	loadForum,
+	loadCommunityDirectory,
+	loadTournaments,
+	loadMessages,
+} from "./hooks/useTabPreload";
 const Auth = React.lazy(() => import("./pages/Auth"));
 const Profile = React.lazy(() => import("./pages/Profile"));
-const Dashboard = React.lazy(() => import("./pages/Dashboard"));
-const Forum = React.lazy(() => import("./pages/Forum"));
+const Dashboard = React.lazy(loadDashboard);
+const Forum = React.lazy(loadForum);
 const Admin = React.lazy(() => import("./pages/Admin"));
 const TournamentApprovals = React.lazy(() => import("./pages/admin/TournamentApprovals"));
-const Messages = React.lazy(() => import("./pages/Messages"));
+const Messages = React.lazy(loadMessages);
 const Landing = React.lazy(() => import("./pages/Landing"));
-const Tournaments = React.lazy(() => import("./pages/Tournaments"));
-const CommunityDirectory = React.lazy(() => import("./pages/CommunityDirectory"));
+const Tournaments = React.lazy(loadTournaments);
+const CommunityDirectory = React.lazy(loadCommunityDirectory);
 const SearchResults = React.lazy(() => import("./pages/SearchResults"));
 const Privacy = React.lazy(() => import("./pages/Privacy"));
 const ForgotPassword = React.lazy(() => import("./pages/ForgotPassword"));
@@ -25,6 +33,7 @@ import PushNotificationPrompt from "./components/PushNotificationPrompt";
 import PWAInstallPrompt from "./components/PWAInstallPrompt";
 import FloatingChatDock from "./components/FloatingChatDock";
 import ServerWarmup from "./components/ServerWarmup";
+import VisitTracker from "./components/VisitTracker";
 import { FeedbackProvider } from "./context/FeedbackContext";
 import FeedbackModal from "./components/FeedbackModal";
 import FeedbackFAB from "./components/FeedbackFAB";
@@ -96,6 +105,37 @@ export const RouteAwareFeedbackFAB = () => {
 	const { pathname } = useLocation();
 	return <FeedbackFAB hideOnSmallScreens={isMessagesRoute(pathname)} />;
 };
+
+// On /messages below md, the inbox and conversation fill the viewport edge-to-edge with no
+// outer page padding or top email verification banner.
+export const RouteAwareEmailBanner = () => {
+	const { user } = useAuth();
+	const { pathname } = useLocation();
+	if (!user) return null;
+	return <EmailVerificationBanner autoFetch={false} hideOnSmallScreens={isMessagesRoute(pathname)} />;
+};
+
+function RouteAwareMain({ user, children }) {
+	const { pathname } = useLocation();
+	const onMessages = isMessagesRoute(pathname);
+	return (
+		<Box
+			component="main"
+			id="main-content"
+			sx={{
+				flex: 1,
+				minWidth: 0,
+				px: onMessages ? { xs: 0, md: 3 } : { xs: 2, sm: 3 },
+				pt: onMessages ? { xs: 0, md: 3 } : { xs: 2, md: 3 },
+				pb: onMessages
+					? { xs: 0, md: 6 }
+					: { xs: user ? `calc(${layout.bottomNavHeight + 24}px + env(safe-area-inset-bottom))` : 3, md: 6 },
+			}}
+		>
+			{children}
+		</Box>
+	);
+}
 
 const getSafeReturnTo = (state) => {
 	const from = state?.from;
@@ -336,6 +376,11 @@ function PageFrame({ children }) {
 	return <Box sx={{ maxWidth: wide ? layout.wideWidth : layout.pageWidth, mx: 'auto', width: '100%' }}>{children}</Box>;
 }
 
+function TabPreloader() {
+	useTabPreload();
+	return null;
+}
+
 function App() {
 	// eslint-disable-next-line no-unused-vars
 	const { user, toastMessage, setToastMessage } = useAuth();
@@ -387,7 +432,9 @@ function App() {
 				<CssBaseline />
 				
 			<ServerWarmup>
+				<TabPreloader />
 				<BrowserRouter>
+					<VisitTracker />
 					<FeedbackProvider>
 						<SkipLink />
 						<FeedbackModal />
@@ -412,19 +459,9 @@ function App() {
 					<Box sx={{ display: 'flex', flex: 1, alignItems: 'stretch', minWidth: 0 }}>
 						{user && <SideNav badges={navBadges} />}
 						{/* The page's single <main> landmark; pages render inside it. */}
-						<Box
-							component="main"
-							id="main-content"
-							sx={{
-								flex: 1,
-								minWidth: 0,
-								px: { xs: 2, sm: 3 },
-								pt: { xs: 2, md: 3 },
-								pb: { xs: user ? `calc(${layout.bottomNavHeight + 24}px + env(safe-area-inset-bottom))` : 3, md: 6 },
-							}}
-						>
+						<RouteAwareMain user={user}>
 							<PageFrame>
-								{user && <EmailVerificationBanner autoFetch={false} />}
+								<RouteAwareEmailBanner />
 								<RouteErrorBoundary>
 									<AnimatedRoutes />
 								</RouteErrorBoundary>
@@ -432,7 +469,7 @@ function App() {
 							{user && <PushNotificationPrompt />}
 							<PWAInstallPrompt />
 							<RouteAwareChatDock />
-						</Box>
+						</RouteAwareMain>
 					</Box>
 					</FeedbackProvider>
 				</BrowserRouter>

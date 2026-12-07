@@ -41,14 +41,17 @@ export default function ProfileEditForm({
 		<Paper
 			elevation={1}
 			sx={{
-				borderRadius: 3,
+				borderRadius: { xs: 0, md: 3 },
+				mx: { xs: -2, sm: -3, md: 0 },
+				width: { xs: "calc(100% + 32px)", sm: "calc(100% + 48px)", md: "100%" },
 				display: "flex",
 				flexDirection: { xs: "column", md: "row" },
 				overflow: "hidden",
 				border: "1px solid",
+				borderLeft: { xs: 0, md: "1px solid" },
+				borderRight: { xs: 0, md: "1px solid" },
 				borderColor: "divider",
-				width: "100%",
-				minHeight: "450px",
+				minHeight: { xs: "auto", md: "450px" },
 			}}
 		>
 			{/* --- LEFT SIDEBAR NAVIGATION --- */}
@@ -116,7 +119,7 @@ export default function ProfileEditForm({
 				sx={{
 					flexGrow: 1,
 					minWidth: 0,
-					p: { xs: 2.5, sm: 4, md: 6 },
+					p: { xs: 2, sm: 4, md: 6 },
 					backgroundColor: "background.paper",
 				}}
 			>
@@ -139,22 +142,22 @@ export default function ProfileEditForm({
 							}}
 						>
 					{activeSection === "general" && (
-						<Box sx={{ flexGrow: 1, pt: 1, px: 1 }}>
+						<Box sx={{ flexGrow: 1, pt: 1, px: { xs: 0, sm: 1 } }}>
 							<Typography variant="h5" fontWeight="800" mb={1.5}>
 								General Information
 							</Typography>
-							<Typography variant="body1" color="text.primary" sx={{ mb: 4 }}>
+							<Typography variant="body1" color="text.primary" sx={{ mb: { xs: 3, md: 4 } }}>
 								Update your personal details and how they appear to the community.
 							</Typography>
 							<Box
 								sx={{
 									display: "flex",
 									flexDirection: "column",
-									gap: 4,
+									gap: { xs: 2.5, md: 4 },
 									mt: 2,
 								}}
 							>
-								<Box sx={{ display: 'flex', gap: 2 }}>
+								<Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 2 }}>
 									<TextField
 										fullWidth
 										label="First Name"
@@ -193,18 +196,18 @@ export default function ProfileEditForm({
 					)}
 
 					{activeSection === "badminton" && (
-						<Box sx={{ flexGrow: 1, pt: 1, px: 1 }}>
+						<Box sx={{ flexGrow: 1, pt: 1, px: { xs: 0, sm: 1 } }}>
 							<Typography variant="h5" fontWeight="800" mb={1.5}>
 								Player Profile
 							</Typography>
-							<Typography variant="body1" color="text.primary" sx={{ mb: 4 }}>
+							<Typography variant="body1" color="text.primary" sx={{ mb: { xs: 3, md: 4 } }}>
 								Let others know your play style to find the best match-ups!
 							</Typography>
 							<Box
 								sx={{
 									display: "flex",
 									flexDirection: "column",
-									gap: 4,
+									gap: { xs: 2.5, md: 4 },
 									mt: 2,
 								}}
 							>
@@ -271,18 +274,18 @@ export default function ProfileEditForm({
 					)}
 
 					{activeSection === "preferences" && (
-						<Box sx={{ flexGrow: 1, pt: 1, px: 1 }}>
+						<Box sx={{ flexGrow: 1, pt: 1, px: { xs: 0, sm: 1 } }}>
 							<Typography variant="h5" fontWeight="800" mb={1.5}>
 								Preferences
 							</Typography>
-							<Typography variant="body1" color="text.primary" sx={{ mb: 4 }}>
+							<Typography variant="body1" color="text.primary" sx={{ mb: { xs: 3, md: 4 } }}>
 								Customize your tournament discovery radius and home university.
 							</Typography>
 							<Box
 								sx={{
 									display: "flex",
 									flexDirection: "column",
-									gap: 4,
+									gap: { xs: 2.5, md: 4 },
 									mt: 2,
 								}}
 							>
@@ -331,7 +334,7 @@ export default function ProfileEditForm({
 								Data & Privacy
 							</Typography>
 							
-							<Box sx={{ p: 3, border: '1px solid', borderColor: 'divider', borderRadius: 3, bgcolor: 'transparent' }}>
+							<Box sx={{ p: { xs: 2, sm: 3 }, border: '1px solid', borderColor: 'divider', borderRadius: 3, bgcolor: 'transparent' }}>
 								<Typography variant="h6" fontWeight="bold" gutterBottom>
 									Download Your Data
 								</Typography>
@@ -372,7 +375,7 @@ export default function ProfileEditForm({
 											}
 										}
 									}}
-									sx={{ mt: 1, borderRadius: 2, fontWeight: 'bold' }}
+									sx={{ mt: 1, borderRadius: 2, fontWeight: 'bold', minHeight: 44, width: { xs: '100%', sm: 'auto' } }}
 								>
 									Request Data Export
 								</Button>
@@ -398,6 +401,8 @@ export default function ProfileEditForm({
 										fontWeight: "bold",
 										px: 4,
 										py: 1.2,
+										minHeight: { xs: 48, sm: 44 },
+										width: { xs: "100%", sm: "auto" },
 										borderRadius: 2,
 									}}
 									disabled={

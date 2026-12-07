@@ -1,6 +1,7 @@
 // client/src/context/AuthContext.jsx
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import apiFetch from "../utils/api";
+import { clear as clearChatCache } from "../utils/chatCache";
 import { toast } from "react-hot-toast";
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -114,6 +115,7 @@ export const AuthProvider = ({ children }) => {
 				// Ignore storage access errors
 			}
 		}
+		clearChatCache();
 		localStorage.removeItem("accessToken");
 		localStorage.removeItem("refreshToken");
 		localStorage.removeItem("user");

@@ -45,9 +45,9 @@ const DATA_ROWS = [
 		why: "To see which features help and fix problems",
 	},
 	{
-		data: "Visit counts",
-		source: "Your browser",
-		why: "The visitor counter on the home page",
+		data: "Visit counts (a scrambled random ID for your browser plus first and last visit times, no name or IP address)",
+		source: "Your browser, stored in our database",
+		why: "To see how many people use the app; seen only by club admins",
 	},
 ];
 
@@ -58,7 +58,8 @@ export default function Privacy() {
 			sx={{
 				maxWidth: 820,
 				mx: "auto",
-				py: { xs: 2, md: 4 },
+				pt: { xs: 2, md: 4 },
+				pb: { xs: "calc(24px + env(safe-area-inset-bottom))", md: 4 },
 				minWidth: 0,
 			}}
 		>
@@ -78,11 +79,16 @@ export default function Privacy() {
 				variant="outlined"
 				sx={{
 					mb: 4,
-					width: "100%",
+					mx: { xs: -2, sm: 0 },
+					width: { xs: "calc(100% + 32px)", sm: "100%" },
+					borderRadius: { xs: 0, sm: undefined },
+					borderLeft: { xs: 0, sm: undefined },
+					borderRight: { xs: 0, sm: undefined },
 					overflowX: "auto",
+					WebkitOverflowScrolling: "touch",
 				}}
 			>
-				<Table aria-label="What data we keep and why" size="small">
+				<Table aria-label="What data we keep and why" size="small" sx={{ minWidth: { xs: 520, sm: 0 } }}>
 					<TableHead>
 						<TableRow>
 							<TableCell scope="col" sx={{ width: "34%" }}>
@@ -163,10 +169,8 @@ export default function Privacy() {
 						<Link
 							href="mailto:bentruong.swe@gmail.com"
 							sx={{
-								display: "inline-flex",
-								alignItems: "center",
-								minHeight: 44,
-								wordBreak: "break-word",
+								py: 1,
+								overflowWrap: "anywhere",
 							}}
 						>
 							bentruong.swe@gmail.com

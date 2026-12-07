@@ -14,7 +14,7 @@ const NavItem = ({ item, active, badge, onNavigate }) => {
 			selected={active}
 			aria-current={active ? "page" : undefined}
 			sx={{
-				minHeight: 44,
+				minHeight: { xs: 48, md: 44 },
 				px: 1.5,
 				mb: 0.5,
 				color: active ? "primary.main" : "text.primary",

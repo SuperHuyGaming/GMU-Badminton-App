@@ -5,6 +5,7 @@ const User = require("../models/User");
 const Post = require("../models/Post");
 const Reply = require("../models/Reply");
 const Message = require("../models/Message");
+const SiteVisit = require("../models/SiteVisit");
 const feedCache = require("../utils/feedCache");
 const { scanForSpam } = require("../services/spamScan");
 const { deleteAccount } = require("../services/accountDeletion");
@@ -14,6 +15,72 @@ const router = express.Router();
 
 router.use(authMiddleware);
 router.use(adminMiddleware);
+
+// ==========================================
+// VISITOR STATS
+// ==========================================
+
+const ONLINE_WINDOW_MS = 90 * 1000;
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+function getNewYorkOffsetMs(timestampMs) {
+	const parts = new Intl.DateTimeFormat("en-US", {
+		timeZone: "America/New_York",
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		hour: "2-digit",
+		minute: "2-digit",
+		second: "2-digit",
+		hourCycle: "h23",
+	}).formatToParts(new Date(timestampMs));
+
+	const read = (type) => Number(parts.find((p) => p.type === type).value);
+	const asUtc = Date.UTC(read("year"), read("month") - 1, read("day"), read("hour"), read("minute"), read("second"));
+	return asUtc - timestampMs;
+}
+
+function startOfTodayNewYork(now = new Date()) {
+	const parts = new Intl.DateTimeFormat("en-US", {
+		timeZone: "America/New_York",
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+	}).formatToParts(now);
+	const read = (type) => Number(parts.find((p) => p.type === type).value);
+	const utcMidnight = Date.UTC(read("year"), read("month") - 1, read("day"), 0, 0, 0);
+	const offset1 = getNewYorkOffsetMs(utcMidnight);
+	const candidate = utcMidnight - offset1;
+	const offset2 = getNewYorkOffsetMs(candidate);
+	return new Date(utcMidnight - offset2);
+}
+
+router.get("/visits", async (req, res) => {
+	res.set("Cache-Control", "no-store");
+	try {
+		const now = new Date();
+		const onlineCutoff = new Date(now.getTime() - ONLINE_WINDOW_MS);
+		const todayStart = startOfTodayNewYork(now);
+		const last7DaysCutoff = new Date(now.getTime() - SEVEN_DAYS_MS);
+
+		const oldestQuery = SiteVisit.findOne({}, { firstSeen: 1 }).sort({ firstSeen: 1 });
+		const oldestPromise = typeof oldestQuery?.lean === "function" ? oldestQuery.lean() : oldestQuery;
+
+		const [online, today, last7Days, total, oldest] = await Promise.all([
+			SiteVisit.countDocuments({ lastSeen: { $gte: onlineCutoff } }),
+			SiteVisit.countDocuments({ lastSeen: { $gte: todayStart } }),
+			SiteVisit.countDocuments({ lastSeen: { $gte: last7DaysCutoff } }),
+			SiteVisit.countDocuments({}),
+			oldestPromise,
+		]);
+
+		const since = oldest?.firstSeen ? new Date(oldest.firstSeen).toISOString() : null;
+		res.json({ online, today, last7Days, total, since });
+	} catch (err) {
+		console.error("[admin] visits fetch failed:", err?.message || err);
+		res.status(500).json({ message: "Server error fetching visitor stats" });
+	}
+});
 
 // ==========================================
 // USER MANAGEMENT ROUTES

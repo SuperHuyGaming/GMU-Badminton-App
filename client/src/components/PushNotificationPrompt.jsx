@@ -105,6 +105,7 @@ const PushNotificationPrompt = () => {
                 sx={{
                     display: 'flex',
                     alignItems: 'center',
+                    flexWrap: { xs: 'wrap', sm: 'nowrap' },
                     gap: 1.5,
                     p: 2,
                     borderRadius: 1.5,
@@ -139,7 +140,7 @@ const PushNotificationPrompt = () => {
                         Get instant alerts for messages, court challenges, and tournament openings.
                     </Typography>
                 </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: { xs: 'flex-end', sm: 'flex-start' }, width: { xs: '100%', sm: 'auto' }, gap: 1, flexShrink: 0 }}>
                     <Button
                         data-testid="push-enable-btn"
                         variant="contained"
@@ -154,7 +155,8 @@ const PushNotificationPrompt = () => {
                             borderRadius: 2,
                             px: 1.75,
                             py: 0.5,
-                            minWidth: 70
+                            minWidth: 70,
+                            minHeight: { xs: 44, sm: undefined }
                         }}
                     >
                         {subscribing ? 'Saving' : 'Enable'}
@@ -169,9 +171,10 @@ const PushNotificationPrompt = () => {
                             textTransform: 'none',
                             color: 'text.secondary',
                             borderRadius: 2,
-                            px: 1,
+                            px: 1.5,
                             py: 0.5,
-                            minWidth: 'auto'
+                            minWidth: 'auto',
+                            minHeight: { xs: 44, sm: undefined }
                         }}
                     >
                         Not Now

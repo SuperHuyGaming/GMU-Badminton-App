@@ -19,7 +19,7 @@ import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 const CHAPTERS = [
 	{
 		step: "01",
-		title: "2025 — The idea",
+		title: "2025: The idea",
 		body: "Club members kept asking in group chats when the RAC courts were free.",
 		photo: "/showcase/story/1.jpg",
 		alt: "Early club notes about tracking RAC badminton court availability",
@@ -160,7 +160,8 @@ export default function BuildStory() {
 			component="section"
 			aria-labelledby="showcase-story-heading"
 			sx={{
-				py: { xs: 6, md: 10 },
+				pt: { xs: 4, md: 10 },
+				pb: { xs: 7, md: 10 },
 				borderBottom: 1,
 				borderColor: "divider",
 			}}
@@ -172,7 +173,7 @@ export default function BuildStory() {
 					fontSize: { xs: "1.625rem", md: "2rem" },
 					fontWeight: 800,
 					letterSpacing: "-0.02em",
-					mb: { xs: 4, md: 5 },
+					mb: { xs: 3, md: 5 },
 				}}
 			>
 				How I built it
@@ -251,7 +252,7 @@ export default function BuildStory() {
 								<Typography
 									variant="body1"
 									color="text.secondary"
-									sx={{ lineHeight: 1.65, maxWidth: 480 }}
+									sx={{ fontSize: "1rem", lineHeight: 1.65, maxWidth: 480 }}
 								>
 									{chapter.body}
 								</Typography>

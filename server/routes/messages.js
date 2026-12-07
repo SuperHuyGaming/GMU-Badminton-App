@@ -5,6 +5,45 @@ const Message = require("../models/Message");
 const User = require("../models/User");
 const { authMiddleware } = require("../middleware/auth");
 const { analyzeContent } = require("../utils/aiModeration");
+const { decrypt } = require("../utils/encryption");
+
+const MESSAGE_SELECT = "_id sender receiver content read timestamp isFlagged flagReason toxicityScore isDeletedByAdmin";
+
+async function sendMessagePushNotification({ receiverId, senderName, content }) {
+	const webpush = require("web-push");
+	const receiverUser = await User.findById(receiverId);
+	if (!receiverUser || !receiverUser.pushSubscriptions || receiverUser.pushSubscriptions.length === 0) {
+		return;
+	}
+
+	const payload = JSON.stringify({
+		title: `New message from ${senderName}`,
+		body: content.length > 50 ? content.substring(0, 50) + "..." : content,
+		url: "/messages",
+	});
+
+	const invalidSubs = [];
+	for (let i = 0; i < receiverUser.pushSubscriptions.length; i++) {
+		const sub = receiverUser.pushSubscriptions[i];
+		try {
+			await webpush.sendNotification(sub, payload);
+		} catch (err) {
+			if (err.statusCode === 404 || err.statusCode === 410) {
+				invalidSubs.push(sub.endpoint);
+			} else {
+				console.error("Push Notification Error:", err);
+			}
+		}
+	}
+
+	// Clean up invalid subscriptions
+	if (invalidSubs.length > 0) {
+		receiverUser.pushSubscriptions = receiverUser.pushSubscriptions.filter(
+			(s) => !invalidSubs.includes(s.endpoint)
+		);
+		await receiverUser.save();
+	}
+}
 
 // GET: all recent conversations (latest message per friend)
 router.get("/recent/:userId", authMiddleware, async (req, res, next) => {
@@ -20,42 +59,83 @@ router.get("/recent/:userId", authMiddleware, async (req, res, next) => {
 			return res.status(403).json({ message: "Unauthorized to access these conversations." });
 		}
 
-		// Find all messages where user is sender or receiver
-		const messages = await Message.find({
-			$or: [{ sender: userId }, { receiver: userId }],
-		})
-		.sort({ timestamp: -1 })
-		.lean();
+		const userObjectId = new mongoose.Types.ObjectId(userId);
+
+		// Group per conversation partner in MongoDB so we only load the latest message per chat
+		const rows = await Message.aggregate([
+			{
+				$match: {
+					$or: [{ sender: userObjectId }, { receiver: userObjectId }],
+				},
+			},
+			{ $sort: { timestamp: -1 } },
+			{
+				$group: {
+					_id: {
+						$cond: [{ $eq: ["$sender", userObjectId] }, "$receiver", "$sender"],
+					},
+					lastMessage: { $first: "$$ROOT" },
+					unreadCount: {
+						$sum: {
+							$cond: [
+								{
+									$and: [
+										{ $eq: ["$receiver", userObjectId] },
+										{ $ne: ["$read", true] },
+									],
+								},
+								1,
+								0,
+							],
+						},
+					},
+				},
+			},
+			{ $sort: { "lastMessage.timestamp": -1 } },
+		]);
+
+		if (rows.length === 0) {
+			return res.json([]);
+		}
 
 		// Look up the people on the other side. One whose account was deleted keeps the
 		// conversation, shown as unavailable (like Facebook), instead of the chat vanishing.
-		const otherIds = [...new Set(messages.map((m) => (String(m.sender) === userId ? String(m.receiver) : String(m.sender))))];
-		const people = await User.find({ _id: { $in: otherIds } }).select("_id name profilePic lastActive").lean();
+		const otherIds = rows
+			.map((row) => row._id)
+			.filter((id) => id != null && String(id) !== userId);
+		const people = otherIds.length > 0
+			? await User.find({ _id: { $in: otherIds } }).select("_id name profilePic lastActive").lean()
+			: [];
 		const byId = new Map(people.map((p) => [String(p._id), p]));
 		const personFor = (id) =>
 			id === userId
 				? { _id: userId }
 				: byId.get(id) || { _id: id, name: "Unavailable user", profilePic: "", unavailable: true };
 
-		const recentChats = {};
-		messages.forEach(msg => {
-			const senderId = String(msg.sender);
-			const receiverId = String(msg.receiver);
-			const otherId = senderId === userId ? receiverId : senderId;
-			const unread = receiverId === userId && !msg.read;
+		const recentChats = rows
+			.map((row) => {
+				const msg = row.lastMessage || {};
+				const senderId = String(msg.sender);
+				const receiverId = String(msg.receiver);
+				const otherId = String(row._id);
+				const content = typeof msg.content === "string" && msg.content.startsWith("ENC:")
+					? decrypt(msg.content)
+					: msg.content;
 
-			if (!recentChats[otherId]) {
-				recentChats[otherId] = {
+				return {
 					friend: personFor(otherId),
-					lastMessage: { ...msg, sender: personFor(senderId), receiver: personFor(receiverId) },
-					unreadCount: unread ? 1 : 0
+					lastMessage: {
+						...msg,
+						content,
+						sender: personFor(senderId),
+						receiver: personFor(receiverId),
+					},
+					unreadCount: row.unreadCount || 0,
 				};
-			} else if (unread) {
-				recentChats[otherId].unreadCount++;
-			}
-		});
+			})
+			.sort((a, b) => new Date(b.lastMessage.timestamp) - new Date(a.lastMessage.timestamp));
 
-		res.json(Object.values(recentChats).sort((a,b) => b.lastMessage.timestamp - a.lastMessage.timestamp));
+		res.json(recentChats);
 	} catch (error) {
 		next(error);
 	}
@@ -78,7 +158,8 @@ router.get("/:userId/:friendId", authMiddleware, async (req, res, next) => {
 		const page = Math.max(1, parseInt(req.query.page, 10) || 1);
 		const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
 		const skip = (page - 1) * limit;
-		
+		const isPeek = req.query.peek === "1" || req.query.peek === "true";
+
 		// Sort by descending timestamp to get the newest messages first
 		let messages = await Message.find({
 			$or: [
@@ -86,22 +167,35 @@ router.get("/:userId/:friendId", authMiddleware, async (req, res, next) => {
 				{ sender: friendId, receiver: userId },
 			],
 		})
-		.sort({ timestamp: -1 })
-		.skip(skip)
-		.limit(limit);
+			.select(MESSAGE_SELECT)
+			.sort({ timestamp: -1 })
+			.skip(skip)
+			.limit(limit)
+			.lean();
 
 		// Reverse the array so the frontend renders them top-down chronologically
 		messages = messages.reverse();
 
-		// Mark unread messages as read (only doing this on the first page load to avoid redundant updates)
-		if (page === 1) {
-			const updateResult = await Message.updateMany(
-				{ sender: friendId, receiver: userId, read: false },
-				{ $set: { read: true } }
-			);
-			if (updateResult.modifiedCount > 0) {
-				const io = req.app.get("io");
-				if (io) io.to(friendId).emit("messagesRead", { readerId: userId });
+		// Mark unread messages as read in the background only for the actual recipient on page 1 (never on peek or non-participant admin)
+		if (page === 1 && !isPeek && currentUserId === userId) {
+			const io = req.app.get("io");
+			try {
+				Promise.resolve(
+					Message.updateMany(
+						{ sender: friendId, receiver: userId, read: false },
+						{ $set: { read: true } }
+					)
+				)
+					.then((updateResult) => {
+						if (updateResult && updateResult.modifiedCount > 0 && io) {
+							io.to(friendId).emit("messagesRead", { readerId: userId });
+						}
+					})
+					.catch((err) => {
+						console.error("Failed to mark messages as read:", err);
+					});
+			} catch (err) {
+				console.error("Failed to mark messages as read:", err);
 			}
 		}
 
@@ -173,45 +267,23 @@ router.post("/", authMiddleware, messageLimiter, async (req, res, next) => {
 
 		// Emit socket event
 		const io = req.app.get("io");
-		io.to(receiverId).emit("privateMessage", populatedMsg);
-		io.to(senderId).emit("privateMessage", populatedMsg);
-
-		// Web Push Notification
-		if (!msg.isFlagged) {
-			const webpush = require("web-push");
-			const receiverUser = await User.findById(receiverId);
-			if (receiverUser && receiverUser.pushSubscriptions && receiverUser.pushSubscriptions.length > 0) {
-				const payload = JSON.stringify({
-					title: `New message from ${populatedMsg.sender.name}`,
-					body: content.length > 50 ? content.substring(0, 50) + "..." : content,
-					url: `/messages`
-				});
-
-				const invalidSubs = [];
-				for (let i = 0; i < receiverUser.pushSubscriptions.length; i++) {
-					const sub = receiverUser.pushSubscriptions[i];
-					try {
-						await webpush.sendNotification(sub, payload);
-					} catch (err) {
-						if (err.statusCode === 404 || err.statusCode === 410) {
-							invalidSubs.push(sub.endpoint);
-						} else {
-							console.error("Push Notification Error:", err);
-						}
-					}
-				}
-
-				// Clean up invalid subscriptions
-				if (invalidSubs.length > 0) {
-					receiverUser.pushSubscriptions = receiverUser.pushSubscriptions.filter(
-						s => !invalidSubs.includes(s.endpoint)
-					);
-					await receiverUser.save();
-				}
-			}
+		if (io) {
+			io.to(receiverId).emit("privateMessage", populatedMsg);
+			io.to(senderId).emit("privateMessage", populatedMsg);
 		}
 
 		res.json(populatedMsg);
+
+		// Web Push Notification in the background so the response never waits on push delivery
+		if (!msg.isFlagged) {
+			sendMessagePushNotification({
+				receiverId,
+				senderName: populatedMsg?.sender?.name || "Someone",
+				content,
+			}).catch((err) => {
+				console.error("Background Push Notification Error:", err);
+			});
+		}
 	} catch (error) {
 		next(error);
 	}

@@ -83,32 +83,25 @@ describe("FeedbackFAB Component", () => {
 		expect(mockOpenModal).toHaveBeenCalledWith({ type: "bug" });
 	});
 
-	it("stays visible by default and is hidden at phone widths when hideOnSmallScreens is set", () => {
+	it("is always hidden below md and shown from md upward on every page", () => {
 		const contextValue = { isOpen: false, isMinimized: false, draft: null, openFeedbackModal: vi.fn() };
-		const { rerender } = render(
+		render(
 			<FeedbackContext.Provider value={contextValue}>
 				<FeedbackFAB />
 			</FeedbackContext.Provider>
 		);
-		expect(window.getComputedStyle(screen.getByTestId("feedback-fab-container")).display).not.toBe("none");
-
-		rerender(
-			<FeedbackContext.Provider value={contextValue}>
-				<FeedbackFAB hideOnSmallScreens />
-			</FeedbackContext.Provider>
-		);
-		// Desktop (jsdom's default 1024px width): still shown.
 		const container = screen.getByTestId("feedback-fab-container");
+		// Desktop (jsdom's default 1024px width): shown.
 		expect(window.getComputedStyle(container).display).toBe("block");
 
-		// Phone widths: the base (xs) rule hides it; only the md (>=900px) media query shows it.
+		// Phone and small tablet widths (< md): hidden by the base rule; shown only at >= 900px.
 		const cls = [...container.classList].find((c) => c.startsWith("css-"));
 		const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n").replace(/\s+/g, "");
 		expect(css).toContain(`.${cls}{display:none;`);
 		expect(css).toMatch(new RegExp(`@media\\(min-width:900px\\)\\{\\.${cls}\\{display:block;`));
 	});
 
-	it("anchors the FAB bottom-right next to the Messenger launcher, above the phone bottom nav", () => {
+	it("anchors the FAB bottom-right next to the desktop chat dock", () => {
 		const contextValue = { isOpen: false, isMinimized: false, draft: null, openFeedbackModal: vi.fn() };
 		render(
 			<FeedbackContext.Provider value={contextValue}>
@@ -119,10 +112,8 @@ describe("FeedbackFAB Component", () => {
 		const cls = [...container.classList].find((c) => c.startsWith("css-"));
 		const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n").replace(/\s+/g, "");
 		expect(css).toContain(`position:fixed;`);
-		expect(css).toMatch(new RegExp(`\\.${cls}\\{[^}]*right:72px`));
-		expect(css).toContain("bottom:calc(80px+env(safe-area-inset-bottom))");
-		expect(css).toMatch(new RegExp(`@media\\(min-width:600px\\)\\{\\.${cls}\\{[^}]*right:80px;`));
-		expect(css).toMatch(new RegExp(`@media\\(min-width:900px\\)\\{\\.${cls}\\{[^}]*bottom:24px;`));
+		expect(css).toMatch(new RegExp(`\\.${cls}\\{[^}]*bottom:24px;`));
+		expect(css).toMatch(new RegExp(`\\.${cls}\\{[^}]*right:80px;`));
 		expect(css).not.toContain(`left:16px`);
 		expect(css).not.toContain(`left:28px`);
 	});

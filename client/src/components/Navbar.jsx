@@ -1,6 +1,6 @@
 import { useState, useContext, useEffect, useMemo, useRef } from 'react';
 import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
-import { AppBar, Toolbar, Typography, Button, Box, Divider, Avatar, Menu, MenuItem, IconButton, Drawer, ListItemButton, ListItemIcon, ListItemText, Badge, useTheme, Autocomplete, TextField, InputAdornment, CircularProgress, ClickAwayListener, Tabs, Tab, Tooltip } from '@mui/material';
+import { AppBar, Toolbar, Typography, Button, Box, Divider, Avatar, Menu, MenuItem, IconButton, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Badge, useTheme, Autocomplete, TextField, InputAdornment, CircularProgress, ClickAwayListener, Tabs, Tab, Tooltip } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
@@ -8,6 +8,7 @@ import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlineOutlined
 import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutlined';
 import FeedbackOutlinedIcon from '@mui/icons-material/FeedbackOutlined';
+import BugReportOutlinedIcon from '@mui/icons-material/BugReportOutlined';
 import PrivacyTipOutlinedIcon from '@mui/icons-material/PrivacyTipOutlined';
 import LogoutIcon from '@mui/icons-material/Logout';
 import BottomNav from './layout/BottomNav';
@@ -364,15 +365,31 @@ export default function Navbar({ onBadgesChange } = {}) {
     };
 
     const iconButtonSx = { color: "text.secondary", "&:hover": { color: "text.primary", bgcolor: "action.hover" } };
+    const isMessagesRoute = location.pathname === "/messages" || location.pathname.startsWith("/messages/");
 
     return (
         <>
-			<AppBar position="sticky">
-				<Toolbar sx={{ gap: { xs: 0.5, sm: 1, md: 2 }, px: { xs: 1, sm: 2 } }}>
+			<AppBar
+				position="sticky"
+				sx={{
+					pt: "env(safe-area-inset-top)",
+					...(isMessagesRoute ? { display: { xs: "none", md: "flex" } } : {}),
+				}}
+			>
+				<Toolbar
+					sx={{
+						gap: user ? { xs: 0.5, sm: 1, md: 2 } : { xs: 0.75, sm: 1, md: 2 },
+						px: user ? { xs: 1.5, sm: 2 } : { xs: 2, sm: 2 },
+					}}
+				>
 					<IconButton
-						edge="start"
 						onClick={handleDrawerToggle}
-						sx={{ ...iconButtonSx, display: { md: "none" } }}
+						sx={{
+							...iconButtonSx,
+							display: { md: "none" },
+							minWidth: 44,
+							minHeight: 44,
+						}}
 						aria-label="Open navigation menu"
 						aria-expanded={mobileOpen}
 						aria-controls="mobile-menu"
@@ -386,13 +403,13 @@ export default function Navbar({ onBadgesChange } = {}) {
 						sx={{
 							display: "flex",
 							alignItems: "center",
-							gap: 1,
+							gap: user ? 1 : { xs: 0.75, sm: 1 },
 							textDecoration: "none",
 							color: "text.primary",
 							borderRadius: 1,
 							width: { md: layout.sideNavWidth - 16 },
 							minWidth: 0,
-							flexShrink: { xs: 1, sm: 0 },
+							flexShrink: user ? { xs: 1, sm: 0 } : 0,
 						}}
 					>
 						<Box
@@ -400,7 +417,12 @@ export default function Navbar({ onBadgesChange } = {}) {
 							src="/logo-mark.svg"
 							alt=""
 							aria-hidden="true"
-							sx={{ width: 32, height: 32, display: "block", flexShrink: 0 }}
+							sx={{
+								width: user ? 32 : { xs: 30, sm: 32 },
+								height: user ? 32 : { xs: 30, sm: 32 },
+								display: "block",
+								flexShrink: 0,
+							}}
 						/>
 						<Typography
 							component="span"
@@ -408,9 +430,17 @@ export default function Navbar({ onBadgesChange } = {}) {
 								fontWeight: 700,
 								fontSize: { xs: "0.9375rem", sm: "1rem" },
 								whiteSpace: "nowrap",
-								overflow: "hidden",
-								textOverflow: "ellipsis",
 								letterSpacing: "-0.01em",
+								...(user
+									? {
+											overflow: "hidden",
+											textOverflow: "ellipsis",
+										}
+									: {
+											"@media (max-width: 349.95px)": {
+												display: "none",
+											},
+										}),
 							}}
 						>
 							GMU Badminton
@@ -426,7 +456,15 @@ export default function Navbar({ onBadgesChange } = {}) {
 						<LanguageSwitcher />
 
 						<Tooltip title={theme.palette.mode === "dark" ? "Light mode" : "Dark mode"}>
-							<IconButton onClick={colorMode.toggleColorMode} aria-label="Toggle dark mode" sx={iconButtonSx}>
+							<IconButton
+								onClick={colorMode.toggleColorMode}
+								aria-label="Toggle dark mode"
+								sx={{
+									...iconButtonSx,
+									minWidth: { xs: 44, md: undefined },
+									minHeight: { xs: 44, md: undefined },
+								}}
+							>
 								{theme.palette.mode === "dark" ? <LightModeOutlinedIcon /> : <DarkModeOutlinedIcon />}
 							</IconButton>
 						</Tooltip>
@@ -471,7 +509,11 @@ export default function Navbar({ onBadgesChange } = {}) {
 										aria-haspopup="true"
 										aria-expanded={notifOpen}
 										aria-controls={notifOpen ? "notifications-menu" : undefined}
-										sx={iconButtonSx}
+										sx={{
+											...iconButtonSx,
+											minWidth: { xs: 44, md: undefined },
+											minHeight: { xs: 44, md: undefined },
+										}}
 									>
 										<Badge badgeContent={notifOpen ? 0 : unreadCount} color="error">
 											<NotificationsNoneOutlinedIcon />
@@ -562,7 +604,7 @@ export default function Navbar({ onBadgesChange } = {}) {
 									aria-haspopup="true"
 									aria-expanded={open}
 									aria-controls={open ? "user-menu" : undefined}
-									sx={{ p: 0.5 }}
+									sx={{ p: 0.5, minWidth: { xs: 44, md: undefined }, minHeight: { xs: 44, md: undefined } }}
 								>
 									<Avatar src={getOptimizedAvatar(user.profilePic, 40)} alt="User Avatar" sx={{ width: 32, height: 32, fontSize: "0.875rem" }}>
 										{!user.profilePic && user.name?.charAt(0).toUpperCase()}
@@ -647,10 +689,10 @@ export default function Navbar({ onBadgesChange } = {}) {
 									sx={{
 										whiteSpace: "nowrap",
 										minWidth: 0,
-										px: { xs: 1, sm: 2 },
+										px: { xs: 1.5, sm: 2 },
 										py: { xs: 0.5, sm: undefined },
 										minHeight: { xs: 44, sm: 38 }, // 44px: comfortable thumb target on phones
-										fontSize: { xs: "0.8125rem", sm: "0.875rem" },
+										fontSize: "0.875rem",
 									}}
 								>
 									Login
@@ -660,12 +702,13 @@ export default function Navbar({ onBadgesChange } = {}) {
 									component={RouterLink}
 									to="/auth?mode=signup"
 									sx={{
+										display: { xs: "none", sm: "inline-flex" },
 										whiteSpace: "nowrap",
 										minWidth: 0,
-										px: { xs: 1, sm: 2 },
+										px: { xs: 1.5, sm: 2 },
 										py: { xs: 0.5, sm: undefined },
-										minHeight: { xs: 44, sm: 38 }, // 44px: comfortable thumb target on phones
-										fontSize: { xs: "0.8125rem", sm: "0.875rem" },
+										minHeight: { xs: 44, sm: 38 },
+										fontSize: "0.875rem",
 									}}
 								>
 									Sign up
@@ -685,32 +728,48 @@ export default function Navbar({ onBadgesChange } = {}) {
 				open={mobileOpen}
 				onClose={handleDrawerToggle}
 				ModalProps={{ disableRestoreFocus: true }}
-				sx={{ display: { xs: "block", md: "none" }, "& .MuiDrawer-paper": { boxSizing: "border-box", width: 280, px: 1.5, py: 2 } }}
+				sx={{
+					display: { xs: "block", md: "none" },
+					"& .MuiDrawer-paper": {
+						boxSizing: "border-box",
+						width: "80vw",
+						maxWidth: 320,
+						px: 1.5,
+						pt: "calc(16px + env(safe-area-inset-top))",
+						pb: "calc(16px + env(safe-area-inset-bottom))",
+						pl: "calc(12px + env(safe-area-inset-left))",
+						overscrollBehavior: "contain",
+					},
+				}}
 			>
-				{user && (<Box sx={{ px: 1, pb: 2 }}>
-					<GlobalSearch onCloseMobile={handleDrawerToggle} />
-				</Box>)}
+				{user && (
+					<Box sx={{ px: 0.5, pb: 1.5, flexShrink: 0 }}>
+						<GlobalSearch onCloseMobile={handleDrawerToggle} />
+					</Box>
+				)}
 				<NavList ariaLabel="Main menu" onNavigate={handleDrawerToggle} badges={{ "/messages": unreadMessages }} />
-				<Divider sx={{ my: 2 }} />
-				<ListItemButton
-					onClick={() => {
-						handleDrawerToggle();
-						openFeedbackModal({ type: "bug" });
-					}}
-					sx={{ minHeight: 44, px: 1.5 }}
-				>
-					<ListItemIcon sx={{ color: "text.secondary" }}><FeedbackOutlinedIcon fontSize="small" /></ListItemIcon>
-					<ListItemText primary="Feedback & Report Bug" slotProps={{ primary: { variant: "body2", fontWeight: 500 } }} />
-				</ListItemButton>
-				<ListItemButton
-					component={RouterLink}
-					to="/privacy"
-					onClick={handleDrawerToggle}
-					sx={{ minHeight: 44, px: 1.5 }}
-				>
-					<ListItemIcon sx={{ color: "text.secondary" }}><PrivacyTipOutlinedIcon fontSize="small" /></ListItemIcon>
-					<ListItemText primary="Privacy" slotProps={{ primary: { variant: "body2", fontWeight: 500 } }} />
-				</ListItemButton>
+				<Divider sx={{ my: 1.5 }} />
+				<List disablePadding>
+					<ListItemButton
+						onClick={() => {
+							setMobileOpen(false);
+							openFeedbackModal({ type: "bug" });
+						}}
+						sx={{ minHeight: 48, px: 1.5, mb: 0.5 }}
+					>
+						<ListItemIcon sx={{ color: "text.secondary" }}><BugReportOutlinedIcon fontSize="small" /></ListItemIcon>
+						<ListItemText primary="Report a bug" slotProps={{ primary: { variant: "body2", fontWeight: 500 } }} />
+					</ListItemButton>
+					<ListItemButton
+						component={RouterLink}
+						to="/privacy"
+						onClick={handleDrawerToggle}
+						sx={{ minHeight: 48, px: 1.5 }}
+					>
+						<ListItemIcon sx={{ color: "text.secondary" }}><PrivacyTipOutlinedIcon fontSize="small" /></ListItemIcon>
+						<ListItemText primary="Privacy" slotProps={{ primary: { variant: "body2", fontWeight: 500 } }} />
+					</ListItemButton>
+				</List>
 			</Drawer>
 		</>
 	);

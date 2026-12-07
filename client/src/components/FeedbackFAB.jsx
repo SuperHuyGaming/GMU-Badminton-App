@@ -2,11 +2,10 @@
 import { Fab, Tooltip, Box, Badge } from "@mui/material";
 import BugReportOutlinedIcon from "@mui/icons-material/BugReportOutlined";
 import { useFeedback } from "../context/FeedbackContext";
-import { aboveBottomNav } from '../theme';
 
-// hideOnSmallScreens: hide below the md breakpoint (used on /messages, where the chat input
-// runs along the bottom of the screen and the FAB covered it).
-export default function FeedbackFAB({ hideOnSmallScreens = false } = {}) {
+// Shown on desktop (md and up) only. Below md, mobile visitors use "Report a bug" in the side menu
+// so the floating button never covers bottom actions like Next, Create account, or chat Send.
+export default function FeedbackFAB() {
 	const { isOpen, isMinimized, draft, openFeedbackModal, maximizeFeedbackModal } = useFeedback();
 
 	// When modal is open (expanded or minimized), hide FAB so it doesn't overlap or double-mount
@@ -28,10 +27,10 @@ export default function FeedbackFAB({ hideOnSmallScreens = false } = {}) {
 		<Box
 			data-testid="feedback-fab-container"
 			sx={{
-				display: hideOnSmallScreens ? { xs: "none", md: "block" } : "block",
+				display: { xs: "none", md: "block" },
 				position: "fixed",
-				bottom: { xs: aboveBottomNav(24), md: 24 },
-				right: { xs: 72, sm: 80 },
+				bottom: 24,
+				right: 80,
 				zIndex: 1050,
 			}}
 		>

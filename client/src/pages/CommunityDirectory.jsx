@@ -57,11 +57,13 @@ const cardInteractiveSx = {
     transition: 'transform 0.2s ease, box-shadow 0.2s ease',
     '& .player-card-photo img': { transition: 'transform 0.3s ease' },
     '& .player-card-name': { transition: 'color 0.15s ease' },
-    '&:hover': {
-        transform: 'translateY(-2px)',
-        boxShadow: 2,
-        '& .player-card-photo img': { transform: 'scale(1.02)' },
-        '& .player-card-name': { color: 'primary.main' },
+    '@media (hover: hover)': {
+        '&:hover': {
+            transform: 'translateY(-2px)',
+            boxShadow: 2,
+            '& .player-card-photo img': { transform: 'scale(1.02)' },
+            '& .player-card-name': { color: 'primary.main' },
+        },
     },
     '@media (prefers-reduced-motion: reduce)': {
         transition: 'none',
@@ -749,6 +751,7 @@ export default function CommunityDirectory() {
                                 inputRef={searchInputRef}
                                 variant="outlined"
                                 placeholder="Search by name or university..."
+                                sx={{ '& .MuiOutlinedInput-root': { minHeight: { xs: 44, sm: undefined } } }}
                                 value={searchQuery}
                                 onChange={(e) => {
                                     const v = e.target.value;
@@ -796,6 +799,7 @@ export default function CommunityDirectory() {
                                                     <IconButton
                                                         aria-label="Clear search input"
                                                         size="small"
+                                                        sx={{ minWidth: { xs: 44, sm: undefined }, minHeight: { xs: 44, sm: undefined } }}
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             setSearchQuery('');
@@ -907,6 +911,7 @@ export default function CommunityDirectory() {
                                                         <IconButton
                                                             aria-label={`Remove recent search ${term}`}
                                                             size="small"
+                                                            sx={{ minWidth: { xs: 44, sm: undefined }, minHeight: { xs: 44, sm: undefined } }}
                                                             onClick={(e) => removeRecentSearch(e, term)}
                                                         >
                                                             <CloseIcon fontSize="small" />
@@ -922,7 +927,7 @@ export default function CommunityDirectory() {
                     </ClickAwayListener>
 
                     <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, fontSize: { xs: '0.875rem', sm: undefined } }}>
                             Filter Skill:
                         </Typography>
                         {SKILL_LEVELS.map((level) => (
@@ -934,6 +939,7 @@ export default function CommunityDirectory() {
                                 color={skillFilter === level ? 'primary' : 'default'}
                                 variant={skillFilter === level ? 'filled' : 'outlined'}
                                 clickable
+                                sx={{ height: { xs: 36, sm: 24 } }}
                             />
                         ))}
                         {skillFilter !== 'All' && (
@@ -942,6 +948,7 @@ export default function CommunityDirectory() {
                                 variant="text"
                                 color="primary"
                                 onClick={() => setSkillFilter('All')}
+                                sx={{ minHeight: { xs: 44, sm: undefined } }}
                             >
                                 Reset Filters
                             </Button>
@@ -961,6 +968,8 @@ export default function CommunityDirectory() {
                                 display: 'flex',
                                 gap: 2,
                                 overflowX: 'auto',
+                                mx: { xs: -2, sm: -3, md: 0 },
+                                px: { xs: 2, sm: 3, md: 0 },
                                 scrollbarWidth: 'none',
                                 msOverflowStyle: 'none',
                                 '&::-webkit-scrollbar': { display: 'none' },
@@ -996,7 +1005,7 @@ export default function CommunityDirectory() {
                                         zIndex: 2,
                                         width: 44,
                                         height: 44,
-                                        display: { xs: 'none', sm: 'inline-flex' },
+                                        display: { xs: 'none', md: 'inline-flex' },
                                         bgcolor: 'background.paper',
                                         border: 1,
                                         borderColor: 'divider',
@@ -1018,7 +1027,12 @@ export default function CommunityDirectory() {
                                     gap: 2,
                                     overflowX: 'auto',
                                     scrollSnapType: 'x mandatory',
+                                    scrollPaddingLeft: { xs: '16px', sm: '24px', md: 0 },
+                                    mx: { xs: -2, sm: -3, md: 0 },
+                                    px: { xs: 2, sm: 3, md: 0 },
                                     py: 0.5,
+                                    WebkitOverflowScrolling: 'touch',
+                                    overscrollBehaviorX: 'contain',
                                     scrollbarWidth: 'none',
                                     msOverflowStyle: 'none',
                                     '&::-webkit-scrollbar': { display: 'none' },
@@ -1058,7 +1072,7 @@ export default function CommunityDirectory() {
                                         zIndex: 2,
                                         width: 44,
                                         height: 44,
-                                        display: { xs: 'none', sm: 'inline-flex' },
+                                        display: { xs: 'none', md: 'inline-flex' },
                                         bgcolor: 'background.paper',
                                         border: 1,
                                         borderColor: 'divider',

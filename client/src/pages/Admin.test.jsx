@@ -12,6 +12,10 @@ vi.mock("../components/admin/FeedbackManager", () => ({
 	default: () => <div data-testid="feedback-manager">FeedbackManager</div>,
 }));
 
+vi.mock("../components/admin/VisitorStats", () => ({
+	default: () => <div data-testid="visitor-stats">VisitorStats</div>,
+}));
+
 describe("Admin page", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -21,12 +25,14 @@ describe("Admin page", () => {
 		});
 	});
 
-	it("renders Spam check tab and shows SpamCheckPanel when selected", async () => {
+	it("renders VisitorStats on Overview and hides it on Spam check tab", async () => {
 		render(
 			<MemoryRouter>
 				<Admin />
 			</MemoryRouter>
 		);
+
+		expect(screen.getByTestId("visitor-stats")).toBeInTheDocument();
 
 		const spamTab = screen.getByRole("tab", { name: /spam check/i });
 		expect(spamTab).toBeInTheDocument();
@@ -34,6 +40,7 @@ describe("Admin page", () => {
 		fireEvent.click(spamTab);
 
 		expect(await screen.findByRole("button", { name: /run spam check/i })).toBeInTheDocument();
+		expect(screen.queryByTestId("visitor-stats")).not.toBeInTheDocument();
 	});
 
 	it("keeps a user in the list and shows why when the server refuses to delete them", async () => {
