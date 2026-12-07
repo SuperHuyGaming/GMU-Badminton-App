@@ -59,4 +59,25 @@ describe("Admin page", () => {
 		expect(await within(dialog).findByText("Server error deleting user")).toBeInTheDocument();
 		expect(screen.getByText("Sam Lee")).toBeInTheDocument();
 	});
+
+	it("keeps the dialog open with a message when the server can't be reached", async () => {
+		const member = { _id: "u2", name: "Sam Lee", email: "sam@gmu.edu", role: "user" };
+		apiFetch.mockImplementation(async (url, opts) => {
+			if (opts?.method === "DELETE") throw new Error("Failed to fetch");
+			return { ok: true, json: async () => (url === "/api/admin/users" ? [member] : []) };
+		});
+		render(
+			<MemoryRouter>
+				<Admin />
+			</MemoryRouter>
+		);
+
+		const row = (await screen.findByText("Sam Lee")).closest("tr");
+		fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+		const dialog = await screen.findByRole("dialog");
+		fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+		expect(await within(dialog).findByText("Could not reach the server. Please try again.")).toBeInTheDocument();
+		expect(screen.getByText("Sam Lee")).toBeInTheDocument();
+	});
 });

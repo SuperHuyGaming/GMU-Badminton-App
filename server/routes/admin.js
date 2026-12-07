@@ -51,7 +51,9 @@ router.delete("/users/:id", async (req, res) => {
 		await deleteAccount(target._id);
 		res.json({ message: "User and their content permanently deleted." });
 	} catch (err) {
-		res.status(500).json({ message: "Server error deleting user" });
+		// The clean-up can fail part-way; it is safe to press Delete again.
+		console.error("[admin] delete user failed:", err);
+		res.status(500).json({ message: "Could not finish deleting this user. Please try again." });
 	}
 });
 

@@ -88,15 +88,15 @@ describe("deleteAccount (shared clean-up)", () => {
 		expect(Notification.deleteMany).toHaveBeenCalledWith({ $or: [{ targetUserId: USER_ID }, { actorId: USER_ID }] });
 		expect(User.updateMany).toHaveBeenCalledWith(
 			{ $or: [{ bookmarkedPosts: { $in: POST_IDS } }, { savedPosts: { $in: POST_IDS } }] },
-			{ $pull: { bookmarkedPosts: { $in: POST_IDS }, savedPosts: { $in: POST_IDS } } }
+			{ $pull: { bookmarkedPosts: { $in: POST_IDS }, savedPosts: { $in: POST_IDS } } },
+			{ timestamps: false }
 		);
 	});
 
 	it("removes the member's comments, replies, reactions, likes and sign-ups from other people's posts", async () => {
 		await deleteAccount(USER_ID);
 
-		const pulls = Post.updateMany.mock.calls.map((c) => c[1].$pull);
-		const merged = Object.assign({}, ...pulls);
+		const merged = Object.assign({}, ...Post.updateMany.mock.calls.map((c) => c[1].$pull));
 		expect(merged).toMatchObject({
 			comments: { authorId: USER_ID },
 			reactions: { userId: USER_ID },
@@ -104,26 +104,62 @@ describe("deleteAccount (shared clean-up)", () => {
 			"rsvp.attendees": USER_ID,
 			"rsvp.waitlist": USER_ID,
 			"playerMatchmaking.rsvpList": { userId: USER_ID },
-			"comments.$[].replies": { authorId: USER_ID },
-			"comments.$[].reactions": { userId: USER_ID },
-			"comments.$[].likedBy": USER_ID,
+			"comments.$[c].replies": { authorId: USER_ID },
+			"comments.$[c].reactions": { userId: USER_ID },
+			"comments.$[c].likedBy": USER_ID,
+			"comments.$[c].replies.$[r].likedBy": USER_ID,
+			"comments.$[c].replies.$[r].reactions": { userId: USER_ID },
 		});
-		// Nested pulls and the pull of whole comments can't share one update (Mongo path conflict).
-		for (const pull of pulls) {
-			const keys = Object.keys(pull);
-			expect(keys.includes("comments") && keys.some((k) => k.startsWith("comments."))).toBe(false);
+	});
+
+	it("only edits other people's posts that contain the member in that exact place, quietly", async () => {
+		await deleteAccount(USER_ID);
+
+		for (const [filter, update, options] of Post.updateMany.mock.calls) {
+			const [path] = Object.keys(update.$pull);
+			expect(Object.keys(update.$pull)).toHaveLength(1);
+			expect(filter.authorId).toEqual({ $ne: USER_ID });
+			expect(Object.keys(filter).filter((k) => k !== "authorId")).toHaveLength(1);
+			expect(options.timestamps).toBe(false);
+			expect(path).not.toContain("$[]");
+			if (path.includes("$[")) expect(options.arrayFilters.length).toBeGreaterThan(0);
 		}
+	});
+
+	it("removes what hangs off the member's posts before the posts, so a retry still finds them", async () => {
+		await deleteAccount(USER_ID);
+		const postsGone = Post.deleteMany.mock.invocationCallOrder[0];
+		for (const fn of [Reply.deleteMany, ActivityFeed.deleteMany]) {
+			expect(fn.mock.invocationCallOrder[0]).toBeLessThan(postsGone);
+		}
+		const bookmarkCall = User.updateMany.mock.calls.findIndex(([f]) => f.$or?.[0]?.bookmarkedPosts);
+		expect(User.updateMany.mock.invocationCallOrder[bookmarkCall]).toBeLessThan(postsGone);
+	});
+
+	it("skips the bookmark clean-up when the member has no posts", async () => {
+		Post.find = jest.fn(() => ({ select: () => ({ lean: () => Promise.resolve([]) }) }));
+		await deleteAccount(USER_ID);
+		expect(User.updateMany.mock.calls.some(([f]) => f.$or?.[0]?.bookmarkedPosts)).toBe(false);
+	});
+
+	it("still refreshes the community feed when a step fails part-way", async () => {
+		Message.deleteMany = jest.fn().mockRejectedValue(new Error("db down"));
+		await expect(deleteAccount(USER_ID)).rejects.toThrow("db down");
+		expect(feedCache.invalidateFeed).toHaveBeenCalled();
+		expect(User.deleteOne).not.toHaveBeenCalled();
 	});
 
 	it("removes the member from other members' friends and requests, and from court check-ins", async () => {
 		await deleteAccount(USER_ID);
 		expect(User.updateMany).toHaveBeenCalledWith(
 			{ $or: [{ friends: USER_ID }, { friendRequests: USER_ID }, { sentFriendRequests: USER_ID }] },
-			{ $pull: { friends: USER_ID, friendRequests: USER_ID, sentFriendRequests: USER_ID } }
+			{ $pull: { friends: USER_ID, friendRequests: USER_ID, sentFriendRequests: USER_ID } },
+			{ timestamps: false }
 		);
 		expect(Court.updateMany).toHaveBeenCalledWith(
 			{ "recreationalOccupancy.checkedInUsers.userId": USER_ID },
-			{ $pull: { "recreationalOccupancy.checkedInUsers": { userId: USER_ID } } }
+			{ $pull: { "recreationalOccupancy.checkedInUsers": { userId: USER_ID } } },
+			{ timestamps: false }
 		);
 	});
 
@@ -203,6 +239,21 @@ describe("DELETE /api/auth/account (Delete my account)", () => {
 		const res = await del(bearer(ADMIN_ID, "admin")).send({ confirmEmail: "maya@example.com" });
 		expect(res.statusCode).toBe(400);
 		expect(res.body.message).toBe("You are the only admin. Make someone else an admin first.");
+		expect(User.deleteOne).not.toHaveBeenCalled();
+	});
+
+	it("lets an admin delete their own account when another admin remains", async () => {
+		User.findById = jest.fn().mockResolvedValue(member({ _id: ADMIN_ID, role: "admin" }));
+		User.countDocuments = jest.fn().mockResolvedValue(2);
+		const res = await del(bearer(ADMIN_ID, "admin")).send({ confirmEmail: "maya@example.com" });
+		expect(res.statusCode).toBe(200);
+		expect(User.deleteOne).toHaveBeenCalledWith({ _id: ADMIN_ID });
+	});
+
+	it("requires the password on an account that has one", async () => {
+		User.findById = jest.fn().mockResolvedValue(member({ password: await bcrypt.hash("secret123", 4) }));
+		const res = await del(bearer(USER_ID)).send({ confirmEmail: "maya@example.com" });
+		expect(res.statusCode).toBe(400);
 		expect(User.deleteOne).not.toHaveBeenCalled();
 	});
 

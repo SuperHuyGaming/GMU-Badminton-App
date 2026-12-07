@@ -99,7 +99,9 @@ export default function Admin() {
 		id: null,
 	});
 	const [deleteError, setDeleteError] = useState("");
+	const [deleting, setDeleting] = useState(false);
 	const closeDelete = () => {
+		if (deleting) return;
 		setDeleteConfirm({ open: false, type: "", id: null });
 		setDeleteError("");
 	};
@@ -150,18 +152,34 @@ export default function Admin() {
 
 	const executeDelete = async () => {
 		const { type, id } = deleteConfirm;
-		if (!id) return;
+		if (!id || deleting) return;
 
-		try {
-			if (type === "user") {
+		if (type === "user") {
+			// A user delete removes their posts and messages too, so it reports failures in the
+			// dialog and reloads every list afterwards.
+			setDeleting(true);
+			setDeleteError("");
+			try {
 				const res = await apiFetch(`/api/admin/users/${id}`, { method: "DELETE" });
 				if (!res.ok) {
 					const data = await res.json().catch(() => ({}));
 					setDeleteError(data.message || "Could not delete this user.");
 					return;
 				}
-				setUsers((prev) => prev.filter((u) => u._id !== id));
-			} else if (type === "post") {
+			} catch (err) {
+				console.error(err);
+				setDeleteError("Could not reach the server. Please try again.");
+				return;
+			} finally {
+				setDeleting(false);
+			}
+			setDeleteConfirm({ open: false, type: "", id: null });
+			fetchAdminData();
+			return;
+		}
+
+		try {
+			if (type === "post") {
 				await apiFetch(`/api/admin/posts/${id}`, { method: "DELETE" });
 				setPosts((prev) => prev.filter((p) => p._id !== id));
 			} else if (type === "spam") {
@@ -690,6 +708,7 @@ export default function Admin() {
 					<Button
 						onClick={closeDelete}
 						color="inherit"
+						disabled={deleting}
 						sx={{ minHeight: 40 }}
 					>
 						Cancel
@@ -698,9 +717,10 @@ export default function Admin() {
 						onClick={executeDelete}
 						variant="contained"
 						color="error"
+						disabled={deleting}
 						sx={{ minHeight: 40 }}
 					>
-						Delete
+						{deleting ? "Deleting…" : "Delete"}
 					</Button>
 				</MuiDialogActions>
 			</Dialog>

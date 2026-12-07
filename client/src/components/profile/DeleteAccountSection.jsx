@@ -35,7 +35,7 @@ export default function DeleteAccountSection() {
 			try {
 				const res = await apiFetch("/api/auth/account");
 				const data = await res.json().catch(() => ({}));
-				if (active && res.ok) setAccount({ email: data.email, hasPassword: Boolean(data.hasPassword) });
+				if (active && res.ok && data.email) setAccount({ email: data.email, hasPassword: Boolean(data.hasPassword) });
 			} catch {
 				// The section stays hidden if account details can't load.
 			}
@@ -68,10 +68,19 @@ export default function DeleteAccountSection() {
 			const res = await apiFetch("/api/auth/account", { method: "DELETE", body: JSON.stringify(body) });
 			const data = await res.json().catch(() => ({}));
 			if (!res.ok) throw new Error(data.message || "Could not delete your account. Please try again.");
-			await logout();
 		} catch (err) {
 			setError(err.message || "Could not delete your account. Please try again.");
 			setDeleting(false);
+			return;
+		}
+		// The account is gone; sign out of this device even if the sign-out call itself fails.
+		try {
+			await logout();
+		} catch {
+			localStorage.removeItem("accessToken");
+			localStorage.removeItem("refreshToken");
+			localStorage.removeItem("user");
+			window.location.href = "/";
 		}
 	};
 
@@ -87,12 +96,12 @@ export default function DeleteAccountSection() {
 				Delete my account
 			</Button>
 
-			<Dialog open={open} onClose={close} aria-labelledby="delete-account-title" disableRestoreFocus>
+			<Dialog open={open} onClose={close} aria-labelledby="delete-account-title" aria-describedby="delete-account-desc">
 				<DialogTitle id="delete-account-title" sx={{ color: "error.main" }}>
 					Delete your account?
 				</DialogTitle>
 				<DialogContent>
-					<Typography variant="body2" sx={{ mb: 2 }}>
+					<Typography id="delete-account-desc" variant="body2" sx={{ mb: 2 }}>
 						This permanently deletes your profile and your posts, comments and messages, your marketplace
 						listings and your friend connections. Match results and tournament records stay for the other
 						players. This cannot be undone.
@@ -110,6 +119,7 @@ export default function DeleteAccountSection() {
 						onChange={(e) => setTypedEmail(e.target.value)}
 						onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
 						autoComplete="off"
+						disabled={deleting}
 					/>
 					{account.hasPassword && (
 						<TextField
@@ -121,6 +131,7 @@ export default function DeleteAccountSection() {
 							onChange={(e) => setPassword(e.target.value)}
 							onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
 							autoComplete="current-password"
+							disabled={deleting}
 						/>
 					)}
 				</DialogContent>
