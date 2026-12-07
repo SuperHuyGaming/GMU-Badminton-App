@@ -7,6 +7,7 @@ const Reply = require("../models/Reply");
 const Message = require("../models/Message");
 const feedCache = require("../utils/feedCache");
 const { scanForSpam } = require("../services/spamScan");
+const { deleteAccount } = require("../services/accountDeletion");
 const { authMiddleware, adminMiddleware } = require("../middleware/auth");
 
 const router = express.Router();
@@ -40,11 +41,15 @@ router.delete("/users/:id", async (req, res) => {
 			return res.status(400).json({ message: "Cannot delete your own admin account." });
 		}
 
-		const deletedUser = await User.findByIdAndDelete(req.params.id);
-		if (!deletedUser)
-			return res.status(404).json({ message: "User not found" });
+		const target = await User.findById(req.params.id).select("role");
+		if (!target) return res.status(404).json({ message: "User not found" });
+		// Admins can't remove each other here, so the club can never lose its admins by accident.
+		if (target.role === "admin") {
+			return res.status(400).json({ message: "Cannot delete an admin account. Remove their admin role first." });
+		}
 
-		res.json({ message: "User permanently deleted." });
+		await deleteAccount(target._id);
+		res.json({ message: "User and their content permanently deleted." });
 	} catch (err) {
 		res.status(500).json({ message: "Server error deleting user" });
 	}

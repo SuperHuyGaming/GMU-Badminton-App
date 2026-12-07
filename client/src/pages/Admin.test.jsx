@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import Admin from "./Admin";
@@ -34,5 +34,29 @@ describe("Admin page", () => {
 		fireEvent.click(spamTab);
 
 		expect(await screen.findByRole("button", { name: /run spam check/i })).toBeInTheDocument();
+	});
+
+	it("keeps a user in the list and shows why when the server refuses to delete them", async () => {
+		const member = { _id: "u2", name: "Sam Lee", email: "sam@gmu.edu", role: "user" };
+		apiFetch.mockImplementation(async (url, opts) => {
+			if (url === "/api/admin/users/u2" && opts?.method === "DELETE") {
+				return { ok: false, status: 500, json: async () => ({ message: "Server error deleting user" }) };
+			}
+			return { ok: true, json: async () => (url === "/api/admin/users" ? [member] : []) };
+		});
+		render(
+			<MemoryRouter>
+				<Admin />
+			</MemoryRouter>
+		);
+
+		const row = (await screen.findByText("Sam Lee")).closest("tr");
+		fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+		const dialog = await screen.findByRole("dialog");
+		expect(dialog).toHaveTextContent("posts, comments, messages, listings and friend connections");
+		fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+		expect(await within(dialog).findByText("Server error deleting user")).toBeInTheDocument();
+		expect(screen.getByText("Sam Lee")).toBeInTheDocument();
 	});
 });

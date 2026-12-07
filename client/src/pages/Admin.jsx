@@ -21,6 +21,7 @@ import {
 	DialogActions as MuiDialogActions,
 	Tabs,
 	Tab,
+	Alert,
 } from "@mui/material";
 import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
 import ReportOutlinedIcon from "@mui/icons-material/ReportOutlined";
@@ -97,6 +98,11 @@ export default function Admin() {
 		type: "",
 		id: null,
 	});
+	const [deleteError, setDeleteError] = useState("");
+	const closeDelete = () => {
+		setDeleteConfirm({ open: false, type: "", id: null });
+		setDeleteError("");
+	};
 
 	const fetchAdminData = async () => {
 		try {
@@ -148,7 +154,12 @@ export default function Admin() {
 
 		try {
 			if (type === "user") {
-				await apiFetch(`/api/admin/users/${id}`, { method: "DELETE" });
+				const res = await apiFetch(`/api/admin/users/${id}`, { method: "DELETE" });
+				if (!res.ok) {
+					const data = await res.json().catch(() => ({}));
+					setDeleteError(data.message || "Could not delete this user.");
+					return;
+				}
 				setUsers((prev) => prev.filter((u) => u._id !== id));
 			} else if (type === "post") {
 				await apiFetch(`/api/admin/posts/${id}`, { method: "DELETE" });
@@ -167,10 +178,13 @@ export default function Admin() {
 			console.error(err);
 		}
 
-		setDeleteConfirm({ open: false, type: "", id: null });
+		closeDelete();
 	};
 
-	const promptDelete = (type, id) => setDeleteConfirm({ open: true, type, id });
+	const promptDelete = (type, id) => {
+		setDeleteError("");
+		setDeleteConfirm({ open: true, type, id });
+	};
 
 	return (
 		<Box>
@@ -633,7 +647,7 @@ export default function Admin() {
 			{/* Delete Confirmation Dialog */}
 			<Dialog
 				open={deleteConfirm.open}
-				onClose={() => setDeleteConfirm({ open: false, type: "", id: null })}
+				onClose={closeDelete}
 				disableRestoreFocus
 				aria-labelledby="admin-delete-title"
 				aria-describedby="admin-delete-desc"
@@ -663,11 +677,18 @@ export default function Admin() {
 										? "private message"
 										: "post"}
 						? This action cannot be undone.
+						{deleteConfirm.type === "user" &&
+							" Their posts, comments, messages, listings and friend connections are deleted too."}
 					</Typography>
+					{deleteError && (
+						<Alert severity="error" role="alert" sx={{ mt: 2 }}>
+							{deleteError}
+						</Alert>
+					)}
 				</DialogContent>
 				<MuiDialogActions>
 					<Button
-						onClick={() => setDeleteConfirm({ open: false, type: "", id: null })}
+						onClick={closeDelete}
 						color="inherit"
 						sx={{ minHeight: 40 }}
 					>

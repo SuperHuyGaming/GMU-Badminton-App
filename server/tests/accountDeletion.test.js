@@ -1,0 +1,257 @@
+// Account deletion: the shared clean-up (services/accountDeletion), "Delete my account"
+// (DELETE /api/auth/account) and the admin delete (DELETE /api/admin/users/:id).
+const request = require("supertest");
+const express = require("express");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+
+jest.mock("../models/User");
+jest.mock("../models/RefreshToken");
+jest.mock("../models/AuthToken");
+jest.mock("../models/Post");
+jest.mock("../models/Reply");
+jest.mock("../models/Message");
+jest.mock("../models/Notification");
+jest.mock("../models/ActivityFeed");
+jest.mock("../models/EquipmentListing");
+jest.mock("../models/CoachChat");
+jest.mock("../models/Court");
+jest.mock("../services/mailer", () => ({ sendEmail: jest.fn() }));
+
+const User = require("../models/User");
+const RefreshToken = require("../models/RefreshToken");
+const AuthToken = require("../models/AuthToken");
+const Post = require("../models/Post");
+const Reply = require("../models/Reply");
+const Message = require("../models/Message");
+const Notification = require("../models/Notification");
+const ActivityFeed = require("../models/ActivityFeed");
+const EquipmentListing = require("../models/EquipmentListing");
+const CoachChat = require("../models/CoachChat");
+const Court = require("../models/Court");
+const feedCache = require("../utils/feedCache");
+const { JWT_SECRET } = require("../config/jwtSecret");
+
+const USER_ID = "660000000000000000000001";
+const ADMIN_ID = "660000000000000000000009";
+const OTHER_ADMIN_ID = "660000000000000000000008";
+const POST_IDS = ["670000000000000000000001", "670000000000000000000002"];
+
+const bearer = (userId, role = "user", iat) =>
+	`Bearer ${jwt.sign(iat ? { userId, role, iat } : { userId, role }, JWT_SECRET)}`;
+
+// Every model call the clean-up makes resolves; the tests then check what was asked for.
+const stubModels = () => {
+	const ok = () => jest.fn().mockResolvedValue({});
+	for (const Model of [RefreshToken, AuthToken, Reply, Message, Notification, ActivityFeed, EquipmentListing, CoachChat]) {
+		Model.deleteMany = ok();
+	}
+	Post.find = jest.fn(() => ({ select: () => ({ lean: () => Promise.resolve(POST_IDS.map((_id) => ({ _id }))) }) }));
+	Post.deleteMany = ok();
+	Post.updateMany = ok();
+	Court.updateMany = ok();
+	User.updateMany = ok();
+	User.deleteOne = jest.fn().mockResolvedValue({ deletedCount: 1 });
+};
+
+beforeEach(() => {
+	jest.clearAllMocks();
+	stubModels();
+	jest.spyOn(feedCache, "invalidateFeed").mockImplementation(() => {});
+	jest.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => jest.restoreAllMocks());
+
+describe("deleteAccount (shared clean-up)", () => {
+	const { deleteAccount } = require("../services/accountDeletion");
+
+	it("ends every session and one-time link first", async () => {
+		await deleteAccount(USER_ID);
+		expect(RefreshToken.deleteMany).toHaveBeenCalledWith({ user: USER_ID });
+		expect(AuthToken.deleteMany).toHaveBeenCalledWith({ userId: USER_ID });
+		const sessionsGone = RefreshToken.deleteMany.mock.invocationCallOrder[0];
+		const userGone = User.deleteOne.mock.invocationCallOrder[0];
+		expect(sessionsGone).toBeLessThan(userGone);
+	});
+
+	it("deletes what the member made: posts (and replies, feed items and bookmarks of those posts), replies, messages, listings, coach chats, notifications", async () => {
+		await deleteAccount(USER_ID);
+
+		expect(Post.find).toHaveBeenCalledWith({ authorId: USER_ID });
+		expect(Post.deleteMany).toHaveBeenCalledWith({ authorId: USER_ID });
+		expect(Reply.deleteMany).toHaveBeenCalledWith({ $or: [{ authorId: USER_ID }, { postId: { $in: POST_IDS } }] });
+		expect(ActivityFeed.deleteMany).toHaveBeenCalledWith({ $or: [{ authorId: USER_ID }, { referenceId: { $in: POST_IDS } }] });
+		expect(Message.deleteMany).toHaveBeenCalledWith({ $or: [{ sender: USER_ID }, { receiver: USER_ID }] });
+		expect(EquipmentListing.deleteMany).toHaveBeenCalledWith({ sellerId: USER_ID });
+		expect(CoachChat.deleteMany).toHaveBeenCalledWith({ userId: USER_ID });
+		expect(Notification.deleteMany).toHaveBeenCalledWith({ $or: [{ targetUserId: USER_ID }, { actorId: USER_ID }] });
+		expect(User.updateMany).toHaveBeenCalledWith(
+			{ $or: [{ bookmarkedPosts: { $in: POST_IDS } }, { savedPosts: { $in: POST_IDS } }] },
+			{ $pull: { bookmarkedPosts: { $in: POST_IDS }, savedPosts: { $in: POST_IDS } } }
+		);
+	});
+
+	it("removes the member's comments, replies, reactions, likes and sign-ups from other people's posts", async () => {
+		await deleteAccount(USER_ID);
+
+		const pulls = Post.updateMany.mock.calls.map((c) => c[1].$pull);
+		const merged = Object.assign({}, ...pulls);
+		expect(merged).toMatchObject({
+			comments: { authorId: USER_ID },
+			reactions: { userId: USER_ID },
+			likedBy: USER_ID,
+			"rsvp.attendees": USER_ID,
+			"rsvp.waitlist": USER_ID,
+			"playerMatchmaking.rsvpList": { userId: USER_ID },
+			"comments.$[].replies": { authorId: USER_ID },
+			"comments.$[].reactions": { userId: USER_ID },
+			"comments.$[].likedBy": USER_ID,
+		});
+		// Nested pulls and the pull of whole comments can't share one update (Mongo path conflict).
+		for (const pull of pulls) {
+			const keys = Object.keys(pull);
+			expect(keys.includes("comments") && keys.some((k) => k.startsWith("comments."))).toBe(false);
+		}
+	});
+
+	it("removes the member from other members' friends and requests, and from court check-ins", async () => {
+		await deleteAccount(USER_ID);
+		expect(User.updateMany).toHaveBeenCalledWith(
+			{ $or: [{ friends: USER_ID }, { friendRequests: USER_ID }, { sentFriendRequests: USER_ID }] },
+			{ $pull: { friends: USER_ID, friendRequests: USER_ID, sentFriendRequests: USER_ID } }
+		);
+		expect(Court.updateMany).toHaveBeenCalledWith(
+			{ "recreationalOccupancy.checkedInUsers.userId": USER_ID },
+			{ $pull: { "recreationalOccupancy.checkedInUsers": { userId: USER_ID } } }
+		);
+	});
+
+	it("deletes the account itself last and refreshes the community feed", async () => {
+		const result = await deleteAccount(USER_ID);
+		expect(User.deleteOne).toHaveBeenCalledWith({ _id: USER_ID });
+		expect(feedCache.invalidateFeed).toHaveBeenCalled();
+		expect(result).toEqual({ deleted: true, postsDeleted: 2 });
+		const lastContentCall = Math.max(
+			...[Post.deleteMany, Message.deleteMany, User.updateMany].flatMap((fn) => fn.mock.invocationCallOrder)
+		);
+		expect(User.deleteOne.mock.invocationCallOrder[0]).toBeGreaterThan(lastContentCall);
+	});
+});
+
+describe("DELETE /api/auth/account (Delete my account)", () => {
+	const authRoutes = require("../routes/auth");
+	const app = express();
+	app.set("trust proxy", true);
+	app.use(express.json());
+	app.use("/api/auth", authRoutes);
+	let ip = 0;
+	const del = (token) =>
+		request(app).delete("/api/auth/account").set("X-Forwarded-For", `10.1.0.${++ip}`).set("Authorization", token);
+
+	const member = (overrides = {}) => ({
+		_id: USER_ID,
+		email: "Maya@Example.com",
+		role: "user",
+		password: undefined,
+		...overrides,
+	});
+
+	it("deletes a password account when the email and password are right", async () => {
+		User.findById = jest.fn().mockResolvedValue(member({ password: await bcrypt.hash("secret123", 4) }));
+		const res = await del(bearer(USER_ID)).send({ confirmEmail: " maya@example.com ", password: "secret123" });
+		expect(res.statusCode).toBe(200);
+		expect(res.body.message).toBe("Your account has been deleted.");
+		expect(User.deleteOne).toHaveBeenCalledWith({ _id: USER_ID });
+	});
+
+	it("refuses a wrong password and deletes nothing", async () => {
+		User.findById = jest.fn().mockResolvedValue(member({ password: await bcrypt.hash("secret123", 4) }));
+		const res = await del(bearer(USER_ID)).send({ confirmEmail: "maya@example.com", password: "nope" });
+		expect(res.statusCode).toBe(400);
+		expect(res.body.message).toBe("Password is incorrect.");
+		expect(User.deleteOne).not.toHaveBeenCalled();
+		expect(RefreshToken.deleteMany).not.toHaveBeenCalled();
+	});
+
+	it("refuses when the typed email doesn't match the account", async () => {
+		User.findById = jest.fn().mockResolvedValue(member());
+		const res = await del(bearer(USER_ID)).send({ confirmEmail: "someone@else.com" });
+		expect(res.statusCode).toBe(400);
+		expect(res.body.message).toBe("Type your account email exactly to confirm.");
+		expect(User.deleteOne).not.toHaveBeenCalled();
+	});
+
+	it("lets a Google-only account (no password) delete with the email alone", async () => {
+		User.findById = jest.fn().mockResolvedValue(member());
+		const res = await del(bearer(USER_ID)).send({ confirmEmail: "maya@example.com" });
+		expect(res.statusCode).toBe(200);
+		expect(User.deleteOne).toHaveBeenCalled();
+	});
+
+	it("refuses a session from before the last password or sign-in change", async () => {
+		const iat = Math.floor(Date.now() / 1000) - 3600;
+		User.findById = jest.fn().mockResolvedValue(member({ credentialsChangedAt: new Date() }));
+		const res = await del(bearer(USER_ID, "user", iat)).send({ confirmEmail: "maya@example.com" });
+		expect(res.statusCode).toBe(401);
+		expect(User.deleteOne).not.toHaveBeenCalled();
+	});
+
+	it("refuses to delete the last admin", async () => {
+		User.findById = jest.fn().mockResolvedValue(member({ _id: ADMIN_ID, role: "admin" }));
+		User.countDocuments = jest.fn().mockResolvedValue(1);
+		const res = await del(bearer(ADMIN_ID, "admin")).send({ confirmEmail: "maya@example.com" });
+		expect(res.statusCode).toBe(400);
+		expect(res.body.message).toBe("You are the only admin. Make someone else an admin first.");
+		expect(User.deleteOne).not.toHaveBeenCalled();
+	});
+
+	it("needs a signed-in member", async () => {
+		const res = await request(app).delete("/api/auth/account").send({ confirmEmail: "x@y.com" });
+		expect(res.statusCode).toBe(401);
+	});
+});
+
+describe("DELETE /api/admin/users/:id (admin delete)", () => {
+	const adminRoutes = require("../routes/admin");
+	const app = express();
+	app.use(express.json());
+	app.use("/api/admin", adminRoutes);
+	const del = (id, token = bearer(ADMIN_ID, "admin")) =>
+		request(app).delete(`/api/admin/users/${id}`).set("Authorization", token);
+
+	it("deletes a member and everything they made", async () => {
+		User.findById = jest.fn(() => ({ select: () => Promise.resolve({ _id: USER_ID, role: "user" }) }));
+		const res = await del(USER_ID);
+		expect(res.statusCode).toBe(200);
+		expect(res.body.message).toBe("User and their content permanently deleted.");
+		expect(RefreshToken.deleteMany).toHaveBeenCalledWith({ user: USER_ID });
+		expect(User.deleteOne).toHaveBeenCalledWith({ _id: USER_ID });
+	});
+
+	it("will not delete another admin", async () => {
+		User.findById = jest.fn(() => ({ select: () => Promise.resolve({ _id: OTHER_ADMIN_ID, role: "admin" }) }));
+		const res = await del(OTHER_ADMIN_ID);
+		expect(res.statusCode).toBe(400);
+		expect(res.body.message).toBe("Cannot delete an admin account. Remove their admin role first.");
+		expect(User.deleteOne).not.toHaveBeenCalled();
+	});
+
+	it("will not delete your own account from the admin panel", async () => {
+		const res = await del(ADMIN_ID);
+		expect(res.statusCode).toBe(400);
+		expect(User.deleteOne).not.toHaveBeenCalled();
+	});
+
+	it("answers 404 for an unknown user", async () => {
+		User.findById = jest.fn(() => ({ select: () => Promise.resolve(null) }));
+		const res = await del(USER_ID);
+		expect(res.statusCode).toBe(404);
+	});
+
+	it("is admins only", async () => {
+		const res = await del(USER_ID, bearer(USER_ID, "user"));
+		expect(res.statusCode).toBe(403);
+		expect(User.deleteOne).not.toHaveBeenCalled();
+	});
+});
