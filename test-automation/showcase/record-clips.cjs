@@ -1000,7 +1000,7 @@ async function warmupAndCaptureHero(browser, users) {
 	// Visit all target routes once so Vite compiles/caches lazy bundles before recording
 	await page.goto(`${WEB_URL}/`, { waitUntil: "domcontentloaded" });
 	await waitForAppReady(page);
-	await page.getByText("Badminton hours this week").waitFor({ state: "visible", timeout: 15000 });
+	await page.getByText("Badminton hours, next 7 days").waitFor({ state: "visible", timeout: 15000 });
 
 	await page.goto(`${WEB_URL}/matchmaking`, { waitUntil: "domcontentloaded" });
 	await waitForAppReady(page);
@@ -1073,7 +1073,7 @@ async function recordRacCourts(browser, users) {
 	await recordClip(browser, users.maya, "rac-courts", async (page, { takePoster }) => {
 		await page.goto(`${WEB_URL}/`, { waitUntil: "domcontentloaded" });
 		await waitForAppReady(page);
-		await page.getByText("Badminton hours this week").waitFor({ state: "visible", timeout: 15000 });
+		await page.getByText("Badminton hours, next 7 days").waitFor({ state: "visible", timeout: 15000 });
 		await page.getByText("Club updates").waitFor({ state: "visible", timeout: 15000 });
 		await sleep(400);
 
@@ -1081,10 +1081,10 @@ async function recordRacCourts(browser, users) {
 		await page.mouse.move(420, 210, { steps: 1 });
 		await sleep(600);
 
-		// Glide across the Court Status heading & Estimated Court Availability bar
+		// Glide across the Court Status heading & hours
 		await moveCursorTo(page, page.getByText("RAC Linn Gym Court B").first(), { steps: 20 });
 		await sleep(500);
-		await moveCursorTo(page, page.getByText("Estimated Court Availability").first(), { steps: 18 });
+		await moveCursorTo(page, page.getByText("Badminton hours, next 7 days").first(), { steps: 18 });
 		await sleep(450);
 
 		// Sweep smoothly across the weekly badminton schedule cards
