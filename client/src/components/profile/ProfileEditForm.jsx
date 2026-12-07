@@ -13,6 +13,7 @@ import {
 	ListItemButton,
 } from "@mui/material";
 import PasswordSettingsSection from "./PasswordSettingsSection";
+import DeleteAccountSection from "./DeleteAccountSection";
 
 export default function ProfileEditForm({
 	formData,
@@ -437,6 +438,8 @@ export default function ProfileEditForm({
 								</Button>
 								<Typography id="export-error" variant="body2" color="error" sx={{ mt: 1, display: "none" }} />
 							</Box>
+
+							<DeleteAccountSection />
 						</Box>
 					)}
 

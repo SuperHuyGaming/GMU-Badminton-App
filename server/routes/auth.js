@@ -11,6 +11,7 @@ const { resetPasswordEmail, verifyEmailEmail } = require("../services/authEmails
 const { getSiteUrl } = require("../utils/siteUrl");
 const { generateAccessToken, userPayload, newSession, issuedBeforeCredentialChange } = require("../services/sessions");
 const { verifyGoogleCredential } = require("../services/googleIdentity");
+const { deleteAccount } = require("../services/accountDeletion");
 const {
 	findOrLinkGoogleUser,
 	GoogleAccountConflict,
@@ -386,6 +387,37 @@ router.post("/change-password", authMiddleware, authLimiter, async (req, res, ne
 		// Sign out every other device (someone else may know the old password); keep this one.
 		await RefreshToken.deleteMany({ user: user._id });
 		res.json({ message: "Password changed.", ...(await newSession(user)) });
+	} catch (error) {
+		next(error);
+	}
+});
+
+// DELETE: Delete my account and everything I made. The member types their account email to
+// confirm, plus their password when the account has one.
+router.delete("/account", authMiddleware, authLimiter, async (req, res, next) => {
+	try {
+		const { confirmEmail, password } = req.body || {};
+
+		const user = await User.findById(req.user.userId);
+		if (!user) return res.status(404).json({ message: "Account not found." });
+		if (issuedBeforeCredentialChange(req.user, user)) {
+			return res.status(401).json({ message: "Please sign in again." });
+		}
+
+		const typed = typeof confirmEmail === "string" ? confirmEmail.trim().toLowerCase() : "";
+		if (!typed || typed !== String(user.email || "").trim().toLowerCase()) {
+			return res.status(400).json({ message: "Type your account email exactly to confirm." });
+		}
+		if (user.password) {
+			const isMatch = typeof password === "string" && (await bcrypt.compare(password, user.password));
+			if (!isMatch) return res.status(400).json({ message: "Password is incorrect." });
+		}
+		if (user.role === "admin" && (await User.countDocuments({ role: "admin" })) <= 1) {
+			return res.status(400).json({ message: "You are the only admin. Make someone else an admin first." });
+		}
+
+		await deleteAccount(user._id);
+		res.json({ message: "Your account has been deleted." });
 	} catch (error) {
 		next(error);
 	}

@@ -122,6 +122,7 @@ export default function FloatingChatPopup({
     const avatarUrl = activeTarget.avatarUrl || activeTarget.profilePic || '';
     const initial = partnerName ? partnerName.charAt(0).toUpperCase() : 'P';
     const isMinimized = Boolean(activeTarget.isMinimized);
+    const isUnavailable = Boolean(activeTarget.unavailable || partnerProp?.unavailable);
 
     const [inputMessage, setInputMessage] = useState('');
     const [profileMenuAnchor, setProfileMenuAnchor] = useState(null);
@@ -570,7 +571,14 @@ export default function FloatingChatPopup({
                             <div ref={messagesEndRef} />
                         </Box>
 
-                        {/* MESSAGE INPUT COMPOSER */}
+                        {/* MESSAGE INPUT COMPOSER (a deleted account can't be messaged) */}
+                        {isUnavailable ? (
+                            <Box sx={{ p: 1.5, borderTop: '1px solid', borderColor: 'divider', textAlign: 'center' }}>
+                                <Typography variant="body2" color="text.secondary">
+                                    This account is no longer available. You can't reply.
+                                </Typography>
+                            </Box>
+                        ) : (
                         <Box
                             component="form"
                             onSubmit={handleSend}
@@ -688,6 +696,7 @@ export default function FloatingChatPopup({
                                 </Tooltip>
                             )}
                         </Box>
+                        )}
                     </>
                 ) : null}
             </Box>

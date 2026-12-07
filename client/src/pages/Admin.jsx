@@ -21,6 +21,7 @@ import {
 	DialogActions as MuiDialogActions,
 	Tabs,
 	Tab,
+	Alert,
 } from "@mui/material";
 import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
 import ReportOutlinedIcon from "@mui/icons-material/ReportOutlined";
@@ -97,6 +98,13 @@ export default function Admin() {
 		type: "",
 		id: null,
 	});
+	const [deleteError, setDeleteError] = useState("");
+	const [deleting, setDeleting] = useState(false);
+	const closeDelete = () => {
+		if (deleting) return;
+		setDeleteConfirm({ open: false, type: "", id: null });
+		setDeleteError("");
+	};
 
 	const fetchAdminData = async () => {
 		try {
@@ -144,13 +152,34 @@ export default function Admin() {
 
 	const executeDelete = async () => {
 		const { type, id } = deleteConfirm;
-		if (!id) return;
+		if (!id || deleting) return;
+
+		if (type === "user") {
+			// A user delete removes their posts and messages too, so it reports failures in the
+			// dialog and reloads every list afterwards.
+			setDeleting(true);
+			setDeleteError("");
+			try {
+				const res = await apiFetch(`/api/admin/users/${id}`, { method: "DELETE" });
+				if (!res.ok) {
+					const data = await res.json().catch(() => ({}));
+					setDeleteError(data.message || "Could not delete this user.");
+					return;
+				}
+			} catch (err) {
+				console.error(err);
+				setDeleteError("Could not reach the server. Please try again.");
+				return;
+			} finally {
+				setDeleting(false);
+			}
+			setDeleteConfirm({ open: false, type: "", id: null });
+			fetchAdminData();
+			return;
+		}
 
 		try {
-			if (type === "user") {
-				await apiFetch(`/api/admin/users/${id}`, { method: "DELETE" });
-				setUsers((prev) => prev.filter((u) => u._id !== id));
-			} else if (type === "post") {
+			if (type === "post") {
 				await apiFetch(`/api/admin/posts/${id}`, { method: "DELETE" });
 				setPosts((prev) => prev.filter((p) => p._id !== id));
 			} else if (type === "spam") {
@@ -167,10 +196,13 @@ export default function Admin() {
 			console.error(err);
 		}
 
-		setDeleteConfirm({ open: false, type: "", id: null });
+		closeDelete();
 	};
 
-	const promptDelete = (type, id) => setDeleteConfirm({ open: true, type, id });
+	const promptDelete = (type, id) => {
+		setDeleteError("");
+		setDeleteConfirm({ open: true, type, id });
+	};
 
 	return (
 		<Box>
@@ -365,7 +397,7 @@ export default function Admin() {
 										}}
 									>
 										<Typography variant="subtitle2" color="text.primary">
-											{msg.sender?.name} → {msg.receiver?.name}
+											{msg.sender?.name ?? "Deleted user"} → {msg.receiver?.name ?? "Deleted user"}
 										</Typography>
 										<Typography variant="caption" color="error.main" sx={{ fontWeight: 600 }}>
 											{msg.flagReason}
@@ -457,10 +489,10 @@ export default function Admin() {
 												})}
 											</TableCell>
 											<TableCell sx={{ whiteSpace: "nowrap" }}>
-												{msg.sender?.name}
+												{msg.sender?.name ?? "Deleted user"}
 											</TableCell>
 											<TableCell sx={{ whiteSpace: "nowrap" }}>
-												{msg.receiver?.name}
+												{msg.receiver?.name ?? "Deleted user"}
 											</TableCell>
 											<TableCell
 												sx={{
@@ -633,7 +665,7 @@ export default function Admin() {
 			{/* Delete Confirmation Dialog */}
 			<Dialog
 				open={deleteConfirm.open}
-				onClose={() => setDeleteConfirm({ open: false, type: "", id: null })}
+				onClose={closeDelete}
 				disableRestoreFocus
 				aria-labelledby="admin-delete-title"
 				aria-describedby="admin-delete-desc"
@@ -663,12 +695,20 @@ export default function Admin() {
 										? "private message"
 										: "post"}
 						? This action cannot be undone.
+						{deleteConfirm.type === "user" &&
+							" Their posts, comments, messages, listings and friend connections are deleted too."}
 					</Typography>
+					{deleteError && (
+						<Alert severity="error" role="alert" sx={{ mt: 2 }}>
+							{deleteError}
+						</Alert>
+					)}
 				</DialogContent>
 				<MuiDialogActions>
 					<Button
-						onClick={() => setDeleteConfirm({ open: false, type: "", id: null })}
+						onClick={closeDelete}
 						color="inherit"
+						disabled={deleting}
 						sx={{ minHeight: 40 }}
 					>
 						Cancel
@@ -677,9 +717,10 @@ export default function Admin() {
 						onClick={executeDelete}
 						variant="contained"
 						color="error"
+						disabled={deleting}
 						sx={{ minHeight: 40 }}
 					>
-						Delete
+						{deleting ? "Deleting…" : "Delete"}
 					</Button>
 				</MuiDialogActions>
 			</Dialog>
