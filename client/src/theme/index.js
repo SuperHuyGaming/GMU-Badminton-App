@@ -187,11 +187,23 @@ export const createAppTheme = (mode = "light") => {
 				},
 				notchedOutline: { borderColor: light ? grey[300] : alpha("#ffffff", 0.18) },
 				input: {
+					"@media (max-width: 899.95px)": {
+						fontSize: "1rem",
+					},
 					"&:-webkit-autofill": {
 						WebkitBoxShadow: `0 0 0 100px ${theme.palette.background.paper} inset`,
 						WebkitTextFillColor: theme.palette.text.primary,
 						caretColor: theme.palette.text.primary,
 						borderRadius: "inherit",
+					},
+				},
+			},
+		},
+		MuiInputBase: {
+			styleOverrides: {
+				input: {
+					"@media (max-width: 899.95px)": {
+						fontSize: "1rem",
 					},
 				},
 			},

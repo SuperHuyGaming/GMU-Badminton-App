@@ -72,8 +72,8 @@ export default function ResetPassword() {
 	};
 
 	return (
-		<Box sx={{ maxWidth: 440, mx: "auto", mt: { xs: 1, md: 6 } }}>
-			<Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 }, overflow: "hidden" }}>
+		<Box sx={{ maxWidth: 440, mx: "auto", mt: { xs: 1, md: 6 }, pb: { xs: "calc(24px + env(safe-area-inset-bottom))", md: 0 } }}>
+			<Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 4 }, overflow: "hidden" }}>
 				<Typography variant="h1" sx={{ mb: 0.5 }}>
 					Reset password
 				</Typography>
@@ -89,7 +89,7 @@ export default function ResetPassword() {
 							variant="contained"
 							fullWidth
 							size="large"
-							sx={{ minHeight: 44 }}
+							sx={{ minHeight: { xs: 48, sm: 44 } }}
 						>
 							Request a new reset link
 						</Button>
@@ -105,7 +105,7 @@ export default function ResetPassword() {
 							variant="contained"
 							fullWidth
 							size="large"
-							sx={{ minHeight: 44 }}
+							sx={{ minHeight: { xs: 48, sm: 44 } }}
 						>
 							Sign in
 						</Button>
@@ -152,7 +152,7 @@ export default function ResetPassword() {
 								color="primary"
 								size="large"
 								disabled={submitting}
-								sx={{ mt: 2.5, minHeight: 44 }}
+								sx={{ mt: 2.5, minHeight: { xs: 48, sm: 44 } }}
 							>
 								{submitting ? <CircularProgress size={24} color="inherit" /> : "Update password"}
 							</Button>

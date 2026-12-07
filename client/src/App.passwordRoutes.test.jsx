@@ -54,7 +54,7 @@ describe("Public privacy and password flow routes in App", () => {
 	it("renders /privacy when signed out", async () => {
 		renderAppAt("/privacy");
 		expect(await screen.findByRole("heading", { level: 1, name: /^Privacy$/i })).toBeInTheDocument();
-		expect(screen.queryByText(/Confirm your email to secure your account/i)).not.toBeInTheDocument();
+		expect(screen.queryByText(/Confirm your email/i)).not.toBeInTheDocument();
 	});
 
 	it("renders /forgot-password when signed out", async () => {
@@ -83,7 +83,7 @@ describe("Public privacy and password flow routes in App", () => {
 			account: { email: "alice@gmu.edu", hasPassword: true, emailVerified: false, googleLinked: false },
 		});
 		expect(await screen.findByTestId("dashboard-page")).toBeInTheDocument();
-		expect(screen.getByText(/Confirm your email to secure your account/i)).toBeInTheDocument();
+		expect(screen.getByText(/Confirm your email/i)).toBeInTheDocument();
 	});
 
 	it("loads /api/auth/account once via AuthProvider and renders the banner in App", async () => {
@@ -100,7 +100,7 @@ describe("Public privacy and password flow routes in App", () => {
 			</AuthProvider>
 		);
 		expect(await screen.findByTestId("dashboard-page")).toBeInTheDocument();
-		expect(await screen.findByText(/Confirm your email to secure your account/i)).toBeInTheDocument();
+		expect(await screen.findByText(/Confirm your email/i)).toBeInTheDocument();
 		expect(apiFetch.mock.calls.filter(([url]) => url === "/api/auth/account")).toHaveLength(1);
 	});
 });

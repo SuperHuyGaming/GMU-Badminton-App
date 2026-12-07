@@ -905,7 +905,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 	const actionBtnStyle = {
 		textTransform: "none",
 		fontWeight: 600,
-		fontSize: { xs: "0.8rem", sm: "0.875rem" },
+		fontSize: "0.875rem",
 		py: { xs: 0.8, sm: 1 },
 		minHeight: 44,
 		flex: 1,
@@ -993,8 +993,9 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 						: ""
 				}
 				sx={{
-					width: "100%",
-					maxWidth: "100%",
+					mx: { xs: -2, sm: 0 },
+					width: { xs: "calc(100% + 32px)", sm: "100%" },
+					maxWidth: { xs: "none", sm: "100%" },
 					minWidth: 0,
 					display: "block",
 					boxSizing: "border-box",
@@ -1003,9 +1004,11 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 					p: compact ? 1.5 : 2,
 					pb: compact ? 1 : 1,
 					border: 1,
+					borderLeft: { xs: 0, sm: 1 },
+					borderRight: { xs: 0, sm: 1 },
 					borderColor: "divider",
-					borderRadius: 1.5,
-					boxShadow: 1,
+					borderRadius: { xs: 0, sm: 1.5 },
+					boxShadow: { xs: 0, sm: 1 },
 					userSelect: "none",
 					bgcolor: 'background.paper',
 				}}
@@ -1245,7 +1248,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 								aria-label="More options"
 								onClick={(e) => setAnchorEl(e.currentTarget)}
 								size="small"
-								sx={{ color: "text.primary", minWidth: { xs: 40, sm: "auto" }, minHeight: { xs: 40, sm: "auto" } }}
+								sx={{ color: "text.primary", minWidth: { xs: 44, sm: "auto" }, minHeight: { xs: 44, sm: "auto" } }}
 							>
 								<MoreVertIcon />
 							</IconButton>
@@ -1536,7 +1539,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 															color={isUserConfirmed ? "inherit" : isUserWaitlisted ? "warning" : "primary"}
 															onClick={handleToggleRsvp}
 															disabled={isRsvping}
-															sx={{ borderRadius: 2, fontWeight: "bold", textTransform: "none", fontSize: "0.8rem", px: 2 }}
+															sx={{ borderRadius: 2, fontWeight: "bold", textTransform: "none", fontSize: "0.875rem", px: 2, minHeight: { xs: 44, sm: undefined } }}
 														>
 															{isUserConfirmed
 																? "You're in (leave)"
@@ -1554,7 +1557,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 															color="warning"
 															onClick={handleToggleRsvp}
 															disabled={isRsvping}
-															sx={{ borderRadius: 2, fontWeight: "bold", textTransform: "none", fontSize: "0.8rem", px: 2 }}
+															sx={{ borderRadius: 2, fontWeight: "bold", textTransform: "none", fontSize: "0.875rem", px: 2, minHeight: { xs: 44, sm: undefined } }}
 														>
 															Leave Rally (Host)
 														</Button>
@@ -1665,7 +1668,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 											color="secondary"
 											onClick={handleAcceptChallenge}
 											disabled={isAcceptingChallenge}
-											sx={{ borderRadius: 2, fontWeight: "bold", textTransform: "none", fontSize: "0.8rem", px: 2 }}
+											sx={{ borderRadius: 2, fontWeight: "bold", textTransform: "none", fontSize: "0.875rem", px: 2, minHeight: { xs: 44, sm: undefined } }}
 										>
 											Accept Challenge
 										</Button>
@@ -1828,7 +1831,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 								wordBreak: "break-word",
 								pointerEvents: 'none',
 								lineHeight: 1.6,
-								fontSize: { xs: '0.92rem', sm: '1rem' },
+								fontSize: '1rem',
 								mb: localPost.tags?.length ? 2 : 0, 
 								...(compact ? { display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' } : {}) 
 							}}
@@ -2518,7 +2521,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 									<ThumbUpOutline style={{ width: 19, height: 19 }} />
 								)}
 							</Box>
-							<Box sx={{ display: "inline-block", fontSize: { xs: "0.8rem", sm: "0.875rem" }, fontWeight: currentUserReaction ? 600 : 500 }}>
+							<Box sx={{ display: "inline-block", fontSize: "0.875rem", fontWeight: currentUserReaction ? 600 : 500 }}>
 								{(() => {
 									if (currentUserReaction) {
 										const meta = getReactionMeta(currentUserReaction);
@@ -2546,7 +2549,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 							<MessageCircleIcon />
 						</Box>
 						<Box
-							sx={{ display: "inline-block", fontSize: { xs: "0.8rem", sm: "0.875rem" } }}
+							sx={{ display: "inline-block", fontSize: "0.875rem" }}
 						>
 							Comment{totalCommentsCount > 0 ? ` (${totalCommentsCount})` : ""}
 						</Box>
@@ -2568,7 +2571,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 							<ShareIcon />
 						</Box>
 						<Box
-							sx={{ display: "inline-block", fontSize: { xs: "0.8rem", sm: "0.875rem" } }}
+							sx={{ display: "inline-block", fontSize: "0.875rem" }}
 						>
 							Share
 						</Box>

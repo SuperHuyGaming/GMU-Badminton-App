@@ -128,8 +128,8 @@ function FriendRow({ person, action, actionMode, friendshipStatus, onUnfriend })
             sx={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 2,
-                p: 2,
+                gap: { xs: 1.5, sm: 2 },
+                p: { xs: 1.5, sm: 2 },
                 borderRadius: '12px',
                 border: '1px solid',
                 borderColor: 'divider',
@@ -138,11 +138,13 @@ function FriendRow({ person, action, actionMode, friendshipStatus, onUnfriend })
                 transition: 'transform 0.2s ease, box-shadow 0.2s ease',
                 '& .friend-row-photo img': { transition: 'transform 0.3s ease' },
                 '& .friend-row-name': { transition: 'color 0.15s ease' },
-                '&:hover': {
-                    transform: 'translateY(-2px)',
-                    boxShadow: 2,
-                    '& .friend-row-photo img': { transform: 'scale(1.02)' },
-                    '& .friend-row-name': { color: 'primary.main' },
+                '@media (hover: hover)': {
+                    '&:hover': {
+                        transform: 'translateY(-2px)',
+                        boxShadow: 2,
+                        '& .friend-row-photo img': { transform: 'scale(1.02)' },
+                        '& .friend-row-name': { color: 'primary.main' },
+                    },
                 },
                 '@media (prefers-reduced-motion: reduce)': {
                     transition: 'none',
@@ -164,7 +166,7 @@ function FriendRow({ person, action, actionMode, friendshipStatus, onUnfriend })
                 <Avatar
                     src={getOptimizedAvatar(person.profilePic)}
                     alt=""
-                    sx={{ width: { xs: 72, sm: 88 }, height: { xs: 72, sm: 88 }, fontSize: 32 }}
+                    sx={{ width: { xs: 56, sm: 88 }, height: { xs: 56, sm: 88 }, fontSize: { xs: 24, sm: 32 } }}
                 >
                     {person.name?.charAt(0)?.toUpperCase()}
                 </Avatar>

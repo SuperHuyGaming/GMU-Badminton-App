@@ -33,9 +33,8 @@ export default function AboutSection() {
 				display: "flex",
 				flexDirection: "column",
 				justifyContent: "center",
-				py: { xs: 6, md: 10 },
-				borderBottom: 1,
-				borderColor: "divider",
+				pt: { xs: 4, md: 10 },
+				pb: { xs: 7, md: 10 },
 			}}
 		>
 			<Typography
@@ -54,12 +53,12 @@ export default function AboutSection() {
 			<Paper
 				variant="outlined"
 				sx={{
-					p: { xs: 3, sm: 4 },
+					p: { xs: 2.5, sm: 4 },
 					borderRadius: 2,
 					bgcolor: "background.paper",
 					display: "flex",
 					flexDirection: { xs: "column", md: "row" },
-					alignItems: { xs: "flex-start", md: "center" },
+					alignItems: { xs: "stretch", md: "center" },
 					justifyContent: "space-between",
 					gap: 3,
 				}}
@@ -71,12 +70,12 @@ export default function AboutSection() {
 							fontSize: { xs: "1.25rem", sm: "1.5rem" },
 							fontWeight: 700,
 							color: "text.primary",
-							mb: 0.5,
+							mb: 0.75,
 						}}
 					>
 						Built by Huy Truong
 					</Typography>
-					<Typography variant="body1" color="text.secondary">
+					<Typography variant="body1" color="text.secondary" sx={{ fontSize: "1rem" }}>
 						George Mason University
 					</Typography>
 				</Box>
@@ -84,9 +83,11 @@ export default function AboutSection() {
 				<Box
 					sx={{
 						display: "flex",
-						flexWrap: "wrap",
+						flexDirection: { xs: "column", sm: "row" },
+						flexWrap: { xs: "nowrap", sm: "wrap" },
 						gap: 1.5,
 						minWidth: 0,
+						width: { xs: "100%", md: "auto" },
 					}}
 				>
 					<Button
@@ -98,7 +99,9 @@ export default function AboutSection() {
 						startIcon={<EmailOutlinedIcon />}
 						sx={{
 							...actionButtonSx,
-							wordBreak: "break-word",
+							width: { xs: "100%", sm: "auto" },
+							px: { xs: 2, sm: 2.5 },
+							overflowWrap: "anywhere",
 						}}
 					>
 						{EMAIL}
@@ -112,7 +115,10 @@ export default function AboutSection() {
 						color="primary"
 						size="large"
 						endIcon={<OpenInNewIcon fontSize="small" />}
-						sx={actionButtonSx}
+						sx={{
+							...actionButtonSx,
+							width: { xs: "100%", sm: "auto" },
+						}}
 					>
 						LinkedIn
 					</Button>

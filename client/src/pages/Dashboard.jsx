@@ -183,10 +183,10 @@ export default function Dashboard() {
 				subtitle={`${currentUser?.name || "Player"} · ${currentUser?.skillLevel || "Intermediate"} · ${currentUser?.homeUniversity || "George Mason University"}`}
 				actions={
 					<>
-						<Button variant="contained" startIcon={<GroupOutlinedIcon />} onClick={() => navigate("/matchmaking")}>
+						<Button variant="contained" startIcon={<GroupOutlinedIcon />} onClick={() => navigate("/matchmaking")} sx={{ minHeight: { xs: 44, md: undefined }, flex: { xs: "1 1 auto", sm: "0 0 auto" } }}>
 							Find Players
 						</Button>
-						<Button variant="outlined" startIcon={<EmojiEventsOutlinedIcon />} onClick={() => navigate("/tournaments")}>
+						<Button variant="outlined" startIcon={<EmojiEventsOutlinedIcon />} onClick={() => navigate("/tournaments")} sx={{ minHeight: { xs: 44, md: undefined }, flex: { xs: "1 1 auto", sm: "0 0 auto" } }}>
 							Tournaments
 						</Button>
 					</>
@@ -195,7 +195,17 @@ export default function Dashboard() {
 
 			<Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) 340px" }, gap: 3, alignItems: "start" }}>
 				{/* Court status */}
-				<Card component="section" aria-labelledby="court-status-heading" sx={{ minWidth: 0 }}>
+				<Card
+					component="section"
+					aria-labelledby="court-status-heading"
+					sx={{
+						minWidth: 0,
+						mx: { xs: -2, sm: 0 },
+						borderRadius: { xs: 0, sm: undefined },
+						borderLeft: { xs: 0, sm: undefined },
+						borderRight: { xs: 0, sm: undefined },
+					}}
+				>
 						<CardContent>
 							<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 2, mb: 2 }}>
 								<Box sx={{ minWidth: 0 }}>
@@ -276,7 +286,18 @@ export default function Dashboard() {
 				</Card>
 
 				{/* Club updates */}
-				<Card component="section" aria-labelledby="club-updates-heading" sx={{ position: { lg: "sticky" }, top: { lg: 80 } }}>
+				<Card
+					component="section"
+					aria-labelledby="club-updates-heading"
+					sx={{
+						position: { lg: "sticky" },
+						top: { lg: 80 },
+						mx: { xs: -2, sm: 0 },
+						borderRadius: { xs: 0, sm: undefined },
+						borderLeft: { xs: 0, sm: undefined },
+						borderRight: { xs: 0, sm: undefined },
+					}}
+				>
 					<CardContent>
 						<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 2 }}>
 							<Typography variant="h6" component="h2" id="club-updates-heading">
@@ -300,7 +321,7 @@ export default function Dashboard() {
 									size="small"
 									sx={{ mb: 1 }}
 								/>
-								<Button variant="contained" size="small" onClick={handlePostUpdate} disabled={isPosting || !newUpdateText.trim()}>
+								<Button variant="contained" size="small" onClick={handlePostUpdate} disabled={isPosting || !newUpdateText.trim()} sx={{ minHeight: { xs: 44, md: undefined }, width: { xs: "100%", sm: "auto" } }}>
 									{isPosting ? "Posting..." : "Publish Announcement"}
 								</Button>
 							</Box>
@@ -319,7 +340,7 @@ export default function Dashboard() {
 						) : announcements.length === 0 ? (
 							<EmptyState compact bordered={false} type="no-posts" title="No club updates" description="Announcements from club officers show up here." />
 						) : (
-							<Stack divider={<Divider flexItem />} spacing={2} sx={{ maxHeight: 560, overflowY: "auto", pr: 0.5 }}>
+							<Stack divider={<Divider flexItem />} spacing={2} sx={{ maxHeight: { xs: "none", md: 560 }, overflowY: { xs: "visible", md: "auto" }, pr: { xs: 0, md: 0.5 } }}>
 								{announcements.map((a) => (
 									<Box key={a._id}>
 										<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.75 }}>
@@ -335,7 +356,7 @@ export default function Dashboard() {
 												</Box>
 											</Box>
 											{currentUser?.role === "admin" && (
-												<IconButton size="small" onClick={() => setDeleteUpdateId(a._id)} aria-label="Delete announcement" sx={{ color: "text.secondary", "&:hover": { color: "error.main" } }}>
+												<IconButton size="small" onClick={() => setDeleteUpdateId(a._id)} aria-label="Delete announcement" sx={{ color: "text.secondary", minWidth: { xs: 44, md: undefined }, minHeight: { xs: 44, md: undefined }, "&:hover": { color: "error.main" } }}>
 													<DeleteOutlineOutlinedIcon fontSize="small" />
 												</IconButton>
 											)}

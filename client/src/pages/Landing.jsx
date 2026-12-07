@@ -1,22 +1,28 @@
-// Signed-out home showcase: instant overview for recruiters and club members while the API wakes up.
+// Signed-out home showcase: instant overview for club members and visitors while the API wakes up.
+import { lazy, Suspense } from "react";
 import { Box } from "@mui/material";
-import { useVisits } from "../hooks/useVisits";
 import HeroSection from "../components/showcase/HeroSection";
 import FeaturesShowcase from "../components/showcase/FeaturesShowcase";
-import BuildStory from "../components/showcase/BuildStory";
 import AboutSection from "../components/showcase/AboutSection";
-import RecruiterSection from "../components/showcase/RecruiterSection";
+import LandingFooter from "../components/showcase/LandingFooter";
+import { shouldShowBuildStory } from "../components/showcase/buildStoryVisibility";
+
+const BuildStory = lazy(() => import("../components/showcase/BuildStory"));
 
 export default function Landing() {
-	const visits = useVisits("badminton", "gmubadmintonschedule.bentruong.dev");
+	const showBuildStory = shouldShowBuildStory();
 
 	return (
 		<Box sx={{ width: "100%", minWidth: 0 }}>
-			<HeroSection visits={visits} />
+			<HeroSection />
 			<FeaturesShowcase />
-			<BuildStory />
+			{showBuildStory && (
+				<Suspense fallback={null}>
+					<BuildStory />
+				</Suspense>
+			)}
 			<AboutSection />
-			<RecruiterSection />
+			<LandingFooter />
 		</Box>
 	);
 }

@@ -9,6 +9,7 @@ import { MemoryRouter } from 'react-router-dom';
 import Messages from './Messages';
 import { AuthContext } from '../context/AuthContext';
 import apiFetch from '../utils/api';
+import chatCache from '../utils/chatCache';
 import { isChatVisible } from '../utils/chatState';
 
 vi.mock('../utils/api', () => ({ default: vi.fn() }));
@@ -61,6 +62,7 @@ const readCalls = () =>
 describe('Messages page live chat', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        chatCache.clear();
         Object.keys(socketHandlers).forEach((k) => delete socketHandlers[k]);
         Element.prototype.scrollIntoView = vi.fn();
         localStorage.setItem('activeChat', JSON.stringify(BOB));
@@ -76,6 +78,7 @@ describe('Messages page live chat', () => {
     });
 
     afterEach(() => {
+        chatCache.clear();
         localStorage.clear();
     });
 

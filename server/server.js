@@ -229,6 +229,7 @@ app.use("/api/calendar", require("./routes/calendar"));
 app.use("/api/scrape", require("./routes/scrape"));
 app.use("/api/search", require("./routes/search"));
 app.use("/api/feedback", require("./routes/feedback"));
+app.use("/api/visits", require("./routes/visits"));
 
 // Make io accessible globally
 app.set("io", io);

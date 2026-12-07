@@ -317,11 +317,19 @@ describe("Messages with a deleted account (kept for the other person, like Faceb
 	const FRIEND_ID = "660000000000000000000006";
 
 	it("keeps the conversation and shows the deleted person as unavailable", async () => {
-		const msgs = [
-			{ _id: "m2", sender: GONE_ID, receiver: USER_ID, content: "bye", read: false, timestamp: new Date("2026-12-07T10:00:00Z") },
-			{ _id: "m1", sender: USER_ID, receiver: FRIEND_ID, content: "hi", read: true, timestamp: new Date("2026-12-06T10:00:00Z") },
+		const rows = [
+			{
+				_id: GONE_ID,
+				lastMessage: { _id: "m2", sender: GONE_ID, receiver: USER_ID, content: "bye", read: false, timestamp: new Date("2026-12-07T10:00:00Z") },
+				unreadCount: 1,
+			},
+			{
+				_id: FRIEND_ID,
+				lastMessage: { _id: "m1", sender: USER_ID, receiver: FRIEND_ID, content: "hi", read: true, timestamp: new Date("2026-12-06T10:00:00Z") },
+				unreadCount: 0,
+			},
 		];
-		Message.find = jest.fn(() => ({ sort: () => ({ lean: () => Promise.resolve(msgs) }) }));
+		Message.aggregate = jest.fn().mockResolvedValue(rows);
 		User.find = jest.fn(() => ({ select: () => ({ lean: () => Promise.resolve([{ _id: FRIEND_ID, name: "Sam Lee" }]) }) }));
 
 		const res = await request(app).get(`/api/messages/recent/${USER_ID}`).set("Authorization", bearer(USER_ID));

@@ -124,13 +124,13 @@ describe('Auth sign-up stepper', () => {
         const forgotLink = screen.getByRole('link', { name: /Forgot password\?/i });
         expect(forgotLink).toHaveAttribute('href', '/forgot-password');
 
-        expect(screen.getByText(/By continuing you agree to how we handle data:/i)).toBeInTheDocument();
-        const privacyLink = screen.getByRole('link', { name: /^Privacy$/i });
+        expect(screen.getByText(/By continuing, you agree to our/i)).toBeInTheDocument();
+        const privacyLink = screen.getByRole('link', { name: /^Privacy policy$/i });
         expect(privacyLink).toHaveAttribute('href', '/privacy');
 
         fireEvent.click(screen.getByRole('tab', { name: 'Sign Up' }));
         expect(screen.queryByRole('link', { name: /Forgot password\?/i })).not.toBeInTheDocument();
-        expect(screen.getByText(/By continuing you agree to how we handle data:/i)).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /^Privacy$/i })).toHaveAttribute('href', '/privacy');
+        expect(screen.getByText(/By continuing, you agree to our/i)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /^Privacy policy$/i })).toHaveAttribute('href', '/privacy');
     });
 });

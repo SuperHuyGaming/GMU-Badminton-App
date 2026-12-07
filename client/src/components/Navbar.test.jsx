@@ -7,6 +7,7 @@ import SearchResults from '../pages/SearchResults';
 import FriendsTab from './profile/FriendsTab';
 import apiFetch from '../utils/api';
 import { AuthContext } from '../context/AuthContext';
+import FeedbackContext from '../context/FeedbackContext';
 import { ColorModeContext } from '../App';
 
 // Mock apiFetch
@@ -400,11 +401,47 @@ describe('Navbar Component & Global Search UI', () => {
         expect(signUpLink).toHaveAttribute('href', '/auth?mode=signup');
         expect(loginLink).toHaveAttribute('href', '/auth');
 
+        // Sign up is hidden on xs phones (display: none at min-width: 0px) and shown from sm (600px) upward.
+        const signUpCls = [...signUpLink.classList].find((c) => c.startsWith('css-'));
+        const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n').replace(/\s+/g, '');
+        expect(css).toMatch(new RegExp(`@media\\(min-width:0px\\)\\{\\.${signUpCls}\\{[^}]*display:none;`));
+        expect(css).toMatch(new RegExp(`@media\\(min-width:600px\\)\\{\\.${signUpCls}\\{[^}]*display:inline-flex;`));
+
         unmount();
 
         renderNavbar(mockUser);
         expect(screen.queryByRole('link', { name: /^Sign up$/i })).not.toBeInTheDocument();
         expect(screen.queryByRole('link', { name: /^Login$/i })).not.toBeInTheDocument();
+    });
+
+    it('offers "Report a bug" in the phone side menu for signed-out and signed-in users, opening feedback and closing the menu', () => {
+        for (const testUser of [null, mockUser]) {
+            const openFeedbackModal = vi.fn();
+            const { unmount } = render(
+                <AuthContext.Provider value={{ user: testUser, logout: vi.fn() }}>
+                    <FeedbackContext.Provider value={{ openFeedbackModal }}>
+                        <ColorModeContext.Provider value={{ toggleColorMode: vi.fn() }}>
+                            <BrowserRouter>
+                                <Navbar />
+                            </BrowserRouter>
+                        </ColorModeContext.Provider>
+                    </FeedbackContext.Provider>
+                </AuthContext.Provider>
+            );
+
+            const hamburger = screen.getByRole('button', { name: /open navigation menu/i });
+            expect(hamburger).toHaveAttribute('aria-expanded', 'false');
+
+            fireEvent.click(hamburger);
+            expect(hamburger).toHaveAttribute('aria-expanded', 'true');
+
+            const reportItem = screen.getByRole('button', { name: /^Report a bug$/i });
+            fireEvent.click(reportItem);
+
+            expect(openFeedbackModal).toHaveBeenCalledWith({ type: 'bug' });
+            expect(hamburger).toHaveAttribute('aria-expanded', 'false');
+            unmount();
+        }
     });
 
     // Primary destinations live in the shared side/bottom navigation (layout/SideNav.test.jsx);

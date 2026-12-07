@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import Messages from './Messages';
 import { AuthContext } from '../context/AuthContext';
 import apiFetch from '../utils/api';
+import chatCache from '../utils/chatCache';
 
 vi.mock('../utils/api', () => ({ default: vi.fn() }));
 
@@ -37,6 +38,7 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
 
     beforeEach(() => {
         vi.clearAllMocks();
+        chatCache.clear();
         Object.keys(socketHandlers).forEach((k) => delete socketHandlers[k]);
         Element.prototype.scrollIntoView = vi.fn();
         localStorage.clear();
@@ -90,6 +92,7 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
     });
 
     afterEach(() => {
+        chatCache.clear();
         localStorage.clear();
         window.alert = originalAlert;
         window.confirm = originalConfirm;

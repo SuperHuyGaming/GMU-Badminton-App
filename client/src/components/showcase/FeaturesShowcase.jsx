@@ -210,7 +210,8 @@ export default function FeaturesShowcase() {
 				display: "flex",
 				flexDirection: "column",
 				justifyContent: "center",
-				py: { xs: 6, md: 10 },
+				pt: { xs: 4, md: 10 },
+				pb: { xs: 7, md: 10 },
 				borderBottom: 1,
 				borderColor: "divider",
 			}}
@@ -222,7 +223,7 @@ export default function FeaturesShowcase() {
 					fontSize: { xs: "1.625rem", md: "2rem" },
 					fontWeight: 800,
 					letterSpacing: "-0.02em",
-					mb: 4,
+					mb: { xs: 3, md: 4 },
 				}}
 			>
 				What you can do
@@ -265,19 +266,19 @@ export default function FeaturesShowcase() {
 						})}
 					>
 						<FeatureMediaSlot slug={slug} Icon={Icon} />
-						<Box sx={{ p: { xs: 2.5, sm: 3 } }}>
+						<Box sx={{ p: { xs: 2, sm: 3 } }}>
 							<Typography
 								variant="h3"
 								sx={{
 									fontSize: "1.125rem",
 									fontWeight: 700,
-									mb: 0.75,
+									mb: 1,
 									color: "text.primary",
 								}}
 							>
 								{title}
 							</Typography>
-							<Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.6 }}>
+							<Typography variant="body1" color="text.secondary" sx={{ fontSize: "1rem", lineHeight: 1.6 }}>
 								{description}
 							</Typography>
 						</Box>

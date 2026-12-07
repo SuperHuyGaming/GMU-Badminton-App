@@ -420,10 +420,10 @@ export default function Auth() {
 				if (googleSignup) {
 					return (
 						<Box key="step1-google">
-							<Typography variant="subtitle2" sx={{ mb: 1 }}>
+							<Typography variant="subtitle2" sx={{ mb: { xs: 3, md: 1 } }}>
 								Signing up with Google
 							</Typography>
-							<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+							<Typography variant="body2" color="text.secondary" sx={{ mb: 2, overflowWrap: "anywhere" }}>
 								Your account will use {googleSignup.email}. You sign in with Google, so no password is needed.
 							</Typography>
 							<Button type="button" variant="text" onClick={switchToEmailSignup} sx={{ minHeight: 44, px: 0 }}>
@@ -434,29 +434,31 @@ export default function Auth() {
 				}
 				return (
 					<Box key="step1">
-						<Typography variant="subtitle2" sx={{ mb: 1 }}>
+						<Typography variant="subtitle2" sx={{ mb: { xs: 3, md: 1 } }}>
 							Email and password
 						</Typography>
-						<TextField fullWidth label="Email Address" type="email" name="email" value={formData.email} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="email" />
-						<TextField fullWidth label="Password" type="password" name="password" value={formData.password} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="new-password" />
+						<Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 1.5, md: 0 } }}>
+							<TextField fullWidth label="Email Address" type="email" name="email" value={formData.email} onChange={handleChange} onKeyDown={handleKeyDown} required autoComplete="email" sx={{ mt: { xs: 0, md: 2 }, mb: { xs: 0, md: 1 } }} />
+							<TextField fullWidth label="Password" type="password" name="password" value={formData.password} onChange={handleChange} onKeyDown={handleKeyDown} required autoComplete="new-password" sx={{ mt: { xs: 0, md: 2 }, mb: { xs: 0, md: 1 } }} />
+						</Box>
 					</Box>
 				);
 			case 1:
 				return (
 					<Box key="step2">
-						<Typography variant="subtitle2" sx={{ mb: 1 }}>
+						<Typography variant="subtitle2" sx={{ mb: { xs: 3, md: 1 } }}>
 							Your name
 						</Typography>
-						<Box sx={{ display: 'flex', gap: 2 }}>
-							<TextField fullWidth label="First Name" name="firstName" value={formData.firstName} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required />
-							<TextField fullWidth label="Last Name" name="lastName" value={formData.lastName} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required />
+						<Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: { xs: 1.5, sm: 2 } }}>
+							<TextField fullWidth label="First Name" name="firstName" value={formData.firstName} onChange={handleChange} onKeyDown={handleKeyDown} required sx={{ mt: { xs: 0, sm: 2 }, mb: { xs: 0, sm: 1 } }} />
+							<TextField fullWidth label="Last Name" name="lastName" value={formData.lastName} onChange={handleChange} onKeyDown={handleKeyDown} required sx={{ mt: { xs: 0, sm: 2 }, mb: { xs: 0, sm: 1 } }} />
 						</Box>
 					</Box>
 				);
 			case 2:
 				return (
 					<Box key="step3">
-						<Typography variant="subtitle2" sx={{ mb: 1 }}>
+						<Typography variant="subtitle2" sx={{ mb: { xs: 3, md: 1 } }}>
 							Skill level
 						</Typography>
 						<Grid container spacing={1.5}>
@@ -506,8 +508,15 @@ export default function Auth() {
 	};
 
 	return (
-		<Box sx={{ maxWidth: 440, mx: "auto", mt: { xs: 1, md: 6 } }}>
-			<Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 }, overflow: 'hidden' }}>
+		<Box sx={{ maxWidth: 440, mx: "auto", mt: { xs: 1, md: 6 }, pb: { xs: "calc(24px + env(safe-area-inset-bottom))", md: 0 } }}>
+			<Paper
+				variant="outlined"
+				sx={{
+					p: { xs: 2.5, sm: 4 },
+					overflow: 'hidden',
+					"& input, & textarea": { fontSize: { xs: "1rem", md: undefined } },
+				}}
+			>
 				<Typography variant="h1" sx={{ mb: 0.5 }}>
 					{isLogin ? "Welcome Back" : "Create your account"}
 				</Typography>
@@ -542,13 +551,13 @@ export default function Auth() {
 				</Box>
 
 				{error && (
-					<Alert severity="error" sx={{ mb: 2 }}>
+					<Alert severity="error" sx={{ mb: 3, "& .MuiAlert-message": { overflowWrap: "anywhere" } }}>
 						{error}
 					</Alert>
 				)}
 
 				{!isLogin && googleSignup && (
-					<Alert severity="info" sx={{ mb: 2 }}>
+					<Alert severity="info" sx={{ mb: 3, "& .MuiAlert-message": { overflowWrap: "anywhere" } }}>
 						No account for {googleSignup.email} yet. Check your name and level below to create one.
 					</Alert>
 				)}
@@ -604,7 +613,7 @@ export default function Auth() {
 									Forgot password?
 								</Link>
 							</Box>
-							<Button type="submit" fullWidth variant="contained" color="primary" size="large" disabled={isSubmitting || isGoogleSubmitting || isTestSubmitting || !serverReady} sx={{ mt: 1.5, minHeight: 44 }}>
+							<Button type="submit" fullWidth variant="contained" color="primary" size="large" disabled={isSubmitting || isGoogleSubmitting || isTestSubmitting || !serverReady} sx={{ mt: 1.5, minHeight: { xs: 48, sm: 44 } }}>
 								{isSubmitting ? <CircularProgress size={24} color="inherit" /> : !serverReady ? <><CircularProgress size={16} color="inherit" sx={{ mr: 1 }} />Almost ready…</> : "Login"}
 							</Button>
 						</form>
@@ -620,7 +629,7 @@ export default function Auth() {
 									aria-expanded={testLoginOpen}
 									aria-controls="test-login-panel"
 									onClick={() => setTestLoginOpen((prev) => !prev)}
-									sx={{ color: "text.secondary", minHeight: 36 }}
+									sx={{ color: "text.secondary", minHeight: { xs: 44, sm: 36 } }}
 								>
 									Test sign-in (staging only)
 								</Button>
@@ -661,7 +670,7 @@ export default function Auth() {
 											variant="outlined"
 											size="small"
 											disabled={isTestSubmitting || isGoogleSubmitting || !serverReady}
-											sx={{ mt: 1, minHeight: 40 }}
+											sx={{ mt: 1, minHeight: { xs: 44, sm: 40 } }}
 										>
 											{isTestSubmitting ? <CircularProgress size={18} color="inherit" /> : "Sign in as test user"}
 										</Button>
@@ -672,7 +681,16 @@ export default function Auth() {
 					</>
 				) : (
 					<Box sx={{ width: '100%' }}>
-						<Stepper activeStep={activeStep} alternativeLabel sx={{ mb: 3 }}>
+						<Stepper
+							activeStep={activeStep}
+							alternativeLabel
+							sx={{
+								mb: 3,
+								"& .MuiStepLabel-label.MuiStepLabel-alternativeLabel": {
+									mt: { xs: 1, md: 2 },
+								},
+							}}
+						>
 							{steps.map((label) => (
 								<Step key={label}>
 									<StepLabel>{label}</StepLabel>
@@ -680,36 +698,61 @@ export default function Auth() {
 							))}
 						</Stepper>
 
-						<Box sx={{ minHeight: 220, mb: 3 }}>
+						<Box sx={{ minHeight: { xs: 'auto', md: 220 }, mb: 3 }}>
 							{renderSignupStep()}
 						</Box>
 
-						<Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-							<Button disabled={activeStep === 0 || isSubmitting || isGoogleSubmitting} onClick={handleBack} color="inherit" sx={{ minHeight: 44 }}>
-								Back
-							</Button>
+						<Box
+							sx={{
+								display: 'flex',
+								flexDirection: { xs: 'column', sm: 'row-reverse' },
+								justifyContent: { sm: 'space-between' },
+								alignItems: { xs: 'stretch', sm: 'center' },
+								gap: { xs: 1.5, sm: 0 },
+							}}
+						>
 							{activeStep === steps.length - 1 ? (
-								<Button variant="contained" onClick={handleSubmit} disabled={isSubmitting || isGoogleSubmitting || !serverReady} sx={{ minHeight: 44 }}>
+								<Button
+									variant="contained"
+									onClick={handleSubmit}
+									disabled={isSubmitting || isGoogleSubmitting || !serverReady}
+									sx={{ minHeight: { xs: 48, sm: 44 }, width: { xs: '100%', sm: 'auto' } }}
+								>
 									{isSubmitting ? <CircularProgress size={24} color="inherit" /> : !serverReady ? <><CircularProgress size={16} color="inherit" sx={{ mr: 1 }} />Almost ready…</> : googleSignup ? "Create account" : "Complete Setup"}
 								</Button>
 							) : (
-								<Button variant="contained" onClick={handleNext} disabled={isGoogleSubmitting} sx={{ minHeight: 44 }}>
+								<Button
+									variant="contained"
+									onClick={handleNext}
+									disabled={isGoogleSubmitting}
+									sx={{ minHeight: { xs: 48, sm: 44 }, width: { xs: '100%', sm: 'auto' } }}
+								>
 									Next
 								</Button>
 							)}
+							<Button
+								variant="text"
+								disabled={activeStep === 0 || isSubmitting || isGoogleSubmitting}
+								onClick={handleBack}
+								color="inherit"
+								sx={{ minHeight: 44, width: { xs: '100%', sm: 'auto' } }}
+							>
+								Back
+							</Button>
 						</Box>
 					</Box>
 				)}
 
-				<Typography variant="body2" color="text.secondary" sx={{ mt: 2.5, textAlign: "center" }}>
-					By continuing you agree to how we handle data:{" "}
+				<Typography variant="body2" color="text.secondary" sx={{ mt: 3, textAlign: "center", lineHeight: 1.6 }}>
+					By continuing, you agree to our{" "}
 					<Link
 						component={RouterLink}
 						to="/privacy"
-						sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, px: 0.5 }}
+						sx={{ py: 1, fontWeight: 500 }}
 					>
-						Privacy
+						Privacy policy
 					</Link>
+					.
 				</Typography>
 			</Paper>
 		</Box>

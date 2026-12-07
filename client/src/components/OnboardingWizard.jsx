@@ -276,7 +276,7 @@ export default function OnboardingWizard({ onComplete }) {
 			fullScreen={fullScreen}
 			aria-labelledby="onboarding-dialog-title"
 		>
-			<DialogTitle id="onboarding-dialog-title">
+			<DialogTitle id="onboarding-dialog-title" sx={{ pt: { xs: "calc(20px + env(safe-area-inset-top))", sm: 2.5 } }}>
 				Set up your profile
 			</DialogTitle>
 
@@ -304,17 +304,22 @@ export default function OnboardingWizard({ onComplete }) {
 				</Stack>
 			</DialogContent>
 
-			<DialogActions>
-				{activeStep > 0 && (
-					<Button onClick={handleBack} color="inherit" disabled={saving}>
-						Back
-					</Button>
-				)}
+			<DialogActions
+				sx={{
+					flexDirection: { xs: "column", sm: "row-reverse" },
+					alignItems: { xs: "stretch", sm: "center" },
+					justifyContent: { sm: "flex-start" },
+					gap: { xs: 1.5, sm: 1 },
+					pb: { xs: "calc(16px + env(safe-area-inset-bottom))", sm: 2.5 },
+					"& > :not(style) ~ :not(style)": { ml: { xs: 0, sm: undefined } },
+				}}
+			>
 				{activeStep < steps.length - 1 ? (
 					<Button
 						variant="contained"
 						onClick={handleNext}
 						disabled={activeStep === 1 && !formData.name.trim()}
+						sx={{ minHeight: { xs: 48, sm: undefined }, width: { xs: "100%", sm: "auto" } }}
 					>
 						Next
 					</Button>
@@ -323,8 +328,19 @@ export default function OnboardingWizard({ onComplete }) {
 						variant="contained"
 						onClick={handleFinish}
 						disabled={saving}
+						sx={{ minHeight: { xs: 48, sm: undefined }, width: { xs: "100%", sm: "auto" } }}
 					>
 						{saving ? "Saving..." : "Let's Go"}
+					</Button>
+				)}
+				{activeStep > 0 && (
+					<Button
+						onClick={handleBack}
+						color="inherit"
+						disabled={saving}
+						sx={{ minHeight: { xs: 44, sm: undefined }, width: { xs: "100%", sm: "auto" } }}
+					>
+						Back
 					</Button>
 				)}
 			</DialogActions>
