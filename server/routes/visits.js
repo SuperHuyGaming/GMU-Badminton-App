@@ -104,7 +104,7 @@ const BOT_UA_RE = new RegExp(
 	"i"
 );
 
-const NEW_VISITOR_CAP_PER_HOUR = 20;
+const NEW_VISITOR_CAP_PER_HOUR = 60;
 const NEW_VISITOR_WINDOW_MS = 60 * 60 * 1000;
 const MAX_TRACKED_IPS = 5000;
 
@@ -114,7 +114,7 @@ const newVisitorsByIp = new Map();
 
 const visitsLimiter = rateLimit({
 	windowMs: 60 * 1000,
-	max: 20,
+	max: 300,
 	standardHeaders: false,
 	legacyHeaders: false,
 	skip: (req) => req.method === "OPTIONS" || process.env.NODE_ENV === "test",

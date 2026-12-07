@@ -138,22 +138,23 @@ function EmailVerificationBannerInner({ autoFetch = true, hideOnSmallScreens = f
 			variant="outlined"
 			sx={{
 				mb: 2,
-				px: { xs: 1.5, sm: 2 },
-				py: 1,
+				pl: { xs: 1.5, sm: 2 },
+				pr: { xs: 0.5, sm: 2 },
+				py: { xs: 0.5, sm: 1 },
 				bgcolor: "background.paper",
 				borderColor: "divider",
 				display: hideOnSmallScreens ? { xs: "none", md: "flex" } : "flex",
-				flexWrap: "wrap",
+				flexWrap: { xs: "nowrap", sm: "wrap" },
 				alignItems: "center",
 				justifyContent: "space-between",
 				gap: 1,
 			}}
 		>
-			<Box sx={{ display: "flex", alignItems: "center", gap: 1, flex: "1 1 220px", minWidth: 0 }}>
+			<Box sx={{ display: "flex", alignItems: "center", gap: 1, flex: { xs: 1, sm: "1 1 220px" }, minWidth: 0 }}>
 				<MarkEmailUnreadOutlinedIcon fontSize="small" color="primary" aria-hidden="true" />
 				<Box sx={{ minWidth: 0 }}>
 					<Typography variant="body2" sx={{ fontWeight: 500, wordBreak: "break-word" }}>
-						Confirm your email to secure your account
+						Confirm your email
 					</Typography>
 					{statusMessage && (
 						<Typography variant="caption" color="success.main" role="status" component="div">
@@ -168,13 +169,13 @@ function EmailVerificationBannerInner({ autoFetch = true, hideOnSmallScreens = f
 				</Box>
 			</Box>
 
-			<Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
+			<Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0, sm: 1 }, flexShrink: 0 }}>
 				<Button
 					size="small"
 					variant="outlined"
 					onClick={handleResend}
 					disabled={sending}
-					sx={{ minHeight: 44, px: 1.5, whiteSpace: "nowrap" }}
+					sx={{ minHeight: 44, px: 1.5, border: { xs: 0, sm: 1 }, whiteSpace: "nowrap" }}
 				>
 					{sending ? "Sending…" : "Resend link"}
 				</Button>

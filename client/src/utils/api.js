@@ -75,8 +75,12 @@ const apiFetch = async (endpoint, options = {}) => {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({ refreshToken }),
+					// Not the caller's signal: cancelling one request must not lose the new refresh token.
+					...(typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(60000) } : {}),
 				});
 			} catch (error) {
+				// Without this reset, one dropped connection left every later request waiting forever.
+				console.warn("Network error during token refresh:", error);
 				isRefreshing = false;
 				processQueue(error);
 				return { ok: false, status: 0, json: async () => ({ message: "Network offline" }) };

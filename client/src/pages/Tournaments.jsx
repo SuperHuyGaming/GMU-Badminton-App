@@ -1091,11 +1091,12 @@ END:VCALENDAR`;
                     sx={{
                         '& .MuiToggleButton-root': {
                             minHeight: { xs: 44, md: 40 },
-                            px: 1.5,
+                            px: { xs: 1.25, sm: 1.5 },
                             textTransform: 'none',
                             fontWeight: 600,
                             gap: 0.5,
                         },
+                        '& .MuiSvgIcon-root': { display: { xs: 'none', sm: 'block' } },
                     }}
                 >
                     <ToggleButton value="list" aria-label="List View">
@@ -1126,7 +1127,7 @@ END:VCALENDAR`;
                     aria-label="Sort tournaments"
                     startIcon={<SortOutlinedIcon fontSize="small" />}
                     onClick={(e) => setSortAnchorEl(e.currentTarget)}
-                    sx={{ minHeight: { xs: 44, md: 40 }, borderColor: 'divider' }}
+                    sx={{ minHeight: { xs: 44, md: 40 }, borderColor: 'divider', '& .MuiButton-startIcon': { display: { xs: 'none', sm: 'inherit' } } }}
                 >
                     Sort
                 </Button>
