@@ -490,3 +490,140 @@ describe('Auth Google sign-in and staging test sign-in', () => {
 		});
 	});
 });
+
+describe('Google sign-in for someone with no account yet', () => {
+	let mockInitialize;
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockInitialize = vi.fn();
+		window.google = { accounts: { id: { initialize: mockInitialize, renderButton: vi.fn() } } };
+		loadGoogleIdentity.mockResolvedValue(window.google.accounts.id);
+	});
+
+	afterEach(() => {
+		delete window.google;
+	});
+
+	const noAccount = () => {
+		const err = new Error("There's no account for this Google account yet. Sign up to create one.");
+		err.status = 404;
+		err.data = {
+			code: 'NO_ACCOUNT',
+			message: err.message,
+			profile: { email: 'sam@gmu.edu', firstName: 'Sam', lastName: 'Lee' },
+		};
+		return Promise.reject(err);
+	};
+
+	it('moves them to Sign Up with their Google name filled in, without creating an account', async () => {
+		apiFetch.mockImplementation((path) => {
+			if (path === '/api/auth/config') return okJson({ googleEnabled: true, googleClientId: 'gmu-cid', testLoginEnabled: false });
+			if (path === '/api/auth/google') return noAccount();
+			return okJson({});
+		});
+		const { login } = renderAuth();
+		await waitFor(() => expect(mockInitialize).toHaveBeenCalled());
+
+		act(() => {
+			mockInitialize.mock.calls[0][0].callback({ credential: 'new-person-token' });
+		});
+
+		expect(await screen.findByRole('heading', { name: 'Create your account' })).toBeInTheDocument();
+		expect(screen.getByText(/No account for sam@gmu\.edu yet/i)).toBeInTheDocument();
+		expect(screen.getByLabelText(/First Name/i)).toHaveValue('Sam');
+		expect(screen.getByLabelText(/Last Name/i)).toHaveValue('Lee');
+		expect(screen.queryByLabelText(/^Password/i)).toBeNull();
+		expect(login).not.toHaveBeenCalled();
+	});
+
+	it('finishes the sign-up with Google: sends the same Google sign-in with the confirmed details', async () => {
+		apiFetch.mockImplementation((path, opts) => {
+			if (path === '/api/auth/config') return okJson({ googleEnabled: true, googleClientId: 'gmu-cid', testLoginEnabled: false });
+			if (path === '/api/auth/google') {
+				const body = JSON.parse(opts.body);
+				if (body.mode !== 'signup') return noAccount();
+				return okJson({
+					user: { id: 'u9', name: 'Sam Lee', onboardingComplete: false },
+					accessToken: 'a',
+					refreshToken: 'r',
+					isNewUser: true,
+				});
+			}
+			return okJson({});
+		});
+		const { login } = renderAuth();
+		await waitFor(() => expect(mockInitialize).toHaveBeenCalled());
+		act(() => {
+			mockInitialize.mock.calls[0][0].callback({ credential: 'new-person-token' });
+		});
+
+		await screen.findByRole('heading', { name: 'Create your account' });
+		fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+		fireEvent.click(await screen.findByRole('button', { name: /C Level/i }));
+		fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+		await waitFor(() => expect(login).toHaveBeenCalled());
+		const signupCall = apiFetch.mock.calls.filter(([p]) => p === '/api/auth/google').pop();
+		expect(JSON.parse(signupCall[1].body)).toEqual({
+			credential: 'new-person-token',
+			mode: 'signup',
+			firstName: 'Sam',
+			lastName: 'Lee',
+			skillLevel: 'C Level',
+		});
+		expect(login.mock.calls[0][3]).toBe('Welcome to the courts, Sam Lee!');
+	});
+
+	it('if the Google sign-in timed out, explains it, goes back to the first step and shows the Google button again', async () => {
+		apiFetch.mockImplementation((path, opts) => {
+			if (path === '/api/auth/config') return okJson({ googleEnabled: true, googleClientId: 'gmu-cid', testLoginEnabled: false });
+			if (path === '/api/auth/google') {
+				if (JSON.parse(opts.body).mode !== 'signup') return noAccount();
+				const err = new Error('Google sign-in failed. Please try again.');
+				err.status = 400;
+				err.data = { code: 'GOOGLE_CREDENTIAL_INVALID', message: err.message };
+				return Promise.reject(err);
+			}
+			return okJson({});
+		});
+		const { login } = renderAuth();
+		await waitFor(() => expect(mockInitialize).toHaveBeenCalled());
+		act(() => {
+			mockInitialize.mock.calls[0][0].callback({ credential: 'old-token' });
+		});
+		await screen.findByRole('heading', { name: 'Create your account' });
+		const googleBox = screen.getByTestId('google-signin-button').parentElement;
+		expect(googleBox).not.toBeVisible();
+
+		fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+		fireEvent.click(await screen.findByRole('button', { name: /C Level/i }));
+		fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+		expect(await screen.findByText(/Google sign-in timed out/i)).toBeInTheDocument();
+		expect(googleBox).toBeVisible();
+		expect(screen.getByLabelText(/^Password/i)).toBeInTheDocument();
+		expect(login).not.toHaveBeenCalled();
+	});
+
+	it('going back to Login drops the Google sign-up and keeps the same Google button', async () => {
+		apiFetch.mockImplementation((path) => {
+			if (path === '/api/auth/config') return okJson({ googleEnabled: true, googleClientId: 'gmu-cid', testLoginEnabled: false });
+			if (path === '/api/auth/google') return noAccount();
+			return okJson({});
+		});
+		renderAuth();
+		await waitFor(() => expect(mockInitialize).toHaveBeenCalled());
+		const buttonBefore = screen.getByTestId('google-signin-button');
+		act(() => {
+			mockInitialize.mock.calls[0][0].callback({ credential: 'tok' });
+		});
+		await screen.findByRole('heading', { name: 'Create your account' });
+
+		fireEvent.click(screen.getByRole('tab', { name: 'Login' }));
+
+		expect(await screen.findByRole('heading', { name: 'Welcome Back' })).toBeInTheDocument();
+		expect(screen.getByTestId('google-signin-button')).toBe(buttonBefore);
+		expect(buttonBefore.parentElement).toBeVisible();
+	});
+});
