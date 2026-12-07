@@ -131,6 +131,26 @@ export const AuthProvider = ({ children }) => {
 		window.location.href = "/";
 	}, [userId]);
 
+	// Follow a sign-out or account switch made in another tab.
+	useEffect(() => {
+		const onStorage = (event) => {
+			if (!userId || (event.key !== null && event.key !== "user")) return;
+			let nextId = null;
+			try {
+				const next = JSON.parse(localStorage.getItem("user"));
+				nextId = next?.id || next?._id || null;
+			} catch {
+				// Treat unreadable data as signed out
+			}
+			if (String(nextId) === String(userId)) return;
+			clearChatCache();
+			setUser(null);
+			if (nextId) window.location.href = "/";
+		};
+		window.addEventListener("storage", onStorage);
+		return () => window.removeEventListener("storage", onStorage);
+	}, [userId]);
+
 	const updateUser = React.useCallback((updatedUser) => {
 		localStorage.setItem("user", JSON.stringify(updatedUser));
 		setUser(updatedUser);

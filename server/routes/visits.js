@@ -130,16 +130,17 @@ function hashVisitor(visitor) {
 	return crypto.createHash("sha256").update(visitor.toLowerCase()).digest("hex");
 }
 
-function isAdminRequest(req) {
+// "guest" (no token), "member", "admin", or "invalid" (for example an expired token).
+function requester(req) {
 	const authHeader = req.header("Authorization");
-	if (!authHeader || typeof authHeader !== "string") return false;
+	if (!authHeader || typeof authHeader !== "string") return "guest";
 	const match = authHeader.match(/^Bearer\s+(.+)$/i);
-	if (!match) return false;
+	if (!match) return "guest";
 	try {
 		const decoded = jwt.verify(match[1].trim(), JWT_SECRET);
-		return Boolean(decoded && decoded.role === "admin");
+		return decoded && decoded.role === "admin" ? "admin" : "member";
 	} catch {
-		return false;
+		return "invalid";
 	}
 }
 
@@ -196,7 +197,12 @@ router.post("/", visitsLimiter, async (req, res) => {
 
 		const visitorHash = hashVisitor(visitor);
 
-		if (isAdminRequest(req)) {
+		// An expired token could belong to an admin, so it is never counted.
+		const who = requester(req);
+		if (who === "invalid") {
+			return res.status(204).end();
+		}
+		if (who === "admin") {
 			await SiteVisit.deleteOne({ visitorHash });
 			return res.status(204).end();
 		}

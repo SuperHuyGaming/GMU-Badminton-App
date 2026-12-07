@@ -34,6 +34,11 @@ const MessageBubble = memo(function MessageBubble({
 	const partnerName = partner?.name || "Player";
 	const timestamp = message.timestamp || message.createdAt;
 
+	// The options sheet shows the original text, so a removed message has none.
+	const inspect = () => {
+		if (!message.isDeletedByAdmin) onInspect?.(message);
+	};
+
 	const clearLongPress = () => {
 		if (pressTimerRef.current) {
 			clearTimeout(pressTimerRef.current);
@@ -50,7 +55,7 @@ const MessageBubble = memo(function MessageBubble({
 		pressTimerRef.current = setTimeout(() => {
 			longPressedRef.current = true;
 			pressTimerRef.current = null;
-			onInspect?.(message);
+			inspect();
 		}, LONG_PRESS_MS);
 	};
 
@@ -90,7 +95,7 @@ const MessageBubble = memo(function MessageBubble({
 		e.preventDefault();
 		clearLongPress();
 		longPressedRef.current = true;
-		onInspect?.(message);
+		inspect();
 	};
 
 	const handleBubbleClick = () => {
@@ -111,7 +116,7 @@ const MessageBubble = memo(function MessageBubble({
 			if (isFailed) {
 				onRetry?.(message);
 			} else {
-				onInspect?.(message);
+				inspect();
 			}
 		}
 	};
@@ -134,7 +139,7 @@ const MessageBubble = memo(function MessageBubble({
 
 	const accessibleLabel = isFailed
 		? `Failed message: ${message.content}. Tap to retry.`
-		: `${isMe ? "You" : partnerName}: ${isImage ? "Photo" : message.content}. Long press for options.`;
+		: `${isMe ? "You" : partnerName}: ${message.isDeletedByAdmin ? "Message removed by an admin" : isImage ? "Photo" : message.content}. Long press for options.`;
 
 	return (
 		<Box sx={{ display: "flex", flexDirection: "column", width: "100%" }}>

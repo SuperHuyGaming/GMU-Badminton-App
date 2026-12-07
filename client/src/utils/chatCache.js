@@ -371,7 +371,10 @@ export function applyMessage(userOrId, msg, options = {}) {
 	if (Array.isArray(entry.inbox)) {
 		const existingIdx = entry.inbox.findIndex((r) => r.friend._id === partnerId);
 		const existingRow = existingIdx >= 0 ? entry.inbox[existingIdx] : null;
-		const alreadyLatest = existingRow?.lastMessage?._id === slim._id;
+		// A late copy of an older message must not replace a newer one.
+		const alreadyLatest =
+			existingRow?.lastMessage?._id === slim._id ||
+			(slim.timestamp && toTimeMs(slim.timestamp) < toTimeMs(existingRow?.lastMessage?.timestamp));
 
 		if (!alreadyLatest) {
 			const otherParty = isMine ? (msg.receiver ?? msg.recipient) : msg.sender;
@@ -473,7 +476,7 @@ export function clear() {
 	const storage = getStorage();
 	if (storage) {
 		try {
-			const keysToRemove = new Set();
+			const keysToRemove = new Set(["activeChat"]);
 			knownUserIds.forEach((uid) => keysToRemove.add(storageKeyFor(uid)));
 			if (typeof storage.length === "number" && typeof storage.key === "function") {
 				for (let i = 0; i < storage.length; i += 1) {
@@ -617,6 +620,13 @@ export async function prefetchChats(user, options = {}) {
 
 	inflightPrefetch.set(uid, run);
 	return run;
+}
+
+// Signing out in another tab must empty this tab's copy too, or it would be saved again.
+if (typeof window !== "undefined") {
+	window.addEventListener("storage", (event) => {
+		if (event.key === null || (event.key === "accessToken" && !event.newValue)) clear();
+	});
 }
 
 const chatCache = {

@@ -348,7 +348,7 @@ describe("POST /api/visits", () => {
 		expect(store.has(hash)).toBe(false);
 	});
 
-	it("still counts a non-admin authenticated user or invalid Bearer token", async () => {
+	it("counts a member, but not a request whose token is invalid (it may be an admin)", async () => {
 		const v1 = makeUuidV4("regular-member");
 		const v2 = makeUuidV4("expired-token");
 
@@ -369,7 +369,7 @@ describe("POST /api/visits", () => {
 		expect(res1.statusCode).toBe(204);
 		expect(res2.statusCode).toBe(204);
 		expect(store.has(sha256(v1))).toBe(true);
-		expect(store.has(sha256(v2))).toBe(true);
+		expect(store.has(sha256(v2))).toBe(false);
 	});
 
 	it("retries with updateOne on E11000 duplicate key race and still returns 204", async () => {

@@ -138,6 +138,8 @@ export const applyMessageToInboxList = (list, msg, { selfId, activePartnerId }) 
 	const existingIndex = prev.findIndex((c) => idOf(c.friend) === otherId);
 	const existing = existingIndex >= 0 ? prev[existingIndex] : null;
 	if (existing && idOf(existing.lastMessage) === idOf(msg)) return prev;
+	// A late copy of an older message must not replace a newer one.
+	if (existing?.lastMessage && new Date(msg.timestamp) < new Date(existing.lastMessage.timestamp)) return prev;
 
 	const isActive = Boolean(activePartnerId) && String(activePartnerId) === String(otherId);
 	const nextFriend = existing?.friend

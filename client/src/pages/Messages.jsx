@@ -345,7 +345,8 @@ const Messages = () => {
 			let cancelled = false;
 			apiFetch(`/api/profile/${routeTargetId}`)
 				.then((res) => {
-					if (!res) return null;
+					// Status 0 is a dropped connection, not a deleted account.
+					if (!res || res.status === 0) return null;
 					if (res.ok === false) {
 						return { _id: routeTargetId, name: "Unavailable User", unavailable: true };
 					}
@@ -358,7 +359,12 @@ const Messages = () => {
 					}
 				})
 				.catch((err) => {
-					if (!cancelled) console.error("Error fetching target user", err);
+					if (cancelled) return;
+					if (err?.status === 404) {
+						setActiveChat({ _id: routeTargetId, name: "Unavailable User", unavailable: true });
+						return;
+					}
+					console.error("Error fetching target user", err);
 				});
 
 			return () => {

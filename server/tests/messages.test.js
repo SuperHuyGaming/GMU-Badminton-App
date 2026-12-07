@@ -199,17 +199,15 @@ describe("Message routes optimization & semantics", () => {
 			return { select, sort, skip, limit, lean };
 		};
 
-		it("uses select + lean, reverses chronologically, responds without waiting for mark-as-read, then emits messagesRead", async () => {
+		it("uses select + lean, reverses chronologically, saves mark-as-read and emits messagesRead before responding", async () => {
 			const { app, toSpy, emitSpy } = buildApp();
 			const docs = [
 				{ _id: "m2", sender: USER_B, receiver: USER_A, content: "Second", read: false, timestamp: "2026-12-07T10:01:00.000Z" },
 				{ _id: "m1", sender: USER_A, receiver: USER_B, content: "First", read: true, timestamp: "2026-12-07T10:00:00.000Z" },
 			];
 			const chain = stubThreadQuery(docs);
-			const deferredUpdate = makeDeferred();
-			Message.updateMany = jest.fn(() => deferredUpdate.promise);
+			Message.updateMany = jest.fn().mockResolvedValue({ modifiedCount: 1 });
 
-			// Must resolve BEFORE updateMany resolves
 			const res = await request(app)
 				.get(`/api/messages/${USER_A}/${USER_B}?page=1&limit=50`)
 				.set("Authorization", tokenFor(USER_A));
@@ -222,16 +220,10 @@ describe("Message routes optimization & semantics", () => {
 			expect(res.body.hasMore).toBe(false);
 			expect(res.body.page).toBe(1);
 
-			// Update started in background; messagesRead not yet emitted until update finishes
 			expect(Message.updateMany).toHaveBeenCalledWith(
 				{ sender: USER_B, receiver: USER_A, read: false },
 				{ $set: { read: true } }
 			);
-			expect(emitSpy).not.toHaveBeenCalled();
-
-			deferredUpdate.resolve({ modifiedCount: 1 });
-			await flushMicrotasks();
-
 			expect(toSpy).toHaveBeenCalledWith(USER_B);
 			expect(emitSpy).toHaveBeenCalledWith("messagesRead", { readerId: USER_A });
 		});

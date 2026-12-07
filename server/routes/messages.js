@@ -176,24 +176,18 @@ router.get("/:userId/:friendId", authMiddleware, async (req, res, next) => {
 		// Reverse the array so the frontend renders them top-down chronologically
 		messages = messages.reverse();
 
-		// Mark unread messages as read in the background only for the actual recipient on page 1 (never on peek or non-participant admin)
+		// Mark unread messages as read only for the actual recipient on page 1 (never on peek or non-participant admin)
 		if (page === 1 && !isPeek && currentUserId === userId) {
 			const io = req.app.get("io");
 			try {
-				Promise.resolve(
-					Message.updateMany(
-						{ sender: friendId, receiver: userId, read: false },
-						{ $set: { read: true } }
-					)
-				)
-					.then((updateResult) => {
-						if (updateResult && updateResult.modifiedCount > 0 && io) {
-							io.to(friendId).emit("messagesRead", { readerId: userId });
-						}
-					})
-					.catch((err) => {
-						console.error("Failed to mark messages as read:", err);
-					});
+				// Saved before responding: the client refetches its unread counts right after this.
+				const updateResult = await Message.updateMany(
+					{ sender: friendId, receiver: userId, read: false },
+					{ $set: { read: true } }
+				);
+				if (updateResult && updateResult.modifiedCount > 0 && io) {
+					io.to(friendId).emit("messagesRead", { readerId: userId });
+				}
 			} catch (err) {
 				console.error("Failed to mark messages as read:", err);
 			}

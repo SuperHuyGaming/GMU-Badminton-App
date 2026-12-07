@@ -6,6 +6,20 @@ import chatCache from "../../utils/chatCache";
 import { idOf, markChatVisible, mergeMessage, notifyChatRead } from "../../utils/chatState";
 import { mergeServerAndLiveMessages, prependOlderMessages } from "./messageUtils";
 
+// Messages still sending or failed, per conversation, so leaving a chat never loses one.
+const outbox = new Map(); // conversation key -> Map<tempId, message>
+chatCache.subscribe?.((event) => {
+	if (event?.type === "clear") outbox.clear();
+});
+const putInOutbox = (key, msg) => {
+	if (!outbox.has(key)) outbox.set(key, new Map());
+	outbox.get(key).set(msg._id, msg);
+};
+const updateInOutbox = (key, tempId, patch) => {
+	const msg = outbox.get(key)?.get(tempId);
+	if (msg) putInOutbox(key, { ...msg, ...patch });
+};
+
 const makeKey = (selfId, partnerId) => (selfId && partnerId ? `${selfId}:${partnerId}` : "");
 
 const buildInitialState = (selfId, partnerId) => {
@@ -26,7 +40,7 @@ const buildInitialState = (selfId, partnerId) => {
 	const cached = chatCache.getThread(selfId, partnerId);
 	return {
 		key,
-		messages: cached ? cached.messages : [],
+		messages: [...(cached ? cached.messages : []), ...(outbox.get(key)?.values() || [])],
 		hasMore: cached ? Boolean(cached.hasMore) : false,
 		hasCache: Boolean(cached),
 		hasLoaded: false,
@@ -225,6 +239,11 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 		if (!selfId || !partnerId || !effective.hasMore || effective.isLoadingMore) {
 			return false;
 		}
+		// Saved messages are fewer than a page, so load the newest page before any older one.
+		if (!effective.hasLoaded) {
+			if (!isFetchingRef.current) setRefreshNonce((n) => n + 1);
+			return false;
+		}
 		const key = makeKey(selfId, partnerId);
 		const reqId = requestIdRef.current;
 		const nextPage = effective.page + 1;
@@ -265,7 +284,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 			}
 			return false;
 		}
-	}, [selfId, partnerId, effective.hasMore, effective.isLoadingMore, effective.page]);
+	}, [selfId, partnerId, effective.hasMore, effective.hasLoaded, effective.isLoadingMore, effective.page]);
 
 	const postMessage = useCallback(async (text, tempId, targetPartnerId, targetKey) => {
 		try {
@@ -281,20 +300,15 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 				throw new Error("Failed to send message");
 			}
 			const saved = res && typeof res.json === "function" ? await res.json().catch(() => null) : null;
+			outbox.get(targetKey)?.delete(tempId);
 			if (saved && saved._id) {
 				chatCache.applyMessage(selfId, saved, { isActive: activeKeyRef.current === targetKey });
 				onMessageCommittedRef.current?.(saved, targetPartnerId);
-				if (activeKeyRef.current === targetKey) {
-					setThreadState((prev) => {
-						const base = prev.key === targetKey ? prev : buildInitialState(selfId, targetPartnerId);
-						return {
-							...base,
-							key: targetKey,
-							messages: mergeMessage(base.messages, saved, { selfId, tempId }),
-						};
-					});
-				}
-			} else if (activeKeyRef.current === targetKey) {
+				setThreadState((prev) => {
+					if (prev.key !== targetKey) return prev;
+					return { ...prev, messages: mergeMessage(prev.messages, saved, { selfId, tempId }) };
+				});
+			} else {
 				setThreadState((prev) => {
 					if (prev.key !== targetKey) return prev;
 					return {
@@ -309,25 +323,22 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 		} catch (error) {
 			console.error("Error sending message:", error);
 			// Keep the bubble in the thread with failed status so the user can tap to retry.
-			if (activeKeyRef.current === targetKey) {
-				setThreadState((prev) => {
-					const base = prev.key === targetKey ? prev : buildInitialState(selfId, targetPartnerId);
-					return {
-						...base,
-						key: targetKey,
-						messages: base.messages.map((m) =>
-							m._id === tempId ? { ...m, status: "failed" } : m
-						),
-					};
-				});
-			}
+			updateInOutbox(targetKey, tempId, { status: "failed" });
+			setThreadState((prev) => {
+				if (prev.key !== targetKey) return prev;
+				return {
+					...prev,
+					messages: prev.messages.map((m) =>
+						m._id === tempId ? { ...m, status: "failed" } : m
+					),
+				};
+			});
 			return false;
 		}
 	}, [selfId]);
 
-	const sendMessage = useCallback(async (rawText) => {
+	const sendTo = useCallback(async (currentPartner, rawText) => {
 		const text = typeof rawText === "string" ? rawText.trim() : "";
-		const currentPartner = activeChatRef.current;
 		const targetPartnerId = String(idOf(currentPartner) || "");
 		if (!text || !selfId || !targetPartnerId || currentPartner?.unavailable) {
 			return false;
@@ -352,17 +363,19 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 			status: "sending",
 		};
 
-		setThreadState((prev) => {
-			const base = prev.key === targetKey ? prev : buildInitialState(selfId, targetPartnerId);
-			return {
-				...base,
-				key: targetKey,
-				messages: [...base.messages, tempMsg],
-			};
-		});
+		if (activeKeyRef.current === targetKey) {
+			const fresh = buildInitialState(selfId, targetPartnerId);
+			setThreadState((prev) => {
+				const base = prev.key === targetKey ? prev : fresh;
+				return { ...base, key: targetKey, messages: [...base.messages, tempMsg] };
+			});
+		}
+		putInOutbox(targetKey, tempMsg);
 
 		return postMessage(text, tempId, targetPartnerId, targetKey);
 	}, [selfId, user, postMessage]);
+
+	const sendMessage = useCallback((rawText) => sendTo(activeChatRef.current, rawText), [sendTo]);
 
 	const retryMessage = useCallback(async (failedMsg) => {
 		if (!failedMsg || failedMsg.status !== "failed") return false;
@@ -372,6 +385,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 
 		const targetKey = makeKey(selfId, targetPartnerId);
 		const tempId = failedMsg._id;
+		updateInOutbox(targetKey, tempId, { status: "sending" });
 
 		setThreadState((prev) => {
 			if (prev.key !== targetKey) return prev;
@@ -389,7 +403,9 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 	}, [selfId, postMessage]);
 
 	const uploadAndSendImage = useCallback(async (file) => {
-		if (!file || !activeChatRef.current || activeChatRef.current?.unavailable) return false;
+		// The photo goes to this person even if another chat is open when the upload ends.
+		const target = activeChatRef.current;
+		if (!file || !target || target.unavailable) return false;
 
 		if (!file.type.startsWith("image/")) {
 			alert("Please select a valid image file (PNG, JPG, WebP, GIF).");
@@ -414,7 +430,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 
 			const data = await res.json();
 			if (res.ok && data?.imageUrl) {
-				return await sendMessage(data.imageUrl);
+				return await sendTo(target, data.imageUrl);
 			}
 			alert(data?.message || "Failed to upload image.");
 			return false;
@@ -425,7 +441,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 		} finally {
 			setIsUploadingImage(false);
 		}
-	}, [sendMessage]);
+	}, [sendTo]);
 
 	const emitTyping = useCallback(() => {
 		if (!partnerId) return;

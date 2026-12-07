@@ -45,6 +45,15 @@ function readAccessToken() {
 	}
 }
 
+function isExpired(token) {
+	try {
+		const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+		return JSON.parse(atob(payload)).exp * 1000 <= Date.now();
+	} catch {
+		return false;
+	}
+}
+
 function isOptedOutInStorage() {
 	try {
 		return window.localStorage.getItem(NO_COUNT_KEY) === "1";
@@ -113,18 +122,25 @@ export default function VisitTracker() {
 		};
 
 		if (isAdmin) {
-			const visitor = getVisitorId();
-			const token = readAccessToken();
-			optedOutRef.current = true;
-			try {
-				window.localStorage.setItem(NO_COUNT_KEY, "1");
-			} catch {
-				// Ignore storage errors
-			}
-			if (token) {
-				sendVisitPing(visitor, token);
-			}
-			return undefined;
+			// The server only recognises an admin by a live token, so wait for a refresh if it expired.
+			let retryTimer = null;
+			const excludeAdmin = () => {
+				const token = readAccessToken();
+				if (token && isExpired(token)) {
+					retryTimer = setTimeout(excludeAdmin, 5000);
+					return;
+				}
+				optedOutRef.current = true;
+				const visitor = getVisitorId();
+				try {
+					window.localStorage.setItem(NO_COUNT_KEY, "1");
+				} catch {
+					// Ignore storage errors
+				}
+				if (token) sendVisitPing(visitor, token);
+			};
+			excludeAdmin();
+			return () => clearTimeout(retryTimer);
 		}
 
 		let stopped = false;
