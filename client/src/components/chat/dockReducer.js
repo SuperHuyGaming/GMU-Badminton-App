@@ -64,6 +64,7 @@ export function dockReducer(state, action) {
                 _id: String(u._id),
                 name: u.name,
                 avatarUrl: u.avatarUrl || '',
+                ...(u.unavailable ? { unavailable: true } : {}),
                 lastActive: action.now ?? Date.now(),
             });
         }

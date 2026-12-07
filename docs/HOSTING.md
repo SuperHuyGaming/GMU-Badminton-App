@@ -122,13 +122,53 @@ Once Render finishes deploying both `gmu-badminton-api` and `GMU-Badminton-OpenP
 
 ---
 
-## 4. Student Pack Options to Consider on Dec 5
+## 4. Student Pack: Move the API to an Always-On Host
 
-If you want to upgrade past free-tier cold starts or add a custom domain using the **GitHub Student Developer Pack**, here are common hosting-related categories to look at:
+The free Render API sleeps after ~15 minutes idle, so the next visitor waits up to a minute. The
+Student Pack credit can pay for an API that never sleeps. **Only the API moves.** The website stays
+on Render's free static hosting (it never sleeps), and MongoDB Atlas stays where it is.
 
-- **Cloud hosting credits** (commonly providers like DigitalOcean, Microsoft Azure for Students, or Heroku): Useful if the club wants an always-on API server without Render's ~50-second free-tier sleep.
-- **MongoDB Atlas credits**: Useful if the club outgrows the free M0 tier's storage or connection limits (or wants automated backups).
-- **Free custom domain registration** (commonly registrars such as Namecheap, Name.com, or `.tech`): Gives the club a clean URL instead of `*.onrender.com`. If you connect a custom domain, remember to add it to `FRONTEND_URL` or `ADDITIONAL_ALLOWED_ORIGINS` on the API.
-- **Error monitoring & developer tools** (commonly tools like Sentry): Helpful for catching production crashes once real club members are using the site.
+> Offers and amounts change. Check **https://education.github.com/pack** for what you actually got.
 
-> **Important:** Partner offers, eligibility rules, and credit terms in the Student Developer Pack change frequently. Check the current list directly at **https://education.github.com/pack** before deciding what to claim.
+### Which host: Heroku
+
+Checked on 2026-12-06: the Pack no longer has DigitalOcean. **Heroku** gives $13/month credit for
+24 months, which covers one **Basic** dyno (512 MB, always on, about $7/month). Skip the cheaper
+*Eco* dyno: it sleeps like Render's free plan. Microsoft Azure ($100 once) is the fallback.
+
+### Steps (Heroku)
+
+1. Claim the offer from the Heroku card on https://education.github.com/pack/offers and confirm the credit shows
+   under **Account → Billing**. (Heroku asks for a card to verify; the credit pays the dyno.)
+2. Claude adds two small files at the repo root (a `package.json` that installs `server/` and a
+   `Procfile` with `web: cd server && node --max-old-space-size=300 server.js`), because Heroku
+   builds from the repo root and our API lives in `server/`. That ships through `develop` → `main`.
+3. Heroku dashboard → **New → Create new app** (e.g. `gmu-badminton-api`, region United States).
+4. **Deploy** tab → GitHub → repo `GMU-Badminton-App` → **Enable Automatic Deploys** from `main`
+   → **Deploy Branch** once.
+5. **Resources** tab → change the dyno type to **Basic**.
+6. **Settings → Reveal Config Vars**: copy every variable from Render → `gmu-badminton-api` →
+   Environment (`NODE_ENV`, `APP_ENV`, `JWT_SECRET`, `ENCRYPTION_KEY` if set, `MONGO_URI`,
+   Cloudinary, Gemini, `FRONTEND_URL`, `ADDITIONAL_ALLOWED_ORIGINS`, Google/Resend ones from
+   `docs/RELEASE_4_SETUP.md`). **`JWT_SECRET` and `ENCRYPTION_KEY` must be exactly the same**, or
+   everyone is logged out and old direct messages cannot be read. Do not add `PORT`.
+7. **Settings → Domains → Add domain** `api.gmubadmintonschedule.bentruong.dev`; create the
+   `CNAME` it shows in your DNS. Turn on **Automatic Certificate Management** (HTTPS). Custom
+   domains need a paid dyno, which Basic is.
+8. **MongoDB Atlas → Network Access**: keep `0.0.0.0/0` (Heroku has no fixed outbound IPs).
+9. Test the new API directly: `https://api.gmubadmintonschedule.bentruong.dev/api/status` and
+   `/api/auth/config` should answer.
+10. **Switch the website over**: Render → `GMU-Badminton-OpenPlaySchedule` → Environment →
+    `VITE_API_URL` = `https://api.gmubadmintonschedule.bentruong.dev` → save and redeploy. The
+    website's address does not change, so CORS and Google sign-in need no change.
+11. Smoke test (section 3). Sign in, post, open chat. Keep the old Render API running for a week.
+
+**Undo:** set `VITE_API_URL` back to `https://gmu-badminton-api.onrender.com` and redeploy the site.
+
+**Staging** can stay on free Render; a slow first load there is fine.
+
+### Other Pack offers worth a look
+
+- **MongoDB Atlas credit ($50)**: only if the free M0 tier runs out of space or you want backups.
+- **Sentry** (free student plan): catches crashes real members hit.
+- A free domain is not needed; `bentruong.dev` already works.

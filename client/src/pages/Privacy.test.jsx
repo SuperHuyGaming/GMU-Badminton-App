@@ -20,8 +20,10 @@ describe('Privacy page', () => {
 
 		expect(screen.getByRole('heading', { level: 1, name: /^Privacy$/i })).toBeInTheDocument();
 		expect(
-			screen.getByText(/we collect only what runs the club app, never sell it, and you can ask us to delete it/i)
+			screen.getByText(/we collect only what runs the club app, never sell it, and you can delete your account yourself at any time/i)
 		).toBeInTheDocument();
+		expect(screen.getByText(/Data & Privacy, then Delete account/i)).toBeInTheDocument();
+		expect(screen.queryByText(/to delete your account .* email/i)).toBeNull();
 
 		const table = screen.getByRole('table');
 		expect(within(table).getByRole('columnheader', { name: /^Data$/i })).toBeInTheDocument();

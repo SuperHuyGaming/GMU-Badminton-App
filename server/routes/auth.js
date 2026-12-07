@@ -11,11 +11,13 @@ const { resetPasswordEmail, verifyEmailEmail } = require("../services/authEmails
 const { getSiteUrl } = require("../utils/siteUrl");
 const { generateAccessToken, userPayload, newSession, issuedBeforeCredentialChange } = require("../services/sessions");
 const { verifyGoogleCredential } = require("../services/googleIdentity");
+const { deleteAccount } = require("../services/accountDeletion");
 const {
 	findOrLinkGoogleUser,
 	GoogleAccountConflict,
 	GoogleEmailAmbiguous,
 	GoogleEmailUnverified,
+	GoogleNoAccount,
 } = require("../services/googleAccounts");
 const { testLoginAllowed } = require("../config/testLogin");
 
@@ -170,12 +172,35 @@ router.get("/config", (req, res) => {
 	});
 });
 
-// POST: Sign in (or up) with a Google ID token from Google Identity Services.
+const SKILL_LEVELS = ["D Level", "C Level", "B Level"];
+const MAX_NAME = 50;
+
+// The names and skill level from the "sign up with Google" form, or an error message.
+const googleSignupDetails = (body) => {
+	const firstName = typeof body.firstName === "string" ? body.firstName.trim() : "";
+	const lastName = typeof body.lastName === "string" ? body.lastName.trim() : "";
+	if (!firstName || !lastName) return { problem: "First and last name are required." };
+	if (firstName.length > MAX_NAME || lastName.length > MAX_NAME) return { problem: "Names must be 50 characters or fewer." };
+	if (!SKILL_LEVELS.includes(body.skillLevel)) return { problem: "Choose a skill level." };
+	return { signup: { firstName, lastName, skillLevel: body.skillLevel } };
+};
+
+// POST: Sign in with Google, or (mode "signup") create an account with Google. Signing in never
+// creates an account: an unknown Google account gets NO_ACCOUNT, and the screen moves the person
+// to sign-up with their Google name filled in.
 router.post("/google", authLimiter, async (req, res, next) => {
 	if (!googleEnabled()) return res.status(404).json({ message: "Not found" });
-	const credential = req.body?.credential;
+	const body = req.body || {};
+	const credential = body.credential;
 	if (typeof credential !== "string" || credential.length === 0 || credential.length > 4096) {
 		return res.status(400).json({ message: "Google sign-in failed. Please try again." });
+	}
+
+	let signup = null;
+	if (body.mode === "signup") {
+		const details = googleSignupDetails(body);
+		if (details.problem) return res.status(400).json({ message: details.problem });
+		signup = details.signup;
 	}
 
 	let profile;
@@ -183,13 +208,21 @@ router.post("/google", authLimiter, async (req, res, next) => {
 		profile = await verifyGoogleCredential(credential, googleClientId());
 	} catch (err) {
 		console.error("Google token rejected:", err?.message || err);
-		return res.status(400).json({ message: "Google sign-in failed. Please try again." });
+		// The code lets the sign-up screen tell an expired Google sign-in apart from other errors.
+		return res.status(400).json({ code: "GOOGLE_CREDENTIAL_INVALID", message: "Google sign-in failed. Please try again." });
 	}
 
 	try {
-		const { user, isNewUser, passwordCleared } = await findOrLinkGoogleUser(profile);
+		const { user, isNewUser, passwordCleared } = await findOrLinkGoogleUser(profile, { signup });
 		res.json({ ...(await newSession(user)), user: userPayload(user), isNewUser, passwordCleared: Boolean(passwordCleared) });
 	} catch (err) {
+		if (err instanceof GoogleNoAccount) {
+			return res.status(404).json({
+				code: "NO_ACCOUNT",
+				message: "There's no account for this Google account yet. Sign up to create one.",
+				profile: err.profile,
+			});
+		}
 		if (err instanceof GoogleAccountConflict) {
 			return res.status(409).json({ message: "That email belongs to an account linked to a different Google account." });
 		}
@@ -386,6 +419,37 @@ router.post("/change-password", authMiddleware, authLimiter, async (req, res, ne
 		// Sign out every other device (someone else may know the old password); keep this one.
 		await RefreshToken.deleteMany({ user: user._id });
 		res.json({ message: "Password changed.", ...(await newSession(user)) });
+	} catch (error) {
+		next(error);
+	}
+});
+
+// DELETE: Delete my account and everything I made. The member types their account email to
+// confirm, plus their password when the account has one.
+router.delete("/account", authMiddleware, authLimiter, async (req, res, next) => {
+	try {
+		const { confirmEmail, password } = req.body || {};
+
+		const user = await User.findById(req.user.userId);
+		if (!user) return res.status(404).json({ message: "Account not found." });
+		if (issuedBeforeCredentialChange(req.user, user)) {
+			return res.status(401).json({ message: "Please sign in again." });
+		}
+
+		const typed = typeof confirmEmail === "string" ? confirmEmail.trim().toLowerCase() : "";
+		if (!typed || typed !== String(user.email || "").trim().toLowerCase()) {
+			return res.status(400).json({ message: "Type your account email exactly to confirm." });
+		}
+		if (user.password) {
+			const isMatch = typeof password === "string" && (await bcrypt.compare(password, user.password));
+			if (!isMatch) return res.status(400).json({ message: "Password is incorrect." });
+		}
+		if (user.role === "admin" && (await User.countDocuments({ role: "admin" })) <= 1) {
+			return res.status(400).json({ message: "You are the only admin. Make someone else an admin first." });
+		}
+
+		await deleteAccount(user._id);
+		res.json({ message: "Your account has been deleted." });
 	} catch (error) {
 		next(error);
 	}

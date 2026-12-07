@@ -3,7 +3,9 @@ jest.mock("../models/RefreshToken");
 
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
-const { findOrLinkGoogleUser, GoogleAccountConflict, GoogleEmailUnverified, findByEmailAnyCase } = require("../services/googleAccounts");
+const { findOrLinkGoogleUser, GoogleAccountConflict, GoogleEmailUnverified, GoogleNoAccount, findByEmailAnyCase } = require("../services/googleAccounts");
+
+const SIGNUP = { signup: { firstName: "Maya", lastName: "Chen", skillLevel: "C Level" } };
 
 const PROFILE = {
 	sub: "google-sub-1",
@@ -98,7 +100,7 @@ describe("findOrLinkGoogleUser", () => {
 	});
 
 	it("creates a new member from the Google profile, confirmed, with onboarding still to do", async () => {
-		const result = await findOrLinkGoogleUser(PROFILE);
+		const result = await findOrLinkGoogleUser(PROFILE, SIGNUP);
 		expect(result.isNewUser).toBe(true);
 		const data = User.mock.calls[0][0];
 		expect(data).toMatchObject({
@@ -117,7 +119,7 @@ describe("findOrLinkGoogleUser", () => {
 	});
 
 	it("stores the email in lower case and falls back to the email's name when Google gives no name", async () => {
-		await findOrLinkGoogleUser({ ...PROFILE, email: "Sam.Rivera@GMU.edu", name: "", givenName: "", familyName: "" });
+		await findOrLinkGoogleUser({ ...PROFILE, email: "Sam.Rivera@GMU.edu", name: "", givenName: "", familyName: "" }, { signup: {} });
 		const data = User.mock.calls[0][0];
 		expect(data.email).toBe("sam.rivera@gmu.edu");
 		expect(data.name).toBe("sam.rivera");
@@ -127,7 +129,7 @@ describe("findOrLinkGoogleUser", () => {
 		const winner = stored({ googleId: "google-sub-1" });
 		User.mockImplementation((data) => ({ ...data, save: jest.fn().mockRejectedValue(Object.assign(new Error("dup"), { code: 11000 })) }));
 		User.findOne = jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(winner);
-		const result = await findOrLinkGoogleUser(PROFILE);
+		const result = await findOrLinkGoogleUser(PROFILE, SIGNUP);
 		expect(result).toEqual({ user: winner, isNewUser: false, passwordCleared: false });
 	});
 
@@ -159,5 +161,38 @@ describe("findOrLinkGoogleUser", () => {
 		User.find = jest.fn().mockResolvedValue([user]);
 		const result = await findOrLinkGoogleUser(PROFILE);
 		expect(result.passwordCleared).toBe(true);
+	});
+});
+
+describe("findOrLinkGoogleUser: no silent sign-up", () => {
+	it("signing IN with a Google account that has no member account creates nothing and says so", async () => {
+		await expect(findOrLinkGoogleUser(PROFILE)).rejects.toBeInstanceOf(GoogleNoAccount);
+		expect(User).not.toHaveBeenCalled();
+	});
+
+	it("the no-account answer carries the Google name and email so the sign-up form can be filled in", async () => {
+		const err = await findOrLinkGoogleUser(PROFILE).catch((e) => e);
+		expect(err.profile).toEqual({ email: "maya@gmu.edu", firstName: "Maya", lastName: "Chen" });
+	});
+
+	it("signing UP creates the member with the names and skill level they confirmed", async () => {
+		const result = await findOrLinkGoogleUser(PROFILE, { signup: { firstName: " Maya-Lin ", lastName: "Chen", skillLevel: "B Level" } });
+		expect(result.isNewUser).toBe(true);
+		expect(User.mock.calls[0][0]).toMatchObject({
+			name: "Maya-Lin Chen",
+			firstName: "Maya-Lin",
+			lastName: "Chen",
+			skillLevel: "B Level",
+			googleId: "google-sub-1",
+			emailVerified: true,
+		});
+	});
+
+	it("signing up with a Google account that already has a member account just signs them in", async () => {
+		const linked = stored({ googleId: "google-sub-1" });
+		User.findOne = jest.fn().mockResolvedValue(linked);
+		const result = await findOrLinkGoogleUser(PROFILE, SIGNUP);
+		expect(result).toEqual({ user: linked, isNewUser: false, passwordCleared: false });
+		expect(User).not.toHaveBeenCalled();
 	});
 });

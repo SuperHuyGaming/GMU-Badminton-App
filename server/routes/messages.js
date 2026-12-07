@@ -25,25 +25,33 @@ router.get("/recent/:userId", authMiddleware, async (req, res, next) => {
 			$or: [{ sender: userId }, { receiver: userId }],
 		})
 		.sort({ timestamp: -1 })
-		.populate("sender", "_id name profilePic lastActive")
-		.populate("receiver", "_id name profilePic lastActive");
+		.lean();
+
+		// Look up the people on the other side. One whose account was deleted keeps the
+		// conversation, shown as unavailable (like Facebook), instead of the chat vanishing.
+		const otherIds = [...new Set(messages.map((m) => (String(m.sender) === userId ? String(m.receiver) : String(m.sender))))];
+		const people = await User.find({ _id: { $in: otherIds } }).select("_id name profilePic lastActive").lean();
+		const byId = new Map(people.map((p) => [String(p._id), p]));
+		const personFor = (id) =>
+			id === userId
+				? { _id: userId }
+				: byId.get(id) || { _id: id, name: "Unavailable user", profilePic: "", unavailable: true };
 
 		const recentChats = {};
 		messages.forEach(msg => {
-			if (!msg.sender || !msg.receiver) return; // Skip if a user was deleted
-			const otherUser = msg.sender._id.toString() === userId ? msg.receiver : msg.sender;
-			if (!otherUser) return;
-			
-			if (!recentChats[otherUser._id.toString()]) {
-				recentChats[otherUser._id.toString()] = {
-					friend: otherUser,
-					lastMessage: msg,
-					unreadCount: (msg.receiver._id.toString() === userId && !msg.read) ? 1 : 0
+			const senderId = String(msg.sender);
+			const receiverId = String(msg.receiver);
+			const otherId = senderId === userId ? receiverId : senderId;
+			const unread = receiverId === userId && !msg.read;
+
+			if (!recentChats[otherId]) {
+				recentChats[otherId] = {
+					friend: personFor(otherId),
+					lastMessage: { ...msg, sender: personFor(senderId), receiver: personFor(receiverId) },
+					unreadCount: unread ? 1 : 0
 				};
-			} else {
-				if (msg.receiver._id.toString() === userId && !msg.read) {
-					recentChats[otherUser._id.toString()].unreadCount++;
-				}
+			} else if (unread) {
+				recentChats[otherId].unreadCount++;
 			}
 		});
 
@@ -138,6 +146,11 @@ router.post("/", authMiddleware, messageLimiter, async (req, res, next) => {
 
 		if (receiverId.toString() === currentUserId) {
 			return res.status(400).json({ message: "Cannot send message to yourself." });
+		}
+
+		// A deleted account keeps its old conversations but can't receive new messages.
+		if (!(await User.exists({ _id: receiverId }))) {
+			return res.status(404).json({ message: "This account is no longer available." });
 		}
 
 		// Strictly enforce sender is the authenticated user to prevent sender spoofing

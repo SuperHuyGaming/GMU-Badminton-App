@@ -8,14 +8,20 @@ jest.mock("../services/googleAccounts", () => {
 	class GoogleAccountConflict extends Error {}
 	class GoogleEmailAmbiguous extends Error {}
 	class GoogleEmailUnverified extends Error {}
+	class GoogleNoAccount extends Error {
+		constructor(profile) {
+			super("No account");
+			this.profile = profile;
+		}
+	}
 	const actual = jest.requireActual("../services/googleAccounts");
-	return { findOrLinkGoogleUser: jest.fn(), GoogleAccountConflict, GoogleEmailAmbiguous, GoogleEmailUnverified, findByEmailAnyCase: actual.findByEmailAnyCase };
+	return { findOrLinkGoogleUser: jest.fn(), GoogleAccountConflict, GoogleEmailAmbiguous, GoogleEmailUnverified, GoogleNoAccount, findByEmailAnyCase: actual.findByEmailAnyCase };
 });
 
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
 const { verifyGoogleCredential } = require("../services/googleIdentity");
-const { findOrLinkGoogleUser, GoogleAccountConflict, GoogleEmailAmbiguous, GoogleEmailUnverified } = require("../services/googleAccounts");
+const { findOrLinkGoogleUser, GoogleAccountConflict, GoogleEmailAmbiguous, GoogleEmailUnverified, GoogleNoAccount } = require("../services/googleAccounts");
 const authRoutes = require("../routes/auth");
 const testLoginRoutes = require("../routes/testLogin");
 
@@ -101,6 +107,7 @@ describe("POST /api/auth/google", () => {
 		const res = await call("post", "/api/auth/google").send({ credential: "forged" });
 		expect(res.statusCode).toBe(400);
 		expect(res.body.message).toBe("Google sign-in failed. Please try again.");
+		expect(res.body.code).toBe("GOOGLE_CREDENTIAL_INVALID");
 		expect(JSON.stringify(res.body)).not.toContain("audience");
 	});
 
@@ -183,5 +190,53 @@ describe("POST /api/auth/test-login", () => {
 		User.find = jest.fn().mockResolvedValue([]);
 		const res = await call("post", "/api/auth/test-login").set("X-Test-Login-Secret", SECRET).send({ email: "tester@gmu.edu" });
 		expect(res.statusCode).toBe(403);
+	});
+});
+
+describe("POST /api/auth/google: sign in vs sign up", () => {
+	const PROFILE = { sub: "g9", email: "new@gmu.edu", emailVerified: true, givenName: "Sam", familyName: "Lee" };
+
+	it("signing in never creates an account: no account yet gets NO_ACCOUNT with the Google name and email", async () => {
+		verifyGoogleCredential.mockResolvedValue(PROFILE);
+		findOrLinkGoogleUser.mockRejectedValue(new GoogleNoAccount({ email: "new@gmu.edu", firstName: "Sam", lastName: "Lee" }));
+
+		const res = await call("post", "/api/auth/google").send({ credential: "id-token" });
+
+		expect(res.statusCode).toBe(404);
+		expect(res.body).toEqual({
+			code: "NO_ACCOUNT",
+			message: "There's no account for this Google account yet. Sign up to create one.",
+			profile: { email: "new@gmu.edu", firstName: "Sam", lastName: "Lee" },
+		});
+		expect(findOrLinkGoogleUser).toHaveBeenCalledWith(PROFILE, { signup: null });
+		expect(res.body.accessToken).toBeUndefined();
+	});
+
+	it("signing up passes the confirmed names and skill level on", async () => {
+		verifyGoogleCredential.mockResolvedValue(PROFILE);
+		findOrLinkGoogleUser.mockResolvedValue({ user: member({ email: "new@gmu.edu", onboardingComplete: false }), isNewUser: true });
+
+		const res = await call("post", "/api/auth/google").send({
+			credential: "id-token",
+			mode: "signup",
+			firstName: " Sam ",
+			lastName: "Lee",
+			skillLevel: "C Level",
+		});
+
+		expect(res.statusCode).toBe(200);
+		expect(res.body.isNewUser).toBe(true);
+		expect(findOrLinkGoogleUser).toHaveBeenCalledWith(PROFILE, { signup: { firstName: "Sam", lastName: "Lee", skillLevel: "C Level" } });
+	});
+
+	it.each([
+		[{ firstName: "", lastName: "Lee", skillLevel: "C Level" }, "First and last name are required."],
+		[{ firstName: "Sam", lastName: "x".repeat(51), skillLevel: "C Level" }, "Names must be 50 characters or fewer."],
+		[{ firstName: "Sam", lastName: "Lee", skillLevel: "Pro" }, "Choose a skill level."],
+	])("refuses bad sign-up details %j before calling Google", async (details, message) => {
+		const res = await call("post", "/api/auth/google").send({ credential: "id-token", mode: "signup", ...details });
+		expect(res.statusCode).toBe(400);
+		expect(res.body.message).toBe(message);
+		expect(verifyGoogleCredential).not.toHaveBeenCalled();
 	});
 });

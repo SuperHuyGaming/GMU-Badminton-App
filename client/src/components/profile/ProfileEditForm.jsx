@@ -12,7 +12,21 @@ import {
 	List,
 	ListItemButton,
 } from "@mui/material";
+import PersonOutlineOutlinedIcon from "@mui/icons-material/PersonOutlineOutlined";
+import SportsTennisOutlinedIcon from "@mui/icons-material/SportsTennisOutlined";
+import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
+import KeyOutlinedIcon from "@mui/icons-material/KeyOutlined";
+import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import PasswordSettingsSection from "./PasswordSettingsSection";
+import DeleteAccountSection from "./DeleteAccountSection";
+
+const SECTIONS = [
+	{ id: "general", label: "General Info", Icon: PersonOutlineOutlinedIcon },
+	{ id: "badminton", label: "Player Profile", Icon: SportsTennisOutlinedIcon },
+	{ id: "preferences", label: "Preferences", Icon: TuneOutlinedIcon },
+	{ id: "password", label: "Password", Icon: KeyOutlinedIcon },
+	{ id: "privacy", label: "Data & Privacy", Icon: ShieldOutlinedIcon },
+];
 
 export default function ProfileEditForm({
 	formData,
@@ -49,124 +63,51 @@ export default function ProfileEditForm({
 				}}
 			>
 				<Typography
-					variant="h6"
-					fontWeight="800"
-					color="text.primary"
-					sx={{
-						mb: 2,
-						px: 2,
-						pt: { xs: 2, md: 0 },
-						display: { xs: "none", md: "flex" },
-						alignItems: "center",
-						gap: 1
-					}}
+					variant="overline"
+					color="text.secondary"
+					sx={{ display: { xs: "none", md: "block" }, px: 1.5, mb: 1, fontWeight: 700, letterSpacing: 1 }}
 				>
-					⚙️ Settings
+					Settings
 				</Typography>
-				<Divider sx={{ mb: 2, display: { xs: "none", md: "block" } }} />
 				<List
 					component="nav"
+					aria-label="Settings sections"
 					sx={{
 						display: "flex",
 						flexDirection: { xs: "row", md: "column" },
 						overflowX: { xs: "auto", md: "visible" },
 						p: { xs: 1, md: 0 },
-						gap: 1,
+						gap: 0.5,
 					}}
 				>
-					<ListItemButton
-						selected={activeSection === "general"}
-						onClick={() => setActiveSection("general")}
-						sx={{
-							borderRadius: 2,
-							mb: { xs: 0, md: 1 },
-							whiteSpace: "nowrap",
-							justifyContent: "center",
-							transition: "all 0.2s",
-							bgcolor: activeSection === "general" ? "action.selected" : "transparent",
-							color: activeSection === "general" ? "text.primary" : "text.primary",
-							"&:hover": {
-								bgcolor: "action.hover",
-							}
-						}}
-					>
-						<Typography sx={{ fontWeight: activeSection === "general" ? "bold" : "medium", fontSize: "0.95rem" }}>👤 General Info</Typography>
-					</ListItemButton>
-					<ListItemButton
-						selected={activeSection === "badminton"}
-						onClick={() => setActiveSection("badminton")}
-						sx={{
-							borderRadius: 2,
-							mb: { xs: 0, md: 1 },
-							whiteSpace: "nowrap",
-							justifyContent: "center",
-							transition: "all 0.2s",
-							bgcolor: activeSection === "badminton" ? "action.selected" : "transparent",
-							color: activeSection === "badminton" ? "text.primary" : "text.primary",
-							"&:hover": {
-								bgcolor: "action.hover",
-							}
-						}}
-					>
-						<Typography sx={{ fontWeight: activeSection === "badminton" ? "bold" : "medium", fontSize: "0.95rem" }}>🏸 Player Profile</Typography>
-					</ListItemButton>
-					<ListItemButton
-						selected={activeSection === "preferences"}
-						onClick={() => setActiveSection("preferences")}
-						sx={{
-							borderRadius: 2,
-							mb: { xs: 0, md: 1 },
-							whiteSpace: "nowrap",
-							justifyContent: "center",
-							minHeight: 44,
-							transition: "all 0.2s",
-							bgcolor: activeSection === "preferences" ? "action.selected" : "transparent",
-							color: activeSection === "preferences" ? "text.primary" : "text.primary",
-							"&:hover": {
-								bgcolor: "action.hover",
-							}
-						}}
-					>
-						<Typography sx={{ fontWeight: activeSection === "preferences" ? "bold" : "medium", fontSize: "0.95rem" }}>⚙️ Preferences</Typography>
-					</ListItemButton>
-					<ListItemButton
-						selected={activeSection === "password"}
-						onClick={() => setActiveSection("password")}
-						sx={{
-							borderRadius: 2,
-							mb: { xs: 0, md: 1 },
-							whiteSpace: "nowrap",
-							justifyContent: "center",
-							minHeight: 44,
-							transition: "all 0.2s",
-							bgcolor: activeSection === "password" ? "action.selected" : "transparent",
-							color: activeSection === "password" ? "text.primary" : "text.primary",
-							"&:hover": {
-								bgcolor: "action.hover",
-							}
-						}}
-					>
-						<Typography sx={{ fontWeight: activeSection === "password" ? "bold" : "medium", fontSize: "0.95rem" }}>🔑 Password</Typography>
-					</ListItemButton>
-					<ListItemButton
-						selected={activeSection === "privacy"}
-						onClick={() => setActiveSection("privacy")}
-						sx={{
-							borderRadius: 2,
-							mb: { xs: 0, md: 1 },
-							whiteSpace: "nowrap",
-							justifyContent: "center",
-							minHeight: 44,
-							transition: "all 0.2s",
-							bgcolor: activeSection === "privacy" ? "action.selected" : "transparent",
-							color: activeSection === "privacy" ? "text.primary" : "text.primary",
-							"&:hover": {
-								bgcolor: "action.hover",
-							}
-						}}
-					>
-						<Typography sx={{ fontWeight: activeSection === "privacy" ? "bold" : "medium", fontSize: "0.95rem" }}>🔒 Data & Privacy</Typography>
-					</ListItemButton>
+					{SECTIONS.map(({ id, label, Icon }) => {
+						const active = activeSection === id;
+						return (
+							<ListItemButton
+								key={id}
+								selected={active}
+								aria-current={active ? "page" : undefined}
+								onClick={() => setActiveSection(id)}
+								sx={{
+									// Phones: one row that scrolls sideways, each tab at full width.
+									// Desktop: a column, every row the full width of the menu.
+									flex: { xs: "0 0 auto", md: "0 0 auto" },
+									minHeight: 44,
+									px: 1.5,
+									gap: 1.25,
+									borderRadius: 2,
+									whiteSpace: "nowrap",
+									color: active ? "primary.main" : "text.primary",
+									"&.Mui-selected, &.Mui-selected:hover": { bgcolor: "action.selected" },
+								}}
+							>
+								<Icon fontSize="small" sx={{ color: active ? "primary.main" : "text.secondary" }} />
+								<Typography component="span" sx={{ fontSize: "0.95rem", fontWeight: active ? 700 : 500 }}>
+									{label}
+								</Typography>
+							</ListItemButton>
+						);
+					})}
 				</List>
 			</Box>
 
@@ -437,6 +378,8 @@ export default function ProfileEditForm({
 								</Button>
 								<Typography id="export-error" variant="body2" color="error" sx={{ mt: 1, display: "none" }} />
 							</Box>
+
+							<DeleteAccountSection />
 						</Box>
 					)}
 
