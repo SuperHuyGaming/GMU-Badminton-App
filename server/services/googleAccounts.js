@@ -66,10 +66,13 @@ async function linkExisting(user, profile) {
 }
 
 async function createFromProfile(profile, email, signup = {}) {
-	const firstName = (signup.firstName || "").trim() || profile.givenName || undefined;
-	const lastName = (signup.lastName || "").trim() || profile.familyName || undefined;
+	const clean = (v) => (typeof v === "string" ? v.trim() : "");
+	const signupFirst = clean(signup.firstName);
+	const signupLast = clean(signup.lastName);
+	const firstName = signupFirst || profile.givenName || undefined;
+	const lastName = signupLast || profile.familyName || undefined;
 	const name =
-		(signup.firstName && signup.lastName ? `${firstName} ${lastName}` : "") ||
+		(signupFirst && signupLast ? `${signupFirst} ${signupLast}` : "") ||
 		profile.name ||
 		[profile.givenName, profile.familyName].filter(Boolean).join(" ") ||
 		email.split("@")[0];

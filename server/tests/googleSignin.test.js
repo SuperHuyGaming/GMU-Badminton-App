@@ -107,6 +107,7 @@ describe("POST /api/auth/google", () => {
 		const res = await call("post", "/api/auth/google").send({ credential: "forged" });
 		expect(res.statusCode).toBe(400);
 		expect(res.body.message).toBe("Google sign-in failed. Please try again.");
+		expect(res.body.code).toBe("GOOGLE_CREDENTIAL_INVALID");
 		expect(JSON.stringify(res.body)).not.toContain("audience");
 	});
 

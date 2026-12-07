@@ -208,7 +208,8 @@ router.post("/google", authLimiter, async (req, res, next) => {
 		profile = await verifyGoogleCredential(credential, googleClientId());
 	} catch (err) {
 		console.error("Google token rejected:", err?.message || err);
-		return res.status(400).json({ message: "Google sign-in failed. Please try again." });
+		// The code lets the sign-up screen tell an expired Google sign-in apart from other errors.
+		return res.status(400).json({ code: "GOOGLE_CREDENTIAL_INVALID", message: "Google sign-in failed. Please try again." });
 	}
 
 	try {

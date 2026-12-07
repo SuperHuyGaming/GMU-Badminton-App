@@ -71,6 +71,13 @@ export default function Auth() {
 	// Set when someone used Google but has no account yet: they finish signing up with that Google
 	// sign-in (no password). Signing in with Google never creates an account on its own.
 	const [googleSignup, setGoogleSignup] = useState(null);
+	const isSubmittingRef = useRef(false);
+
+	// Leaving sign-up any way (tab, Back/Forward, a link) drops a half-finished Google sign-up.
+	useEffect(() => {
+		// eslint-disable-next-line react-hooks/set-state-in-effect
+		if (isLogin) setGoogleSignup(null);
+	}, [isLogin]);
 
 	useEffect(() => {
 		let active = true;
@@ -284,8 +291,12 @@ export default function Auth() {
 				return;
 			}
 		} else if (activeStep === 1) {
-			if (!formData.firstName || !formData.lastName) {
+			if (!formData.firstName.trim() || !formData.lastName.trim()) {
 				setError("First Name and Last Name are required.");
+				return;
+			}
+			if (formData.firstName.trim().length > 50 || formData.lastName.trim().length > 50) {
+				setError("Names must be 50 characters or fewer.");
 				return;
 			}
 		}
@@ -339,13 +350,18 @@ export default function Auth() {
 				}),
 			});
 			const data = await res.json();
-			const welcomeMsg = data.isNewUser ? `Welcome to the courts, ${data.user.name}!` : `Welcome back, ${data.user.name}!`;
+			const welcomeMsg = data.isNewUser
+				? `Welcome to the courts, ${data.user.name}!`
+				: data.passwordCleared
+					? `Welcome back, ${data.user.name}! You now sign in with Google. For safety your old password was switched off; you can set a new one in Settings.`
+					: `Welcome back, ${data.user.name}!`;
 			login(data.user, data.accessToken, data.refreshToken, welcomeMsg);
 			navigate(getSafeReturnTo(location.state), { replace: true });
 		} catch (err) {
 			// A Google sign-in is only good for a while; if it ran out, start again from the button.
-			if (err?.status === 400 && /Google sign-in failed/.test(err?.data?.message || "")) {
+			if (err?.data?.code === "GOOGLE_CREDENTIAL_INVALID") {
 				setGoogleSignup(null);
+				setActiveStep(0);
 				setError("Your Google sign-in timed out. Press Continue with Google again to finish signing up.");
 			} else {
 				setError(err?.data?.message || err?.message || "Could not create your account. Please try again.");
@@ -357,9 +373,14 @@ export default function Auth() {
 
 	const handleSubmit = async (e) => {
 		if (e) e.preventDefault();
-		if (isSubmitting || isGoogleSubmitting) return;
+		if (isSubmitting || isGoogleSubmitting || isSubmittingRef.current) return;
 		if (!isLogin && googleSignup) {
-			await completeGoogleSignup();
+			isSubmittingRef.current = true;
+			try {
+				await completeGoogleSignup();
+			} finally {
+				isSubmittingRef.current = false;
+			}
 			return;
 		}
 		setError(null);
@@ -532,8 +553,9 @@ export default function Auth() {
 					</Alert>
 				)}
 
-				{showGoogleSignIn && !(!isLogin && googleSignup) && (
-					<Box sx={{ mb: 2 }}>
+				{showGoogleSignIn && (
+					// Stays mounted (only hidden) so Google's button is still drawn when they come back.
+					<Box sx={{ mb: 2, display: !isLogin && googleSignup ? "none" : "block" }}>
 						<Box
 							ref={googleButtonRef}
 							data-testid="google-signin-button"

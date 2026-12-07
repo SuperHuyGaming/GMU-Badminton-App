@@ -574,4 +574,56 @@ describe('Google sign-in for someone with no account yet', () => {
 		});
 		expect(login.mock.calls[0][3]).toBe('Welcome to the courts, Sam Lee!');
 	});
+
+	it('if the Google sign-in timed out, explains it, goes back to the first step and shows the Google button again', async () => {
+		apiFetch.mockImplementation((path, opts) => {
+			if (path === '/api/auth/config') return okJson({ googleEnabled: true, googleClientId: 'gmu-cid', testLoginEnabled: false });
+			if (path === '/api/auth/google') {
+				if (JSON.parse(opts.body).mode !== 'signup') return noAccount();
+				const err = new Error('Google sign-in failed. Please try again.');
+				err.status = 400;
+				err.data = { code: 'GOOGLE_CREDENTIAL_INVALID', message: err.message };
+				return Promise.reject(err);
+			}
+			return okJson({});
+		});
+		const { login } = renderAuth();
+		await waitFor(() => expect(mockInitialize).toHaveBeenCalled());
+		act(() => {
+			mockInitialize.mock.calls[0][0].callback({ credential: 'old-token' });
+		});
+		await screen.findByRole('heading', { name: 'Create your account' });
+		const googleBox = screen.getByTestId('google-signin-button').parentElement;
+		expect(googleBox).not.toBeVisible();
+
+		fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+		fireEvent.click(await screen.findByRole('button', { name: /C Level/i }));
+		fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+		expect(await screen.findByText(/Google sign-in timed out/i)).toBeInTheDocument();
+		expect(googleBox).toBeVisible();
+		expect(screen.getByLabelText(/^Password/i)).toBeInTheDocument();
+		expect(login).not.toHaveBeenCalled();
+	});
+
+	it('going back to Login drops the Google sign-up and keeps the same Google button', async () => {
+		apiFetch.mockImplementation((path) => {
+			if (path === '/api/auth/config') return okJson({ googleEnabled: true, googleClientId: 'gmu-cid', testLoginEnabled: false });
+			if (path === '/api/auth/google') return noAccount();
+			return okJson({});
+		});
+		renderAuth();
+		await waitFor(() => expect(mockInitialize).toHaveBeenCalled());
+		const buttonBefore = screen.getByTestId('google-signin-button');
+		act(() => {
+			mockInitialize.mock.calls[0][0].callback({ credential: 'tok' });
+		});
+		await screen.findByRole('heading', { name: 'Create your account' });
+
+		fireEvent.click(screen.getByRole('tab', { name: 'Login' }));
+
+		expect(await screen.findByRole('heading', { name: 'Welcome Back' })).toBeInTheDocument();
+		expect(screen.getByTestId('google-signin-button')).toBe(buttonBefore);
+		expect(buttonBefore.parentElement).toBeVisible();
+	});
 });
