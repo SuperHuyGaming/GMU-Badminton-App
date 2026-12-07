@@ -1,12 +1,14 @@
-import { useState } from "react";
-import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Link as RouterLink, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import {
-	Paper, Typography, TextField, Button, Box,
+	Paper, Typography, TextField, Button, Box, Link,
 	Alert, Tabs, Tab, Stepper, Step, StepLabel, Grid, Card, CardContent,
-	CircularProgress
+	CircularProgress, Divider, Collapse, useTheme
 } from "@mui/material";
 import { useAuth } from "../context/AuthContext";
 import { useServerStatus } from "../context/ServerStatusContext";
+import apiFetch from "../utils/api";
+import loadGoogleIdentity from "../utils/loadGoogleIdentity";
 
 const getSafeReturnTo = (state) => {
 	const from = state?.from;
@@ -36,7 +38,25 @@ export default function Auth() {
 	const { login } = useAuth();
 	// The free server may still be waking: the form shows at once, the submit waits for it.
 	const { ready: serverReady } = useServerStatus();
+	const theme = useTheme();
 	const [error, setError] = useState(null);
+
+	const [authConfig, setAuthConfig] = useState({
+		googleEnabled: false,
+		googleClientId: null,
+		testLoginEnabled: false,
+	});
+	const [googleReady, setGoogleReady] = useState(false);
+	const [googleScriptFailed, setGoogleScriptFailed] = useState(false);
+	const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
+	const googleButtonRef = useRef(null);
+	const googleIdRef = useRef(null);
+	const isGoogleSubmittingRef = useRef(false);
+
+	const [testLoginOpen, setTestLoginOpen] = useState(false);
+	const [testEmail, setTestEmail] = useState("");
+	const [testSecret, setTestSecret] = useState("");
+	const [isTestSubmitting, setIsTestSubmitting] = useState(false);
 
 	const [formData, setFormData] = useState({
 		firstName: "",
@@ -48,6 +68,177 @@ export default function Auth() {
 
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [activeStep, setActiveStep] = useState(0);
+
+	useEffect(() => {
+		let active = true;
+		apiFetch("/api/auth/config")
+			.then(async (res) => {
+				if (!res || !res.ok) return null;
+				return res.json();
+			})
+			.then((data) => {
+				if (!active || !data) return;
+				setAuthConfig({
+					googleEnabled: Boolean(data.googleEnabled),
+					googleClientId: typeof data.googleClientId === "string" && data.googleClientId ? data.googleClientId : null,
+					testLoginEnabled: Boolean(data.testLoginEnabled),
+				});
+			})
+			.catch(() => {
+				// Quietly keep Google sign-in and test panel hidden if config fails.
+			});
+		return () => {
+			active = false;
+		};
+	}, []);
+
+	const googleConfigured = Boolean(authConfig.googleEnabled && authConfig.googleClientId);
+	const showGoogleSignIn = googleConfigured && googleReady && !googleScriptFailed;
+
+	useEffect(() => {
+		if (!googleConfigured) return undefined;
+		let active = true;
+		loadGoogleIdentity()
+			.then((gis) => {
+				if (!active) return;
+				const googleId = gis || window.google?.accounts?.id;
+				if (!googleId) {
+					setGoogleScriptFailed(true);
+					return;
+				}
+				googleIdRef.current = googleId;
+				setGoogleReady(true);
+			})
+			.catch(() => {
+				if (!active) return;
+				setGoogleScriptFailed(true);
+			});
+		return () => {
+			active = false;
+		};
+	}, [googleConfigured]);
+
+	const handleGoogleCredential = useCallback(async (response) => {
+		const credential = response?.credential;
+		if (!credential) {
+			setError("Google sign-in failed. Please try again.");
+			return;
+		}
+		if (isGoogleSubmittingRef.current) return;
+		isGoogleSubmittingRef.current = true;
+		setError(null);
+		setIsGoogleSubmitting(true);
+
+		try {
+			const res = await apiFetch("/api/auth/google", {
+				method: "POST",
+				body: JSON.stringify({ credential }),
+			});
+
+			if (!res || !res.ok) {
+				const errData = res?.json ? await res.json().catch(() => ({})) : {};
+				const err = new Error(errData.message || "Google sign-in failed. Please try again.");
+				err.status = res?.status;
+				throw err;
+			}
+
+			const data = await res.json();
+			// passwordCleared: this account was never confirmed, so for safety the server switched off
+			// its old password when linking Google (whoever signed it up might not own the email).
+			const welcomeMsg = data.isNewUser
+				? `Welcome to the courts, ${data.user.name}!`
+				: data.passwordCleared
+					? `Welcome back, ${data.user.name}! You now sign in with Google. For safety your old password was switched off; you can set a new one in Settings.`
+					: `Welcome back, ${data.user.name}!`;
+			login(data.user, data.accessToken, data.refreshToken, welcomeMsg);
+			navigate(getSafeReturnTo(location.state), { replace: true });
+		} catch (err) {
+			if (err?.status === 404) {
+				setError("Google sign-in is not available right now.");
+			} else {
+				setError(err?.data?.message || err?.message || "Google sign-in failed. Please try again.");
+			}
+		} finally {
+			isGoogleSubmittingRef.current = false;
+			setIsGoogleSubmitting(false);
+		}
+	}, [location.state, login, navigate]);
+
+	const googleCallbackRef = useRef(handleGoogleCredential);
+	useEffect(() => {
+		googleCallbackRef.current = handleGoogleCredential;
+	}, [handleGoogleCredential]);
+
+	useEffect(() => {
+		if (!showGoogleSignIn || !googleButtonRef.current) return;
+		const googleId = googleIdRef.current || window.google?.accounts?.id;
+		if (!googleId) return;
+
+		const container = googleButtonRef.current;
+		const measuredWidth = container.clientWidth || container.offsetWidth || 376;
+		const width = Math.max(200, Math.min(400, Math.floor(measuredWidth)));
+		const gsiTheme = theme.palette.mode === "dark" ? "filled_black" : "outline";
+
+		try {
+			googleId.initialize({
+				client_id: authConfig.googleClientId,
+				callback: (response) => googleCallbackRef.current(response),
+				ux_mode: "popup",
+				context: "signin",
+			});
+			container.innerHTML = "";
+			googleId.renderButton(container, {
+				type: "standard",
+				theme: gsiTheme,
+				size: "large",
+				text: "continue_with",
+				shape: "rectangular",
+				width,
+			});
+		} catch {
+			Promise.resolve().then(() => setGoogleScriptFailed(true));
+		}
+	}, [showGoogleSignIn, authConfig.googleClientId, theme.palette.mode]);
+
+	const handleTestLoginSubmit = async (e) => {
+		e.preventDefault();
+		if (isTestSubmitting || isGoogleSubmitting) return;
+		if (!testEmail.trim() || !testSecret) {
+			setError("Test email and secret are required.");
+			return;
+		}
+		setError(null);
+		setIsTestSubmitting(true);
+
+		try {
+			const res = await apiFetch("/api/auth/test-login", {
+				method: "POST",
+				headers: { "X-Test-Login-Secret": testSecret },
+				body: JSON.stringify({ email: testEmail.trim() }),
+			});
+
+			if (!res || !res.ok) {
+				const errData = res?.json ? await res.json().catch(() => ({})) : {};
+				const err = new Error(errData.message || "Test sign-in failed.");
+				err.status = res?.status;
+				throw err;
+			}
+
+			const data = await res.json();
+			login(data.user, data.accessToken, data.refreshToken, `Welcome back, ${data.user.name}!`);
+			navigate(getSafeReturnTo(location.state), { replace: true });
+		} catch (err) {
+			if (err?.status === 404) {
+				setError(err?.data?.message || err?.message || "Test sign-in is not available.");
+			} else if (err?.status === 403) {
+				setError(err?.data?.message || err?.message || "Test sign-in refused.");
+			} else {
+				setError(err?.data?.message || err?.message || "Test sign-in failed.");
+			}
+		} finally {
+			setIsTestSubmitting(false);
+		}
+	};
 
 	const handleChange = (e) => {
 		setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -105,7 +296,7 @@ export default function Auth() {
 
 	const handleSubmit = async (e) => {
 		if (e) e.preventDefault();
-		if (isSubmitting) return;
+		if (isSubmitting || isGoogleSubmitting) return;
 		setError(null);
 		setIsSubmitting(true);
 
@@ -254,14 +445,122 @@ export default function Auth() {
 					</Alert>
 				)}
 
+				{showGoogleSignIn && (
+					<Box sx={{ mb: 2 }}>
+						<Box
+							ref={googleButtonRef}
+							data-testid="google-signin-button"
+							sx={{
+								width: "100%",
+								minHeight: 44,
+								display: "flex",
+								justifyContent: "center",
+								alignItems: "center",
+								opacity: isGoogleSubmitting ? 0.6 : 1,
+								pointerEvents: isGoogleSubmitting ? "none" : "auto",
+							}}
+						/>
+						{isGoogleSubmitting && (
+							<Box
+								role="status"
+								aria-live="polite"
+								sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 1, mt: 1 }}
+							>
+								<CircularProgress size={16} />
+								<Typography variant="body2" color="text.secondary">
+									Signing in with Google…
+								</Typography>
+							</Box>
+						)}
+						<Divider sx={{ mt: 2 }}>
+							<Typography variant="body2" color="text.secondary">
+								or
+							</Typography>
+						</Divider>
+					</Box>
+				)}
+
 				{isLogin ? (
-					<form onSubmit={handleSubmit}>
-						<TextField fullWidth label="Email Address" type="email" name="email" value={formData.email} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="email" />
-						<TextField fullWidth label="Password" type="password" name="password" value={formData.password} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="current-password" />
-						<Button type="submit" fullWidth variant="contained" color="primary" size="large" disabled={isSubmitting || !serverReady} sx={{ mt: 3 }}>
-							{isSubmitting ? <CircularProgress size={24} color="inherit" /> : !serverReady ? <><CircularProgress size={16} color="inherit" sx={{ mr: 1 }} />Almost ready…</> : "Login"}
-						</Button>
-					</form>
+					<>
+						<form onSubmit={handleSubmit}>
+							<TextField fullWidth label="Email Address" type="email" name="email" value={formData.email} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="email" />
+							<TextField fullWidth label="Password" type="password" name="password" value={formData.password} onChange={handleChange} onKeyDown={handleKeyDown} margin="normal" required autoComplete="current-password" />
+							<Box sx={{ display: "flex", justifyContent: "flex-end", mt: 0.5 }}>
+								<Link
+									component={RouterLink}
+									to="/forgot-password"
+									variant="body2"
+									sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, px: 0.5 }}
+								>
+									Forgot password?
+								</Link>
+							</Box>
+							<Button type="submit" fullWidth variant="contained" color="primary" size="large" disabled={isSubmitting || isGoogleSubmitting || isTestSubmitting || !serverReady} sx={{ mt: 1.5, minHeight: 44 }}>
+								{isSubmitting ? <CircularProgress size={24} color="inherit" /> : !serverReady ? <><CircularProgress size={16} color="inherit" sx={{ mr: 1 }} />Almost ready…</> : "Login"}
+							</Button>
+						</form>
+
+						{authConfig.testLoginEnabled && (
+							<Box sx={{ mt: 2.5, pt: 1.5, borderTop: 1, borderColor: "divider" }}>
+								<Button
+									type="button"
+									variant="text"
+									size="small"
+									color="inherit"
+									fullWidth
+									aria-expanded={testLoginOpen}
+									aria-controls="test-login-panel"
+									onClick={() => setTestLoginOpen((prev) => !prev)}
+									sx={{ color: "text.secondary", minHeight: 36 }}
+								>
+									Test sign-in (staging only)
+								</Button>
+								<Collapse in={testLoginOpen} unmountOnExit>
+									<Box
+										component="form"
+										id="test-login-panel"
+										onSubmit={handleTestLoginSubmit}
+										sx={{ mt: 1, p: 1.5, borderRadius: 1, bgcolor: "action.hover" }}
+									>
+										<TextField
+											fullWidth
+											size="small"
+											label="Test email"
+											type="email"
+											name="testEmail"
+											value={testEmail}
+											onChange={(e) => setTestEmail(e.target.value)}
+											margin="dense"
+											required
+											autoComplete="off"
+										/>
+										<TextField
+											fullWidth
+											size="small"
+											label="Test secret"
+											type="password"
+											name="testSecret"
+											value={testSecret}
+											onChange={(e) => setTestSecret(e.target.value)}
+											margin="dense"
+											required
+											autoComplete="off"
+										/>
+										<Button
+											type="submit"
+											fullWidth
+											variant="outlined"
+											size="small"
+											disabled={isTestSubmitting || isGoogleSubmitting || !serverReady}
+											sx={{ mt: 1, minHeight: 40 }}
+										>
+											{isTestSubmitting ? <CircularProgress size={18} color="inherit" /> : "Sign in as test user"}
+										</Button>
+									</Box>
+								</Collapse>
+							</Box>
+						)}
+					</>
 				) : (
 					<Box sx={{ width: '100%' }}>
 						<Stepper activeStep={activeStep} alternativeLabel sx={{ mb: 3 }}>
@@ -277,21 +576,32 @@ export default function Auth() {
 						</Box>
 
 						<Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-							<Button disabled={activeStep === 0 || isSubmitting} onClick={handleBack} color="inherit">
+							<Button disabled={activeStep === 0 || isSubmitting || isGoogleSubmitting} onClick={handleBack} color="inherit" sx={{ minHeight: 44 }}>
 								Back
 							</Button>
 							{activeStep === steps.length - 1 ? (
-								<Button variant="contained" onClick={handleSubmit} disabled={isSubmitting || !serverReady}>
+								<Button variant="contained" onClick={handleSubmit} disabled={isSubmitting || isGoogleSubmitting || !serverReady} sx={{ minHeight: 44 }}>
 									{isSubmitting ? <CircularProgress size={24} color="inherit" /> : !serverReady ? <><CircularProgress size={16} color="inherit" sx={{ mr: 1 }} />Almost ready…</> : "Complete Setup"}
 								</Button>
 							) : (
-								<Button variant="contained" onClick={handleNext}>
+								<Button variant="contained" onClick={handleNext} disabled={isGoogleSubmitting} sx={{ minHeight: 44 }}>
 									Next
 								</Button>
 							)}
 						</Box>
 					</Box>
 				)}
+
+				<Typography variant="body2" color="text.secondary" sx={{ mt: 2.5, textAlign: "center" }}>
+					By continuing you agree to how we handle data:{" "}
+					<Link
+						component={RouterLink}
+						to="/privacy"
+						sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, px: 0.5 }}
+					>
+						Privacy
+					</Link>
+				</Typography>
 			</Paper>
 		</Box>
 	);

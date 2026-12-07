@@ -7,7 +7,20 @@ const userSchema = new mongoose.Schema({
 	lastName: { type: String },
 	internalId: { type: String, unique: true, sparse: true },
 	email: { type: String, required: true, unique: true },
-	password: { type: String, required: true },
+	// Optional only for accounts made with Google, until the member sets one.
+	password: {
+		type: String,
+		required: function () {
+			return !this.googleId;
+		},
+	},
+	googleId: { type: String, unique: true, sparse: true },
+	// Confirmed by the emailed link, a password reset, or Google.
+	emailVerified: { type: Boolean, default: false },
+	emailVerifiedAt: { type: Date },
+	// Last password reset/set/change or takeover-guard reset. Access tokens issued before it may not
+	// change credentials (they are stateless and live up to 15 minutes).
+	credentialsChangedAt: { type: Date },
 
 	role: {
 		type: String,
@@ -141,6 +154,7 @@ const sanitizeUserForEvent = (doc) => {
 	if (!doc) return null;
 	const userObj = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
 	delete userObj.password;
+	delete userObj.googleId;
 	delete userObj.email;
 	delete userObj.pushSubscriptions;
 	delete userObj.bookmarkedPosts;

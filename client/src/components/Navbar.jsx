@@ -8,6 +8,7 @@ import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlineOutlined
 import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutlined';
 import FeedbackOutlinedIcon from '@mui/icons-material/FeedbackOutlined';
+import PrivacyTipOutlinedIcon from '@mui/icons-material/PrivacyTipOutlined';
 import LogoutIcon from '@mui/icons-material/Logout';
 import BottomNav from './layout/BottomNav';
 import { NavList } from './layout/SideNav';
@@ -604,6 +605,17 @@ export default function Navbar({ onBadgesChange } = {}) {
 										<ListItemIcon><FeedbackOutlinedIcon fontSize="small" /></ListItemIcon>
 										Feedback & Report Bug
 									</MenuItem>
+									<MenuItem
+										component={RouterLink}
+										to="/privacy"
+										onClick={(e) => {
+											if (e.currentTarget) e.currentTarget.blur();
+											handleMenuClose();
+										}}
+									>
+										<ListItemIcon><PrivacyTipOutlinedIcon fontSize="small" /></ListItemIcon>
+										Privacy
+									</MenuItem>
 									<Divider />
 									<MenuItem
 										onClick={(e) => {
@@ -689,6 +701,15 @@ export default function Navbar({ onBadgesChange } = {}) {
 				>
 					<ListItemIcon sx={{ color: "text.secondary" }}><FeedbackOutlinedIcon fontSize="small" /></ListItemIcon>
 					<ListItemText primary="Feedback & Report Bug" slotProps={{ primary: { variant: "body2", fontWeight: 500 } }} />
+				</ListItemButton>
+				<ListItemButton
+					component={RouterLink}
+					to="/privacy"
+					onClick={handleDrawerToggle}
+					sx={{ minHeight: 44, px: 1.5 }}
+				>
+					<ListItemIcon sx={{ color: "text.secondary" }}><PrivacyTipOutlinedIcon fontSize="small" /></ListItemIcon>
+					<ListItemText primary="Privacy" slotProps={{ primary: { variant: "body2", fontWeight: 500 } }} />
 				</ListItemButton>
 			</Drawer>
 		</>

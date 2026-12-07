@@ -276,6 +276,8 @@ describe('Landing showcase page', () => {
 
 		const footer = screen.getByRole('contentinfo');
 		expect(within(footer).getByText(/gmubadmintonschedule\.bentruong\.dev/i)).toBeInTheDocument();
+		const privacyLink = within(footer).getByRole('link', { name: /^Privacy$/i });
+		expect(privacyLink).toHaveAttribute('href', '/privacy');
 	});
 
 	it('makes no fetch requests besides the mocked visits hook', () => {

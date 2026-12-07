@@ -113,7 +113,10 @@ const apiFetch = async (endpoint, options = {}) => {
 	// Throw error for non-ok responses to make it easier to handle
 	if (!response.ok && response.status !== 401) {
 		const errorData = await response.json().catch(() => ({}));
-		throw new Error(errorData.message || `Request failed with status ${response.status}`);
+		const err = new Error(errorData.message || `Request failed with status ${response.status}`);
+		err.status = response.status;
+		err.data = errorData;
+		throw err;
 	}
 
 	return response;

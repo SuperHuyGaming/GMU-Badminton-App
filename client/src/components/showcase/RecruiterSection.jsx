@@ -1,4 +1,5 @@
-import { Box, Button, Chip, List, ListItem, ListItemIcon, ListItemText, Paper, Typography } from "@mui/material";
+import { Link as RouterLink } from "react-router-dom";
+import { Box, Button, Chip, Link, List, ListItem, ListItemIcon, ListItemText, Paper, Typography } from "@mui/material";
 import CheckCircleOutlinedIcon from "@mui/icons-material/CheckCircleOutlined";
 import CodeOutlinedIcon from "@mui/icons-material/CodeOutlined";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
@@ -178,15 +179,32 @@ export default function RecruiterSection() {
 					flexWrap: "wrap",
 					justifyContent: "space-between",
 					alignItems: "center",
-					gap: 1,
+					gap: 1.5,
 				}}
 			>
 				<Typography variant="body2" color="text.secondary">
 					Mason Badminton Connect
 				</Typography>
-				<Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
-					{DOMAIN}
-				</Typography>
+				<Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2 }}>
+					<Link
+						component={RouterLink}
+						to="/privacy"
+						variant="body2"
+						color="text.secondary"
+						sx={{
+							display: "inline-flex",
+							alignItems: "center",
+							minHeight: 44,
+							px: 0.5,
+							"&:hover": { color: "text.primary" },
+						}}
+					>
+						Privacy
+					</Link>
+					<Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
+						{DOMAIN}
+					</Typography>
+				</Box>
 			</Box>
 		</>
 	);
