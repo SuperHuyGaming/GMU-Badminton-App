@@ -73,6 +73,13 @@ export default function ProfileEditForm({
 						overflowX: { xs: "auto", md: "visible" },
 						p: { xs: 1, md: 0 },
 						gap: 1,
+						// On phones the tabs sit in one row: keep each at its full width and let the row
+						// scroll sideways, instead of squeezing the labels on top of each other.
+						"& > .MuiListItemButton-root": {
+							flexShrink: { xs: 0, md: 1 },
+							flexGrow: { xs: 0, md: 1 },
+							px: { xs: 1.5, md: 2 },
+						},
 					}}
 				>
 					<ListItemButton
