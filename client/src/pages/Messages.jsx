@@ -1496,7 +1496,14 @@ const Messages = () => {
 							)}
 						</Box>
 
-						{/* Composer Form */}
+						{/* Composer Form (a deleted account can't be messaged) */}
+						{activeChat?.unavailable ? (
+							<Box sx={{ p: 2, borderTop: "1px solid", borderColor: "divider", textAlign: "center" }}>
+								<Typography variant="body2" color="text.secondary">
+									This account is no longer available. You can't reply.
+								</Typography>
+							</Box>
+						) : (
 						<Box
 							component="form"
 							onSubmit={handleSendMessage}
@@ -1627,6 +1634,7 @@ const Messages = () => {
 								</Tooltip>
 							)}
 						</Box>
+						)}
 					</>
 				) : (
 					<Box sx={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", p: 3 }}>

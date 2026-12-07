@@ -36,6 +36,22 @@ describe('FloatingChatPopup Component', () => {
         expect(screen.getByPlaceholderText('Aa')).toBeInTheDocument();
     });
 
+    it('keeps the history but replaces the message box when the account was deleted', () => {
+        render(
+            <FloatingChatPopup
+                chat={{ _id: 'gone-1', name: 'Unavailable user', unavailable: true, isMinimized: false }}
+                messages={[{ _id: 'm9', content: 'See you Friday', sender: { _id: 'gone-1' } }]}
+                currentUserId="user-self-1"
+                onMinimize={vi.fn()}
+                onClose={vi.fn()}
+                onSendMessage={vi.fn()}
+            />
+        );
+        expect(screen.getByText('See you Friday')).toBeInTheDocument();
+        expect(screen.getByText("This account is no longer available. You can't reply.")).toBeInTheDocument();
+        expect(screen.queryByPlaceholderText('Aa')).toBeNull();
+    });
+
     it('renders in collapsed state when isMinimized is true', () => {
         const minimizedPartner = { ...mockPartner, isMinimized: true };
         render(

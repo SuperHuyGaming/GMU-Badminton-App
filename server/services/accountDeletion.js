@@ -3,10 +3,11 @@
 // delete, so both remove the same things.
 //
 // Deleted: sessions and one-time links, their posts (with those posts' replies, feed items and
-// bookmarks), their replies, comments, reactions, likes and sign-ups on other posts, direct
-// messages they sent or received, marketplace listings, coach chats, notifications to or from
-// them, their place in other members' friend lists, court check-ins, and finally the account.
-// Kept: shared records other people rely on (match results, tournaments, feedback).
+// bookmarks), their replies, comments, reactions, likes and sign-ups on other posts, marketplace
+// listings, coach chats, notifications to or from them, their place in other members' friend
+// lists, court check-ins, and finally the account.
+// Kept: direct messages (the other person still sees the conversation, with this account shown as
+// unavailable) and shared records other people rely on (match results, tournaments, feedback).
 //
 // Order matters so a failure part-way can simply be retried: sessions first; things that hang off
 // the member's posts before the posts themselves (a retry finds the posts again); the account last.
@@ -15,7 +16,6 @@ const RefreshToken = require("../models/RefreshToken");
 const AuthToken = require("../models/AuthToken");
 const Post = require("../models/Post");
 const Reply = require("../models/Reply");
-const Message = require("../models/Message");
 const Notification = require("../models/Notification");
 const ActivityFeed = require("../models/ActivityFeed");
 const EquipmentListing = require("../models/EquipmentListing");
@@ -72,7 +72,8 @@ async function deleteAccount(userId) {
 		}
 		await Post.deleteMany({ authorId: id });
 
-		await Message.deleteMany({ $or: [{ sender: id }, { receiver: id }] });
+		// Direct messages stay, like on Facebook: the other person keeps the conversation and sees
+		// this account as unavailable (routes/messages.js). Nobody can read it as the deleted member.
 		await EquipmentListing.deleteMany({ sellerId: id });
 		await CoachChat.deleteMany({ userId: id });
 		await Notification.deleteMany({ $or: [{ targetUserId: id }, { actorId: id }] });

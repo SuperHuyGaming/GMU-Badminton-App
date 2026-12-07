@@ -17,6 +17,7 @@ jest.mock("../models/EquipmentListing");
 jest.mock("../models/CoachChat");
 jest.mock("../models/Court");
 jest.mock("../services/mailer", () => ({ sendEmail: jest.fn() }));
+jest.mock("../utils/aiModeration", () => ({ analyzeContent: jest.fn().mockResolvedValue({ isFlagged: false }) }));
 
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
@@ -75,14 +76,14 @@ describe("deleteAccount (shared clean-up)", () => {
 		expect(sessionsGone).toBeLessThan(userGone);
 	});
 
-	it("deletes what the member made: posts (and replies, feed items and bookmarks of those posts), replies, messages, listings, coach chats, notifications", async () => {
+	it("deletes what the member made: posts (and replies, feed items and bookmarks of those posts), replies, listings, coach chats, notifications, but keeps direct messages", async () => {
 		await deleteAccount(USER_ID);
 
 		expect(Post.find).toHaveBeenCalledWith({ authorId: USER_ID });
 		expect(Post.deleteMany).toHaveBeenCalledWith({ authorId: USER_ID });
 		expect(Reply.deleteMany).toHaveBeenCalledWith({ $or: [{ authorId: USER_ID }, { postId: { $in: POST_IDS } }] });
 		expect(ActivityFeed.deleteMany).toHaveBeenCalledWith({ $or: [{ authorId: USER_ID }, { referenceId: { $in: POST_IDS } }] });
-		expect(Message.deleteMany).toHaveBeenCalledWith({ $or: [{ sender: USER_ID }, { receiver: USER_ID }] });
+		expect(Message.deleteMany).not.toHaveBeenCalled();
 		expect(EquipmentListing.deleteMany).toHaveBeenCalledWith({ sellerId: USER_ID });
 		expect(CoachChat.deleteMany).toHaveBeenCalledWith({ userId: USER_ID });
 		expect(Notification.deleteMany).toHaveBeenCalledWith({ $or: [{ targetUserId: USER_ID }, { actorId: USER_ID }] });
@@ -143,7 +144,7 @@ describe("deleteAccount (shared clean-up)", () => {
 	});
 
 	it("still refreshes the community feed when a step fails part-way", async () => {
-		Message.deleteMany = jest.fn().mockRejectedValue(new Error("db down"));
+		EquipmentListing.deleteMany = jest.fn().mockRejectedValue(new Error("db down"));
 		await expect(deleteAccount(USER_ID)).rejects.toThrow("db down");
 		expect(feedCache.invalidateFeed).toHaveBeenCalled();
 		expect(User.deleteOne).not.toHaveBeenCalled();
@@ -169,7 +170,7 @@ describe("deleteAccount (shared clean-up)", () => {
 		expect(feedCache.invalidateFeed).toHaveBeenCalled();
 		expect(result).toEqual({ deleted: true, postsDeleted: 2 });
 		const lastContentCall = Math.max(
-			...[Post.deleteMany, Message.deleteMany, User.updateMany].flatMap((fn) => fn.mock.invocationCallOrder)
+			...[Post.deleteMany, EquipmentListing.deleteMany, User.updateMany].flatMap((fn) => fn.mock.invocationCallOrder)
 		);
 		expect(User.deleteOne.mock.invocationCallOrder[0]).toBeGreaterThan(lastContentCall);
 	});
@@ -304,5 +305,44 @@ describe("DELETE /api/admin/users/:id (admin delete)", () => {
 		const res = await del(USER_ID, bearer(USER_ID, "user"));
 		expect(res.statusCode).toBe(403);
 		expect(User.deleteOne).not.toHaveBeenCalled();
+	});
+});
+
+describe("Messages with a deleted account (kept for the other person, like Facebook)", () => {
+	const messageRoutes = require("../routes/messages");
+	const app = express();
+	app.use(express.json());
+	app.use("/api/messages", messageRoutes);
+	const GONE_ID = "660000000000000000000005";
+	const FRIEND_ID = "660000000000000000000006";
+
+	it("keeps the conversation and shows the deleted person as unavailable", async () => {
+		const msgs = [
+			{ _id: "m2", sender: GONE_ID, receiver: USER_ID, content: "bye", read: false, timestamp: new Date("2026-12-07T10:00:00Z") },
+			{ _id: "m1", sender: USER_ID, receiver: FRIEND_ID, content: "hi", read: true, timestamp: new Date("2026-12-06T10:00:00Z") },
+		];
+		Message.find = jest.fn(() => ({ sort: () => ({ lean: () => Promise.resolve(msgs) }) }));
+		User.find = jest.fn(() => ({ select: () => ({ lean: () => Promise.resolve([{ _id: FRIEND_ID, name: "Sam Lee" }]) }) }));
+
+		const res = await request(app).get(`/api/messages/recent/${USER_ID}`).set("Authorization", bearer(USER_ID));
+
+		expect(res.statusCode).toBe(200);
+		expect(res.body).toHaveLength(2);
+		expect(res.body[0].friend).toEqual({ _id: GONE_ID, name: "Unavailable user", profilePic: "", unavailable: true });
+		expect(res.body[0].unreadCount).toBe(1);
+		expect(res.body[0].lastMessage.receiver).toEqual({ _id: USER_ID });
+		expect(res.body[1].friend.name).toBe("Sam Lee");
+	});
+
+	it("refuses new messages to a deleted account", async () => {
+		User.exists = jest.fn().mockResolvedValue(null);
+		Message.prototype.save = jest.fn();
+		const res = await request(app)
+			.post("/api/messages")
+			.set("Authorization", bearer(USER_ID))
+			.send({ receiverId: GONE_ID, content: "hello?" });
+		expect(res.statusCode).toBe(404);
+		expect(res.body.message).toBe("This account is no longer available.");
+		expect(Message.prototype.save).not.toHaveBeenCalled();
 	});
 });

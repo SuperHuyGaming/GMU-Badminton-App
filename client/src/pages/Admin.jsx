@@ -397,7 +397,7 @@ export default function Admin() {
 										}}
 									>
 										<Typography variant="subtitle2" color="text.primary">
-											{msg.sender?.name} → {msg.receiver?.name}
+											{msg.sender?.name ?? "Deleted user"} → {msg.receiver?.name ?? "Deleted user"}
 										</Typography>
 										<Typography variant="caption" color="error.main" sx={{ fontWeight: 600 }}>
 											{msg.flagReason}
@@ -489,10 +489,10 @@ export default function Admin() {
 												})}
 											</TableCell>
 											<TableCell sx={{ whiteSpace: "nowrap" }}>
-												{msg.sender?.name}
+												{msg.sender?.name ?? "Deleted user"}
 											</TableCell>
 											<TableCell sx={{ whiteSpace: "nowrap" }}>
-												{msg.receiver?.name}
+												{msg.receiver?.name ?? "Deleted user"}
 											</TableCell>
 											<TableCell
 												sx={{
