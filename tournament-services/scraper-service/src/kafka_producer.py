@@ -32,7 +32,7 @@ class ScraperKafkaProducer:
                 resp = requests.post(
                     f"{api_url}/api/admin/tournaments/ingest", 
                     data=payload,
-                    headers={'Content-Type': 'application/json'},
+                    headers={'Content-Type': 'application/json', 'x-scraper-secret': os.getenv('SCRAPER_SECRET', '')},
                     timeout=10
                 )
                 if resp.status_code == 200:
