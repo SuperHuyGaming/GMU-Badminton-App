@@ -1,6 +1,5 @@
-// On /messages (phone 390x844) the floating Messenger launcher and the feedback FAB covered the
-// chat input and Send button. The launcher must not render on /messages, and the FAB is hidden
-// there on small screens only.
+// On /messages (phone 390x844) the floating Messenger launcher covered the chat input and Send
+// button, so it must not render there. The report form's own tab shows none of the site's extras.
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -8,22 +7,17 @@ import { MemoryRouter } from 'react-router-dom';
 vi.mock('./components/FloatingChatDock', () => ({
     default: () => <div data-testid="floating-chat-dock" />,
 }));
-vi.mock('./components/FeedbackFAB', () => ({
-    default: ({ hideOnSmallScreens }) => (
-        <div data-testid="feedback-fab" data-hide-small={String(Boolean(hideOnSmallScreens))} />
-    ),
-}));
 vi.mock('./context/AuthContext', () => ({
     useAuth: () => ({ user: { id: 'u1', name: 'Bob Bot' } }),
 }));
 
-import { RouteAwareChatDock, RouteAwareFeedbackFAB } from './App';
+import { RouteAwareChatDock, HideOnFeedbackPage } from './App';
 
 const renderAt = (path) =>
     render(
         <MemoryRouter initialEntries={[path]}>
             <RouteAwareChatDock />
-            <RouteAwareFeedbackFAB />
+            <HideOnFeedbackPage><div data-testid="site-menu" /></HideOnFeedbackPage>
         </MemoryRouter>
     );
 
@@ -33,14 +27,14 @@ describe('route-aware floating buttons', () => {
         expect(screen.queryByTestId('floating-chat-dock')).not.toBeInTheDocument();
     });
 
-    it('hides the feedback FAB on small screens on /messages', () => {
-        renderAt('/messages');
-        expect(screen.getByTestId('feedback-fab')).toHaveAttribute('data-hide-small', 'true');
+    it.each(['/feedback', '/feedback/'])('hides the site menus at %s', (path) => {
+        renderAt(path);
+        expect(screen.queryByTestId('site-menu')).not.toBeInTheDocument();
     });
 
     it('keeps both everywhere else', () => {
         renderAt('/community');
         expect(screen.getByTestId('floating-chat-dock')).toBeInTheDocument();
-        expect(screen.getByTestId('feedback-fab')).toHaveAttribute('data-hide-small', 'false');
+        expect(screen.getByTestId('site-menu')).toBeInTheDocument();
     });
 });
