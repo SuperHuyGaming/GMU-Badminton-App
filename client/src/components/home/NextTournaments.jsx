@@ -5,7 +5,12 @@ import HomeCard from "./HomeCard";
 import apiFetch from "../../utils/api";
 
 // A tournament day is saved as midnight UTC, so it is read in UTC, or the US sees the day before.
-const day = (date) => new Date(date).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+const day = (date) => {
+	const d = new Date(date);
+	const options = { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" };
+	if (d.getUTCFullYear() !== new Date().getFullYear()) options.year = "numeric";
+	return d.toLocaleDateString("en-US", options);
+};
 
 // That day ends in Fairfax up to 29 hours after the saved midnight.
 const notOver = (t) => new Date(t.endDate || t.startDate).getTime() > Date.now() - 29 * 60 * 60 * 1000;

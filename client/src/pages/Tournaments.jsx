@@ -983,34 +983,16 @@ END:VCALENDAR`;
                 subtitle="Upcoming collegiate and open badminton events in the DMV area."
                 actions={
                     user ? (
-                        <>
-                            {user.role === 'admin' && (
-                                <Tooltip title="Clear invalid and stale tournaments">
-                                    <Button
-                                        variant="outlined"
-                                        color="error"
-                                        size="small"
-                                        aria-label="Clear & Reset"
-                                        startIcon={clearing ? <CircularProgress size={16} color="inherit" /> : <RestartAltOutlinedIcon fontSize="small" />}
-                                        onClick={() => setClearDialogOpen(true)}
-                                        disabled={clearing || loading}
-                                        sx={{ minHeight: { xs: 44, md: 40 } }}
-                                    >
-                                        {clearing ? 'Resetting...' : 'Clear & Reset'}
-                                    </Button>
-                                </Tooltip>
-                            )}
-                            <Button
-                                variant="contained"
-                                size="medium"
-                                color="primary"
-                                startIcon={<AddOutlinedIcon />}
-                                onClick={handleOpenSubmitDiscovery}
-                                sx={{ minHeight: { xs: 44, md: 40 } }}
-                            >
-                                Submit tournament
-                            </Button>
-                        </>
+                        <Button
+                            variant="contained"
+                            size="medium"
+                            color="primary"
+                            startIcon={<AddOutlinedIcon />}
+                            onClick={handleOpenSubmitDiscovery}
+                            sx={{ minHeight: { xs: 44, md: 40 } }}
+                        >
+                            Submit tournament
+                        </Button>
                     ) : null
                 }
             />
@@ -1853,6 +1835,44 @@ END:VCALENDAR`;
                 </Paper>
             )}
 
+            {user?.role === 'admin' && (
+                <Box
+                    component="section"
+                    aria-labelledby="reset-tournaments-heading"
+                    sx={{
+                        mt: 4,
+                        pt: 3,
+                        borderTop: 1,
+                        borderColor: 'divider',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 2,
+                    }}
+                >
+                    <Box sx={{ maxWidth: 680 }}>
+                        <Typography id="reset-tournaments-heading" variant="subtitle1" fontWeight={600}>
+                            Reset tournament lists
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                            Erases every tournament waiting for approval and the Found online list, and removes old (before 2026) or invalid tournaments from this page.
+                        </Typography>
+                    </Box>
+                    <Button
+                        variant="outlined"
+                        color="error"
+                        aria-label="Clear & Reset"
+                        startIcon={clearing ? <CircularProgress size={16} color="inherit" /> : <RestartAltOutlinedIcon fontSize="small" />}
+                        onClick={() => setClearDialogOpen(true)}
+                        disabled={clearing || loading}
+                        sx={{ minHeight: { xs: 44, md: 40 } }}
+                    >
+                        {clearing ? 'Resetting...' : 'Clear & Reset'}
+                    </Button>
+                </Box>
+            )}
+
             {/* TOURNAMENT DETAIL DIALOG */}
             <Dialog
                 open={!!selectedTournament}
@@ -2320,11 +2340,11 @@ END:VCALENDAR`;
                 disableRestoreFocus
             >
                 <DialogTitle sx={{ color: 'error.main', display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <RestartAltOutlinedIcon fontSize="small" /> Clear Invalid Tournaments?
+                    <RestartAltOutlinedIcon fontSize="small" /> Reset tournament lists?
                 </DialogTitle>
                 <DialogContent>
                     <DialogContentText>
-                        This will purge invalid or stale tournament entries and clear queues.
+                        This erases every tournament waiting for approval and the Found online list, and removes old (before 2026) or invalid tournaments from this page. It can't be undone.
                     </DialogContentText>
                 </DialogContent>
                 <DialogActions>

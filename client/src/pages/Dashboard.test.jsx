@@ -120,8 +120,25 @@ describe('Home page', () => {
         ] }));
         open();
         expect(await screen.findByText('Spring Open')).toBeInTheDocument();
-        expect(screen.getByText(/Apr 4/)).toBeInTheDocument();
+        expect(screen.getByText('Sat, Apr 4, 2099')).toBeInTheDocument();
         expect(screen.queryByText('Old Open')).not.toBeInTheDocument();
+    });
+
+    it('includes the year on upcoming tournaments only when it differs from the current local year', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0));
+            apiFetch.mockImplementation(async (url) => reply(url === '/api/announcements' ? [] : { tournaments: [
+                { _id: 't1', tournamentName: 'Fall Classic', startDate: '2026-10-10T00:00:00.000Z', eventLocation: 'RAC Gym', status: 'active' },
+                { _id: 't2', tournamentName: 'Next Year Open', startDate: '2027-03-20T00:00:00.000Z', eventLocation: 'Fairfax, VA', status: 'active' },
+            ] }));
+            open();
+            expect(await screen.findByText('Fall Classic')).toBeInTheDocument();
+            expect(screen.getByText('Sat, Oct 10 · RAC Gym')).toBeInTheDocument();
+            expect(screen.getByText('Sat, Mar 20, 2027 · Fairfax, VA')).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 

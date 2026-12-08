@@ -364,13 +364,22 @@ export default function PendingProposalsList({
 											)}
 										</Box>
 
+										<Typography
+											variant="body2"
+											color="text.secondary"
+											sx={{ mt: 0.75, overflowWrap: "anywhere" }}
+										>
+											{proposal.location || "Location not listed"}
+										</Typography>
+
 										<Box
 											sx={{
 												display: "flex",
 												flexWrap: "wrap",
 												alignItems: "center",
-												gap: 1,
-												mt: 0.75,
+												columnGap: 1.5,
+												rowGap: 0.25,
+												mt: 0.25,
 												minWidth: 0,
 												fontSize: 14,
 												color: "text.secondary",
@@ -378,13 +387,8 @@ export default function PendingProposalsList({
 											}}
 										>
 											<span style={{ overflowWrap: "anywhere" }}>
-												{proposal.location || "Location not listed"}
-											</span>
-											<span aria-hidden="true">·</span>
-											<span style={{ overflowWrap: "anywhere" }}>
 												{proposal.entryFee || "Fee not listed"}
 											</span>
-											<span aria-hidden="true">·</span>
 											<span>{formatDateOnly(proposal.date)}</span>
 											<Link
 												href={proposal.sourceUrl || "#"}
@@ -512,13 +516,21 @@ export default function PendingProposalsList({
 											>
 												{proposal.tournamentName}
 											</Typography>
+											<Typography
+												variant="body2"
+												color="text.secondary"
+												sx={{ mt: 0.5, fontSize: 13, overflowWrap: "anywhere" }}
+											>
+												{proposal.location || "Location not listed"}
+											</Typography>
 											<Box
 												sx={{
 													display: "flex",
 													flexWrap: "wrap",
 													alignItems: "center",
-													gap: 0.75,
-													mt: 0.5,
+													columnGap: 1.5,
+													rowGap: 0.5,
+													mt: 0.25,
 													minWidth: 0,
 													fontSize: 13,
 													color: "text.secondary",
@@ -526,13 +538,8 @@ export default function PendingProposalsList({
 												}}
 											>
 												<span style={{ overflowWrap: "anywhere" }}>
-													{proposal.location || "Location not listed"}
-												</span>
-												<span aria-hidden="true">·</span>
-												<span style={{ overflowWrap: "anywhere" }}>
 													{proposal.entryFee || "Fee not listed"}
 												</span>
-												<span aria-hidden="true">·</span>
 												<Link
 													href={proposal.sourceUrl || "#"}
 													target="_blank"
