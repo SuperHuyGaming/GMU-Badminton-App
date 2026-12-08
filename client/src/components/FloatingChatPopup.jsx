@@ -13,6 +13,7 @@ import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import AddCircleOutlineRoundedIcon from '@mui/icons-material/AddCircleOutlineRounded';
 import ThumbUpOutlinedIcon from '@mui/icons-material/ThumbUpOutlined';
 import { markChatVisible, idOf } from '../utils/chatState';
+import { isComposingKey, useImeComposition } from '../utils/ime';
 import EmptyState from './EmptyState';
 import MediaLightbox from './MediaLightbox';
 import LinkedText from './messages/LinkedText';
@@ -149,6 +150,14 @@ export default function FloatingChatPopup({
     const messagesEndRef = useRef(null);
     const inputRef = useRef(null);
     const fileInputRef = useRef(null);
+    const ime = useImeComposition(inputRef);
+    const draftSentRef = useRef(false);
+
+    useEffect(() => {
+        if (!inputMessage) {
+            draftSentRef.current = false;
+        }
+    }, [inputMessage]);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -224,9 +233,11 @@ export default function FloatingChatPopup({
 
     const handleSend = (e) => {
         if (e) e.preventDefault();
-        const trimmed = inputMessage.trim();
-        if (!trimmed || !partnerId) return;
+        if (!partnerId || draftSentRef.current) return;
+        const trimmed = ime.commitText(inputMessage).trim();
+        if (!trimmed) return;
 
+        draftSentRef.current = true;
         onSendMessage?.(partnerId, trimmed);
         setInputMessage('');
         setTimeout(scrollToBottom, 50);
@@ -685,13 +696,22 @@ export default function FloatingChatPopup({
                                 size="small"
                                 fullWidth
                                 value={inputMessage}
-                                onChange={(e) => setInputMessage(e.target.value)}
+                                onChange={(e) => {
+                                    draftSentRef.current = false;
+                                    setInputMessage(e.target.value);
+                                }}
+                                onKeyDown={(e) => {
+                                    // Prevent single-line form submit when Enter confirms IME composition.
+                                    if (e.key === 'Enter' && isComposingKey(e)) {
+                                        e.preventDefault();
+                                    }
+                                }}
                                 onFocus={() => {
                                     scrollToBottom();
                                     setTimeout(scrollToBottom, 150);
                                 }}
                                 disabled={!partnerId}
-                                inputProps={{ 'aria-label': 'Type a message' }}
+                                inputProps={{ 'aria-label': 'Type a message', ...ime.compositionProps }}
                                 sx={{
                                     borderRadius: 3,
                                     bgcolor: 'background.default',

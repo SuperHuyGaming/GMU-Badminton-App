@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import PostCommentsInline from './PostCommentsInline';
 import { BrowserRouter } from 'react-router-dom';
@@ -382,6 +382,94 @@ describe('PostCommentsInline Phase 8 QA Tests', () => {
 			replyInput.dispatchEvent(safariEvent);
 			expect(safariEvent.defaultPrevented).toBe(false);
 			expect(apiFetch).not.toHaveBeenCalled();
+		});
+
+		it('commits composing text on comment Send click, does not blur normal sends, locks rapid double Enter, and allows reposting same text', async () => {
+			apiFetch.mockResolvedValue({
+				ok: true,
+				status: 200,
+				json: async () => mockPost,
+			});
+			renderComments();
+
+			const input = screen.getByRole('textbox', { name: 'Write a comment' });
+			act(() => {
+				input.focus();
+			});
+			fireEvent.compositionStart(input);
+			fireEvent.change(input, { target: { value: 'tin nh' } });
+			input.addEventListener('blur', () => {
+				const proto = input.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+				Object.getOwnPropertyDescriptor(proto, 'value').set.call(input, 'tin nhắn');
+				input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'nhắn' }));
+				input.dispatchEvent(new Event('input', { bubbles: true }));
+			}, { once: true });
+
+			fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+
+			await waitFor(() => {
+				expect(apiFetch).toHaveBeenCalledTimes(1);
+			});
+			expect(JSON.parse(apiFetch.mock.calls[0][1].body).content).toBe('tin nhắn');
+			await waitFor(() => {
+				expect(input.value).toBe('');
+			});
+			expect(document.activeElement).toBe(input);
+
+			// Normal double Enter before re-render sends once without blur, and allows the same text later
+			const blurSpy = vi.spyOn(input, 'blur');
+			fireEvent.change(input, { target: { value: 'tin nhắn' } });
+			await act(async () => {
+				input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+				input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+			});
+			await waitFor(() => {
+				expect(apiFetch).toHaveBeenCalledTimes(2);
+			});
+			expect(JSON.parse(apiFetch.mock.calls[1][1].body).content).toBe('tin nhắn');
+			expect(blurSpy).not.toHaveBeenCalled();
+		});
+
+		it('commits composing text on nested reply Send click and locks rapid double Enter (CommentThread)', async () => {
+			apiFetch.mockResolvedValue({
+				ok: true,
+				status: 200,
+				json: async () => mockPost,
+			});
+			renderComments();
+
+			fireEvent.click(screen.getByRole('button', { name: /Reply to Alex Author/i }));
+			const replyInput = screen.getByRole('textbox', { name: /Reply to Alex Author/i });
+			act(() => {
+				replyInput.focus();
+			});
+			fireEvent.compositionStart(replyInput);
+			fireEvent.change(replyInput, { target: { value: 'sài g' } });
+			replyInput.addEventListener('blur', () => {
+				const proto = replyInput.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+				Object.getOwnPropertyDescriptor(proto, 'value').set.call(replyInput, 'sài gòn');
+				replyInput.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'gòn' }));
+				replyInput.dispatchEvent(new Event('input', { bubbles: true }));
+			}, { once: true });
+
+			fireEvent.click(screen.getByRole('button', { name: /^Reply$/i }));
+			await waitFor(() => {
+				expect(apiFetch).toHaveBeenCalledTimes(1);
+			});
+			expect(JSON.parse(apiFetch.mock.calls[0][1].body).content).toBe('sài gòn');
+
+			// Reopen reply box and verify rapid double Enter posts once
+			fireEvent.click(screen.getByRole('button', { name: /Reply to Alex Author/i }));
+			const replyInput2 = screen.getByRole('textbox', { name: /Reply to Alex Author/i });
+			fireEvent.change(replyInput2, { target: { value: 'sài gòn' } });
+			await act(async () => {
+				replyInput2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+				replyInput2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+			});
+			await waitFor(() => {
+				expect(apiFetch).toHaveBeenCalledTimes(2);
+			});
+			expect(JSON.parse(apiFetch.mock.calls[1][1].body).content).toBe('sài gòn');
 		});
 	});
 });

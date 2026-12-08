@@ -26,7 +26,7 @@ import { mergePostData, countCommentsTotal, isSamePost } from "./postLiveSync";
 
 import socket from "../utils/socket";
 import apiFetch from "../utils/api";
-import { isComposingKey } from "../utils/ime";
+import { isComposingKey, useImeComposition } from "../utils/ime";
 
 export default function PostCommentsInline({
 	localPost,
@@ -382,26 +382,35 @@ export default function PostCommentsInline({
 		setLoadingItems((prev) => ({ ...prev, [itemId]: false }));
 	};
 
+	const commentIme = useImeComposition();
+	const postingCommentRef = useRef(false);
 	const [isPostingComment, setIsPostingComment] = useState(false);
 	const handlePostMainComment = async () => {
-		if (!newReplyText.trim() || !currentUser || isPostingComment) return;
+		if (!currentUser || postingCommentRef.current) return;
+		const content = commentIme.commitText(newReplyText).trim();
+		if (!content) return;
+		postingCommentRef.current = true;
 		setIsPostingComment(true);
-		const res = await apiCall(
-			`/api/forum/${localPost._id}/comments`,
-			"POST",
-			{
-				authorId: currentUser.id || currentUser._id,
-				authorName: currentUser.name,
-				content: newReplyText.trim(),
-			},
-			false,
-			"Couldn't post your comment. Please try again.",
-		);
-		setIsPostingComment(false);
-		if (!res) return;
-		setNewReplyText("");
-		setMentionQuery(null);
-		socket.emit("commentStopTyping", { postId: localPost._id, userName: currentUser.name });
+		try {
+			const res = await apiCall(
+				`/api/forum/${localPost._id}/comments`,
+				"POST",
+				{
+					authorId: currentUser.id || currentUser._id,
+					authorName: currentUser.name,
+					content,
+				},
+				false,
+				"Couldn't post your comment. Please try again.",
+			);
+			if (!res) return;
+			setNewReplyText("");
+			setMentionQuery(null);
+			socket.emit("commentStopTyping", { postId: localPost._id, userName: currentUser.name });
+		} finally {
+			postingCommentRef.current = false;
+			setIsPostingComment(false);
+		}
 	};
 
 	const handleTyping = (e) => {
@@ -695,10 +704,11 @@ export default function PostCommentsInline({
 
 				<OutlinedInput
 					fullWidth
+					inputRef={commentIme.inputRef}
 					size="small"
 					multiline
 					maxRows={4}
-					inputProps={{ "aria-label": "Write a comment" }}
+					inputProps={{ "aria-label": "Write a comment", ...commentIme.compositionProps }}
 					placeholder={
 						currentUser ? "Write a comment... (type @ to mention)" : "Log in to comment"
 					}

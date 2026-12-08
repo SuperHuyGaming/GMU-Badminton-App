@@ -805,5 +805,26 @@ describe('Navbar Component & Global Search UI', () => {
             const privacyItem = screen.getByRole('menuitem', { name: /^Privacy$/i });
             expect(privacyItem).toHaveAttribute('href', '/privacy');
         });
+
+        it('ignores composing Enter in global search while keeping Escape and normal Enter working', () => {
+            renderNavbar();
+            const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
+            fireEvent.click(searchInput);
+            fireEvent.change(searchInput, { target: { value: 'nguyễn' } });
+
+            const composingEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true });
+            searchInput.dispatchEvent(composingEnter);
+            expect(mockNavigate).not.toHaveBeenCalled();
+
+            const safariEnter = new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true, isComposing: false });
+            searchInput.dispatchEvent(safariEnter);
+            expect(mockNavigate).not.toHaveBeenCalled();
+
+            fireEvent.keyDown(searchInput, { key: 'Escape' });
+            expect(mockNavigate).not.toHaveBeenCalled();
+
+            fireEvent.keyDown(searchInput, { key: 'Enter', keyCode: 13 });
+            expect(mockNavigate).toHaveBeenCalledWith('/search?q=nguy%E1%BB%85n');
+        });
     });
 });

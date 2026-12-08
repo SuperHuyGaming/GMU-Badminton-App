@@ -28,6 +28,7 @@ import apiFetch from '../utils/api';
 import { useFeedback } from '../context/FeedbackContext';
 import { feedbackHref } from '../utils/feedbackLink';
 import ChatsDropdown from './chat/ChatsDropdown';
+import { isComposingKey } from '../utils/ime';
 
 const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
     const inputRef = useRef(null);
@@ -180,7 +181,7 @@ const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
                                 size="small"
                                 onClick={() => setOpen(true)}
                                 onKeyDown={(e) => {
-                                    if (e.key === 'Enter' && inputValue.trim()) {
+                                    if (e.key === 'Enter' && !isComposingKey(e) && inputValue.trim()) {
                                         e.preventDefault();
                                         const trimmed = inputValue.trim();
                                         if (location.pathname.startsWith('/community')) {

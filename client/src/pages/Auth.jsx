@@ -10,6 +10,7 @@ import { useAuth } from "../context/AuthContext";
 import { useServerStatus } from "../context/ServerStatusContext";
 import apiFetch from "../utils/api";
 import loadGoogleIdentity from "../utils/loadGoogleIdentity";
+import { isComposingKey } from "../utils/ime";
 
 const getSafeReturnTo = (state) => {
 	const from = state?.from;
@@ -314,6 +315,10 @@ export default function Auth() {
 	
 	const handleKeyDown = (e) => {
 		if (e.key === 'Enter') {
+			if (isComposingKey(e)) {
+				if (isLogin) e.preventDefault();
+				return;
+			}
 			e.preventDefault();
 			if (isLogin) {
 				handleSubmit();
