@@ -78,6 +78,10 @@ describe('Hiding and restoring posts', () => {
 			expect(res.body).toEqual({ restored: 2 });
 			expect(Post.find).toHaveBeenCalledWith({ _id: { $in: docs.map((d) => d._id) }, status: 'deleted' });
 			expect(docs.every((d) => d.status === 'active')).toBe(true);
+			const stuck = [{ title: 'Old', save: jest.fn().mockRejectedValue(new Error('invalid')) }, { title: 'Fine', save: jest.fn() }];
+			Post.find.mockResolvedValueOnce(stuck);
+			const partly = await restore(docs.map((d) => d._id));
+			expect([partly.statusCode, partly.body.message]).toEqual([500, 'Restored 1. Could not restore: Old.']);
 			for (const bad of [undefined, [], ['junk'], [{ $ne: 1 }], Array(101).fill(docs[0]._id)]) expect((await restore(bad)).statusCode).toBe(400);
 			expect((await request(app).put('/api/admin/posts/restore').set('Authorization', `Bearer ${userToken}`).send({ ids: [] })).statusCode).toBe(403);
 		});

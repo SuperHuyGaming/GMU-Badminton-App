@@ -43,7 +43,7 @@ async function listActivity({ memberId = "", search = null, flagged = false, spa
 		...(memberId && { "entry.authorId": memberId }),
 		...(flagged && { "entry.flagged": true }),
 		...(spam && { "entry.spam.0": { $exists: true } }),
-		...(search && { $or: [{ "entry.text": search }, { "entry.authorName": search }] }),
+		...(search && { $or: [{ "entry.text": search }, { "entry.authorName": search }, { "entry.kind": "post", title: search }] }),
 	};
 	const entries = [
 		{ $match: posts },

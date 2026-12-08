@@ -135,7 +135,7 @@ describe("Message routes optimization & semantics", () => {
 				unreadCount: 0,
 				lastMessage: {
 					_id: "m-latest",
-					content: "Secret rally at 6",
+					content: "Message removed by an admin",
 					isDeletedByAdmin: true,
 					sender: { _id: USER_A },
 					receiver: { _id: USER_B, name: "Bob Chen", profilePic: "bob.jpg" },

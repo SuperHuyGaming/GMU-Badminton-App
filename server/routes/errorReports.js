@@ -9,6 +9,7 @@ const { readPage, readSearch } = require("../utils/listQuery");
 
 const router = express.Router();
 
+const MOST_REPORTS = 1000;
 const VALID_STATUSES = ["open", "resolved"];
 const LIST_FIELDS = "message page source count status firstSeen lastSeen";
 
@@ -104,6 +105,10 @@ router.post("/", reportLimiter, async (req, res) => {
 			: "window";
 
 		const fingerprint = buildFingerprint(message, stack, page);
+		// Anyone can send these, so they may not fill the database. Known crashes still count up.
+		if ((await ErrorReport.estimatedDocumentCount()) >= MOST_REPORTS && !(await ErrorReport.exists({ fingerprint }))) {
+			return res.status(204).end();
+		}
 		const now = new Date();
 		const update = {
 			$inc: { count: 1 },

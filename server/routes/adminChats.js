@@ -46,7 +46,8 @@ router.get("/", guard(async (req, res) => {
 	}
 	if (search) {
 		const found = await User.find({ $or: [{ name: search }, { email: search }] }).select("_id").limit(PEOPLE_MATCHED).lean();
-		const ids = found.map((p) => p._id);
+		// On one member's chats, a name searches the other person.
+		const ids = found.map((p) => p._id).filter((id) => String(id) !== user?.toLowerCase());
 		match.$and = [{ $or: [{ sender: { $in: ids } }, { receiver: { $in: ids } }] }];
 	}
 	const from = readDate(req.query.from);
@@ -132,26 +133,34 @@ router.get("/open/:id", guard(async (req, res) => {
 	const pass = await ChatAccess.findOne({ _id: req.params.id, admin: req.user.id, expiresAt: { $gt: new Date() } }).lean();
 	if (!pass) return res.status(403).json({ message: "Your time to read this chat ran out. Open it again." });
 
-	const filter = between(pass.people);
-	const { before } = req.query;
-	if (before !== undefined) {
-		const last = isId(before) ? await Message.findOne({ _id: before, ...filter }).select("timestamp").lean() : null;
-		if (!last) return res.status(400).json({ message: "That message isn't in this chat." });
-		filter.$and = [{ $or: [{ timestamp: { $lt: last.timestamp } }, { timestamp: last.timestamp, _id: { $lt: last._id } }] }];
+	// The newest messages, or those `before`, `after` or `around` a given one.
+	const pair = between(pass.people);
+	const mode = ["before", "after", "around"].find((name) => req.query[name] !== undefined);
+	let start = null;
+	if (mode) {
+		const from = req.query[mode];
+		start = isId(from) ? await Message.findOne({ _id: from, ...pair }).select("timestamp").lean() : null;
+		if (!start) return res.status(400).json({ message: "That message isn't in this chat." });
 	}
-	const found = await Message.find(filter)
-		.select("sender receiver content timestamp isFlagged flagReason isDeletedByAdmin")
-		.sort({ timestamp: -1, _id: -1 })
-		.limit(MESSAGES_PER_PAGE + 1)
-		.lean();
+	const size = mode === "around" ? MESSAGES_PER_PAGE / 2 : MESSAGES_PER_PAGE;
+	const read = (op, idOp, order) => {
+		const past = start && { $or: [{ timestamp: { [op]: start.timestamp } }, { timestamp: start.timestamp, _id: { [idOp]: start._id } }] };
+		return Message.find(past ? { $and: [pair, past] } : pair)
+			.select("sender receiver content timestamp isFlagged flagReason isDeletedByAdmin")
+			.sort({ timestamp: order, _id: order })
+			.limit(size + 1)
+			.lean();
+	};
+	// "Around" includes the message itself.
+	const older = mode === "after" ? [] : await read("$lt", mode === "around" ? "$lte" : "$lt", -1);
+	const newer = mode === "after" || mode === "around" ? await read("$gt", "$gt", 1) : [];
+	const shown = [...older.slice(0, size).reverse(), ...newer.slice(0, size)];
 	const person = await memberNames(pass.people);
 	res.json({
 		people: pass.people.map(person),
-		messages: found
-			.slice(0, MESSAGES_PER_PAGE)
-			.reverse()
-			.map((m) => (m.isDeletedByAdmin ? { ...m, content: "Censored" } : m)),
-		hasMore: found.length > MESSAGES_PER_PAGE,
+		messages: shown.map((m) => (m.isDeletedByAdmin ? { ...m, content: "Censored" } : m)),
+		hasMore: older.length > size,
+		hasNewer: newer.length > size,
 		expiresAt: pass.expiresAt,
 	});
 }));

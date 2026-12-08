@@ -286,6 +286,7 @@ io.on("connection", (socket) => {
 		if (!socket.connected) return;
 
 		// If socket previously joined under a different userId, clean up previous association
+		if (socket.userId && socket.userId !== userId) socket.leave(socket.userId);
 		if (socket.userId && socket.userId !== userId && onlineUsers.has(socket.userId)) {
 			onlineUsers.get(socket.userId).delete(socket.id);
 			if (onlineUsers.get(socket.userId).size === 0) {

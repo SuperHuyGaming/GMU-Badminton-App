@@ -470,6 +470,7 @@ describe('Suspect #3: Comment and reply reports must never leak in public GET re
 
 		const getPost = await request(app).get(`/api/forum/${postId}`);
 		expect(getPost.status).toBe(200);
+		expect(getPost.body.reports).toBeUndefined();
 		expect(getPost.body.comments[0].reports).toBeUndefined();
 		expect(getPost.body.comments[0].replies[0].reports).toBeUndefined();
 	});

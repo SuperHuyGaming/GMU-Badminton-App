@@ -8,6 +8,8 @@ const { analyzeContent } = require("../utils/aiModeration");
 const { decrypt } = require("../utils/encryption");
 const { formatMessagePushBody } = require("../utils/messagePreview");
 
+const { censored } = require("../utils/censored");
+
 const MESSAGE_SELECT = "_id sender receiver content read timestamp isFlagged flagReason toxicityScore isDeletedByAdmin";
 
 async function sendMessagePushNotification({ receiverId, senderName, content }) {
@@ -127,8 +129,7 @@ router.get("/recent/:userId", authMiddleware, async (req, res, next) => {
 				return {
 					friend: personFor(otherId),
 					lastMessage: {
-						...msg,
-						content,
+						...censored({ ...msg, content }),
 						sender: personFor(senderId),
 						receiver: personFor(receiverId),
 					},
@@ -176,7 +177,7 @@ router.get("/:userId/:friendId", authMiddleware, async (req, res, next) => {
 			.lean();
 
 		// Reverse the array so the frontend renders them top-down chronologically
-		messages = messages.reverse();
+		messages = messages.reverse().map(censored);
 
 		// Mark unread messages as read only for the actual recipient on page 1 (never on peek)
 		if (page === 1 && !isPeek && currentUserId === userId) {

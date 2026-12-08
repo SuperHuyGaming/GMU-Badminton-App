@@ -8,6 +8,7 @@ const Message = require("../models/Message");
 const SiteVisit = require("../models/SiteVisit");
 const Feedback = require("../models/Feedback");
 const ProposedTournament = require("../models/ProposedTournament");
+const { censored } = require("../utils/censored");
 const { memberNames } = require("../utils/memberNames");
 const { readPage, readSearch, readDate } = require("../utils/listQuery");
 const feedCache = require("../utils/feedCache");
@@ -238,6 +239,10 @@ router.put("/flagged/:id/approve", async (req, res) => {
 		post.reportCount = 0;
 		post.reports = [];
 		post.spamReasons = [];
+		// Another admin may have hidden it meanwhile; why is for admins only.
+		post.hiddenAt = null;
+		post.hiddenBy = "";
+		post.hiddenReason = "";
 		// The queue also lists posts for their comments; without this they would come straight back.
 		for (const comment of post.comments || []) {
 			for (const entry of [comment, ...(comment.replies || [])]) {
@@ -254,6 +259,7 @@ router.put("/flagged/:id/approve", async (req, res) => {
 		let shared = post;
 		if (typeof post.toObject === "function") {
 			shared = post.toObject();
+			for (const field of ["reports", "spamReasons", "hiddenBy", "hiddenReason"]) delete shared[field];
 			for (const comment of shared.comments || []) {
 				for (const entry of [comment, ...(comment.replies || [])]) {
 					entry.reports = [];
@@ -420,18 +426,23 @@ router.put("/posts/restore", async (req, res) => {
 	if (!Array.isArray(ids) || ids.length < 1 || ids.length > 100 || !ids.every((id) => typeof id === "string" && /^[0-9a-f]{24}$/i.test(id))) {
 		return res.status(400).json({ message: "Choose between 1 and 100 posts." });
 	}
-	let restored = 0;
 	try {
 		const posts = await Post.find({ _id: { $in: ids }, status: "deleted" });
+		const failed = [];
 		for (const post of posts) {
-			await restorePost(post);
-			restored += 1;
+			try {
+				await restorePost(post);
+			} catch (err) {
+				console.error("Could not restore post", String(post._id), err?.message || err);
+				failed.push(post.title || "Untitled");
+			}
 		}
+		const restored = posts.length - failed.length;
+		if (restored > 0) feedCache.invalidateFeed();
+		if (failed.length > 0) return res.status(500).json({ message: `Restored ${restored}. Could not restore: ${failed.join(", ")}.` });
 		res.json({ restored });
 	} catch (err) {
-		res.status(500).json({ message: `Restored ${restored} of ${ids.length} posts. Please try again.` });
-	} finally {
-		if (restored > 0) feedCache.invalidateFeed();
+		res.status(500).json({ message: "Could not restore these posts." });
 	}
 });
 
@@ -521,7 +532,7 @@ router.delete("/messages/:id", async (req, res) => {
 		await msg.save();
 		
 		// If we want to notify clients of deleted message
-		const populatedMsg = await Message.findById(msg._id).populate("sender", "_id name").populate("receiver", "_id name");
+		const populatedMsg = censored(await Message.findById(msg._id).populate("sender", "_id name").populate("receiver", "_id name"));
 		if (req.io) {
 			req.io.to(msg.receiver.toString()).emit("privateMessage", populatedMsg);
 			req.io.to(msg.sender.toString()).emit("privateMessage", populatedMsg);

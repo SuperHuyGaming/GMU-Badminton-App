@@ -71,7 +71,7 @@ it("searches literally and never passes query operators on", async () => {
 	expect(Post.aggregate.mock.calls[0][0][3]).toEqual({ $match: {} });
 	Post.aggregate.mockClear();
 	await get("/comments?q=a.b&show=reported");
-	expect(Post.aggregate.mock.calls[0][0][3].$match).toMatchObject({ "entry.flagged": true, $or: [{ "entry.text": { $regex: "a\\.b" } }, {}] });
+	expect(Post.aggregate.mock.calls[0][0][3].$match).toMatchObject({ "entry.flagged": true, $or: [{ "entry.text": { $regex: "a\\.b" } }, {}, { "entry.kind": "post" }] });
 });
 
 it("shows the feed with the member's own permissions, not the admin's", async () => {

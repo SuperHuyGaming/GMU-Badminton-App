@@ -1,7 +1,9 @@
 import { useState } from "react";
+import toast from "react-hot-toast";
 import { Link as RouterLink } from "react-router-dom";
-import { Chip, Link, Typography } from "@mui/material";
+import { Button, Chip, Link, Typography } from "@mui/material";
 import AdminList, { SearchBox } from "./AdminList";
+import { notSpam } from "./adminActions";
 import useAdminList from "./useAdminList";
 import { adminPath } from "./adminSections";
 import { dateAndTime } from "./adminFormat";
@@ -53,6 +55,15 @@ export default function CommentsSection() {
 	const [q, setQ] = useState("");
 	const [show, setShow] = useState("");
 	const list = useAdminList("/api/admin/comments", { q, show });
+	const clear = async (entry) => {
+		try {
+			// A row's id is "comment-<id>" or "reply-<id>".
+			await notSpam(entry._id.split("-")[1]);
+			list.reload();
+		} catch (err) {
+			toast.error(err.message);
+		}
+	};
 	const chip = (label, value) => (
 		<Chip
 			label={label}
@@ -70,6 +81,15 @@ export default function CommentsSection() {
 			columns={commentColumns}
 			emptyTitle="No comments"
 			filtered={Boolean(q || show)}
+			renderActions={
+				show === "spam"
+					? (e) => (
+						<Button size="small" variant="outlined" aria-label={`Not spam: ${e.text}`} onClick={() => clear(e)} sx={{ minHeight: { xs: 44, md: 32 } }}>
+							Not spam
+						</Button>
+					)
+					: undefined
+			}
 			filters={
 				<>
 					<SearchBox label="Search comments or authors" onSearch={setQ} />

@@ -144,6 +144,18 @@ describe("reading an opened chat", () => {
 		expect((await admin.get(`/api/admin/chats/open/${passId}?before[$ne]=x`)).status).toBe(400);
 	});
 
+	it("starts at a reported message, with what came before and after it", async () => {
+		ChatAccess.findOne.mockReturnValue(chain(pass));
+		Message.findOne.mockReturnValue(chain({ _id: messageId, timestamp: "2026-12-02" }));
+		Message.find
+			.mockReturnValueOnce(chain([{ _id: messageId, content: "rude" }, { _id: "m1", content: "hi" }]))
+			.mockReturnValueOnce(chain([{ _id: "m3", content: "why" }]));
+		const { body } = await admin.get(reading({ around: messageId }));
+		expect(body.messages.map((m) => m._id)).toEqual(["m1", messageId, "m3"]);
+		expect(body).toMatchObject({ hasMore: false, hasNewer: false });
+		for (const [filter] of Message.find.mock.calls) expect(filter.$and[0]).toEqual({ $or: [{ sender: ann, receiver: bob }, { sender: bob, receiver: ann }] });
+	});
+
 	it("says when there are older messages", async () => {
 		ChatAccess.findOne.mockReturnValue(chain(pass));
 		Message.find.mockReturnValue(chain(Array.from({ length: 51 }, (_, i) => ({ _id: `m${i}`, sender: ann, receiver: bob, content: "x" }))));

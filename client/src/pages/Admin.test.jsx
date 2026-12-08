@@ -156,6 +156,14 @@ describe("Admin", () => {
 		await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/admin/posts/p1/restore", { method: "PUT" }));
 	});
 
+	it("clears a wrong spam mark from a comment", async () => {
+		serve({ "GET /api/admin/comments": pageOf([{ _id: "reply-r1", kind: "reply", postId: "p1", text: "fine", authorName: "Sam", spam: ["link-spam"] }]), "PUT /api/admin/comments/r1/not-spam": ok({}) });
+		open("/admin/comments");
+		fireEvent.click(await screen.findByText("Possible spam"));
+		fireEvent.click(await screen.findByRole("button", { name: "Not spam: fine" }));
+		await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/admin/comments/r1/not-spam", { method: "PUT" }));
+	});
+
 	it("says who hid a post and why, and restores several at once", async () => {
 		const posts = ["p1", "p2"].map((_id) => ({ _id, title: `Post ${_id}`, status: "deleted", hiddenBy: "Ada", hiddenReason: "spam" }));
 		serve({ "GET /api/admin/posts": pageOf(posts), "PUT /api/admin/posts/restore": ok({ restored: 2 }) });

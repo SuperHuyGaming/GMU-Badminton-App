@@ -332,6 +332,8 @@ const hydrateWithPictures = async (data, options = {}) => {
 
 	const attach = (post) => {
 		if (!post) return post;
+		// Who reported it, and why it was flagged or hidden, are for admins.
+		if (!includeReports) for (const field of ["reports", "spamReasons", "hiddenBy", "hiddenReason"]) delete post[field];
 		const authorInfo = userMap[post.authorId?.toString()];
 		post.authorPic = authorInfo?.profilePic || "";
 		post.authorRole = authorInfo?.role || "user";
@@ -2052,6 +2054,9 @@ router.put("/reports/:postId/resolve", authMiddleware, adminMiddleware, async (r
 			post.isFlagged = false;
 			post.status = "active";
 			post.spamReasons = [];
+			post.hiddenAt = null;
+			post.hiddenBy = "";
+			post.hiddenReason = "";
 			await post.save();
 			if (!wasInteractable && post.originalPostId) {
 				const orig = await loadPostLean(post.originalPostId);

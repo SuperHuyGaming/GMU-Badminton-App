@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Alert, Box, Button, ButtonBase, Dialog, IconButton, Paper, Skeleton, Typography, useMediaQuery, useTheme } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -43,15 +43,21 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 		load();
 	}, [load]);
 
+	// Everything loaded is done but more are waiting.
+	const ranOut = items?.length === 0 && total > 0;
+	useEffect(() => {
+		// eslint-disable-next-line react-hooks/set-state-in-effect
+		if (ranOut) load();
+	}, [ranOut, load]);
+
 	// After a decision, a computer moves on to the next one and a phone goes back to the list.
-	const remove = (id) => {
-		const at = items.findIndex((item) => item._id === id);
-		const next = items[at + 1] || items[at - 1];
-		setOpenId((current) => (current && current !== id ? current : phone ? "" : next?._id || ""));
-		setItems((prev) => prev.filter((item) => item._id !== id));
-		setTotal((n) => n - 1);
-		// The last one on screen is done but more are waiting.
-		if (items.length === 1 && total > 1) load();
+	const remove = (...ids) => {
+		const left = items.filter((item) => !ids.includes(item._id));
+		const at = items.findIndex((item) => ids.includes(item._id));
+		const next = left[at] || left[at - 1];
+		setOpenId((current) => (current && !ids.includes(current) ? current : phone ? "" : next?._id || ""));
+		setItems((prev) => prev.filter((item) => !ids.includes(item._id)));
+		setTotal((n) => n - (items.length - left.length));
 	};
 
 	const onApprove = async (item) => {
@@ -74,7 +80,7 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 			</Alert>
 		);
 	}
-	if (!items || (items.length === 0 && total > 0)) {
+	if (!items || ranOut) {
 		return (
 			<Box role="status" aria-label="Loading">
 				{[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={140} sx={{ mb: 2 }} />)}
@@ -90,7 +96,7 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 	const busy = Boolean(open) && busyId === open._id;
 	const details = open && (
 		<>
-			{renderItem(open)}
+			{renderItem(open, remove)}
 			<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 2 }}>
 				<Button variant="contained" disabled={busy} onClick={() => onApprove(open)} sx={{ minHeight: { xs: 44, md: 40 } }}>
 					{approveLabel}
@@ -251,12 +257,19 @@ export const ModerationQueue = () => (
 );
 
 // The message itself is in a private chat, which opens only with a reason.
-function ReadChat({ message }) {
+function ReadChat({ message, onCensored }) {
 	const [open, setOpen] = useState(false);
+	// They leave the queue once the chat is closed: removing the open one sooner would close it.
+	const censored = useRef([]);
+	const close = () => {
+		setOpen(false);
+		if (censored.current.length > 0) onCensored(...censored.current);
+		censored.current = [];
+	};
 	return (
 		<>
 			<Button variant="outlined" onClick={() => setOpen(true)} sx={{ mt: 2, minHeight: { xs: 44, md: 40 } }}>Read the chat</Button>
-			{open && <ChatViewer people={[message.receiver, message.sender]} markedId={message._id} onClose={() => setOpen(false)} />}
+			{open && <ChatViewer people={[message.receiver, message.sender]} markedId={message._id} onClose={close} onChanged={(id) => censored.current.push(id)} />}
 		</>
 	);
 }
@@ -268,11 +281,11 @@ export const ReportedMessages = () => (
 		emptyType="no-messages"
 		label="Reported messages"
 		renderRow={(msg) => ({ title: people(msg), reason: msg.flagReason || "Reported" })}
-		renderItem={(msg) => (
+		renderItem={(msg, remove) => (
 			<>
 				<Heading who={people(msg)} when={msg.timestamp} />
 				{msg.flagReason && <Typography variant="body2" sx={{ color: "error.main" }}>{msg.flagReason}</Typography>}
-				<ReadChat message={msg} />
+				<ReadChat key={msg._id} message={msg} onCensored={remove} />
 			</>
 		)}
 		approve={dismissMessage}

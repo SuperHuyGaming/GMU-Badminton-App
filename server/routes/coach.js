@@ -82,7 +82,7 @@ router.get("/history/:userId", async (req, res) => {
         }
 
         const currentUserId = (req.user.id || req.user.userId).toString();
-        if (req.user.role !== "admin" && currentUserId !== req.params.userId) {
+        if (currentUserId !== req.params.userId) {
             return res.status(403).json({ message: "Unauthorized to access this coaching history." });
         }
 
@@ -105,7 +105,7 @@ router.delete("/history/:userId", async (req, res) => {
         }
 
         const currentUserId = (req.user.id || req.user.userId).toString();
-        if (req.user.role !== "admin" && currentUserId !== req.params.userId) {
+        if (currentUserId !== req.params.userId) {
             return res.status(403).json({ message: "Unauthorized to clear this coaching history." });
         }
 

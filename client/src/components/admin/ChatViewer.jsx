@@ -12,11 +12,11 @@ const button = { minHeight: { xs: 44, md: 40 } };
 // The server's own words when it refused, or `fallback` when it couldn't be reached.
 const why = (err, fallback) => (err?.status && err.data?.message) || fallback;
 
-function Bubble({ message, mine, sender, marked, onCensor }) {
+function Bubble({ message, mine, sender, marked, start, onCensor }) {
 	const { content, isDeletedByAdmin } = message;
 	const isLink = /^https?:\/\/\S+$/i.test(content);
 	return (
-		<Box component="li" sx={{ display: "flex", flexDirection: "column", alignItems: mine ? "flex-end" : "flex-start", mb: 1.5 }}>
+		<Box component="li" data-marked={start || undefined} sx={{ display: "flex", flexDirection: "column", alignItems: mine ? "flex-end" : "flex-start", mb: 1.5 }}>
 			<Typography variant="caption" color="text.secondary">
 				{sender}, {dateAndTime(message.timestamp)}
 			</Typography>
@@ -58,32 +58,51 @@ export default function ChatViewer({ people, markedId = "", onClose, onChanged }
 	const [pass, setPass] = useState("");
 	const [messages, setMessages] = useState(null);
 	const [hasMore, setHasMore] = useState(false);
+	const [hasNewer, setHasNewer] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [request, setRequest] = useState(null);
 	const scroller = useRef(null);
-	const shownFrom = useRef(null);
+	const place = useRef("end");
+	const lastCursor = useRef({});
 	const title = `${people[0].name} and ${people[1].name}`;
 	const names = Object.fromEntries(people.map((p) => [p._id, p.name]));
 
-	// Open at the newest message; loading older ones keeps your place.
+	// Open at the reported message, or else the newest; loading more keeps your place.
 	useEffect(() => {
 		const box = scroller.current;
 		if (!box || !messages) return;
-		box.scrollTop = shownFrom.current === null ? box.scrollHeight : box.scrollHeight - shownFrom.current;
+		const at = place.current;
+		const marked = at === "marked" && box.querySelector("[data-marked]");
+		if (marked) marked.scrollIntoView?.({ block: "center" });
+		else if (at.fromEnd) box.scrollTop = box.scrollHeight - at.fromEnd;
+		else if (at !== "stay") box.scrollTop = box.scrollHeight;
 	}, [messages]);
 
-	const load = async (id, before) => {
+	// `cursor` is {} for the newest messages, or { around }, { before } or { after } a message's id.
+	const load = async (id, cursor = {}) => {
 		setBusy(true);
 		setError("");
+		lastCursor.current = cursor;
 		try {
-			const res = await apiFetch(`/api/admin/chats/open/${id}${before ? `?before=${before}` : ""}`);
+			const { before, after, around } = cursor;
+			const query = new URLSearchParams(cursor).toString();
+			const res = await apiFetch(`/api/admin/chats/open/${id}${query ? `?${query}` : ""}`);
 			if (!res.ok) throw new Error("load failed");
 			const body = await res.json();
-			shownFrom.current = before ? scroller.current?.scrollHeight - scroller.current?.scrollTop : null;
-			setMessages((prev) => (before ? [...body.messages, ...prev] : body.messages));
-			setHasMore(body.hasMore);
+			const box = scroller.current;
+			if (before && box) place.current = { fromEnd: box.scrollHeight - box.scrollTop };
+			else if (after) place.current = "stay";
+			else place.current = around ? "marked" : "end";
+			setMessages((prev) => (before ? [...body.messages, ...prev] : after ? [...prev, ...body.messages] : body.messages));
+			if (!after) setHasMore(body.hasMore);
+			if (!before) setHasNewer(Boolean(body.hasNewer));
 		} catch (err) {
+			// The reported message is gone: show the newest instead.
+			if (cursor.around && err?.status === 400) {
+				await load(id);
+				return;
+			}
 			// The time to read ran out: ask for the reason again.
 			if (err?.status === 403) {
 				setPass("");
@@ -104,7 +123,7 @@ export default function ChatViewer({ people, markedId = "", onClose, onChanged }
 			if (!res.ok) throw new Error("open failed");
 			const { id } = await res.json();
 			setPass(id);
-			await load(id);
+			await load(id, markedId ? { around: markedId } : {});
 		} catch (err) {
 			setError(why(err, "Could not open this chat. Please try again."));
 		} finally {
@@ -115,14 +134,14 @@ export default function ChatViewer({ people, markedId = "", onClose, onChanged }
 	const censor = (message) =>
 		setRequest(
 			censorMessageRequest(message, () => {
-				shownFrom.current = scroller.current.scrollHeight - scroller.current.scrollTop;
+				place.current = "stay";
 				setMessages((prev) => prev.map((m) => (m._id === message._id ? { ...m, content: "Censored", isDeletedByAdmin: true, isFlagged: false } : m)));
-				onChanged?.();
+				onChanged?.(message._id);
 			})
 		);
 
 	const alert = error && (
-		<Alert severity="error" sx={{ mb: 2 }} action={pass ? <Button color="inherit" size="small" onClick={() => load(pass)}>Try again</Button> : undefined}>
+		<Alert severity="error" sx={{ mb: 2 }} action={pass ? <Button color="inherit" size="small" onClick={() => load(pass, lastCursor.current)}>Try again</Button> : undefined}>
 			{error}
 		</Alert>
 	);
@@ -178,7 +197,7 @@ export default function ChatViewer({ people, markedId = "", onClose, onChanged }
 					</Box>
 				)}
 				{hasMore && (
-					<Button fullWidth disabled={busy} onClick={() => load(pass, messages[0]._id)} sx={{ ...button, mb: 2 }}>
+					<Button fullWidth disabled={busy} onClick={() => load(pass, { before: messages[0]._id })} sx={{ ...button, mb: 2 }}>
 						{busy ? "Loading…" : "Show older messages"}
 					</Button>
 				)}
@@ -190,10 +209,16 @@ export default function ChatViewer({ people, markedId = "", onClose, onChanged }
 							mine={m.sender === people[1]._id}
 							sender={names[m.sender] || "Deleted user"}
 							marked={m._id === markedId || m.isFlagged}
+							start={m._id === markedId}
 							onCensor={() => censor(m)}
 						/>
 					))}
 				</Box>
+				{hasNewer && (
+					<Button fullWidth disabled={busy} onClick={() => load(pass, { after: messages.at(-1)._id })} sx={button}>
+						{busy ? "Loading…" : "Show newer messages"}
+					</Button>
+				)}
 			</Box>
 			<ConfirmDialog request={request} onClose={() => setRequest(null)} />
 		</Dialog>

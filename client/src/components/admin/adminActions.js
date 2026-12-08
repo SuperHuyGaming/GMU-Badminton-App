@@ -21,6 +21,7 @@ export const hidePost = (id, reason) => send(`/api/admin/posts/${id}`, "DELETE",
 export const restorePost = (id) => send(`/api/admin/posts/${id}/restore`, "PUT", "Could not restore this post.");
 export const restorePosts = (ids) => send("/api/admin/posts/restore", "PUT", "Could not restore these posts.", { ids });
 export const approvePost = (id) => send(`/api/admin/flagged/${id}/approve`, "PUT", "Could not approve this post.");
+export const notSpam = (id) => send(`/api/admin/comments/${id}/not-spam`, "PUT", "Could not clear this mark.");
 export const dismissMessage = (id) => send(`/api/admin/messages/${id}/dismiss`, "PUT", "Could not dismiss this report.");
 export const censorMessage = (id) => send(`/api/admin/messages/${id}`, "DELETE", "Could not censor this message.");
 export const deleteFeedback = (id) => send(`/api/feedback/admin/${id}`, "DELETE", "Could not delete this report.");

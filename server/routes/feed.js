@@ -317,7 +317,7 @@ const feedHandler = async (req, res, next) => {
 			: [];
 
 		// Cache check (keyed on the friend list too, so FRIENDS_ONLY visibility is never stale)
-		const cacheKey = `feed:${req.user?.id || 'anon'}:${friendsFingerprint(friendIds)}:${tab}:${req.query.tag ? req.query.tag.trim().toLowerCase().replace(/^#/, '') : ''}:${req.query.category || ''}:${rawSearch}:${req.query.dateRange || ''}:${req.query.tzOffset || ''}:${dateStart ? dateStart.getTime() : ''}:${dateEnd ? dateEnd.getTime() : ''}:${cursor || 'root'}:${limit}:${currentUser.skillLevel}`;
+		const cacheKey = `feed:${req.user?.id || 'anon'}:${friendsFingerprint(friendIds)}:${tab}:${typeof req.query.tag === 'string' ? req.query.tag.trim().toLowerCase().replace(/^#/, '') : ''}:${req.query.category || ''}:${rawSearch}:${req.query.dateRange || ''}:${req.query.tzOffset || ''}:${dateStart ? dateStart.getTime() : ''}:${dateEnd ? dateEnd.getTime() : ''}:${cursor || 'root'}:${limit}:${currentUser.skillLevel}:${req.user?.role || ''}`;
 		const cached = feedCache.get(cacheKey);
 		if (cached) {
 			if (req.headers["if-none-match"] === cached.etag) {

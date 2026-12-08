@@ -216,6 +216,20 @@ describe("POST /api/error-reports", () => {
 		expect(store.docs).toHaveLength(2);
 	});
 
+	it("stops saving new crashes once there are too many, but still counts known ones", async () => {
+		createStore();
+		ErrorReport.estimatedDocumentCount.mockResolvedValue(1000);
+		ErrorReport.exists.mockResolvedValueOnce(null).mockResolvedValueOnce({ _id: "x" });
+		ErrorReport.updateOne.mockClear();
+		for (const saves of [0, 1]) {
+			const res = await request(app).post("/api/error-reports").set("X-Forwarded-For", nextIp()).send({ message: "boom" });
+			expect(res.status).toBe(204);
+			expect(ErrorReport.updateOne).toHaveBeenCalledTimes(saves);
+		}
+		ErrorReport.estimatedDocumentCount.mockReset();
+		ErrorReport.exists.mockReset();
+	});
+
 	it("retries once on a duplicate-key race error (E11000)", async () => {
 		const origImpl = ErrorReport.updateOne.getMockImplementation();
 		let failedOnce = false;
