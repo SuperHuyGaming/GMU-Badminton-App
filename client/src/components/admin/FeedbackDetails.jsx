@@ -15,6 +15,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import DeleteOutlineOutlinedIcon from "@mui/icons-material/DeleteOutlineOutlined";
 import PhotoCameraOutlinedIcon from "@mui/icons-material/PhotoCameraOutlined";
 import MediaLightbox from "../MediaLightbox";
+import FeedbackReply from "./FeedbackReply";
 import { dateAndTime } from "./adminFormat";
 import { quickActionsFor, SEVERITY_COLORS, STATUS_CONFIG, TYPE_CONFIG } from "./FeedbackMeta";
 
@@ -297,6 +298,8 @@ export default function FeedbackDetails({
 						</Stack>
 					</Box>
 				)}
+
+				<FeedbackReply key={report._id} report={report} />
 
 				{/* Admin Notes */}
 				<Typography variant="overline" sx={{ color: "text.secondary", display: "block", mb: 0.75 }}>

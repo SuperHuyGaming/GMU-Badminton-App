@@ -8,6 +8,8 @@ const { analyzeContent } = require("../utils/aiModeration");
 const { decrypt } = require("../utils/encryption");
 const { formatMessagePushBody } = require("../utils/messagePreview");
 
+const { censored } = require("../utils/censored");
+
 const MESSAGE_SELECT = "_id sender receiver content read timestamp isFlagged flagReason toxicityScore isDeletedByAdmin";
 
 async function sendMessagePushNotification({ receiverId, senderName, content }) {
@@ -56,7 +58,8 @@ router.get("/recent/:userId", authMiddleware, async (req, res, next) => {
 		}
 
 		const currentUserId = (req.user.id || req.user.userId).toString();
-		if (req.user.role !== "admin" && currentUserId !== userId) {
+		// Admins too: they read other people's chats through routes/adminChats.js, which logs it.
+		if (currentUserId !== userId) {
 			return res.status(403).json({ message: "Unauthorized to access these conversations." });
 		}
 
@@ -126,8 +129,7 @@ router.get("/recent/:userId", authMiddleware, async (req, res, next) => {
 				return {
 					friend: personFor(otherId),
 					lastMessage: {
-						...msg,
-						content,
+						...censored({ ...msg, content }),
 						sender: personFor(senderId),
 						receiver: personFor(receiverId),
 					},
@@ -152,7 +154,7 @@ router.get("/:userId/:friendId", authMiddleware, async (req, res, next) => {
 		}
 
 		const currentUserId = (req.user.id || req.user.userId).toString();
-		if (req.user.role !== "admin" && currentUserId !== userId && currentUserId !== friendId) {
+		if (currentUserId !== userId && currentUserId !== friendId) {
 			return res.status(403).json({ message: "Unauthorized to access this conversation." });
 		}
 
@@ -175,9 +177,9 @@ router.get("/:userId/:friendId", authMiddleware, async (req, res, next) => {
 			.lean();
 
 		// Reverse the array so the frontend renders them top-down chronologically
-		messages = messages.reverse();
+		messages = messages.reverse().map(censored);
 
-		// Mark unread messages as read only for the actual recipient on page 1 (never on peek or non-participant admin)
+		// Mark unread messages as read only for the actual recipient on page 1 (never on peek)
 		if (page === 1 && !isPeek && currentUserId === userId) {
 			const io = req.app.get("io");
 			try {
@@ -294,6 +296,9 @@ router.post("/report/:msgId", authMiddleware, async (req, res, next) => {
 		const msg = await Message.findById(req.params.msgId);
 		if (!msg) return res.status(404).json({ message: "Message not found" });
 		
+		if (![msg.sender, msg.receiver].map(String).includes(String(req.user.id))) {
+			return res.status(403).json({ message: "You can only report messages from your own chats." });
+		}
 		msg.isFlagged = true;
 		msg.flagReason = "Reported by user";
 		await msg.save();
@@ -314,7 +319,7 @@ router.put("/read/:userId/:friendId", authMiddleware, async (req, res, next) => 
 		}
 
 		const currentUserId = (req.user.id || req.user.userId).toString();
-		if (req.user.role !== "admin" && currentUserId !== userId) {
+		if (currentUserId !== userId) {
 			return res.status(403).json({ message: "Unauthorized to update read status for another user." });
 		}
 

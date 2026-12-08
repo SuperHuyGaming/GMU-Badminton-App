@@ -60,11 +60,13 @@ export function SearchBox({ label, onSearch }) {
 	);
 }
 
-// One page of records: a table on a computer, rows on a phone. Each column is
+// One page of records: a table in a wide window, rows in a narrow one or on a phone. Each column is
 // { key, label, render(row), primary?, width? }; the `primary` column is a phone row's main line.
 export default function AdminList({ list, columns, filters, renderActions, emptyTitle, filtered = false, label }) {
 	const theme = useTheme();
 	const phone = useMediaQuery(theme.breakpoints.down("md"));
+	// Beside the two menus a table only fits a wide window.
+	const rows = useMediaQuery(theme.breakpoints.down("lg"));
 	const { items, total, loaded, stale, page, setPage, loading, error, reload } = list;
 	const pages = Math.ceil(total / PAGE_SIZE);
 	const primary = columns.find((c) => c.primary) || columns[0];
@@ -86,7 +88,7 @@ export default function AdminList({ list, columns, filters, renderActions, empty
 				description={filtered ? "Try a different search or filter." : "Nothing here yet."}
 			/>
 		);
-	} else if (phone) {
+	} else if (rows) {
 		body = (
 			<Box component="ul" aria-label={label} sx={{ listStyle: "none", m: 0, p: 0 }}>
 				{items.map((row) => (
@@ -101,7 +103,7 @@ export default function AdminList({ list, columns, filters, renderActions, empty
 								<Box key={c.key} sx={{ fontSize: 14, color: "text.secondary", overflowWrap: "anywhere" }}>{c.render(row)}</Box>
 							))}
 						</Box>
-						{renderActions(row)}
+						{renderActions && <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 1 }}>{renderActions(row)}</Box>}
 					</Box>
 				))}
 			</Box>
@@ -113,14 +115,14 @@ export default function AdminList({ list, columns, filters, renderActions, empty
 					<TableHead>
 						<TableRow>
 							{columns.map((c) => <TableCell key={c.key} sx={{ width: c.width }}>{c.label}</TableCell>)}
-							<TableCell align="right">Actions</TableCell>
+							{renderActions && <TableCell align="right">Actions</TableCell>}
 						</TableRow>
 					</TableHead>
 					<TableBody>
 						{items.map((row) => (
 							<TableRow key={row._id} hover>
 								{columns.map((c) => <TableCell key={c.key} sx={{ overflowWrap: "anywhere" }}>{c.render(row)}</TableCell>)}
-								<TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{renderActions(row)}</TableCell>
+								{renderActions && <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{renderActions(row)}</TableCell>}
 							</TableRow>
 						))}
 					</TableBody>
@@ -131,7 +133,7 @@ export default function AdminList({ list, columns, filters, renderActions, empty
 
 	return (
 		<>
-			<Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5, mb: 2 }}>{filters}</Box>
+			<Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5, mb: 2, "& .MuiChip-clickable": { minHeight: { xs: 44, md: 32 } } }}>{filters}</Box>
 			{error && (
 				<Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={reload}>Try again</Button>}>
 					{error}

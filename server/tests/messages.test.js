@@ -135,7 +135,7 @@ describe("Message routes optimization & semantics", () => {
 				unreadCount: 0,
 				lastMessage: {
 					_id: "m-latest",
-					content: "Secret rally at 6",
+					content: "Message removed by an admin",
 					isDeletedByAdmin: true,
 					sender: { _id: USER_A },
 					receiver: { _id: USER_B, name: "Bob Chen", profilePic: "bob.jpg" },
@@ -167,7 +167,7 @@ describe("Message routes optimization & semantics", () => {
 			expect(User.find).not.toHaveBeenCalled();
 		});
 
-		it("enforces validation and permission checks (allows admin, blocks other users)", async () => {
+		it("enforces validation and permission checks (blocks other users and admins)", async () => {
 			const { app } = buildApp();
 			Message.aggregate = jest.fn().mockResolvedValue([]);
 
@@ -184,7 +184,7 @@ describe("Message routes optimization & semantics", () => {
 			const adminRes = await request(app)
 				.get(`/api/messages/recent/${USER_B}`)
 				.set("Authorization", tokenFor(ADMIN_ID, "admin"));
-			expect(adminRes.statusCode).toBe(200);
+			expect(adminRes.statusCode).toBe(403);
 		});
 	});
 
@@ -261,7 +261,7 @@ describe("Message routes optimization & semantics", () => {
 			expect(emitSpy).not.toHaveBeenCalled();
 		});
 
-		it("never marks messages read when an admin who is not a participant views the thread", async () => {
+		it("never shows an admin a thread they are not in", async () => {
 			const { app, emitSpy } = buildApp();
 			stubThreadQuery([{ _id: "m1", sender: USER_B, receiver: USER_A, content: "Private", read: false }]);
 			Message.updateMany = jest.fn().mockResolvedValue({ modifiedCount: 1 });
@@ -272,8 +272,7 @@ describe("Message routes optimization & semantics", () => {
 
 			await flushMicrotasks();
 
-			expect(res.statusCode).toBe(200);
-			expect(res.body.messages).toHaveLength(1);
+			expect(res.statusCode).toBe(403);
 			expect(Message.updateMany).not.toHaveBeenCalled();
 			expect(emitSpy).not.toHaveBeenCalled();
 		});

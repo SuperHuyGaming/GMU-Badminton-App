@@ -6,6 +6,7 @@ const xss = require("xss");
 const multer = require("multer");
 const rateLimit = require("express-rate-limit");
 const Feedback = require("../models/Feedback");
+const Notification = require("../models/Notification");
 const { authMiddleware, adminMiddleware } = require("../middleware/auth");
 const notifyAdmins = require("../utils/notifyAdmins");
 const { readPage, readSearch } = require("../utils/listQuery");
@@ -388,6 +389,41 @@ router.patch("/admin/:id", authMiddleware, adminMiddleware, async (req, res) => 
 	} catch (err) {
 		console.error("Error updating feedback:", err);
 		res.status(500).json({ message: "Server error updating feedback" });
+	}
+});
+
+router.post("/admin/:id/reply", authMiddleware, adminMiddleware, async (req, res) => {
+	try {
+		if (!mongoose.isValidObjectId(req.params.id)) {
+			return res.status(400).json({ message: "Invalid feedback ID format." });
+		}
+		const text = typeof req.body?.reply === "string" ? req.body.reply.trim() : "";
+		if (!text || text.length > 500) {
+			return res.status(400).json({ message: "Write a reply of up to 500 characters." });
+		}
+		const feedback = await Feedback.findById(req.params.id);
+		if (!feedback) return res.status(404).json({ message: "Feedback report not found." });
+		if (!feedback.user) {
+			return res.status(400).json({ message: "This was sent by a guest, so there is no account to reply to." });
+		}
+
+		// Told first: a reply is only shown as sent once the member has it.
+		const notification = await Notification.create({
+			targetUserId: String(feedback.user),
+			message: `Reply to your report "${feedback.title}": ${text}`,
+			link: "/",
+			type: "feedback_reply",
+		});
+		feedback.reply = text;
+		feedback.repliedAt = new Date();
+		await feedback.save();
+		const io = req.io || req.app?.get("io");
+		if (io) io.to(String(feedback.user)).emit("newNotification", notification);
+
+		res.json({ reply: feedback.reply, repliedAt: feedback.repliedAt });
+	} catch (err) {
+		console.error("Error replying to feedback:", err);
+		res.status(500).json({ message: "Could not send the reply. Please try again." });
 	}
 });
 

@@ -4,10 +4,10 @@ import apiFetch from "../../utils/api";
 export const ADMIN_CHANGED_EVENT = "adminChanged";
 
 // Sends an admin action and throws a readable error unless the server confirms it.
-async function send(url, method, fallback) {
+async function send(url, method, fallback, body) {
 	let res;
 	try {
-		res = await apiFetch(url, { method });
+		res = await apiFetch(url, { method, ...(body && { body: JSON.stringify(body) }) });
 	} catch (err) {
 		// apiFetch throws the server's refusals too; those carry a status and the reason.
 		throw new Error(err?.status ? err.data?.message || fallback : "Could not reach the server. Please try again.", { cause: err });
@@ -17,9 +17,11 @@ async function send(url, method, fallback) {
 }
 
 export const deleteUser = (id) => send(`/api/admin/users/${id}`, "DELETE", "Could not delete this user.");
-export const hidePost = (id) => send(`/api/admin/posts/${id}`, "DELETE", "Could not hide this post.");
+export const hidePost = (id, reason) => send(`/api/admin/posts/${id}`, "DELETE", "Could not hide this post.", reason ? { reason } : undefined);
 export const restorePost = (id) => send(`/api/admin/posts/${id}/restore`, "PUT", "Could not restore this post.");
+export const restorePosts = (ids) => send("/api/admin/posts/restore", "PUT", "Could not restore these posts.", { ids });
 export const approvePost = (id) => send(`/api/admin/flagged/${id}/approve`, "PUT", "Could not approve this post.");
+export const notSpam = (id) => send(`/api/admin/comments/${id}/not-spam`, "PUT", "Could not clear this mark.");
 export const dismissMessage = (id) => send(`/api/admin/messages/${id}/dismiss`, "PUT", "Could not dismiss this report.");
 export const censorMessage = (id) => send(`/api/admin/messages/${id}`, "DELETE", "Could not censor this message.");
 export const deleteFeedback = (id) => send(`/api/feedback/admin/${id}`, "DELETE", "Could not delete this report.");
@@ -29,8 +31,9 @@ export const hidePostRequest = (post, after) => ({
 	body: `“${post.title || "This post"}” will disappear from the site for everyone. You can restore it later from Posts > Hidden.`,
 	confirmLabel: "Hide post",
 	busyLabel: "Hiding…",
-	run: async () => {
-		await hidePost(post._id);
+	reasonLabel: "Why? (optional, for other admins)",
+	run: async (reason) => {
+		await hidePost(post._id, reason);
 		after();
 	},
 });

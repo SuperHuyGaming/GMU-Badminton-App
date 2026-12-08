@@ -105,6 +105,8 @@ likedBy: { type: [String], default: [] },
 	spamReasons: { type: [String], default: [] },
 	// When an admin hid the post (status "deleted"); cleared on restore. Sorts the Hidden posts list.
 	hiddenAt: { type: Date, default: null },
+	hiddenBy: { type: String, default: "" },
+	hiddenReason: { type: String, default: "" },
 	reportCount: {
 		type: Number,
 		default: 0,
@@ -176,6 +178,8 @@ likedBy: { type: [String], default: [] },
 			isEdited: { type: Boolean, default: false }, // NEW: Track comment edits
 			editedAt: { type: Date }, // NEW: Comment edit timestamp
 			isFlagged: { type: Boolean, default: false },
+			// What the spam rules saw when it was written. For admins only; it does not hide the comment.
+			spamReasons: { type: [String], default: undefined },
 			reportCount: { type: Number, default: 0 },
 			reports: [
 				{
@@ -204,6 +208,8 @@ likedBy: { type: [String], default: [] },
 					isEdited: { type: Boolean, default: false }, // NEW: Track reply edits
 					editedAt: { type: Date }, // NEW: Reply edit timestamp
 					isFlagged: { type: Boolean, default: false },
+					// What the spam rules saw when it was written. For admins only; it does not hide the comment.
+					spamReasons: { type: [String], default: undefined },
 					reportCount: { type: Number, default: 0 },
 					reports: [
 						{
@@ -227,6 +233,12 @@ PostSchema.index({ category: 1, createdAt: -1 });
 PostSchema.index({ tags: 1, createdAt: -1 });
 PostSchema.index({ createdAt: -1 });
 PostSchema.index({ timestamp: -1 });
+// The admin lists
+PostSchema.index({ status: 1, timestamp: -1 });
+PostSchema.index({ authorId: 1, timestamp: -1 });
+PostSchema.index({ "comments.authorId": 1 });
+PostSchema.index({ "comments.replies.authorId": 1 });
+PostSchema.index({ "reactions.userId": 1 });
 
 PostSchema.pre('save', function (next) {
 	if (!this.createdAt && this.timestamp) {

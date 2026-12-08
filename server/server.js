@@ -233,6 +233,7 @@ app.use("/api/scrape", require("./routes/scrape"));
 app.use("/api/search", require("./routes/search"));
 app.use("/api/feedback", require("./routes/feedback"));
 app.use("/api/visits", require("./routes/visits"));
+app.use("/api/error-reports", require("./routes/errorReports"));
 
 // Make io accessible globally
 app.set("io", io);
@@ -285,6 +286,7 @@ io.on("connection", (socket) => {
 		if (!socket.connected) return;
 
 		// If socket previously joined under a different userId, clean up previous association
+		if (socket.userId && socket.userId !== userId) socket.leave(socket.userId);
 		if (socket.userId && socket.userId !== userId && onlineUsers.has(socket.userId)) {
 			onlineUsers.get(socket.userId).delete(socket.id);
 			if (onlineUsers.get(socket.userId).size === 0) {

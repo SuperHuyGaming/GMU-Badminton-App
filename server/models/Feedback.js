@@ -62,6 +62,9 @@ const feedbackSchema = new mongoose.Schema(
 			maxlength: 1000,
 			default: "",
 		},
+		// What an admin wrote back; the member gets it as a notification.
+		reply: { type: String, trim: true, maxlength: 500, default: "" },
+		repliedAt: { type: Date, default: null },
 		images: {
 			type: [String],
 			default: [],

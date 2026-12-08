@@ -32,10 +32,11 @@ import { SCHEDULE_URL } from "../data/gymSchedule";
 import socket from "../utils/socket";
 import { useAuth } from "../context/AuthContext";
 
-export default function Dashboard() {
+// `viewAs` is a member an admin is looking at: the page as that member sees it.
+export default function Dashboard({ viewAs }) {
 	const navigate = useNavigate();
 	const { user: authUser } = useAuth();
-	const currentUser = authUser || JSON.parse(localStorage.getItem("user")) || {};
+	const currentUser = viewAs ? { ...viewAs, role: "user" } : authUser || JSON.parse(localStorage.getItem("user")) || {};
 
 	const [schedule, setSchedule] = useState(() => getGymSchedule());
 	const [announcements, setAnnouncements] = useState([]);
