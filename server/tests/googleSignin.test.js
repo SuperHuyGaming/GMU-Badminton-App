@@ -8,6 +8,7 @@ jest.mock("../services/googleAccounts", () => {
 	class GoogleAccountConflict extends Error {}
 	class GoogleEmailAmbiguous extends Error {}
 	class GoogleEmailUnverified extends Error {}
+	class GoogleSignInTooOld extends Error {}
 	class GoogleNoAccount extends Error {
 		constructor(profile) {
 			super("No account");
@@ -15,7 +16,7 @@ jest.mock("../services/googleAccounts", () => {
 		}
 	}
 	const actual = jest.requireActual("../services/googleAccounts");
-	return { findOrLinkGoogleUser: jest.fn(), GoogleAccountConflict, GoogleEmailAmbiguous, GoogleEmailUnverified, GoogleNoAccount, findByEmailAnyCase: actual.findByEmailAnyCase };
+	return { findOrLinkGoogleUser: jest.fn(), GoogleAccountConflict, GoogleEmailAmbiguous, GoogleEmailUnverified, GoogleNoAccount, GoogleSignInTooOld, findByEmailAnyCase: actual.findByEmailAnyCase };
 });
 
 const User = require("../models/User");

@@ -13,10 +13,12 @@
 // can then no longer set a password); Google has just proven who owns the email.
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
+const { signedInBeforeDeletion } = require("./deletedAccounts");
 
 class GoogleAccountConflict extends Error {}
 class GoogleEmailAmbiguous extends Error {}
 class GoogleEmailUnverified extends Error {}
+class GoogleSignInTooOld extends Error {}
 class GoogleNoAccount extends Error {
 	constructor(profile) {
 		super("No account for this Google account");
@@ -109,6 +111,10 @@ async function findOrLinkGoogleUser(profile, { signup = null } = {}) {
 		throw new GoogleNoAccount({ email, firstName: profile.givenName || "", lastName: profile.familyName || "" });
 	}
 
+	if (await signedInBeforeDeletion(profile)) {
+		throw new GoogleSignInTooOld("Google sign-in is from before the account was deleted");
+	}
+
 	try {
 		return { user: await createFromProfile(profile, email, signup), isNewUser: true, passwordCleared: false };
 	} catch (err) {
@@ -131,4 +137,5 @@ module.exports = {
 	GoogleEmailAmbiguous,
 	GoogleEmailUnverified,
 	GoogleNoAccount,
+	GoogleSignInTooOld,
 };
