@@ -16,7 +16,6 @@ const Profile = React.lazy(() => import("./pages/Profile"));
 const Dashboard = React.lazy(loadDashboard);
 const Forum = React.lazy(loadForum);
 const Admin = React.lazy(() => import("./pages/Admin"));
-const TournamentApprovals = React.lazy(() => import("./pages/admin/TournamentApprovals"));
 const Messages = React.lazy(loadMessages);
 const Landing = React.lazy(() => import("./pages/Landing"));
 const Tournaments = React.lazy(loadTournaments);
@@ -313,11 +312,11 @@ const AnimatedRoutes = () => {
 						}
 					/>
 					<Route
-						path="/admin/tournaments"
+						path="/admin/:section"
 						element={
 							<AdminRoute>
 								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
-									<TournamentApprovals />
+									<Admin />
 								</motion.div>
 							</AdminRoute>
 						}
@@ -370,10 +369,10 @@ const AnimatedRoutes = () => {
 // eslint-disable-next-line react-refresh/only-export-components
 export { createAppTheme };
 
-// Caps page width: the Community feed (and a single post) gets a wider frame so big screens are not mostly empty.
+// Caps page width: the Community feed, a single post and the admin area get a wider frame so big screens are not mostly empty.
 function PageFrame({ children }) {
 	const { pathname } = useLocation();
-	const wide = pathname.startsWith("/community") || pathname.startsWith("/post/");
+	const wide = pathname.startsWith("/community") || pathname.startsWith("/admin") || pathname.startsWith("/post/");
 	return <Box sx={{ maxWidth: wide ? layout.wideWidth : layout.pageWidth, mx: 'auto', width: '100%' }}>{children}</Box>;
 }
 

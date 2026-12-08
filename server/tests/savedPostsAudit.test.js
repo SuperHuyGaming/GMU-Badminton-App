@@ -408,7 +408,7 @@ describe('Suspect #4: No endpoint or broadcast may expose another user saved lis
 			.set('Authorization', `Bearer ${adminToken}`);
 
 		expect(res.status).toBe(200);
-		const aliceRow = res.body.find((u) => String(u._id) === aliceId);
+		const aliceRow = res.body.items.find((u) => String(u._id) === aliceId);
 		expect(aliceRow).toBeDefined();
 		expect(aliceRow.bookmarkedPosts).toBeUndefined();
 		expect(aliceRow.savedPosts).toBeUndefined();

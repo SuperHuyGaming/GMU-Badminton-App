@@ -1,0 +1,40 @@
+import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
+import ReportOutlinedIcon from "@mui/icons-material/ReportOutlined";
+import FlagOutlinedIcon from "@mui/icons-material/FlagOutlined";
+import PolicyOutlinedIcon from "@mui/icons-material/PolicyOutlined";
+import FeedbackOutlinedIcon from "@mui/icons-material/FeedbackOutlined";
+import BugReportOutlinedIcon from "@mui/icons-material/BugReportOutlined";
+import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
+import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
+import ArticleOutlinedIcon from "@mui/icons-material/ArticleOutlined";
+
+// Every admin section, in menu order. `countKey` names its number in GET /api/admin/summary.
+export const adminGroups = [
+	{
+		title: "Review",
+		items: [
+			{ id: "tournaments", label: "Tournament approvals", icon: EmojiEventsOutlinedIcon, countKey: "tournaments" },
+			{ id: "moderation", label: "Moderation queue", icon: ReportOutlinedIcon, countKey: "moderation", subtitle: "Posts and comments flagged as spam or reported by members." },
+			{ id: "reported-messages", label: "Reported private messages", icon: FlagOutlinedIcon, countKey: "reportedMessages", subtitle: "Private messages flagged or reported by members." },
+			{ id: "spam-check", label: "Spam check", icon: PolicyOutlinedIcon, subtitle: "Scan the whole site for spam, and restore hidden posts." },
+		],
+	},
+	{
+		title: "Support",
+		items: [
+			{ id: "feedback", label: "User feedback", icon: FeedbackOutlinedIcon, countKey: "feedback", subtitle: "Suggestions and feature requests from members." },
+			{ id: "errors", label: "Error reports", icon: BugReportOutlinedIcon, countKey: "errors", subtitle: "Bugs reported by members." },
+		],
+	},
+	{
+		title: "Records",
+		items: [
+			{ id: "chat-logs", label: "Chat logs", icon: ForumOutlinedIcon, subtitle: "Private messages, newest first. Find them by person or date." },
+			{ id: "users", label: "Users", icon: GroupOutlinedIcon, subtitle: "Everyone with an account." },
+			{ id: "posts", label: "Posts", icon: ArticleOutlinedIcon, subtitle: "Community posts. Hidden posts can be restored." },
+		],
+	},
+];
+
+export const adminSections = adminGroups.flatMap((group) => group.items);
+export const adminPath = (id) => (id ? `/admin/${id}` : "/admin");

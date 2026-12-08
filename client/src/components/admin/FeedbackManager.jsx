@@ -1,6 +1,7 @@
 // client/src/components/admin/FeedbackManager.jsx
 import { useState, useEffect, useCallback } from "react";
 import {
+	Alert,
 	Card,
 	Paper,
 	Typography,
@@ -29,7 +30,6 @@ import {
 	Tooltip,
 } from "@mui/material";
 import CloseOutlinedIcon from "@mui/icons-material/CloseOutlined";
-import FeedbackOutlinedIcon from "@mui/icons-material/FeedbackOutlined";
 import DeleteOutlineOutlinedIcon from "@mui/icons-material/DeleteOutlineOutlined";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
@@ -60,7 +60,15 @@ const STATUS_CONFIG = {
 	dismissed: { label: "Dismissed", color: "default", countKey: "dismissed" },
 };
 
-export default function FeedbackManager({ promptDelete }) {
+// Each admin page shows its own kinds of report.
+const KINDS = {
+	feedback: ["feature", "feedback"],
+	errors: ["bug"],
+};
+
+export default function FeedbackManager({ kind = "feedback", promptDelete, onChanged }) {
+	const types = KINDS[kind];
+	const [loadError, setLoadError] = useState(false);
 	const [feedbackList, setFeedbackList] = useState([]);
 	const [counts, setCounts] = useState({
 		total: 0,
@@ -69,7 +77,7 @@ export default function FeedbackManager({ promptDelete }) {
 		resolved: 0,
 		dismissed: 0,
 	});
-	const [loading, setLoading] = useState(false);
+	const [loading, setLoading] = useState(true);
 	const [statusFilter, setStatusFilter] = useState("all");
 	const [typeFilter, setTypeFilter] = useState("all");
 
@@ -92,22 +100,23 @@ export default function FeedbackManager({ promptDelete }) {
 	const fetchFeedback = useCallback(async () => {
 		setLoading(true);
 		try {
-			const url = `/api/feedback/admin?status=${statusFilter}&type=${typeFilter}`;
+			const scope = types.join(",");
+			const url = `/api/feedback/admin?status=${statusFilter}&type=${typeFilter === "all" ? scope : typeFilter}&scope=${scope}`;
 			const res = await apiFetch(url);
-			if (res.ok) {
-				const data = await res.json();
-				setFeedbackList(data.feedback || []);
-				if (data.counts) {
-					setCounts(data.counts);
-				}
+			if (!res.ok) throw new Error(`status ${res.status}`);
+			const data = await res.json();
+			setFeedbackList(data.feedback || []);
+			if (data.counts) {
+				setCounts(data.counts);
 			}
+			setLoadError(false);
 		} catch (err) {
 			console.error("Failed to load feedback reports", err);
-			toast.error("Failed to load feedback reports.");
+			setLoadError(true);
 		} finally {
 			setLoading(false);
 		}
-	}, [statusFilter, typeFilter]);
+	}, [statusFilter, typeFilter, types]);
 
 	useEffect(() => {
 		// eslint-disable-next-line react-hooks/set-state-in-effect
@@ -117,12 +126,9 @@ export default function FeedbackManager({ promptDelete }) {
 	// Real-time socket updates
 	useEffect(() => {
 		const handleCreated = (item) => {
-			setFeedbackList((prev) => [item, ...prev]);
-			setCounts((prev) => ({
-				...prev,
-				total: prev.total + 1,
-				pending: prev.pending + 1,
-			}));
+			if (!types.includes(item.type)) return;
+			fetchFeedback();
+			onChanged?.();
 			toast("New user feedback or bug report submitted.");
 		};
 
@@ -134,6 +140,8 @@ export default function FeedbackManager({ promptDelete }) {
 		};
 
 		const handleDeleted = (deletedId) => {
+			fetchFeedback();
+			onChanged?.();
 			setFeedbackList((prev) => prev.filter((f) => f._id !== deletedId));
 			if (selectedReport && selectedReport._id === deletedId) {
 				setSelectedReport(null);
@@ -149,7 +157,7 @@ export default function FeedbackManager({ promptDelete }) {
 			socket.off("feedbackUpdated", handleUpdated);
 			socket.off("feedbackDeleted", handleDeleted);
 		};
-	}, [selectedReport]);
+	}, [selectedReport, types, fetchFeedback, onChanged]);
 
 	const handleStatusChange = async (id, newStatus) => {
 		try {
@@ -168,6 +176,7 @@ export default function FeedbackManager({ promptDelete }) {
 			}
 			toast.success(`Status updated to ${STATUS_CONFIG[newStatus]?.label || newStatus}`);
 			fetchFeedback();
+			onChanged?.();
 		} catch (err) {
 			toast.error(err.message || "Could not update status.");
 		}
@@ -217,18 +226,6 @@ export default function FeedbackManager({ promptDelete }) {
 					gap: 1.5,
 				}}
 			>
-				<Box sx={{ minWidth: 0, flex: "1 1 240px" }}>
-					<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-						<FeedbackOutlinedIcon fontSize="small" color="action" />
-						<Typography variant="h6" color="text.primary">
-							User Feedback & Error Reports
-						</Typography>
-					</Box>
-					<Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-						Review suggestions, bug reports, and UX feedback submitted by players.
-					</Typography>
-				</Box>
-
 				<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
 					<Chip size="small" label={`${counts.total} total`} variant="outlined" />
 					<Tooltip title="Refresh submissions">
@@ -258,7 +255,7 @@ export default function FeedbackManager({ promptDelete }) {
 					gap: 1,
 				}}
 			>
-				{["all", "bug", "feature", "feedback"].map((t) => (
+				{types.length > 1 && ["all", ...types].map((t) => (
 					<Chip
 						key={t}
 						label={t === "all" ? "All Types" : TYPE_CONFIG[t]?.label || t}
@@ -270,11 +267,13 @@ export default function FeedbackManager({ promptDelete }) {
 					/>
 				))}
 
-				<Divider
-					orientation="vertical"
-					flexItem
-					sx={{ mx: 0.5, display: { xs: "none", sm: "block" } }}
-				/>
+				{types.length > 1 && (
+					<Divider
+						orientation="vertical"
+						flexItem
+						sx={{ mx: 0.5, display: { xs: "none", sm: "block" } }}
+					/>
+				)}
 
 				<Chip
 					label="All Status"
@@ -357,6 +356,14 @@ export default function FeedbackManager({ promptDelete }) {
 						</TableBody>
 					</Table>
 				</TableContainer>
+			) : loadError ? (
+				<Alert
+					severity="error"
+					sx={{ m: 2 }}
+					action={<Button color="inherit" size="small" onClick={fetchFeedback}>Try again</Button>}
+				>
+					Could not load the reports.
+				</Alert>
 			) : feedbackList.length === 0 ? (
 				<EmptyState
 					compact

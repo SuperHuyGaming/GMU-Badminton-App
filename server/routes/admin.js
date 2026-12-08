@@ -6,6 +6,9 @@ const Post = require("../models/Post");
 const Reply = require("../models/Reply");
 const Message = require("../models/Message");
 const SiteVisit = require("../models/SiteVisit");
+const Feedback = require("../models/Feedback");
+const ProposedTournament = require("../models/ProposedTournament");
+const { readPage, readSearch, readDate } = require("../utils/listQuery");
 const feedCache = require("../utils/feedCache");
 const { scanForSpam } = require("../services/spamScan");
 const { deleteAccount } = require("../services/accountDeletion");
@@ -83,15 +86,59 @@ router.get("/visits", async (req, res) => {
 });
 
 // ==========================================
+// SUMMARY: how many items wait in each queue
+// ==========================================
+
+// A hidden post keeps its flag, so "waiting for review" leaves hidden posts out.
+const NEEDS_REVIEW = {
+	status: { $ne: "deleted" },
+	$or: [
+		{ isFlagged: true },
+		{ status: "quarantined" },
+		{ "comments.isFlagged": true },
+		{ "comments.replies.isFlagged": true },
+	],
+};
+
+router.get("/summary", async (req, res) => {
+	res.set("Cache-Control", "no-store");
+	try {
+		const [tournaments, moderation, reportedMessages, feedback, errors] = await Promise.all([
+			ProposedTournament.countDocuments({ status: "pending" }),
+			Post.countDocuments(NEEDS_REVIEW),
+			Message.countDocuments({ isFlagged: true }),
+			Feedback.countDocuments({ status: "pending", type: { $in: ["feedback", "feature"] } }),
+			Feedback.countDocuments({ status: "pending", type: "bug" }),
+		]);
+		res.json({ tournaments, moderation, reportedMessages, feedback, errors });
+	} catch (err) {
+		console.error("[admin] summary failed:", err?.message || err);
+		res.status(500).json({ message: "Server error fetching the admin summary" });
+	}
+});
+
+// ==========================================
 // USER MANAGEMENT ROUTES
 // ==========================================
 
 router.get("/users", async (req, res) => {
 	try {
-		const users = await User.find()
-			.select("-password -pushSubscriptions -bookmarkedPosts -savedPosts")
-			.sort({ createdAt: -1 });
-		res.json(users);
+		const { page, limit, skip } = readPage(req.query);
+		const search = readSearch(req.query.q);
+		const filter = search ? { $or: [{ name: search }, { email: search }] } : {};
+		if (["user", "admin"].includes(req.query.role)) filter.role = req.query.role;
+
+		const [users, total] = await Promise.all([
+			User.find(filter)
+				.select("name email role createdAt")
+				.sort({ createdAt: -1, _id: -1 })
+				.skip(skip)
+				.limit(limit)
+				.lean(),
+			User.countDocuments(filter),
+		]);
+		const items = users.map(({ _id, name, email, role, createdAt }) => ({ _id, name, email, role, createdAt }));
+		res.json({ items, total, page, limit });
 	} catch (err) {
 		res.status(500).json({ message: "Server error fetching users" });
 	}
@@ -173,14 +220,7 @@ router.get("/spam-report", async (req, res) => {
 
 router.get("/flagged", async (req, res) => {
 	try {
-		const flaggedPosts = await Post.find({
-			$or: [
-				{ isFlagged: true },
-				{ status: "quarantined" },
-				{ "comments.isFlagged": true },
-				{ "comments.replies.isFlagged": true },
-			]
-		})
+		const flaggedPosts = await Post.find(NEEDS_REVIEW)
 			.populate("reports.reportedBy", "name profilePic email")
 			.sort({ timestamp: -1 });
 		res.json(flaggedPosts);
@@ -205,6 +245,15 @@ router.put("/flagged/:id/approve", async (req, res) => {
 		post.reportCount = 0;
 		post.reports = [];
 		post.spamReasons = [];
+		// The queue also lists posts for their comments; without this they would come straight back.
+		for (const comment of post.comments || []) {
+			for (const entry of [comment, ...(comment.replies || [])]) {
+				if (!entry.isFlagged) continue;
+				entry.isFlagged = false;
+				entry.reports = [];
+				entry.reportCount = 0;
+			}
+		}
 		await post.save();
 		feedCache.invalidateFeed();
 
@@ -239,8 +288,25 @@ router.put("/flagged/:id/approve", async (req, res) => {
 
 router.get("/posts", async (req, res) => {
 	try {
-		const posts = await Post.find().sort({ timestamp: -1 });
-		res.json(posts);
+		const { page, limit, skip } = readPage(req.query);
+		const search = readSearch(req.query.q);
+		const filter = req.query.status === "hidden" ? { status: "deleted" } : { status: { $ne: "deleted" } };
+		if (search) filter.$or = [{ title: search }, { content: search }, { authorName: search }];
+
+		const [posts, total] = await Promise.all([
+			Post.find(filter)
+				.select("title content authorName targetDate timestamp status visibility isFlagged")
+				.sort({ timestamp: -1, _id: -1 })
+				.skip(skip)
+				.limit(limit)
+				.lean(),
+			Post.countDocuments(filter),
+		]);
+		const items = posts.map(({ content, ...post }) => ({
+			...post,
+			excerpt: String(content || "").replace(/\s+/g, " ").trim().slice(0, 140),
+		}));
+		res.json({ items, total, page, limit });
 	} catch (err) {
 		res.status(500).json({ message: "Server error fetching posts" });
 	}
@@ -396,12 +462,31 @@ router.put("/posts/:id/restore", async (req, res) => {
 
 router.get("/all-messages", async (req, res) => {
 	try {
-		const messages = await Message.find()
-			.populate("sender", "name profilePic")
-			.populate("receiver", "name profilePic")
-			.sort({ timestamp: -1 })
-			.limit(500); // Limit to last 500 for performance
-		res.json(messages);
+		const { page, limit, skip } = readPage(req.query);
+		const filter = {};
+
+		// Message text is stored encrypted, so logs are searched by person and date only.
+		const search = readSearch(req.query.q);
+		if (search) {
+			const people = await User.find({ $or: [{ name: search }, { email: search }] }).select("_id").limit(200).lean();
+			const ids = people.map((p) => p._id);
+			filter.$or = [{ sender: { $in: ids } }, { receiver: { $in: ids } }];
+		}
+		const from = readDate(req.query.from);
+		const to = readDate(req.query.to);
+		if (from || to) filter.timestamp = { ...(from && { $gte: from }), ...(to && { $lt: to }) };
+
+		const [items, total] = await Promise.all([
+			Message.find(filter)
+				.select("sender receiver content timestamp isDeletedByAdmin")
+				.populate("sender", "name")
+				.populate("receiver", "name")
+				.sort({ timestamp: -1, _id: -1 })
+				.skip(skip)
+				.limit(limit),
+			Message.countDocuments(filter),
+		]);
+		res.json({ items, total, page, limit });
 	} catch (err) {
 		res.status(500).json({ message: "Server error fetching all messages" });
 	}

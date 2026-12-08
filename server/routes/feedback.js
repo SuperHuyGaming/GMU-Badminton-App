@@ -7,6 +7,7 @@ const multer = require("multer");
 const rateLimit = require("express-rate-limit");
 const Feedback = require("../models/Feedback");
 const { authMiddleware, adminMiddleware } = require("../middleware/auth");
+const notifyAdmins = require("../utils/notifyAdmins");
 const { cloudinary } = require("../config/cloudinary");
 
 const router = express.Router();
@@ -208,10 +209,7 @@ router.post("/", feedbackSubmitLimiter, optionalAuthMiddleware, async (req, res)
 		await feedback.save();
 
 		// Realtime socket notification for admins
-		const io = req.io || req.app?.get("io");
-		if (io) {
-			io.emit("feedbackCreated", feedback);
-		}
+		await notifyAdmins(req.io || req.app?.get("io"), "feedbackCreated", feedback);
 
 		res.status(201).json({
 			success: true,
@@ -236,9 +234,13 @@ router.get("/admin", authMiddleware, adminMiddleware, async (req, res) => {
 		if (status && status !== "all") {
 			query.status = status;
 		}
-		if (type && type !== "all") {
-			query.type = type;
-		}
+		// One type, or several separated by commas ("feedback,feature").
+		const types = String(type || "all").split(",").filter((t) => ["bug", "feedback", "feature"].includes(t));
+		const typeFilter = types.length > 1 ? { type: { $in: types } } : types.length === 1 ? { type: types[0] } : {};
+		Object.assign(query, typeFilter);
+		// The status numbers cover the whole page, so they don't change as its type filter does.
+		const scope = String(req.query.scope || "").split(",").filter((t) => ["bug", "feedback", "feature"].includes(t));
+		const countFilter = scope.length > 0 ? { type: { $in: scope } } : {};
 		if (severity && severity !== "all") {
 			query.severity = severity;
 		}
@@ -248,11 +250,11 @@ router.get("/admin", authMiddleware, adminMiddleware, async (req, res) => {
 			.sort({ createdAt: -1 });
 
 		const [total, pending, inProgress, resolved, dismissed] = await Promise.all([
-			Feedback.countDocuments({}),
-			Feedback.countDocuments({ status: "pending" }),
-			Feedback.countDocuments({ status: "in_progress" }),
-			Feedback.countDocuments({ status: "resolved" }),
-			Feedback.countDocuments({ status: "dismissed" }),
+			Feedback.countDocuments(countFilter),
+			Feedback.countDocuments({ ...countFilter, status: "pending" }),
+			Feedback.countDocuments({ ...countFilter, status: "in_progress" }),
+			Feedback.countDocuments({ ...countFilter, status: "resolved" }),
+			Feedback.countDocuments({ ...countFilter, status: "dismissed" }),
 		]);
 
 		res.json({
@@ -306,10 +308,7 @@ router.patch("/admin/:id", authMiddleware, adminMiddleware, async (req, res) => 
 
 		await feedback.save();
 
-		const io = req.io || req.app?.get("io");
-		if (io) {
-			io.emit("feedbackUpdated", feedback);
-		}
+		await notifyAdmins(req.io || req.app?.get("io"), "feedbackUpdated", feedback);
 
 		res.json({
 			success: true,
@@ -334,10 +333,7 @@ router.delete("/admin/:id", authMiddleware, adminMiddleware, async (req, res) =>
 			return res.status(404).json({ message: "Feedback report not found." });
 		}
 
-		const io = req.io || req.app?.get("io");
-		if (io) {
-			io.emit("feedbackDeleted", id);
-		}
+		await notifyAdmins(req.io || req.app?.get("io"), "feedbackDeleted", id);
 
 		res.json({
 			success: true,
