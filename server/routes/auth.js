@@ -12,11 +12,13 @@ const { getSiteUrl } = require("../utils/siteUrl");
 const { generateAccessToken, userPayload, newSession, issuedBeforeCredentialChange } = require("../services/sessions");
 const { verifyGoogleCredential } = require("../services/googleIdentity");
 const { deleteAccount } = require("../services/accountDeletion");
+const { reserveAdminDeletion, releaseAdminDeletion } = require("../services/adminDeletion");
 const {
 	findOrLinkGoogleUser,
 	GoogleAccountConflict,
 	GoogleEmailAmbiguous,
 	GoogleEmailUnverified,
+	GoogleSignInTooOld,
 	GoogleNoAccount,
 } = require("../services/googleAccounts");
 const { testLoginAllowed } = require("../config/testLogin");
@@ -222,6 +224,9 @@ router.post("/google", authLimiter, async (req, res, next) => {
 				message: "There's no account for this Google account yet. Sign up to create one.",
 				profile: err.profile,
 			});
+		}
+		if (err instanceof GoogleSignInTooOld) {
+			return res.status(400).json({ code: "GOOGLE_CREDENTIAL_INVALID", message: "Please press Continue with Google again." });
 		}
 		if (err instanceof GoogleAccountConflict) {
 			return res.status(409).json({ message: "That email belongs to an account linked to a different Google account." });
@@ -444,11 +449,18 @@ router.delete("/account", authMiddleware, authLimiter, async (req, res, next) =>
 			const isMatch = typeof password === "string" && (await bcrypt.compare(password, user.password));
 			if (!isMatch) return res.status(400).json({ message: "Password is incorrect." });
 		}
-		if (user.role === "admin" && (await User.countDocuments({ role: "admin" })) <= 1) {
+		const isAdmin = user.role === "admin";
+		if (isAdmin && !(await reserveAdminDeletion(user._id))) {
 			return res.status(400).json({ message: "You are the only admin. Make someone else an admin first." });
 		}
 
-		await deleteAccount(user._id);
+		try {
+			await deleteAccount(user._id);
+		} catch (err) {
+			if (isAdmin) await releaseAdminDeletion(user._id).catch(() => {});
+			throw err;
+		}
+		req.io?.in(String(user._id)).disconnectSockets(true);
 		res.json({ message: "Your account has been deleted." });
 	} catch (error) {
 		next(error);

@@ -190,6 +190,9 @@ app.use((req, res, next) => {
 	next();
 });
 
+const { accountGuard, isTokenCurrent } = require("./middleware/accountGuard");
+app.use("/api", accountGuard);
+
 app.use(express.json({ limit: "1mb" })); // Reduced to 1mb for security
 app.use(express.urlencoded({ limit: "1mb", extended: true }));
 
@@ -255,8 +258,9 @@ io.on("connection", (socket) => {
 			return;
 		}
 		let userId;
+		let decoded;
 		try {
-			const decoded = jwt.verify(token, SOCKET_JWT_SECRET);
+			decoded = jwt.verify(token, SOCKET_JWT_SECRET);
 			userId = String(decoded.id || decoded.userId || "").trim();
 		} catch {
 			socket.emit("joinUserRoomError", { message: "Invalid or expired token" });
@@ -267,6 +271,18 @@ io.on("connection", (socket) => {
 			socket.emit("joinUserRoomError", { message: "Token does not match user" });
 			return;
 		}
+
+		// A deleted account must not get back in with a token that has not expired yet.
+		try {
+			if (!(await isTokenCurrent(decoded))) {
+				socket.emit("joinUserRoomError", { message: "Invalid or expired token" });
+				return;
+			}
+		} catch {
+			socket.emit("joinUserRoomError", { message: "Please try again" });
+			return;
+		}
+		if (!socket.connected) return;
 
 		// If socket previously joined under a different userId, clean up previous association
 		if (socket.userId && socket.userId !== userId && onlineUsers.has(socket.userId)) {

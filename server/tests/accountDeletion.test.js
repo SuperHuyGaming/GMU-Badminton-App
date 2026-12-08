@@ -16,6 +16,7 @@ jest.mock("../models/ActivityFeed");
 jest.mock("../models/EquipmentListing");
 jest.mock("../models/CoachChat");
 jest.mock("../models/Court");
+jest.mock("../services/deletedAccounts", () => ({ rememberDeletedAccount: jest.fn().mockResolvedValue() }));
 jest.mock("../services/mailer", () => ({ sendEmail: jest.fn() }));
 jest.mock("../utils/aiModeration", () => ({ analyzeContent: jest.fn().mockResolvedValue({ isFlagged: false }) }));
 
@@ -52,6 +53,8 @@ const stubModels = () => {
 	Post.updateMany = ok();
 	Court.updateMany = ok();
 	User.updateMany = ok();
+	User.updateOne = ok();
+	User.findOne = jest.fn().mockResolvedValue({ email: "maya@example.com", googleId: "g1" });
 	User.deleteOne = jest.fn().mockResolvedValue({ deletedCount: 1 });
 };
 
@@ -236,7 +239,7 @@ describe("DELETE /api/auth/account (Delete my account)", () => {
 
 	it("refuses to delete the last admin", async () => {
 		User.findById = jest.fn().mockResolvedValue(member({ _id: ADMIN_ID, role: "admin" }));
-		User.countDocuments = jest.fn().mockResolvedValue(1);
+		User.countDocuments = jest.fn().mockResolvedValue(0);
 		const res = await del(bearer(ADMIN_ID, "admin")).send({ confirmEmail: "maya@example.com" });
 		expect(res.statusCode).toBe(400);
 		expect(res.body.message).toBe("You are the only admin. Make someone else an admin first.");
@@ -245,10 +248,29 @@ describe("DELETE /api/auth/account (Delete my account)", () => {
 
 	it("lets an admin delete their own account when another admin remains", async () => {
 		User.findById = jest.fn().mockResolvedValue(member({ _id: ADMIN_ID, role: "admin" }));
-		User.countDocuments = jest.fn().mockResolvedValue(2);
+		User.countDocuments = jest.fn().mockResolvedValue(1);
 		const res = await del(bearer(ADMIN_ID, "admin")).send({ confirmEmail: "maya@example.com" });
 		expect(res.statusCode).toBe(200);
 		expect(User.deleteOne).toHaveBeenCalledWith({ _id: ADMIN_ID });
+	});
+
+	it("marks the admin before counting the others, and takes the mark off if the delete fails", async () => {
+		User.findById = jest.fn().mockResolvedValue(member({ _id: ADMIN_ID, role: "admin" }));
+		User.countDocuments = jest.fn().mockResolvedValue(1);
+		Post.deleteMany = jest.fn().mockRejectedValue(new Error("db down"));
+		const res = await del(bearer(ADMIN_ID, "admin")).send({ confirmEmail: "maya@example.com" });
+		expect(res.statusCode).toBe(500);
+		expect(User.updateOne.mock.invocationCallOrder[0]).toBeLessThan(User.countDocuments.mock.invocationCallOrder[0]);
+		expect(User.countDocuments.mock.calls[0][0]).toMatchObject({ _id: { $ne: ADMIN_ID }, role: "admin" });
+		expect(User.updateOne).toHaveBeenLastCalledWith({ _id: ADMIN_ID }, { $unset: { deletionStartedAt: 1 } });
+	});
+
+	it("remembers the deleted account before removing it", async () => {
+		const { rememberDeletedAccount } = require("../services/deletedAccounts");
+		User.findById = jest.fn().mockResolvedValue(member());
+		await del(bearer(USER_ID)).send({ confirmEmail: "maya@example.com" });
+		expect(rememberDeletedAccount).toHaveBeenCalledWith(expect.objectContaining({ googleId: "g1" }));
+		expect(rememberDeletedAccount.mock.invocationCallOrder[0]).toBeLessThan(User.deleteOne.mock.invocationCallOrder[0]);
 	});
 
 	it("requires the password on an account that has one", async () => {

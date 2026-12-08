@@ -116,6 +116,7 @@ router.delete("/users/:id", async (req, res) => {
 		}
 
 		await deleteAccount(target._id);
+		req.io?.in(String(target._id)).disconnectSockets(true);
 		res.json({ message: "User and their content permanently deleted." });
 	} catch (err) {
 		// The clean-up can fail part-way; it is safe to press Delete again.

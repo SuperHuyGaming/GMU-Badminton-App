@@ -22,6 +22,7 @@ async function verifyGoogleCredential(credential, clientId) {
 		givenName: p.given_name || "",
 		familyName: p.family_name || "",
 		picture: p.picture || "",
+		issuedAt: Number(p.iat) || 0,
 	};
 }
 
