@@ -65,7 +65,7 @@ export function SearchBox({ label, onSearch }) {
 export default function AdminList({ list, columns, filters, renderActions, emptyTitle, filtered = false, label }) {
 	const theme = useTheme();
 	const phone = useMediaQuery(theme.breakpoints.down("md"));
-	// Beside the two menus a table only fits a wide window.
+	// Beside the menu a table only fits a wide window.
 	const rows = useMediaQuery(theme.breakpoints.down("lg"));
 	const { items, total, loaded, stale, page, setPage, loading, error, reload } = list;
 	const pages = Math.ceil(total / PAGE_SIZE);

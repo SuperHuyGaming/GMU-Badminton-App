@@ -3,12 +3,44 @@ import toast from "react-hot-toast";
 import { Link as RouterLink } from "react-router-dom";
 import { Button, Chip, Link, Typography } from "@mui/material";
 import AdminList, { SearchBox } from "./AdminList";
+import DateField from "./DateField";
+import SelectField from "./SelectField";
 import { notSpam } from "./adminActions";
 import useAdminList from "./useAdminList";
 import { adminPath } from "./adminSections";
-import { dateAndTime } from "./adminFormat";
+import { dateAndTime, dayStart } from "./adminFormat";
 
-const did = { post: "Posted", comment: "Commented", reply: "Replied", reaction: "Reacted" };
+const did = {
+	post: "Posted",
+	comment: "Commented",
+	reply: "Replied",
+	reaction: "Reacted",
+	signup: "Joined a game",
+	match: "Match",
+	listing: "Item for sale",
+	feedback: "Sent feedback",
+	report: "Reported",
+};
+const KINDS = [
+	["", "Everything"],
+	["post", "Posts"],
+	["comment", "Comments"],
+	["reply", "Replies"],
+	["reaction", "Reactions"],
+	["signup", "Games joined"],
+	["match", "Matches"],
+	["listing", "Items for sale"],
+	["feedback", "Feedback sent"],
+	["report", "Reports made"],
+];
+
+const details = (e) => {
+	if (e.kind === "reaction") return `Reacted ${e.text}`;
+	if (e.kind === "report") return `Reason: ${e.text || "none given"}`;
+	if (e.kind === "signup") return e.text === "waitlist" ? "On the waitlist" : "Has a spot";
+	if (e.kind === "match") return e.text.charAt(0).toUpperCase() + e.text.slice(1);
+	return e.text || "(no text)";
+};
 
 const text = {
 	key: "text",
@@ -16,7 +48,7 @@ const text = {
 	primary: true,
 	render: (e) => (
 		<>
-			{e.kind === "reaction" ? `Reacted ${e.text}` : e.text || "(no text)"}
+			{details(e)}
 			{e.flagged && <Typography variant="caption" component="span" sx={{ display: "block", color: "error.main" }}>Reported</Typography>}
 			{e.spam?.length > 0 && <Typography variant="caption" component="span" color="text.secondary" sx={{ display: "block" }}>Possible spam: {e.spam.join(", ")}</Typography>}
 		</>
@@ -27,7 +59,7 @@ const post = {
 	label: "Post",
 	width: 240,
 	render: (e) =>
-		e.postHidden ? `${e.postTitle || "Untitled"} (hidden)` : <Link component={RouterLink} to={`/post/${e.postId}`} color="inherit">{e.postTitle || "Untitled"}</Link>,
+		!e.postId ? null : e.postHidden ? `${e.postTitle || "Untitled"} (hidden)` : <Link component={RouterLink} to={`/post/${e.postId}`} color="inherit">{e.postTitle || "Untitled"}</Link>,
 };
 const when = { key: "when", label: "Date", width: 200, render: (e) => dateAndTime(e.at) };
 
@@ -42,13 +74,32 @@ const commentColumns = [
 	post,
 	when,
 ];
-const activityColumns = [text, { key: "kind", label: "What", width: 110, render: (e) => did[e.kind] }, post, when];
+const activityColumns = [{ ...text, label: "Details" }, { key: "kind", label: "What", width: 130, render: (e) => did[e.kind] }, post, when];
 
-// One member's posts, comments, replies and reactions.
+// What one member did, from what the site already saves. It doesn't track which pages they look at.
 export function MemberActivity({ memberId }) {
 	const [q, setQ] = useState("");
-	const list = useAdminList(`/api/admin/members/${memberId}/activity`, { q });
-	return <AdminList list={list} label="Activity" columns={activityColumns} emptyTitle="No activity" filtered={Boolean(q)} filters={<SearchBox label="Search their activity" onSearch={setQ} />} />;
+	const [kind, setKind] = useState("");
+	const [from, setFrom] = useState("");
+	const [to, setTo] = useState("");
+	const list = useAdminList(`/api/admin/members/${memberId}/activity`, { q, kind, from: dayStart(from), to: dayStart(to, 1) });
+	return (
+		<AdminList
+			list={list}
+			label="Activity"
+			columns={activityColumns}
+			emptyTitle="No activity"
+			filtered={Boolean(q || kind || from || to)}
+			filters={
+				<>
+					<SearchBox label="Search their activity" onSearch={setQ} />
+					<SelectField label="Show" value={kind} onChange={setKind} options={KINDS} />
+					<DateField label="From date" value={from} onChange={setFrom} />
+					<DateField label="To date" value={to} onChange={setTo} />
+				</>
+			}
+		/>
+	);
 }
 
 export default function CommentsSection() {

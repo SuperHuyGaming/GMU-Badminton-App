@@ -3,6 +3,7 @@ import { Button, Chip } from "@mui/material";
 import AdminList, { SearchBox } from "./AdminList";
 import ChatViewer from "./ChatViewer";
 import DateField from "./DateField";
+import PersonPicker from "./PersonPicker";
 import useAdminList from "./useAdminList";
 import { dateAndTime, dayStart } from "./adminFormat";
 
@@ -22,13 +23,16 @@ const logColumns = [
 ];
 
 // Whole conversations, without their text; opening one asks for a reason. `member` is { _id, name }
-// to show one person's chats only.
+// to show one person's chats only; without it, one or two people can be picked.
 export function ChatList({ member, extraFilters }) {
 	const [q, setQ] = useState("");
 	const [from, setFrom] = useState("");
 	const [to, setTo] = useState("");
 	const [opened, setOpened] = useState(null);
-	const list = useAdminList("/api/admin/chats", { user: member?._id, q, from: dayStart(from), to: dayStart(to, 1) });
+	const [first, setFirst] = useState(null);
+	const [second, setSecond] = useState(null);
+	const [one, other] = [first, second].filter(Boolean);
+	const list = useAdminList("/api/admin/chats", { user: (member || one)?._id, with: other?._id, q, from: dayStart(from), to: dayStart(to, 1) });
 
 	// The member being looked at goes last, so their messages are on the right, as in their own app.
 	const open = (row) => setOpened(member ? [...row.people].sort((a, b) => (a._id === member._id) - (b._id === member._id)) : row.people);
@@ -39,11 +43,18 @@ export function ChatList({ member, extraFilters }) {
 				list={list}
 				label="Chats"
 				columns={chatColumns}
-				emptyTitle="No chats"
+				emptyTitle={other ? `${one.name} and ${other.name} have never chatted` : one ? `${one.name} has no chats` : "No chats"}
 				filtered={Boolean(q || from || to)}
 				filters={
 					<>
-						<SearchBox label="Search by person" onSearch={setQ} />
+						{member ? (
+							<SearchBox label="Search by person" onSearch={setQ} />
+						) : (
+							<>
+								<PersonPicker label="Person 1" value={first} onChange={setFirst} not={second} />
+								<PersonPicker label="Person 2" value={second} onChange={setSecond} not={first} />
+							</>
+						)}
 						<DateField label="From date" value={from} onChange={setFrom} />
 						<DateField label="To date" value={to} onChange={setTo} />
 						{extraFilters}

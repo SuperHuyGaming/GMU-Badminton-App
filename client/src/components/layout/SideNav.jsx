@@ -1,8 +1,12 @@
+import { lazy, Suspense } from "react";
 import { Link as RouterLink, useLocation } from "react-router-dom";
 import { Box, Link, List, ListItemButton, ListItemIcon, ListItemText, ListSubheader, Badge } from "@mui/material";
 import { useAuth } from "../../context/AuthContext";
-import { adminNav, isAdminNavActive, isNavActive, visibleNav } from "./navItems";
+import { adminNav, isNavActive, visibleNav } from "./navItems";
 import { layout } from "../../theme";
+
+// Only admins download it.
+const AdminSideMenu = lazy(() => import("../admin/AdminSideMenu"));
 
 const NavItem = ({ item, active, badge, onNavigate }) => {
 	const Icon = active ? item.activeIcon : item.icon;
@@ -54,7 +58,7 @@ export const NavList = ({ onNavigate, badges = {}, ariaLabel = "Primary" }) => {
 					}
 				>
 					{adminNav.map((item) => (
-						<NavItem key={item.path} item={item} active={isAdminNavActive(item, pathname)} onNavigate={onNavigate} />
+						<NavItem key={item.path} item={item} active={isNavActive(item, pathname)} onNavigate={onNavigate} />
 					))}
 				</List>
 			)}
@@ -62,8 +66,11 @@ export const NavList = ({ onNavigate, badges = {}, ariaLabel = "Primary" }) => {
 	);
 };
 
-// Desktop left navigation: sticky under the app bar, hidden below md.
+// Desktop left navigation: sticky under the app bar, hidden below md. In the admin area it is the admin menu.
 export default function SideNav({ badges }) {
+	const { user } = useAuth();
+	const { pathname } = useLocation();
+	const inAdmin = user?.role === "admin" && (pathname === "/admin" || pathname.startsWith("/admin/"));
 	return (
 		<Box
 			component="aside"
@@ -85,7 +92,13 @@ export default function SideNav({ badges }) {
 			}}
 		>
 			<Box sx={{ flex: 1 }}>
-				<NavList badges={badges} />
+				{inAdmin ? (
+					<Suspense fallback={null}>
+						<AdminSideMenu />
+					</Suspense>
+				) : (
+					<NavList badges={badges} />
+				)}
 			</Box>
 			<Box component="footer" sx={{ pt: 2, px: 1.5, borderTop: 1, borderColor: "divider" }}>
 				<Link

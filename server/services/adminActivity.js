@@ -1,6 +1,10 @@
-// What members wrote and reacted to, as one list newest first. Comments, replies and reactions are
-// stored inside their post, so this pulls them out with one query.
+// What members did, as one list newest first. Comments, replies, reactions, sign-ups and reports are
+// stored inside their post, so one query pulls them out, and adds matches, listings and feedback.
+const mongoose = require("mongoose");
 const Post = require("../models/Post");
+const Match = require("../models/Match");
+const EquipmentListing = require("../models/EquipmentListing");
+const Feedback = require("../models/Feedback");
 
 const TEXT_SHOWN = 500;
 const list = (path) => ({ $ifNull: [path, []] });
@@ -24,31 +28,71 @@ const REPLIES = {
 		in: { $concatArrays: ["$$value", { $map: { input: list("$$this.replies"), as: "r", in: commentEntry("reply", "$$r") } }] },
 	},
 };
-const REACTIONS = {
-	$map: {
-		input: list("$reactions"),
-		as: "r",
-		in: { kind: "reaction", authorId: "$$r.userId", authorName: "$$r.userName", text: "$$r.emoji", at: "$$r.createdAt", flagged: { $literal: false } },
-	},
-};
+const each = (input, entry) => ({ $map: { input: list(input), as: "r", in: entry } });
+const inEachComment = (entries) => ({ $reduce: { input: list("$comments"), initialValue: [], in: { $concatArrays: ["$$value", entries] } } });
+const inEachReply = (entries) => inEachComment({ $reduce: { input: list("$$this.replies"), initialValue: [], in: { $concatArrays: ["$$value", entries] } } });
+
+const reacted = { kind: "reaction", authorId: "$$r.userId", authorName: "$$r.userName", text: "$$r.emoji", at: "$$r.createdAt" };
+const reported = { kind: "report", id: "$$r._id", authorId: { $toString: "$$r.reportedBy" }, text: "$$r.reason", at: "$$r.timestamp" };
+const signedUp = { kind: "signup", id: "$$r._id", authorId: "$$r.userId", authorName: "$$r.userName", text: "$$r.status", at: "$$r.joinedAt" };
+
+// Everything inside posts that can be one member's doing, besides what they wrote.
+const DEEDS = [
+	each("$reactions", reacted),
+	inEachComment(each("$$this.reactions", reacted)),
+	inEachReply(each("$$this.reactions", reacted)),
+	each("$reports", reported),
+	inEachComment(each("$$this.reports", reported)),
+	inEachReply(each("$$this.reports", reported)),
+	each("$playerMatchmaking.rsvpList", signedUp),
+];
 const OWN_POST = [[{ kind: "post", id: "$_id", authorId: "$authorId", authorName: "$authorName", text: "$content", at: "$timestamp", flagged: "$isFlagged" }]];
 
+// What a member did outside posts. Each becomes rows of the same shape as the ones from posts.
+const outsidePosts = (memberId) => {
+	const id = new mongoose.Types.ObjectId(memberId);
+	const add = (Model, match, title, kind, text, at) => ({
+		$unionWith: {
+			coll: Model.collection.name,
+			pipeline: [{ $match: match }, { $project: { title, hidden: { $literal: false }, entry: { kind: { $literal: kind }, id: "$_id", authorId: { $literal: memberId }, text, at } } }],
+		},
+	});
+	const score = { $cond: [{ $in: ["$status", ["pending", "confirmed"]] }, { $concat: [", ", { $toString: "$team1Score" }, "–", { $toString: "$team2Score" }] }, ""] };
+	const game = { $concat: [{ $ifNull: ["$type", "singles"] }, ", ", { $ifNull: ["$status", "pending"] }, { $ifNull: [score, ""] }] };
+	return [
+		add(Match, { $or: [{ team1: id }, { team2: id }] }, { $literal: "" }, "match", game, "$date"),
+		add(EquipmentListing, { sellerId: id }, "$title", "listing", { $concat: ["$title", ", $", { $toString: "$price" }, ", ", "$status"] }, "$date"),
+		add(Feedback, { user: id }, "$title", "feedback", "$title", "$createdAt"),
+	];
+};
+
+const KINDS = ["post", "comment", "reply", "reaction", "signup", "match", "listing", "feedback", "report"];
+const IN_POSTS = ["post", "comment", "reply", "reaction", "signup", "report"];
+
 // `memberId` limits it to one member; otherwise only comments and replies, from everyone.
-async function listActivity({ memberId = "", search = null, flagged = false, spam = false, skip, limit }) {
-	const sources = memberId ? [...OWN_POST, COMMENTS, REPLIES, REACTIONS] : [COMMENTS, REPLIES];
+async function listActivity({ memberId = "", search = null, flagged = false, spam = false, kind = "", from = null, to = null, skip, limit }) {
+	const sources = memberId ? [...OWN_POST, COMMENTS, REPLIES, ...DEEDS] : [COMMENTS, REPLIES];
 	const posts = memberId
-		? { $or: [{ authorId: memberId }, { "comments.authorId": memberId }, { "comments.replies.authorId": memberId }, { "reactions.userId": memberId }] }
+		? {
+			$or: [
+				...["authorId", "comments.authorId", "comments.replies.authorId", "reactions.userId", "comments.reactions.userId", "comments.replies.reactions.userId", "playerMatchmaking.rsvpList.userId"].map((path) => ({ [path]: memberId })),
+				...["reports.reportedBy", "comments.reports.reportedBy", "comments.replies.reports.reportedBy"].map((path) => ({ [path]: new mongoose.Types.ObjectId(memberId) })),
+			],
+		}
 		: { "comments.0": { $exists: true } };
 	const wanted = {
 		...(memberId && { "entry.authorId": memberId }),
 		...(flagged && { "entry.flagged": true }),
 		...(spam && { "entry.spam.0": { $exists: true } }),
+		...(KINDS.includes(kind) && { "entry.kind": kind }),
+		...((from || to) && { "entry.at": { ...(from && { $gte: from }), ...(to && { $lt: to }) } }),
 		...(search && { $or: [{ "entry.text": search }, { "entry.authorName": search }, { "entry.kind": "post", title: search }] }),
 	};
 	const entries = [
 		{ $match: posts },
 		{ $project: { title: 1, hidden: { $eq: ["$status", "deleted"] }, entry: { $concatArrays: sources } } },
 		{ $unwind: "$entry" },
+		...(memberId ? outsidePosts(memberId) : []),
 		{ $match: wanted },
 	];
 	// Counting separately lets the first query keep only the page it needs while it sorts.
@@ -60,7 +104,7 @@ async function listActivity({ memberId = "", search = null, flagged = false, spa
 		items: rows.map(({ _id, title, hidden, entry }, i) => ({
 			_id: `${entry.kind}-${entry.id || `${_id}-${i}`}`,
 			kind: entry.kind,
-			postId: String(_id),
+			postId: IN_POSTS.includes(entry.kind) ? String(_id) : "",
 			postTitle: title || "",
 			postHidden: hidden,
 			authorId: entry.authorId || "",

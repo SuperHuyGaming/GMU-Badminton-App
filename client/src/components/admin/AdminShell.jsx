@@ -57,26 +57,22 @@ export function AdminMenu({ current, summary, phone = false }) {
 	);
 }
 
-export default function AdminShell({ current = "", summary, children }) {
+// On a computer the admin menu is in the side menu (AdminSideMenu); a phone gets a way back to the list.
+export default function AdminShell({ current = "", children }) {
 	return (
-		<Box sx={{ display: "flex", alignItems: "flex-start", gap: 3 }}>
-			<Box component="aside" sx={{ display: { xs: "none", md: "block" }, width: 240, flexShrink: 0, pr: 2, borderRight: 1, borderColor: "divider" }}>
-				<AdminMenu current={current} summary={summary} />
-			</Box>
-			<Box sx={{ flex: 1, minWidth: 0 }}>
-				{current && current !== "tournaments" && (
-					<Button
-						component={RouterLink}
-						to="/admin"
-						startIcon={<ArrowBackIcon />}
-						color="inherit"
-						sx={{ display: { xs: "inline-flex", md: "none" }, minHeight: 44, ml: -1, mb: 0.5 }}
-					>
-						Admin
-					</Button>
-				)}
-				{children}
-			</Box>
-		</Box>
+		<>
+			{current && current !== "tournaments" && (
+				<Button
+					component={RouterLink}
+					to="/admin"
+					startIcon={<ArrowBackIcon />}
+					color="inherit"
+					sx={{ display: { xs: "inline-flex", md: "none" }, minHeight: 44, ml: -1, mb: 0.5 }}
+				>
+					Admin
+				</Button>
+			)}
+			{children}
+		</>
 	);
 }
