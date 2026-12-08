@@ -1,6 +1,6 @@
 import { useState, useContext, useEffect, useMemo, useRef } from 'react';
 import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
-import { AppBar, Toolbar, Typography, Button, Box, Divider, Avatar, Menu, MenuItem, IconButton, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Badge, useTheme, Autocomplete, TextField, InputAdornment, CircularProgress, ClickAwayListener, Tabs, Tab, Tooltip } from '@mui/material';
+import { AppBar, Toolbar, Typography, Button, Box, Divider, Avatar, Menu, MenuItem, IconButton, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Badge, useTheme, useMediaQuery, Autocomplete, TextField, InputAdornment, CircularProgress, ClickAwayListener, Tabs, Tab, Tooltip } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
@@ -26,6 +26,7 @@ import { ColorModeContext } from '../App';
 import LanguageSwitcher from './LanguageSwitcher';
 import apiFetch from '../utils/api';
 import { useFeedback } from '../context/FeedbackContext';
+import { feedbackHref } from '../utils/feedbackLink';
 import ChatsDropdown from './chat/ChatsDropdown';
 
 const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
@@ -310,6 +311,7 @@ export default function Navbar({ onBadgesChange } = {}) {
     const colorMode = useContext(ColorModeContext);
     const { user, logout } = useAuth();
     const { openFeedbackModal } = useFeedback();
+    const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
     useTranslation();
     const { notifications, unreadCount, unreadMessages, markAsRead, markSingleAsRead, clearNotifications } = useNotifications();
     // The desktop side nav lives outside the Navbar; hand it the unread-messages count.
@@ -638,10 +640,14 @@ export default function Navbar({ onBadgesChange } = {}) {
 										<ListItemIcon><PersonOutlineIcon fontSize="small" /></ListItemIcon>
 										View Profile
 									</MenuItem>
+									{/* On a computer the report form opens in a new tab, so the page being reported stays put. */}
 									<MenuItem
+										{...(isDesktop
+											? { component: "a", href: feedbackHref(location.pathname), target: "_blank", rel: "noopener" }
+											: {})}
 										onClick={() => {
 											handleMenuClose();
-											openFeedbackModal({ type: "feedback" });
+											if (!isDesktop) openFeedbackModal({ type: "feedback" });
 										}}
 									>
 										<ListItemIcon><FeedbackOutlinedIcon fontSize="small" /></ListItemIcon>
