@@ -414,6 +414,21 @@ describe('Navbar Component & Global Search UI', () => {
         expect(screen.queryByRole('link', { name: /^Login$/i })).not.toBeInTheDocument();
     });
 
+    it('on a computer, opens the report form in a new tab from the account menu', () => {
+        const matchMedia = window.matchMedia;
+        window.matchMedia = (query) => ({ matches: /min-width/.test(query), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+        try {
+            renderNavbar(mockUser, '/tournaments');
+            fireEvent.click(screen.getByRole('button', { name: /user account menu/i }));
+            const item = screen.getByRole('menuitem', { name: /Feedback & Report Bug/i });
+            expect(item).toHaveAttribute('href', '/feedback?from=%2Ftournaments');
+            expect(item).toHaveAttribute('target', '_blank');
+        } finally {
+            window.matchMedia = matchMedia;
+            window.history.pushState({}, '', '/');
+        }
+    });
+
     it('offers "Report a bug" in the phone side menu for signed-out and signed-in users, opening feedback and closing the menu', () => {
         for (const testUser of [null, mockUser]) {
             const openFeedbackModal = vi.fn();

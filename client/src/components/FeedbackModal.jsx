@@ -1,5 +1,5 @@
 // client/src/components/FeedbackModal.jsx
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
 	Dialog,
 	DialogTitle,
@@ -34,6 +34,7 @@ import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
 import { useFeedback } from "../context/FeedbackContext";
 import apiFetch from "../utils/api";
+import PageHeader from "./layout/PageHeader";
 import { aboveBottomNav } from '../theme';
 
 const CATEGORIES = [
@@ -49,14 +50,16 @@ const SEVERITIES = [
 	{ id: "critical", label: "Critical", color: "error", desc: "App broken / crash" },
 ];
 
-export default function FeedbackModal() {
+// Two shapes of the same form: the dialog (phones, error screens, landing page) and, with `asPage`,
+// the standalone /feedback page that the desktop account menu opens in a new tab.
+export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 	const theme = useTheme();
 	const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
 	const {
-		isOpen,
+		isOpen: dialogOpen,
 		isMinimized,
 		draft,
-		initialData,
+		initialData: dialogData,
 		closeFeedbackModal,
 		minimizeFeedbackModal,
 		maximizeFeedbackModal,
@@ -64,6 +67,10 @@ export default function FeedbackModal() {
 		clearDraft,
 	} = useFeedback();
 	const { user } = useAuth();
+	const isOpen = asPage || dialogOpen;
+	const pageData = useMemo(() => ({ type: "bug", severity: "medium", pageUrl: fromPage }), [fromPage]);
+	const initialData = asPage ? pageData : dialogData;
+	const [submitted, setSubmitted] = useState(false);
 
 	const [type, setType] = useState("bug");
 	const [severity, setSeverity] = useState("medium");
@@ -302,7 +309,7 @@ export default function FeedbackModal() {
 				e.preventDefault();
 				handleFileUpload(imageFiles);
 				toast.success(
-					isMinimized
+					isMinimized && !asPage
 						? "Screenshot attached to minimized draft."
 						: "Pasted screenshot attached."
 				);
@@ -311,7 +318,7 @@ export default function FeedbackModal() {
 
 		window.addEventListener("paste", handleGlobalPaste);
 		return () => window.removeEventListener("paste", handleGlobalPaste);
-	}, [isOpen, isMinimized, handleFileUpload]);
+	}, [isOpen, isMinimized, asPage, handleFileUpload]);
 
 	const handleAddImageUrl = () => {
 		if (!urlInput.trim()) return;
@@ -392,7 +399,15 @@ export default function FeedbackModal() {
 
 			toast.success("Feedback submitted.");
 			clearDraft();
-			closeFeedbackModal();
+			if (asPage) {
+				setTitle("");
+				setDescription("");
+				setImages([]);
+				setHasRestoredDraft(false);
+				setSubmitted(true);
+			} else {
+				closeFeedbackModal();
+			}
 		} catch (err) {
 			setErrorMessage(err.message || "Could not submit report. Please try again.");
 		} finally {
@@ -406,7 +421,7 @@ export default function FeedbackModal() {
 	const ActiveCatIcon = activeCat.icon;
 
 	// Minimized Floating Pill Mode
-	if (isMinimized) {
+	if (isMinimized && !asPage) {
 		return (
 			<Paper
 				onClick={maximizeFeedbackModal}
@@ -478,6 +493,385 @@ export default function FeedbackModal() {
 					</IconButton>
 				</Tooltip>
 			</Paper>
+		);
+	}
+
+	const form = (
+		<Stack spacing={2}>
+			<Typography variant="body2" color="text.secondary">
+				Report a bug, request a feature, or share feedback with the club team.
+			</Typography>
+
+			{/* Non-blocking UX Tip */}
+			<Box
+				sx={{
+					p: 1.5,
+					bgcolor: "action.hover",
+					border: 1,
+					borderColor: "divider",
+					borderRadius: 1,
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "space-between",
+					gap: 1,
+				}}
+			>
+				<Typography variant="caption" color="text.secondary">
+					{asPage ? "Press " : "Minimize to inspect the page, or press "}<strong>Ctrl+V</strong> anywhere to attach a screenshot.
+				</Typography>
+				{(title || description || images.length > 0) && (
+					<Button
+						size="small"
+						color="inherit"
+						onClick={handleClearDraft}
+						sx={{ flexShrink: 0 }}
+					>
+						Clear draft
+					</Button>
+				)}
+			</Box>
+
+			{errorMessage && (
+				<Alert severity="error">
+					{errorMessage}
+				</Alert>
+			)}
+
+			{/* Category Selector */}
+			<Box>
+				<Typography variant="overline" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
+					Submission Category
+				</Typography>
+				<Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+					{CATEGORIES.map((cat) => {
+						const Icon = cat.icon;
+						const isSelected = type === cat.id;
+						return (
+							<Chip
+								key={cat.id}
+								icon={<Icon fontSize="small" />}
+								label={cat.label}
+								clickable
+								onClick={() => setType(cat.id)}
+								color={isSelected ? "primary" : "default"}
+								variant={isSelected ? "filled" : "outlined"}
+							/>
+						);
+					})}
+				</Stack>
+			</Box>
+
+			{/* Severity Selector (Shown for Bug Reports) */}
+			{type === "bug" && (
+				<Box>
+					<Typography variant="overline" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
+						Severity Level
+					</Typography>
+					<Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+						{SEVERITIES.map((sev) => {
+							const isSelected = severity === sev.id;
+							return (
+								<Chip
+									key={sev.id}
+									label={`${sev.label} (${sev.desc})`}
+									clickable
+									onClick={() => setSeverity(sev.id)}
+									size="small"
+									color={isSelected ? sev.color : "default"}
+									variant={isSelected ? "filled" : "outlined"}
+								/>
+							);
+						})}
+					</Stack>
+				</Box>
+			)}
+
+			{/* Title / Subject Input */}
+			<TextField
+				fullWidth
+				size="small"
+				required
+				label="Subject / Title"
+				placeholder={
+					type === "bug"
+						? "e.g., Tournament registration button gives a 404 error"
+						: type === "feature"
+							? "e.g., Add doubles round-robin bracket view"
+							: "e.g., Suggestion for court queue clarity"
+				}
+				value={title}
+				onChange={(e) => {
+					setTitle(e.target.value);
+					if (fieldErrors.title) setFieldErrors((prev) => ({ ...prev, title: "" }));
+				}}
+				error={Boolean(fieldErrors.title)}
+				slotProps={{ htmlInput: { maxLength: 150 } }}
+				helperText={fieldErrors.title || `${title.length}/150 characters`}
+			/>
+
+			{/* Description Input */}
+			<TextField
+				fullWidth
+				size="small"
+				required
+				multiline
+				rows={4}
+				label="Detailed Description"
+				placeholder={
+					type === "bug"
+						? "What happened? What were you doing right before the bug occurred?"
+						: "Describe the suggestion, idea, or feedback in detail..."
+				}
+				value={description}
+				onChange={(e) => {
+					setDescription(e.target.value);
+					if (fieldErrors.description) setFieldErrors((prev) => ({ ...prev, description: "" }));
+				}}
+				error={Boolean(fieldErrors.description)}
+				slotProps={{ htmlInput: { maxLength: 3000 } }}
+				helperText={fieldErrors.description || `${description.length}/3000 characters`}
+			/>
+
+			{/* Attach Pictures / Screenshots */}
+			<Box>
+				<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 1 }}>
+					<Typography variant="overline" color="text.secondary">
+						Pictures &amp; Screenshots ({images.length}/4)
+					</Typography>
+					<Typography variant="caption" color="text.secondary">
+						Paste screenshot with Ctrl+V
+					</Typography>
+				</Box>
+
+				<Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
+					<input
+						type="file"
+						accept="image/*"
+						multiple
+						id="feedback-image-upload"
+						style={{ display: "none" }}
+						onChange={(e) => {
+							handleFileUpload(e.target.files);
+							e.target.value = "";
+						}}
+					/>
+					<label htmlFor="feedback-image-upload">
+						<Button
+							variant="outlined"
+							component="span"
+							size="small"
+							disabled={uploadingImage || capturingScreen || images.length >= 4}
+							startIcon={uploadingImage ? <CircularProgress size={16} /> : <AddPhotoAlternateIcon />}
+							sx={{ minHeight: 40 }}
+						>
+							{uploadingImage ? "Uploading..." : "Upload Picture"}
+						</Button>
+					</label>
+
+					<Button
+						variant="outlined"
+						size="small"
+						disabled={capturingScreen || uploadingImage || images.length >= 4}
+						startIcon={capturingScreen ? <CircularProgress size={16} /> : <CameraAltIcon />}
+						onClick={handleCaptureScreen}
+						sx={{ minHeight: 40 }}
+					>
+						{capturingScreen ? "Capturing..." : "Capture Screen"}
+					</Button>
+
+					<Button
+						variant="text"
+						size="small"
+						color="inherit"
+						onClick={() => setShowUrlInput(!showUrlInput)}
+						disabled={images.length >= 4}
+						startIcon={<LinkIcon />}
+						sx={{ minHeight: 40 }}
+					>
+						Add via URL
+					</Button>
+				</Stack>
+
+				{showUrlInput && (
+					<Box sx={{ display: "flex", gap: 1, mt: 1.5, alignItems: "flex-start" }}>
+						<TextField
+							size="small"
+							fullWidth
+							label="Image URL"
+							placeholder="https://example.com/screenshot.png"
+							value={urlInput}
+							onChange={(e) => setUrlInput(e.target.value)}
+							onKeyDown={(e) => {
+								if (e.key === "Enter") {
+									e.preventDefault();
+									handleAddImageUrl();
+								}
+							}}
+						/>
+						<Button variant="contained" size="small" onClick={handleAddImageUrl} sx={{ minHeight: 40 }}>
+							Add
+						</Button>
+					</Box>
+				)}
+
+				{images.length > 0 && (
+					<Stack direction="row" spacing={1.5} useFlexGap sx={{ mt: 1.5, flexWrap: "wrap" }}>
+						{images.map((imgUrl, idx) => (
+							<Box
+								key={idx}
+								sx={{
+									position: "relative",
+									width: 76,
+									height: 76,
+									borderRadius: 1,
+									overflow: "hidden",
+									border: 1,
+									borderColor: "divider",
+									bgcolor: "background.default",
+								}}
+							>
+								<Box
+									component="img"
+									src={imgUrl}
+									alt={`Attachment ${idx + 1}`}
+									sx={{ width: "100%", height: "100%", objectFit: "cover" }}
+								/>
+								<IconButton
+									size="small"
+									onClick={() => handleRemoveImage(idx)}
+									aria-label={`Remove picture ${idx + 1}`}
+									sx={{
+										position: "absolute",
+										top: 2,
+										right: 2,
+										bgcolor: "background.paper",
+										color: "text.primary",
+										border: 1,
+										borderColor: "divider",
+										p: 0.25,
+										"&:hover": {
+											bgcolor: "error.main",
+											color: "error.contrastText",
+											borderColor: "error.main",
+										},
+									}}
+								>
+									<CloseIcon sx={{ fontSize: 14 }} />
+								</IconButton>
+							</Box>
+						))}
+					</Stack>
+				)}
+			</Box>
+
+			{/* Auto-Captured Page Context */}
+			<Box
+				sx={{
+					p: 1.5,
+					borderRadius: 1,
+					bgcolor: "action.hover",
+					border: 1,
+					borderColor: "divider",
+					display: "flex",
+					alignItems: "center",
+					gap: 1,
+				}}
+			>
+				<LocationOnOutlinedIcon fontSize="small" sx={{ color: "text.secondary", flexShrink: 0 }} aria-hidden="true" />
+				<Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1, overflowWrap: "anywhere" }}>
+					<strong>Detected Location:</strong> {pageUrl || "/"}
+				</Typography>
+			</Box>
+
+			{/* Submitter Info */}
+			<Box>
+				{user ? (
+					<Box
+						sx={{
+							p: 1.5,
+							borderRadius: 1,
+							border: 1,
+							borderColor: "divider",
+							display: "flex",
+							alignItems: "center",
+							justifyContent: "space-between",
+							gap: 1,
+							flexWrap: "wrap",
+						}}
+					>
+						<Typography variant="body2" color="text.secondary">
+							Submitting as: <strong>{user.username || user.name || "Member"}</strong> ({user.email})
+						</Typography>
+						<Chip size="small" label="Authenticated" color="success" variant="outlined" />
+					</Box>
+				) : (
+					<Stack spacing={1.5}>
+						<Typography variant="overline" color="text.secondary">
+							Your Contact Details (Optional)
+						</Typography>
+						<Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+							<TextField
+								fullWidth
+								size="small"
+								label="Your Name (Optional)"
+								placeholder="e.g. Patriot Shuttler"
+								value={guestName}
+								onChange={(e) => setGuestName(e.target.value)}
+							/>
+							<TextField
+								fullWidth
+								size="small"
+								label="Email (Optional, for reply)"
+								placeholder="e.g. you@gmu.edu"
+								value={guestEmail}
+								onChange={(e) => {
+									setGuestEmail(e.target.value);
+									if (fieldErrors.guestEmail) setFieldErrors((prev) => ({ ...prev, guestEmail: "" }));
+								}}
+								error={Boolean(fieldErrors.guestEmail)}
+								helperText={fieldErrors.guestEmail || ""}
+							/>
+						</Stack>
+					</Stack>
+				)}
+			</Box>
+		</Stack>
+	);
+
+	const submitButton = (
+		<Button
+			onClick={handleSubmit}
+			variant="contained"
+			color="primary"
+			disabled={submitting}
+			startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : <SendIcon fontSize="small" />}
+		>
+			{submitting ? "Sending..." : "Submit Report"}
+		</Button>
+	);
+
+	if (asPage) {
+		return (
+			<Box sx={{ maxWidth: 640, mx: "auto" }}>
+				<PageHeader title={submitted ? "Thank you" : "Feedback & Report Bug"} />
+				<Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
+					{submitted ? (
+						<Stack spacing={2} sx={{ alignItems: "flex-start" }}>
+							<Alert severity="success" sx={{ width: "100%" }}>
+								Your report was sent. You can close this tab.
+							</Alert>
+							<Button variant="outlined" onClick={() => setSubmitted(false)}>
+								Send another report
+							</Button>
+						</Stack>
+					) : (
+						<>
+							{form}
+							<Box sx={{ display: "flex", justifyContent: "flex-end", mt: 3 }}>{submitButton}</Box>
+						</>
+					)}
+				</Paper>
+			</Box>
 		);
 	}
 
@@ -555,361 +949,13 @@ export default function FeedbackModal() {
 				</Stack>
 			</DialogTitle>
 
-			<DialogContent dividers>
-				<Stack spacing={2}>
-					<Typography variant="body2" color="text.secondary">
-						Report a bug, request a feature, or share feedback with the club team.
-					</Typography>
-
-					{/* Non-blocking UX Tip */}
-					<Box
-						sx={{
-							p: 1.5,
-							bgcolor: "action.hover",
-							border: 1,
-							borderColor: "divider",
-							borderRadius: 1,
-							display: "flex",
-							alignItems: "center",
-							justifyContent: "space-between",
-							gap: 1,
-						}}
-					>
-						<Typography variant="caption" color="text.secondary">
-							Minimize to inspect the page, or press <strong>Ctrl+V</strong> anywhere to attach a screenshot.
-						</Typography>
-						{(title || description || images.length > 0) && (
-							<Button
-								size="small"
-								color="inherit"
-								onClick={handleClearDraft}
-								sx={{ flexShrink: 0 }}
-							>
-								Clear draft
-							</Button>
-						)}
-					</Box>
-
-					{errorMessage && (
-						<Alert severity="error">
-							{errorMessage}
-						</Alert>
-					)}
-
-					{/* Category Selector */}
-					<Box>
-						<Typography variant="overline" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
-							Submission Category
-						</Typography>
-						<Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-							{CATEGORIES.map((cat) => {
-								const Icon = cat.icon;
-								const isSelected = type === cat.id;
-								return (
-									<Chip
-										key={cat.id}
-										icon={<Icon fontSize="small" />}
-										label={cat.label}
-										clickable
-										onClick={() => setType(cat.id)}
-										color={isSelected ? "primary" : "default"}
-										variant={isSelected ? "filled" : "outlined"}
-									/>
-								);
-							})}
-						</Stack>
-					</Box>
-
-					{/* Severity Selector (Shown for Bug Reports) */}
-					{type === "bug" && (
-						<Box>
-							<Typography variant="overline" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
-								Severity Level
-							</Typography>
-							<Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-								{SEVERITIES.map((sev) => {
-									const isSelected = severity === sev.id;
-									return (
-										<Chip
-											key={sev.id}
-											label={`${sev.label} (${sev.desc})`}
-											clickable
-											onClick={() => setSeverity(sev.id)}
-											size="small"
-											color={isSelected ? sev.color : "default"}
-											variant={isSelected ? "filled" : "outlined"}
-										/>
-									);
-								})}
-							</Stack>
-						</Box>
-					)}
-
-					{/* Title / Subject Input */}
-					<TextField
-						fullWidth
-						size="small"
-						required
-						label="Subject / Title"
-						placeholder={
-							type === "bug"
-								? "e.g., Tournament registration button gives a 404 error"
-								: type === "feature"
-									? "e.g., Add doubles round-robin bracket view"
-									: "e.g., Suggestion for court queue clarity"
-						}
-						value={title}
-						onChange={(e) => {
-							setTitle(e.target.value);
-							if (fieldErrors.title) setFieldErrors((prev) => ({ ...prev, title: "" }));
-						}}
-						error={Boolean(fieldErrors.title)}
-						slotProps={{ htmlInput: { maxLength: 150 } }}
-						helperText={fieldErrors.title || `${title.length}/150 characters`}
-					/>
-
-					{/* Description Input */}
-					<TextField
-						fullWidth
-						size="small"
-						required
-						multiline
-						rows={4}
-						label="Detailed Description"
-						placeholder={
-							type === "bug"
-								? "What happened? What were you doing right before the bug occurred?"
-								: "Describe the suggestion, idea, or feedback in detail..."
-						}
-						value={description}
-						onChange={(e) => {
-							setDescription(e.target.value);
-							if (fieldErrors.description) setFieldErrors((prev) => ({ ...prev, description: "" }));
-						}}
-						error={Boolean(fieldErrors.description)}
-						slotProps={{ htmlInput: { maxLength: 3000 } }}
-						helperText={fieldErrors.description || `${description.length}/3000 characters`}
-					/>
-
-					{/* Attach Pictures / Screenshots */}
-					<Box>
-						<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 1 }}>
-							<Typography variant="overline" color="text.secondary">
-								Pictures &amp; Screenshots ({images.length}/4)
-							</Typography>
-							<Typography variant="caption" color="text.secondary">
-								Paste screenshot with Ctrl+V
-							</Typography>
-						</Box>
-
-						<Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
-							<input
-								type="file"
-								accept="image/*"
-								multiple
-								id="feedback-image-upload"
-								style={{ display: "none" }}
-								onChange={(e) => {
-									handleFileUpload(e.target.files);
-									e.target.value = "";
-								}}
-							/>
-							<label htmlFor="feedback-image-upload">
-								<Button
-									variant="outlined"
-									component="span"
-									size="small"
-									disabled={uploadingImage || capturingScreen || images.length >= 4}
-									startIcon={uploadingImage ? <CircularProgress size={16} /> : <AddPhotoAlternateIcon />}
-									sx={{ minHeight: 40 }}
-								>
-									{uploadingImage ? "Uploading..." : "Upload Picture"}
-								</Button>
-							</label>
-
-							<Button
-								variant="outlined"
-								size="small"
-								disabled={capturingScreen || uploadingImage || images.length >= 4}
-								startIcon={capturingScreen ? <CircularProgress size={16} /> : <CameraAltIcon />}
-								onClick={handleCaptureScreen}
-								sx={{ minHeight: 40 }}
-							>
-								{capturingScreen ? "Capturing..." : "Capture Screen"}
-							</Button>
-
-							<Button
-								variant="text"
-								size="small"
-								color="inherit"
-								onClick={() => setShowUrlInput(!showUrlInput)}
-								disabled={images.length >= 4}
-								startIcon={<LinkIcon />}
-								sx={{ minHeight: 40 }}
-							>
-								Add via URL
-							</Button>
-						</Stack>
-
-						{showUrlInput && (
-							<Box sx={{ display: "flex", gap: 1, mt: 1.5, alignItems: "flex-start" }}>
-								<TextField
-									size="small"
-									fullWidth
-									label="Image URL"
-									placeholder="https://example.com/screenshot.png"
-									value={urlInput}
-									onChange={(e) => setUrlInput(e.target.value)}
-									onKeyDown={(e) => {
-										if (e.key === "Enter") {
-											e.preventDefault();
-											handleAddImageUrl();
-										}
-									}}
-								/>
-								<Button variant="contained" size="small" onClick={handleAddImageUrl} sx={{ minHeight: 40 }}>
-									Add
-								</Button>
-							</Box>
-						)}
-
-						{images.length > 0 && (
-							<Stack direction="row" spacing={1.5} useFlexGap sx={{ mt: 1.5, flexWrap: "wrap" }}>
-								{images.map((imgUrl, idx) => (
-									<Box
-										key={idx}
-										sx={{
-											position: "relative",
-											width: 76,
-											height: 76,
-											borderRadius: 1,
-											overflow: "hidden",
-											border: 1,
-											borderColor: "divider",
-											bgcolor: "background.default",
-										}}
-									>
-										<Box
-											component="img"
-											src={imgUrl}
-											alt={`Attachment ${idx + 1}`}
-											sx={{ width: "100%", height: "100%", objectFit: "cover" }}
-										/>
-										<IconButton
-											size="small"
-											onClick={() => handleRemoveImage(idx)}
-											aria-label={`Remove picture ${idx + 1}`}
-											sx={{
-												position: "absolute",
-												top: 2,
-												right: 2,
-												bgcolor: "background.paper",
-												color: "text.primary",
-												border: 1,
-												borderColor: "divider",
-												p: 0.25,
-												"&:hover": {
-													bgcolor: "error.main",
-													color: "error.contrastText",
-													borderColor: "error.main",
-												},
-											}}
-										>
-											<CloseIcon sx={{ fontSize: 14 }} />
-										</IconButton>
-									</Box>
-								))}
-							</Stack>
-						)}
-					</Box>
-
-					{/* Auto-Captured Page Context */}
-					<Box
-						sx={{
-							p: 1.5,
-							borderRadius: 1,
-							bgcolor: "action.hover",
-							border: 1,
-							borderColor: "divider",
-							display: "flex",
-							alignItems: "center",
-							gap: 1,
-						}}
-					>
-						<LocationOnOutlinedIcon fontSize="small" sx={{ color: "text.secondary", flexShrink: 0 }} aria-hidden="true" />
-						<Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1, overflowWrap: "anywhere" }}>
-							<strong>Detected Location:</strong> {pageUrl || "/"}
-						</Typography>
-					</Box>
-
-					{/* Submitter Info */}
-					<Box>
-						{user ? (
-							<Box
-								sx={{
-									p: 1.5,
-									borderRadius: 1,
-									border: 1,
-									borderColor: "divider",
-									display: "flex",
-									alignItems: "center",
-									justifyContent: "space-between",
-									gap: 1,
-									flexWrap: "wrap",
-								}}
-							>
-								<Typography variant="body2" color="text.secondary">
-									Submitting as: <strong>{user.username || user.name || "Member"}</strong> ({user.email})
-								</Typography>
-								<Chip size="small" label="Authenticated" color="success" variant="outlined" />
-							</Box>
-						) : (
-							<Stack spacing={1.5}>
-								<Typography variant="overline" color="text.secondary">
-									Your Contact Details (Optional)
-								</Typography>
-								<Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-									<TextField
-										fullWidth
-										size="small"
-										label="Your Name (Optional)"
-										placeholder="e.g. Patriot Shuttler"
-										value={guestName}
-										onChange={(e) => setGuestName(e.target.value)}
-									/>
-									<TextField
-										fullWidth
-										size="small"
-										label="Email (Optional, for reply)"
-										placeholder="e.g. you@gmu.edu"
-										value={guestEmail}
-										onChange={(e) => {
-											setGuestEmail(e.target.value);
-											if (fieldErrors.guestEmail) setFieldErrors((prev) => ({ ...prev, guestEmail: "" }));
-										}}
-										error={Boolean(fieldErrors.guestEmail)}
-										helperText={fieldErrors.guestEmail || ""}
-									/>
-								</Stack>
-							</Stack>
-						)}
-					</Box>
-				</Stack>
-			</DialogContent>
+			<DialogContent dividers>{form}</DialogContent>
 
 			<DialogActions>
 				<Button onClick={closeFeedbackModal} color="inherit" disabled={submitting}>
 					Cancel
 				</Button>
-				<Button
-					onClick={handleSubmit}
-					variant="contained"
-					color="primary"
-					disabled={submitting}
-					startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : <SendIcon fontSize="small" />}
-				>
-					{submitting ? "Sending..." : "Submit Report"}
-				</Button>
+				{submitButton}
 			</DialogActions>
 		</Dialog>
 	);
