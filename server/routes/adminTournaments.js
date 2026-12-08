@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
 const xss = require("xss");
@@ -24,10 +25,18 @@ const { handleMessage } = require('../utils/kafkaConsumer');
 
 const router = express.Router();
 
+// The scraper has no account, so it proves itself with a shared secret. With no secret set on the
+// server, the door stays closed.
+const sha256 = (text) => crypto.createHash("sha256").update(text).digest();
+const isScraper = (req) => {
+    const expected = process.env.SCRAPER_SECRET;
+    const given = req.headers['x-scraper-secret'];
+    return Boolean(expected) && typeof given === "string" && crypto.timingSafeEqual(sha256(given), sha256(expected));
+};
+
 router.post('/ingest', async (req, res) => {
     try {
-        const secret = req.headers['x-scraper-secret'];
-        if (process.env.SCRAPER_SECRET && secret !== process.env.SCRAPER_SECRET) {
+        if (!isScraper(req)) {
             return res.status(401).json({ message: 'Unauthorized' });
         }
         const savedDoc = await handleMessage({
@@ -40,7 +49,8 @@ router.post('/ingest', async (req, res) => {
         }
         return res.status(400).json({ message: 'Failed to ingest' });
     } catch (err) {
-        return res.status(500).json({ message: 'Server error', error: err.message });
+        console.error('Tournament import failed:', err?.message || err);
+        return res.status(500).json({ message: 'Server error' });
     }
 });
 
