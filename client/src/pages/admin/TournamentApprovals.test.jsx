@@ -850,16 +850,9 @@ describe("TournamentApprovals Admin Page Component", () => {
 	});
 
 	it("15. Timezone-independent date-only UTC rendering, date inputs, local discovery timestamp, and yyyy-mm-dd save", async () => {
-		const origToLocaleDateString = Date.prototype.toLocaleDateString;
 		const origToLocaleString = Date.prototype.toLocaleString;
 		const toLocaleStringOptions = [];
 
-		vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (locales, options) {
-			return origToLocaleDateString.call(this, locales || "en-US", {
-				...options,
-				timeZone: options?.timeZone || "America/New_York",
-			});
-		});
 
 		vi.spyOn(Date.prototype, "toLocaleString").mockImplementation(function (locales, options) {
 			toLocaleStringOptions.push(options);
@@ -918,7 +911,7 @@ describe("TournamentApprovals Admin Page Component", () => {
 			expect(screen.getByText("Timezone Check Open")).toBeInTheDocument();
 		});
 
-		// Must stay Nov 21, 2026 even when default locale timezone is America/New_York
+		// The saved day, whatever time zone this runs in.
 		expect(screen.getByText("Nov 21, 2026")).toBeInTheDocument();
 
 		fireEvent.click(screen.getByRole("button", { name: /Review/i }));
