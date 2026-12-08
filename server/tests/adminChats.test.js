@@ -185,6 +185,8 @@ describe("lists", () => {
 		expect(String(match.$or[0].sender)).toBe(ann);
 		expect(match.timestamp).toBeUndefined();
 		expect((await admin.get("/api/admin/chats?user=junk")).status).toBe(400);
+		expect((await admin.get(`/api/admin/chats?user=${ann}&with=junk`)).status).toBe(400);
+		expect((await admin.get(`/api/admin/chats?with=${ann}`)).status).toBe(400);
 		expect((await admin.get("/api/admin/chats?user[$ne]=x")).status).toBe(400);
 	});
 

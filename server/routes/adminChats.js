@@ -35,14 +35,14 @@ const guard = (handler) => async (req, res) => {
 // Who talks to whom: one row per pair of people, no text.
 router.get("/", guard(async (req, res) => {
 	const { page, limit, skip } = readPage(req.query);
-	const { user } = req.query;
-	if (user !== undefined && !isId(user)) return res.status(400).json({ message: "Invalid user ID format." });
+	const { user, with: other } = req.query;
+	if ([user, other].some((id) => id !== undefined && !isId(id)) || (other && !user)) return res.status(400).json({ message: "Invalid user ID format." });
 
 	const match = {};
 	const search = readSearch(req.query.q);
 	if (user) {
 		const id = new mongoose.Types.ObjectId(user);
-		match.$or = [{ sender: id }, { receiver: id }];
+		match.$or = other ? between([id, new mongoose.Types.ObjectId(other)]).$or : [{ sender: id }, { receiver: id }];
 	}
 	if (search) {
 		const found = await User.find({ $or: [{ name: search }, { email: search }] }).select("_id").limit(PEOPLE_MATCHED).lean();

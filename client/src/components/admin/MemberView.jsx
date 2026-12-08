@@ -129,7 +129,7 @@ export default function MemberView({ memberId }) {
 							<Typography variant="h4" component="h1" sx={{ overflowWrap: "anywhere" }}>{member.name}</Typography>
 							<Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{member.email}</Typography>
 							<Typography variant="body2" color="text.secondary">
-								{member.role === "admin" ? "Admin" : "Member"} since {shortDate(member.createdAt)}. Last active {dateAndTime(member.lastActive) || "unknown"}. {plural(member.postCount, "post")}, {plural(member.friendCount, "friend")}.
+								{member.role === "admin" ? "Admin" : "Member"} since {shortDate(member.createdAt)}. Last active {dateAndTime(member.lastActive) || "unknown"}. {plural(member.postCount, "post")}, {plural(member.friendCount, "friend")}, {plural(member.tournamentCount || 0, "tournament")}. Email {member.emailVerified ? "confirmed" : "not confirmed"}.
 							</Typography>
 						</Box>
 					</Box>

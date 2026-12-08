@@ -10,8 +10,6 @@ import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutlineOutlined
 import ChatBubbleIcon from "@mui/icons-material/ChatBubble";
 import AdminPanelSettingsOutlinedIcon from "@mui/icons-material/AdminPanelSettingsOutlined";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
-import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
-import FactCheckIcon from "@mui/icons-material/FactCheck";
 
 // One list of destinations for the side nav, bottom nav and mobile drawer.
 // `auth: true` items need a signed-in user; `bottom: true` items appear in the phone bottom bar.
@@ -25,7 +23,6 @@ export const mainNav = [
 
 export const adminNav = [
 	{ label: "Admin panel", path: "/admin", icon: AdminPanelSettingsOutlinedIcon, activeIcon: AdminPanelSettingsIcon },
-	{ label: "Tournament approvals", path: "/admin/tournaments", icon: FactCheckOutlinedIcon, activeIcon: FactCheckIcon },
 ];
 
 export const isNavActive = (item, pathname) => {
@@ -33,10 +30,5 @@ export const isNavActive = (item, pathname) => {
 	const prefixes = item.match || [item.path];
 	return prefixes.some((p) => pathname === p || pathname.startsWith(p.endsWith("/") ? p : `${p}/`));
 };
-
-// "Admin panel" covers every admin page that has no link of its own.
-export const isAdminNavActive = (item, pathname) =>
-	pathname === item.path ||
-	(item.path === "/admin" && pathname.startsWith("/admin/") && !adminNav.some((other) => other.path === pathname));
 
 export const visibleNav = (user) => mainNav.filter((item) => !item.auth || user);

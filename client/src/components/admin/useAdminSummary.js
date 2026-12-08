@@ -1,41 +1,58 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import apiFetch from "../../utils/api";
 import { ADMIN_CHANGED_EVENT } from "./adminActions";
 
 const REFRESH_MS = 30000;
 
-// The last numbers are kept while the app is open, so moving between sections doesn't blank them.
-let lastSummary = null;
+// The side menu and the open page show the same numbers, so they share one copy. It is kept while the
+// app is open, so moving between sections doesn't blank it.
+let state = { summary: null, failed: false };
+let newest = 0;
+let loading = false;
+let timer;
+const listeners = new Set();
+
+const refresh = async () => {
+	const request = ++newest;
+	loading = true;
+	let next;
+	try {
+		const res = await apiFetch("/api/admin/summary");
+		if (!res.ok) throw new Error("summary failed");
+		next = { summary: await res.json(), failed: false };
+	} catch {
+		next = { ...state, failed: true };
+	}
+	// A slow old answer must not replace a newer one.
+	if (request !== newest) return;
+	loading = false;
+	state = next;
+	listeners.forEach((listener) => listener(state));
+};
+
+const refreshIfSeen = () => {
+	if (!document.hidden) refresh();
+};
 
 export default function useAdminSummary() {
-	const [summary, setSummary] = useState(lastSummary);
-	const [failed, setFailed] = useState(false);
-
-	const refresh = useCallback(async () => {
-		try {
-			const res = await apiFetch("/api/admin/summary");
-			if (!res.ok) throw new Error("summary failed");
-			lastSummary = await res.json();
-			setSummary(lastSummary);
-			setFailed(false);
-		} catch {
-			setFailed(true);
-		}
-	}, []);
+	const [shown, setShown] = useState(state);
 
 	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
-		refresh();
-		// Some sections act on their own (tournaments, spam check), so also look again now and then.
-		const timer = setInterval(() => {
-			if (!document.hidden) refresh();
-		}, REFRESH_MS);
-		window.addEventListener(ADMIN_CHANGED_EVENT, refresh);
+		listeners.add(setShown);
+		if (listeners.size === 1) {
+			// Some sections act on their own (tournaments, spam check), so also look again now and then.
+			timer = setInterval(refreshIfSeen, REFRESH_MS);
+			window.addEventListener(ADMIN_CHANGED_EVENT, refresh);
+		}
+		if (!loading) refresh();
 		return () => {
-			clearInterval(timer);
-			window.removeEventListener(ADMIN_CHANGED_EVENT, refresh);
+			listeners.delete(setShown);
+			if (listeners.size === 0) {
+				clearInterval(timer);
+				window.removeEventListener(ADMIN_CHANGED_EVENT, refresh);
+			}
 		};
-	}, [refresh]);
+	}, []);
 
-	return { summary, failed, refresh };
+	return { ...shown, refresh };
 }

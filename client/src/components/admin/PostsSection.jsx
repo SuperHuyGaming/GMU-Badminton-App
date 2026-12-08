@@ -1,26 +1,26 @@
 import { useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Button, Checkbox, Chip, Link, TextField, Typography } from "@mui/material";
+import { Button, Checkbox, Chip, Link, Typography } from "@mui/material";
 import AdminList, { SearchBox } from "./AdminList";
 import ConfirmDialog from "./ConfirmDialog";
 import DateField from "./DateField";
+import PostDialog from "./PostDialog";
+import SelectField from "./SelectField";
 import useAdminList from "./useAdminList";
 import { hidePostRequest, restorePost, restorePosts } from "./adminActions";
 import { dayStart, shortDate } from "./adminFormat";
 
-const columns = [
+const postColumns = (open) => [
 	{
 		key: "title",
 		label: "Post",
 		primary: true,
 		render: (p) => (
 			<>
-				{p.status === "deleted" ? (
-					p.title || "Untitled"
-				) : (
-					<Link component={RouterLink} to={`/post/${p._id}`} color="inherit">{p.title || "Untitled"}</Link>
-				)}
+				<Link component="button" type="button" color="inherit" onClick={() => open(p._id)} sx={{ font: "inherit", textAlign: "left", overflowWrap: "anywhere", minHeight: { xs: 44, md: 0 } }}>
+					{p.title || "Untitled"}
+				</Link>
 				{p.excerpt && p.excerpt !== p.title && <Typography variant="body2" color="text.secondary">{p.excerpt}</Typography>}
 			</>
 		),
@@ -57,11 +57,19 @@ export default function PostsSection() {
 	const [category, setCategory] = useState("");
 	const [from, setFrom] = useState("");
 	const [to, setTo] = useState("");
+	// The open post is in the address, so the phone's Back button closes it.
+	const [params, setParams] = useSearchParams();
+	const navigate = useNavigate();
+	const { state } = useLocation();
+	const opened = params.get("post");
+	const openPost = (id) => setParams({ post: id }, { state: { fromList: true } });
+	const closePost = () => (state?.fromList ? navigate(-1) : setParams({}, { replace: true }));
 	const [picked, setPicked] = useState([]);
 	const list = useAdminList("/api/admin/posts", { q, status, category, from: dayStart(from), to: dayStart(to, 1) });
 	// Only what is on screen can be restored.
 	const chosen = list.items.filter((p) => p.status === "deleted" && picked.includes(p._id)).map((p) => p._id);
 	const onPage = list.items.map((p) => p._id);
+	const columns = postColumns(openPost);
 	const hidden = status === "hidden";
 
 	const restore = async (post) => {
@@ -117,20 +125,10 @@ export default function PostsSection() {
 				filters={
 					<>
 						<SearchBox label="Search posts or authors" onSearch={setQ} />
-						{statusChip("On the site", "")}
+						{statusChip("Visible", "")}
 						{statusChip("Reported", "reported")}
 						{statusChip("Hidden", "hidden")}
-						<TextField
-							select
-							size="small"
-							label="Topic"
-							value={category}
-							onChange={(e) => setCategory(e.target.value)}
-							slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
-							sx={{ flex: { xs: "1 1 150px", md: "0 0 160px" } }}
-						>
-							{CATEGORIES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-						</TextField>
+						<SelectField label="Topic" value={category} onChange={setCategory} options={CATEGORIES} />
 						<DateField label="From date" value={from} onChange={setFrom} />
 						<DateField label="To date" value={to} onChange={setTo} />
 						{hidden && list.items.length > 0 && (
@@ -165,6 +163,7 @@ export default function PostsSection() {
 					)
 				}
 			/>
+			{opened && <PostDialog key={opened} postId={opened} onClose={closePost} />}
 			<ConfirmDialog request={request} onClose={() => setRequest(null)} />
 		</>
 	);

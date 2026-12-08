@@ -4,6 +4,7 @@ import { Button, Chip } from "@mui/material";
 import AdminList, { SearchBox } from "./AdminList";
 import ConfirmDialog from "./ConfirmDialog";
 import DateField from "./DateField";
+import useNewTab from "./useNewTab";
 import useAdminList from "./useAdminList";
 import { deleteUser } from "./adminActions";
 import { adminPath } from "./adminSections";
@@ -18,6 +19,7 @@ const columns = [
 ];
 
 export default function UsersSection() {
+	const newTab = useNewTab();
 	const [q, setQ] = useState("");
 	const [role, setRole] = useState("");
 	const [unconfirmed, setUnconfirmed] = useState("");
@@ -63,7 +65,7 @@ export default function UsersSection() {
 				}
 				renderActions={(u) => (
 					<>
-						<Button size="small" variant="outlined" component={RouterLink} to={`${adminPath("users")}/${u._id}`} aria-label={`View ${u.name}`} sx={{ minHeight: { xs: 44, md: 32 }, mr: { lg: 1 } }}>
+						<Button size="small" variant="outlined" component={RouterLink} to={`${adminPath("users")}/${u._id}`} {...newTab} aria-label={`View ${u.name}${newTab.target ? " (new tab)" : ""}`} sx={{ minHeight: { xs: 44, md: 32 }, mr: { lg: 1 } }}>
 							View
 						</Button>
 						<Button

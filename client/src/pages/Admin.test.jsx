@@ -67,6 +67,7 @@ describe("Admin", () => {
 		["tournaments", "tournament approvals page"],
 		["feedback", "reports: feedback"],
 		["errors", "reports: errors"],
+		["problems", "reports: errors"],
 	])("opens /admin/%s", async (id, text) => {
 		serve({});
 		open(`/admin/${id}`);
@@ -250,6 +251,49 @@ describe("Admin", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Open chat" }));
 		expect(await screen.findByText(message)).toBeInTheDocument();
 		expect(screen.getByLabelText("Why do you need to read it?")).toHaveValue("Ann asked for help");
+	});
+
+	it("finds the chat between two people", async () => {
+		serve({ "GET /api/admin/chats": (url) => pageOf(url.includes("with=") ? [] : [chat]), "GET /api/admin/users": pageOf([sam, { _id: "u3", name: "Kim Vo", email: "kim@gmu.edu" }]) });
+		open("/admin/chat-logs");
+		const pick = async (label, name) => {
+			fireEvent.mouseDown(screen.getByLabelText(label));
+			fireEvent.click(await screen.findByRole("option", { name }));
+		};
+		await pick("Person 1", /Sam Lee/);
+		await waitFor(() => expect(urls()).toContain("/api/admin/chats?page=1&limit=25&user=u2"));
+		await pick("Person 2", /Kim Vo/);
+		await waitFor(() => expect(urls()).toContain("/api/admin/chats?page=1&limit=25&user=u2&with=u3"));
+		expect(await screen.findByText("Sam Lee and Kim Vo have never chatted")).toBeInTheDocument();
+	});
+
+	it("keeps crash reports and members' reports on one page", async () => {
+		serve({ "GET /api/error-reports/admin": pageOf([{ _id: "e1", message: "It broke", count: 1 }]) });
+		open("/admin/problems");
+		expect(await screen.findByText("reports: errors")).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("tab", { name: "Automatic" }));
+		expect(await screen.findByText("It broke")).toBeInTheDocument();
+	});
+
+	it("shows a post with its comments and replies without leaving the list", async () => {
+		serve({
+			"GET /api/admin/posts": pageOf([{ _id: "p1", title: "Friday games", status: "active" }]),
+			"GET /api/admin/posts/p1": ok({ _id: "p1", title: "Friday games", text: "who is in?", images: [], comments: [{ _id: "c1", authorName: "Ann", text: "me", replies: [{ _id: "r1", authorName: "Bo", text: "see you" }] }] }),
+		});
+		open("/admin/posts");
+		fireEvent.click(await screen.findByRole("button", { name: "Friday games" }));
+		const dialog = await screen.findByRole("dialog");
+		expect(await within(dialog).findByText("see you")).toBeInTheDocument();
+		expect(within(dialog).getByText("2 comments")).toBeInTheDocument();
+		fireEvent.click(within(dialog).getByRole("button", { name: "Close post" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+	});
+
+	it.each([[true, "_blank"], [false, null]])("opens a member in a new tab on a computer only (%s)", async (computer, target) => {
+		window.matchMedia = (query) => ({ matches: computer && query.includes("min-width"), media: query, addEventListener() {}, removeEventListener() {} });
+		serve({ "GET /api/admin/users": pageOf([sam]) });
+		open("/admin/users");
+		expect((await screen.findByRole("link", { name: /^View Sam Lee/ })).getAttribute("target")).toBe(target);
 	});
 
 	it("shows who looked at which chat and why", async () => {

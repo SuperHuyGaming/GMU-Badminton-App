@@ -3,8 +3,8 @@
 // member. Only the open section
 // loads its data.
 import { useState } from "react";
-import { Link as RouterLink, useParams } from "react-router-dom";
-import { Alert, Box, Button, Card, CardActionArea, Skeleton, Typography } from "@mui/material";
+import { Link as RouterLink, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { Alert, Box, Button, Card, CardActionArea, Skeleton, Tab, Tabs, Typography } from "@mui/material";
 import PageHeader from "../components/layout/PageHeader";
 import AdminShell, { AdminMenu } from "../components/admin/AdminShell";
 import { adminPath, adminSections } from "../components/admin/adminSections";
@@ -71,14 +71,40 @@ function FeedbackSection({ kind, onChanged }) {
 	);
 }
 
+// What members reported, and the crashes the site noticed by itself.
+function ProblemsSection({ onChanged }) {
+	const [params, setParams] = useSearchParams();
+	const view = params.get("view") === "automatic" ? "automatic" : "members";
+	return (
+		<>
+			<Tabs value={view} onChange={(_, id) => setParams({ view: id }, { replace: true })} aria-label="Kind of problem" sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}>
+				<Tab value="members" label="Reported by members" id="problems-tab-members" aria-controls="problems-panel" sx={{ minHeight: 48 }} />
+				<Tab value="automatic" label="Automatic" id="problems-tab-automatic" aria-controls="problems-panel" sx={{ minHeight: 48 }} />
+			</Tabs>
+			<Box role="tabpanel" id="problems-panel" aria-labelledby={`problems-tab-${view}`}>
+				{view === "members" ? (
+					<FeedbackSection kind="errors" onChanged={onChanged} />
+				) : (
+					<>
+						<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Saved when the site breaks in someone&apos;s browser. No names are kept.</Typography>
+						<CrashReportsSection />
+					</>
+				)}
+			</Box>
+		</>
+	);
+}
+
+// Old addresses of what is now one page.
+const MOVED = { errors: "/admin/problems", crashes: "/admin/problems?view=automatic" };
+
 const sectionBody = (id, refresh) => {
 	switch (id) {
 		case "moderation": return <ModerationQueue />;
 		case "reported-messages": return <ReportedMessages />;
 		case "spam-check": return <SpamCheckPanel />;
 		case "feedback": return <FeedbackSection key="feedback" kind="feedback" onChanged={refresh} />;
-		case "errors": return <FeedbackSection key="errors" kind="errors" onChanged={refresh} />;
-		case "crashes": return <CrashReportsSection />;
+		case "problems": return <ProblemsSection onChanged={refresh} />;
 		case "chat-logs": return <ChatLogsSection />;
 		case "users": return <UsersSection />;
 		case "posts": return <PostsSection />;
@@ -91,9 +117,10 @@ export default function Admin() {
 	const { section: id = "", recordId = "" } = useParams();
 	const { summary, failed, refresh } = useAdminSummary();
 
+	if (MOVED[id] && !recordId) return <Navigate to={MOVED[id]} replace />;
 	if (!id) {
 		return (
-			<AdminShell summary={summary}>
+			<AdminShell>
 				<PageHeader title="Admin" />
 				<VisitorStats />
 				{failed && (
@@ -113,13 +140,13 @@ export default function Admin() {
 	if (!section || (recordId && id !== "users")) return <NotFound />;
 	if (recordId) {
 		return (
-			<AdminShell current={id} summary={summary}>
+			<AdminShell current={id}>
 				<MemberView key={recordId} memberId={recordId} />
 			</AdminShell>
 		);
 	}
 	return (
-		<AdminShell current={id} summary={summary}>
+		<AdminShell current={id}>
 			{id === "tournaments" ? (
 				<TournamentApprovals />
 			) : (

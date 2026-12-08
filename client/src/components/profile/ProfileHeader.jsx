@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { getOptimizedAvatar, getOptimizedCover } from "../../utils/image";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -79,6 +79,7 @@ const CloseIcon = () => (
 export default function ProfileHeader({
 	profileData,
 	isOwnProfile,
+	viewerIsAdmin = false,
 	displayProfilePic,
 	displayCoverPic,
 	handleImageUpload,
@@ -389,6 +390,11 @@ export default function ProfileHeader({
 									sx={{ minHeight: 44, px: 2 }}
 								>
 									Message
+								</Button>
+							)}
+							{viewerIsAdmin && (
+								<Button variant="outlined" color="inherit" component={RouterLink} to={`/admin/users/${profileData._id}?tab=chats`} sx={{ minHeight: 44, px: 2 }}>
+									Chat logs
 								</Button>
 							)}
 						</>

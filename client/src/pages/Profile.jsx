@@ -441,6 +441,7 @@ export default function Profile() {
 			<ProfileHeader
 				profileData={profileData}
 				isOwnProfile={isOwnProfile}
+				viewerIsAdmin={user?.role === "admin"}
 				displayProfilePic={displayProfilePic}
 				displayCoverPic={
 					isOwnProfile ? formData.coverPic : profileData.coverPic
