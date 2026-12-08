@@ -127,7 +127,7 @@ export default function PostsSection() {
 							value={category}
 							onChange={(e) => setCategory(e.target.value)}
 							slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
-							sx={{ flex: { xs: "1 1 130px", md: "0 0 160px" } }}
+							sx={{ flex: { xs: "1 1 150px", md: "0 0 160px" } }}
 						>
 							{CATEGORIES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
 						</TextField>

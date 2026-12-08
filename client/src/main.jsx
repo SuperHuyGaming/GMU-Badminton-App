@@ -2,8 +2,11 @@ import './i18n.js';
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
+import { installErrorReporter } from "./utils/errorReporter.js";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import { registerSW } from 'virtual:pwa-register';
+
+installErrorReporter();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator && import.meta.env.PROD) {
 	registerSW({

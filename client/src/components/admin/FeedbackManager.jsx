@@ -31,7 +31,7 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 	const types = KINDS[kind] || KINDS.feedback;
 	const scope = types.join(",");
 	const theme = useTheme();
-	const phone = useMediaQuery(theme.breakpoints.down("md"));
+	const phone = useMediaQuery(theme.breakpoints.down("lg"));
 	const phoneRef = useRef(phone);
 
 	const [statusFilter, setStatusFilter] = useState("pending");
@@ -564,7 +564,7 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 				<>
 					<Box
 						sx={{
-							mx: { xs: -2, sm: -3 },
+							mx: { xs: -2, sm: -3, md: 0 },
 							borderTop: 1,
 							borderColor: "divider",
 							bgcolor: "background.paper",

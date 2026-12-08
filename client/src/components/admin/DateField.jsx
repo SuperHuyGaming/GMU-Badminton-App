@@ -10,7 +10,7 @@ export default function DateField({ label, value, onChange }) {
 			value={value}
 			onChange={(e) => onChange(e.target.value)}
 			slotProps={{ inputLabel: { shrink: true } }}
-			sx={{ flex: { xs: "1 1 130px", md: "0 0 160px" }, "& input": { fontSize: { xs: 16, md: 14 } } }}
+			sx={{ flex: { xs: "1 1 150px", md: "0 0 160px" }, "& input": { fontSize: { xs: 16, md: 14 } } }}
 		/>
 	);
 }

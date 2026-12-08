@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
-import { Button, Chip, Link } from "@mui/material";
+import { Button, Chip } from "@mui/material";
 import AdminList, { SearchBox } from "./AdminList";
 import ConfirmDialog from "./ConfirmDialog";
 import DateField from "./DateField";
@@ -10,7 +10,7 @@ import { adminPath } from "./adminSections";
 import { dayStart, shortDate } from "./adminFormat";
 
 const columns = [
-	{ key: "name", label: "Name", primary: true, render: (u) => <Link component={RouterLink} to={`${adminPath("users")}/${u._id}`} color="inherit">{u.name}</Link> },
+	{ key: "name", label: "Name", primary: true, render: (u) => u.name },
 	{ key: "email", label: "Email", render: (u) => u.email },
 	{ key: "role", label: "Role", width: 100, render: (u) => (u.role === "admin" ? "Admin" : "Member") },
 	{ key: "joined", label: "Joined", width: 150, render: (u) => `Joined ${shortDate(u.createdAt)}` },
@@ -62,16 +62,21 @@ export default function UsersSection() {
 					</>
 				}
 				renderActions={(u) => (
-					<Button
-						size="small"
-						color="error"
-						variant="outlined"
-						disabled={u.role === "admin"}
-						onClick={() => askDelete(u)}
-						sx={{ minHeight: { xs: 44, md: 32 } }}
-					>
-						Delete
-					</Button>
+					<>
+						<Button size="small" variant="outlined" component={RouterLink} to={`${adminPath("users")}/${u._id}`} aria-label={`View ${u.name}`} sx={{ minHeight: { xs: 44, md: 32 }, mr: { lg: 1 } }}>
+							View
+						</Button>
+						<Button
+							size="small"
+							color="error"
+							variant="outlined"
+							disabled={u.role === "admin"}
+							onClick={() => askDelete(u)}
+							sx={{ minHeight: { xs: 44, md: 32 } }}
+						>
+							Delete
+						</Button>
+					</>
 				)}
 			/>
 			<ConfirmDialog request={request} onClose={() => setRequest(null)} />

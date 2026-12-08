@@ -5,6 +5,7 @@ import { Box, Typography, Button, Stack } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import { useFeedback } from '../context/FeedbackContext';
+import { reportError } from '../utils/errorReporter';
 
 class ErrorBoundaryInner extends React.Component {
     constructor(props) {
@@ -22,6 +23,7 @@ class ErrorBoundaryInner extends React.Component {
 
     componentDidCatch(error, errorInfo) {
         this.setState({ errorInfo });
+        reportError({ error, source: 'render' });
         console.error('[ErrorBoundary] Caught render exception:', error, errorInfo);
     }
 

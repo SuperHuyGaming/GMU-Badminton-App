@@ -9,6 +9,7 @@ import PageHeader from "../components/layout/PageHeader";
 import AdminShell, { AdminMenu } from "../components/admin/AdminShell";
 import { adminPath, adminSections } from "../components/admin/adminSections";
 import useAdminSummary from "../components/admin/useAdminSummary";
+import CrashReportsSection from "../components/admin/CrashReportsSection";
 import ChatLogsSection from "../components/admin/ChatLogsSection";
 import CommentsSection from "../components/admin/CommentsSection";
 import ConfirmDialog from "../components/admin/ConfirmDialog";
@@ -77,6 +78,7 @@ const sectionBody = (id, refresh) => {
 		case "spam-check": return <SpamCheckPanel />;
 		case "feedback": return <FeedbackSection key="feedback" kind="feedback" onChanged={refresh} />;
 		case "errors": return <FeedbackSection key="errors" kind="errors" onChanged={refresh} />;
+		case "crashes": return <CrashReportsSection />;
 		case "chat-logs": return <ChatLogsSection />;
 		case "users": return <UsersSection />;
 		case "posts": return <PostsSection />;

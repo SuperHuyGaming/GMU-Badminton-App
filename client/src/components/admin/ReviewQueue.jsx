@@ -16,7 +16,7 @@ const MOST = 100;
 // phone). An item leaves only once the server confirms it, and
 // "all clear" shows only after the server has answered.
 function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, renderItem, approve, approveLabel, approvedText, askRemove, removeLabel }) {
-	const phone = useMediaQuery(useTheme().breakpoints.down("md"));
+	const phone = useMediaQuery(useTheme().breakpoints.down("lg"));
 	const [items, setItems] = useState(null);
 	const [total, setTotal] = useState(0);
 	const [limit, setLimit] = useState(STEP);
@@ -110,7 +110,7 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 
 	return (
 		<>
-			<Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 2fr) minmax(0, 3fr)" }, gap: 2, alignItems: "start" }}>
+			<Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 2fr) minmax(0, 3fr)" }, gap: 2, alignItems: "start" }}>
 				<Paper variant="outlined" component="ul" aria-label={label} sx={{ listStyle: "none", m: 0, p: 0, overflow: "hidden" }}>
 					{items.map((item) => {
 						const row = renderRow(item);
