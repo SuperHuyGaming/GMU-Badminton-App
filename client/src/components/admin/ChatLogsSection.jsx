@@ -55,6 +55,7 @@ export function ChatList({ member, extraFilters }) {
 				filtered={Boolean(q || from || to)}
 				search={
 					<>
+						{extraFilters}
 						{member ? (
 							<SearchBox label="Search by person" onSearch={setQ} />
 						) : (
@@ -63,7 +64,6 @@ export function ChatList({ member, extraFilters }) {
 								<PersonPicker label="Person 2" value={second} onChange={setSecond} not={first} />
 							</>
 						)}
-						{extraFilters}
 					</>
 				}
 				filters={
