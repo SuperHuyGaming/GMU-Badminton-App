@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { formatNotificationTime } from './dateUtils';
+import { asDay, dayEnd, formatNotificationTime } from './dateUtils';
 
 describe('formatNotificationTime', () => {
     beforeEach(() => {
@@ -50,5 +50,20 @@ describe('formatNotificationTime', () => {
         expect(formatted).toContain('Sep');
         expect(formatted).toContain('12');
         expect(formatted).toContain('at');
+    });
+});
+
+describe("tournament days", () => {
+    it("keep the day that was saved, wherever the viewer is", () => {
+        const day = asDay("2026-11-21T00:00:00.000Z");
+        expect([day.getFullYear(), day.getMonth() + 1, day.getDate(), day.getHours()]).toEqual([2026, 11, 21, 0]);
+        const end = dayEnd("2026-11-21T00:00:00.000Z");
+        expect([end.getDate(), end.getHours()]).toEqual([21, 23]);
+    });
+
+    it("leave a real time of day alone", () => {
+        expect(asDay("2026-11-21T14:30:00.000Z").toISOString()).toBe("2026-11-21T14:30:00.000Z");
+        expect(dayEnd("2026-11-21T14:30:00.000Z").toISOString()).toBe("2026-11-21T14:30:00.000Z");
+        expect(Number.isNaN(asDay("soon").getTime())).toBe(true);
     });
 });

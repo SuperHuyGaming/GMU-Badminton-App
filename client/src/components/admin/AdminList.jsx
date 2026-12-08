@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
 	Alert,
+	Badge,
 	Box,
 	Button,
 	Card,
@@ -20,6 +21,7 @@ import {
 	useMediaQuery,
 	useTheme,
 } from "@mui/material";
+import TuneIcon from "@mui/icons-material/Tune";
 import ClearIcon from "@mui/icons-material/Clear";
 import SearchIcon from "@mui/icons-material/Search";
 import EmptyState from "../EmptyState";
@@ -61,12 +63,15 @@ export function SearchBox({ label, onSearch }) {
 }
 
 // One page of records: a table in a wide window, rows in a narrow one or on a phone. Each column is
-// { key, label, render(row), primary?, width? }; the `primary` column is a phone row's main line.
-export default function AdminList({ list, columns, filters, renderActions, emptyTitle, filtered = false, label }) {
+// { key, label, render(row), renderRow?(row), primary?, width? }; the `primary` column is a phone row's
+// main line, and `renderRow` is for a value that needs its label in a row ("Joined Dec 7").
+// `search` always shows; on a phone `filters` wait behind a button, which counts the `filtersOn`.
+export default function AdminList({ list, columns, search, filters, filtersOn = 0, renderActions, emptyTitle, filtered = false, label }) {
 	const theme = useTheme();
 	const phone = useMediaQuery(theme.breakpoints.down("md"));
 	// Beside the menu a table only fits a wide window.
 	const rows = useMediaQuery(theme.breakpoints.down("lg"));
+	const [showFilters, setShowFilters] = useState(false);
 	const { items, total, loaded, stale, page, setPage, loading, error, reload } = list;
 	const pages = Math.ceil(total / PAGE_SIZE);
 	const primary = columns.find((c) => c.primary) || columns[0];
@@ -100,7 +105,7 @@ export default function AdminList({ list, columns, filters, renderActions, empty
 						<Box sx={{ flex: 1, minWidth: 0 }}>
 							<Box sx={{ fontSize: 16, fontWeight: 500, overflowWrap: "anywhere" }}>{primary.render(row)}</Box>
 							{columns.filter((c) => c !== primary).map((c) => (
-								<Box key={c.key} sx={{ fontSize: 14, color: "text.secondary", overflowWrap: "anywhere" }}>{c.render(row)}</Box>
+								<Box key={c.key} sx={{ fontSize: 14, color: "text.secondary", overflowWrap: "anywhere" }}>{(c.renderRow || c.render)(row)}</Box>
 							))}
 						</Box>
 						{renderActions && <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 1 }}>{renderActions(row)}</Box>}
@@ -133,7 +138,17 @@ export default function AdminList({ list, columns, filters, renderActions, empty
 
 	return (
 		<>
-			<Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5, mb: 2, "& .MuiChip-clickable": { minHeight: { xs: 44, md: 32 } } }}>{filters}</Box>
+			<Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5, mb: 2, "& .MuiChip-clickable": { minHeight: { xs: 44, md: 32 } } }}>
+				{search}
+				{filters && phone && (
+					<Badge badgeContent={filtersOn} color="primary">
+						<Button variant="outlined" color="inherit" startIcon={<TuneIcon />} aria-expanded={showFilters} aria-label={filtersOn ? `Filters, ${filtersOn} on` : "Filters"} onClick={() => setShowFilters((on) => !on)} sx={{ minHeight: 44 }}>
+							Filters
+						</Button>
+					</Badge>
+				)}
+				{(!phone || showFilters) && filters}
+			</Box>
 			{error && (
 				<Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={reload}>Try again</Button>}>
 					{error}

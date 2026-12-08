@@ -13,7 +13,7 @@ function SectionLink({ item, active, count, showChevron }) {
 			to={adminPath(item.id)}
 			selected={active}
 			aria-current={active ? "page" : undefined}
-			sx={{ minHeight: { xs: 56, md: 44 }, px: { xs: 2, md: 1.5 }, gap: 1 }}
+			sx={{ minHeight: { xs: 56, md: 36 }, py: { md: 0.5 }, px: { xs: 2, md: 1 }, gap: { xs: 1, md: 0.5 } }}
 		>
 			<ListItemIcon sx={{ color: active ? "primary.main" : "text.secondary", minWidth: 32 }}>
 				<Icon fontSize="small" />
@@ -41,9 +41,9 @@ export function AdminMenu({ current, summary, phone = false }) {
 				<List
 					key={group.title}
 					disablePadding
-					sx={{ mt: 1.5 }}
+					sx={{ mt: { xs: 1.5, md: 1 } }}
 					subheader={
-						<ListSubheader disableSticky sx={{ bgcolor: "transparent", px: { xs: 2, md: 1.5 }, lineHeight: "32px", typography: "overline", color: "text.secondary" }}>
+						<ListSubheader disableSticky sx={{ bgcolor: "transparent", px: { xs: 2, md: 1 }, lineHeight: { xs: "32px", md: "28px" }, typography: "overline", color: "text.secondary" }}>
 							{group.title}
 						</ListSubheader>
 					}

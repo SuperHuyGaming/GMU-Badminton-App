@@ -74,7 +74,7 @@ router.get("/", guard(async (req, res) => {
 		{ $facet: { items: [{ $skip: skip }, { $limit: limit }], total: [{ $count: "n" }] } },
 	]);
 	const rows = result?.items || [];
-	const person = await memberNames(rows.flatMap((r) => [r._id.a, r._id.b]));
+	const person = await memberNames(rows.flatMap((r) => [r._id.a, r._id.b]), { withEmail: true });
 	res.json({
 		items: rows.map(({ _id, count, reported, lastAt }) => ({
 			_id: `${_id.a}-${_id.b}`,
@@ -95,9 +95,9 @@ router.get("/access-log", guard(async (req, res) => {
 		ChatAccess.find({}).sort({ openedAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
 		ChatAccess.countDocuments({}),
 	]);
-	const person = await memberNames(entries.flatMap((e) => e.people));
+	const person = await memberNames(entries.flatMap((e) => e.people), { withEmail: true });
 	res.json({
-		items: entries.map(({ _id, adminName, people, reason, openedAt }) => ({ _id, adminName, people: people.map(person), reason, openedAt })),
+		items: entries.map(({ _id, adminName, people, reason, openedAt }) => ({ _id, adminName, people: people.map((id) => person(id)), reason, openedAt })),
 		total,
 		page,
 		limit,

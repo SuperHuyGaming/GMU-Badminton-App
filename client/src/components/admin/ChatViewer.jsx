@@ -152,6 +152,9 @@ export default function ChatViewer({ people, markedId = "", onClose, onChanged }
 				<form onSubmit={open}>
 					<DialogTitle id="chat-reason-title" sx={{ overflowWrap: "anywhere" }}>Read the chat between {title}?</DialogTitle>
 					<DialogContent>
+						{people.some((p) => p.email) && (
+							<Typography variant="body2" sx={{ mb: 1, overflowWrap: "anywhere" }}>{people.map((p) => p.email || "no account").join(", ")}</Typography>
+						)}
 						<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
 							This is a private chat. Your name, the time and your reason are saved in the access log. The members can&apos;t tell that you looked.
 						</Typography>

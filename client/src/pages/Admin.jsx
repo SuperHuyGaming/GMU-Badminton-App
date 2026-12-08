@@ -8,6 +8,7 @@ import { Alert, Box, Button, Card, CardActionArea, Skeleton, Tab, Tabs, Typograp
 import PageHeader from "../components/layout/PageHeader";
 import AdminShell, { AdminMenu } from "../components/admin/AdminShell";
 import { adminPath, adminSections } from "../components/admin/adminSections";
+import usePageTitle from "../components/admin/usePageTitle";
 import useAdminSummary from "../components/admin/useAdminSummary";
 import CrashReportsSection from "../components/admin/CrashReportsSection";
 import ChatLogsSection from "../components/admin/ChatLogsSection";
@@ -116,6 +117,9 @@ const sectionBody = (id, refresh) => {
 export default function Admin() {
 	const { section: id = "", recordId = "" } = useParams();
 	const { summary, failed, refresh } = useAdminSummary();
+	const section = adminSections.find((s) => s.id === id);
+	// A member's own page sets its title to their name.
+	usePageTitle(recordId ? "" : section ? `${section.label} | Admin` : "Admin");
 
 	if (MOVED[id] && !recordId) return <Navigate to={MOVED[id]} replace />;
 	if (!id) {
@@ -136,7 +140,6 @@ export default function Admin() {
 		);
 	}
 
-	const section = adminSections.find((s) => s.id === id);
 	if (!section || (recordId && id !== "users")) return <NotFound />;
 	if (recordId) {
 		return (
