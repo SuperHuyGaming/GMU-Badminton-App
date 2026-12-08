@@ -1,7 +1,7 @@
 import { Link as RouterLink, useLocation } from "react-router-dom";
 import { Box, Link, List, ListItemButton, ListItemIcon, ListItemText, ListSubheader, Badge } from "@mui/material";
 import { useAuth } from "../../context/AuthContext";
-import { adminNav, isNavActive, visibleNav } from "./navItems";
+import { adminNav, isAdminNavActive, isNavActive, visibleNav } from "./navItems";
 import { layout } from "../../theme";
 
 const NavItem = ({ item, active, badge, onNavigate }) => {
@@ -54,7 +54,7 @@ export const NavList = ({ onNavigate, badges = {}, ariaLabel = "Primary" }) => {
 					}
 				>
 					{adminNav.map((item) => (
-						<NavItem key={item.path} item={item} active={pathname === item.path} onNavigate={onNavigate} />
+						<NavItem key={item.path} item={item} active={isAdminNavActive(item, pathname)} onNavigate={onNavigate} />
 					))}
 				</List>
 			)}

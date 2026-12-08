@@ -17,6 +17,7 @@ messageSchema.index({ sender: 1, receiver: 1, timestamp: -1 });
 messageSchema.index({ receiver: 1, sender: 1, timestamp: -1 });
 messageSchema.index({ sender: 1, timestamp: -1 });
 messageSchema.index({ receiver: 1, timestamp: -1 });
+messageSchema.index({ timestamp: -1 });
 
 const { encrypt, decrypt } = require("../utils/encryption");
 
