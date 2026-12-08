@@ -34,4 +34,9 @@ export const isNavActive = (item, pathname) => {
 	return prefixes.some((p) => pathname === p || pathname.startsWith(p.endsWith("/") ? p : `${p}/`));
 };
 
+// "Admin panel" covers every admin page that has no link of its own.
+export const isAdminNavActive = (item, pathname) =>
+	pathname === item.path ||
+	(item.path === "/admin" && pathname.startsWith("/admin/") && !adminNav.some((other) => other.path === pathname));
+
 export const visibleNav = (user) => mainNav.filter((item) => !item.auth || user);

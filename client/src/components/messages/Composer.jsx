@@ -4,6 +4,7 @@ import { Box, CircularProgress, IconButton, InputBase, Typography, useTheme } fr
 import SendIcon from "@mui/icons-material/Send";
 import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 import ThumbUpOutlinedIcon from "@mui/icons-material/ThumbUpOutlined";
+import { isComposingKey } from "../../utils/ime";
 
 export default function Composer({
 	value,
@@ -140,6 +141,7 @@ export default function Composer({
 					onChange={onChange}
 					onFocus={onFocus}
 					onKeyDown={(e) => {
+						if (isComposingKey(e)) return;
 						if (e.key === "Enter" && !e.shiftKey) {
 							e.preventDefault();
 							if (hasText && !disabled) {

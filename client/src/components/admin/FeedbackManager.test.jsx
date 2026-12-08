@@ -75,8 +75,6 @@ describe("FeedbackManager Component", () => {
 	it("renders title, filter chips, submission rows, and photo badge", async () => {
 		render(<FeedbackManager promptDelete={vi.fn()} />);
 
-		expect(screen.getByText(/User Feedback & Error Reports/i)).toBeInTheDocument();
-
 		await waitFor(() => {
 			expect(screen.getByText("Authentication loop on login")).toBeInTheDocument();
 			expect(screen.getByText("Add export to iCal feature")).toBeInTheDocument();
@@ -96,12 +94,12 @@ describe("FeedbackManager Component", () => {
 			expect(screen.getByText("Authentication loop on login")).toBeInTheDocument();
 		});
 
-		const bugFilterChip = screen.getByRole("button", { name: "Bug" });
-		fireEvent.click(bugFilterChip);
+		const typeChip = screen.getByRole("button", { name: "Feature" });
+		fireEvent.click(typeChip);
 
 		await waitFor(() => {
 			expect(apiFetch).toHaveBeenCalledWith(
-				expect.stringContaining("type=bug")
+				expect.stringContaining("type=feature&scope=feature,feedback")
 			);
 		});
 	});
@@ -154,9 +152,9 @@ describe("FeedbackManager Component", () => {
 		// Initially both filters are "all", so Reset Filters should not be rendered
 		expect(screen.queryByRole("button", { name: "Reset Filters" })).not.toBeInTheDocument();
 
-		// Click Bug filter chip
-		const bugFilterChip = screen.getByRole("button", { name: "Bug" });
-		fireEvent.click(bugFilterChip);
+		// Click a type chip
+		const typeChip = screen.getByRole("button", { name: "Feature" });
+		fireEvent.click(typeChip);
 
 		// "Reset Filters" button should now be rendered
 		const resetBtn = await screen.findByRole("button", { name: "Reset Filters" });
@@ -169,5 +167,13 @@ describe("FeedbackManager Component", () => {
 		await waitFor(() => {
 			expect(screen.queryByRole("button", { name: "Reset Filters" })).not.toBeInTheDocument();
 		});
+	});
+
+	it("asks only for bugs on the error reports page, and says so when they can't be loaded", async () => {
+		apiFetch.mockRejectedValue(Object.assign(new Error("down"), { status: 500 }));
+		render(<FeedbackManager kind="errors" promptDelete={vi.fn()} />);
+		expect(await screen.findByText("Could not load the reports.")).toBeInTheDocument();
+		expect(apiFetch).toHaveBeenCalledWith("/api/feedback/admin?status=all&type=bug&scope=bug");
+		expect(screen.queryByText("No feedback reports")).not.toBeInTheDocument();
 	});
 });

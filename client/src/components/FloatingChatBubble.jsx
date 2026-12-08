@@ -2,6 +2,7 @@ import PropTypes from 'prop-types';
 import { useId } from 'react';
 import { Box, Avatar, Badge, Tooltip, IconButton, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import { formatMessagePreview } from './messages/messageUtils';
 
 const visuallyHidden = {
     position: 'absolute',
@@ -31,7 +32,8 @@ export default function FloatingChatBubble({
     const initial = bubbleName ? bubbleName.charAt(0).toUpperCase() : 'P';
     const unreadCount = Number(bubble.unreadCount) || 0;
     const handleOpen = onClick || onOpen;
-    const shownPreview = preview || bubble.preview || '';
+    const rawPreview = preview || bubble.preview || '';
+    const shownPreview = rawPreview ? formatMessagePreview(rawPreview) : '';
 
     const card = (
         <Box sx={{ py: 0.25, maxWidth: 220 }}>

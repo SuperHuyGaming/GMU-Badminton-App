@@ -21,7 +21,6 @@ vi.mock("./components/PendingMatchesPrompt", () => ({ default: () => null }));
 vi.mock("./components/PushNotificationPrompt", () => ({ default: () => null }));
 vi.mock("./components/PWAInstallPrompt", () => ({ default: () => null }));
 vi.mock("./components/FeedbackModal", () => ({ default: () => null }));
-vi.mock("./components/FeedbackFAB", () => ({ default: () => null }));
 vi.mock("./components/ReportMatchModal", () => ({ default: () => null }));
 vi.mock("./components/OnboardingWizard", () => ({
 	default: () => <div role="dialog" aria-label="Set up your profile" />,

@@ -2,10 +2,8 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import FloatingChatPopup from './FloatingChatPopup';
 import FloatingChatDock from './FloatingChatDock';
-import FeedbackFAB from './FeedbackFAB';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import FeedbackContext from '../context/FeedbackContext';
 import apiFetch from '../utils/api';
 
 vi.mock('../utils/api', () => ({
@@ -262,38 +260,6 @@ describe('Milestone 2 Empirical Stress Suite: Mobile Bottom Sheet & Floating Cha
             expect(screen.queryAllByTestId(/^floating-chat-bubble-/)).toHaveLength(0);
             expect(screen.queryAllByTestId('floating-chat-window')).toHaveLength(0);
             expect(screen.getByTestId('location')).toHaveTextContent('/messages?userId=u4');
-        });
-
-        it('keeps the bubble rail clear of the feedback button (no launcher button any more)', async () => {
-            await renderDock(
-                <FeedbackContext.Provider value={{
-                    isOpen: false,
-                    isMinimized: false,
-                    draft: null,
-                    openFeedbackModal: vi.fn(),
-                    maximizeFeedbackModal: vi.fn()
-                }}>
-                    <FeedbackFAB />
-                </FeedbackContext.Provider>
-            );
-
-            expect(screen.queryByTestId('floating-chat-launcher')).not.toBeInTheDocument();
-            await act(async () => {
-                window.dispatchEvent(new CustomEvent('openChatWithUser', { detail: { _id: 'u1', name: 'Player 1' } }));
-            });
-            fireEvent.click(screen.getByRole('button', { name: /minimize chat window/i }));
-
-            const dockRail = await screen.findByTestId('floating-chat-dock-rail');
-            const feedbackContainer = screen.getByTestId('feedback-fab-container');
-            expect(screen.getByTestId('floating-chat-bubble-u1')).toBeInTheDocument();
-
-            // Desktop: rail at right 20px, bubbles 56px wide -> [20, 76]; FeedbackFAB starts at 84px.
-            const dockRightSm = 20;
-            const bubbleWidth = 56;
-            const feedbackRightSm = 84;
-            expect(feedbackRightSm - (dockRightSm + bubbleWidth)).toBe(8);
-            expect(dockRail).toHaveStyle({ position: 'fixed' });
-            expect(feedbackContainer).toHaveStyle({ position: 'fixed' });
         });
     });
 

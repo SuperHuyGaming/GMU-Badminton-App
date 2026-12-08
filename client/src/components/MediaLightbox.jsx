@@ -91,6 +91,8 @@ export default function MediaLightbox({
 	const controlButtonSx = {
 		width: 44,
 		height: 44,
+		minWidth: 44,
+		minHeight: 44,
 		color: "common.white",
 		bgcolor: (theme) => alpha(theme.palette.common.white, 0.12),
 		"&:hover": {
@@ -126,9 +128,12 @@ export default function MediaLightbox({
 					alignItems: "center",
 					justifyContent: "space-between",
 					gap: 2,
-					px: { xs: 2, md: 3 },
-					py: 2,
+					pt: { xs: "calc(12px + env(safe-area-inset-top, 0px))", md: 2 },
+					pb: { xs: 1.5, md: 2 },
+					pl: { xs: "calc(16px + env(safe-area-inset-left, 0px))", md: 3 },
+					pr: { xs: "calc(16px + env(safe-area-inset-right, 0px))", md: 3 },
 					zIndex: 10,
+					flexShrink: 0,
 				}}
 			>
 				<Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
@@ -206,15 +211,20 @@ export default function MediaLightbox({
 			{/* MAIN IMAGE DISPLAY WITH PREV/NEXT ARROWS */}
 			<Box
 				data-testid="lightbox-main-container"
+				onClick={(e) => {
+					if (e.target === e.currentTarget) onClose();
+				}}
 				onTouchStart={handleTouchStart}
 				onTouchEnd={handleTouchEnd}
 				sx={{
 					position: "relative",
 					flex: 1,
+					minHeight: 0,
 					display: "flex",
 					alignItems: "center",
 					justifyContent: "center",
 					px: { xs: 1, sm: 6 },
+					pb: total > 1 ? 0 : "calc(16px + env(safe-area-inset-bottom, 0px))",
 					overflow: "hidden",
 				}}
 			>
@@ -238,8 +248,8 @@ export default function MediaLightbox({
 					src={currentUrl}
 					alt={`Media attachment ${currentIndex + 1}`}
 					sx={{
-						maxHeight: { xs: "70vh", md: "78vh" },
-						maxWidth: "92vw",
+						maxHeight: total > 1 ? { xs: "70vh", md: "78vh" } : "100%",
+						maxWidth: total > 1 ? "92vw" : "100%",
 						objectFit: "contain",
 						borderRadius: 1,
 					}}
@@ -269,9 +279,11 @@ export default function MediaLightbox({
 						justifyContent: "center",
 						alignItems: "center",
 						gap: 1.5,
-						py: 2,
+						pt: 2,
+						pb: "calc(16px + env(safe-area-inset-bottom, 0px))",
 						px: 2,
 						overflowX: "auto",
+						flexShrink: 0,
 					}}
 				>
 					{images.map((url, idx) => (

@@ -19,7 +19,6 @@ vi.mock("./components/FloatingChatDock", () => ({ default: () => null }));
 vi.mock("./components/PushNotificationPrompt", () => ({ default: () => null }));
 vi.mock("./components/PWAInstallPrompt", () => ({ default: () => null }));
 vi.mock("./components/FeedbackModal", () => ({ default: () => null }));
-vi.mock("./components/FeedbackFAB", () => ({ default: () => null }));
 vi.mock("./components/OnboardingWizard", () => ({ default: () => null }));
 vi.mock("./pages/Dashboard", () => ({
 	default: () => <div data-testid="dashboard-page">Dashboard View</div>,

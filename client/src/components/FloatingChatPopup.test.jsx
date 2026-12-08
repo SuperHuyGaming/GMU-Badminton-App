@@ -224,4 +224,49 @@ describe('FloatingChatPopup Component', () => {
         const message = screen.getByText('See you on court!').closest('div').parentElement;
         expect(message.querySelector('.MuiAvatar-root')).not.toBeNull();
     });
+
+    it('renders photo messages as clickable thumbnails that open the full-page lightbox instead of raw URLs', () => {
+        const photoUrl = 'https://res.cloudinary.com/demo/image/upload/v1/doubles.jpg';
+        render(
+            <FloatingChatPopup
+                chat={mockPartner}
+                messages={[
+                    { _id: 'm-img', content: photoUrl, sender: { _id: 'user-partner-1' } }
+                ]}
+                currentUserId="user-self-1"
+                onMinimize={vi.fn()}
+                onClose={vi.fn()}
+                onSendMessage={vi.fn()}
+            />
+        );
+
+        expect(screen.queryByText(photoUrl)).not.toBeInTheDocument();
+        const photoBtn = screen.getByRole('button', { name: /view photo from jordan smith/i });
+        fireEvent.click(photoBtn);
+
+        const lightboxImg = screen.getByAltText('Media attachment 1');
+        expect(lightboxImg).toHaveAttribute('src', photoUrl);
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(screen.queryByAltText('Media attachment 1')).not.toBeInTheDocument();
+    });
+
+    it('keeps ordinary links clickable inside floating chat messages', () => {
+        render(
+            <FloatingChatPopup
+                chat={mockPartner}
+                messages={[
+                    { _id: 'm-link', content: 'Hours: https://recreation.gmu.edu/facilities-hours/', sender: { _id: 'user-partner-1' } }
+                ]}
+                currentUserId="user-self-1"
+                onMinimize={vi.fn()}
+                onClose={vi.fn()}
+                onSendMessage={vi.fn()}
+            />
+        );
+
+        const link = screen.getByRole('link', { name: 'https://recreation.gmu.edu/facilities-hours/' });
+        expect(link).toHaveAttribute('href', 'https://recreation.gmu.edu/facilities-hours/');
+        expect(link).toHaveAttribute('target', '_blank');
+    });
 });

@@ -16,7 +16,6 @@ const Profile = React.lazy(() => import("./pages/Profile"));
 const Dashboard = React.lazy(loadDashboard);
 const Forum = React.lazy(loadForum);
 const Admin = React.lazy(() => import("./pages/Admin"));
-const TournamentApprovals = React.lazy(() => import("./pages/admin/TournamentApprovals"));
 const Messages = React.lazy(loadMessages);
 const Landing = React.lazy(() => import("./pages/Landing"));
 const Tournaments = React.lazy(loadTournaments);
@@ -26,6 +25,7 @@ const Privacy = React.lazy(() => import("./pages/Privacy"));
 const ForgotPassword = React.lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = React.lazy(() => import("./pages/ResetPassword"));
 const VerifyEmail = React.lazy(() => import("./pages/VerifyEmail"));
+const Feedback = React.lazy(() => import("./pages/Feedback"));
 const NotFound = React.lazy(() => import("./pages/NotFound"));
 const OnboardingWizard = React.lazy(() => import("./components/OnboardingWizard"));
 import EmailVerificationBanner from "./components/EmailVerificationBanner";
@@ -36,7 +36,7 @@ import ServerWarmup from "./components/ServerWarmup";
 import VisitTracker from "./components/VisitTracker";
 import { FeedbackProvider } from "./context/FeedbackContext";
 import FeedbackModal from "./components/FeedbackModal";
-import FeedbackFAB from "./components/FeedbackFAB";
+import { FEEDBACK_PATH } from "./utils/feedbackLink";
 import ErrorBoundary from "./components/ErrorBoundary";
 import socket from "./utils/socket";
 import analytics, { initAnalytics } from './utils/analytics';
@@ -99,11 +99,10 @@ const RouteErrorBoundary = ({ children }) => {
 	return <ErrorBoundary key={pathname}>{children}</ErrorBoundary>;
 };
 
-// On /messages the chat input runs along the bottom of small screens, so the feedback FAB
-// is hidden there below the md breakpoint; everywhere else it stays bottom-left.
-export const RouteAwareFeedbackFAB = () => {
+// The report form opens in its own tab, so it shows without the site's menus, chat or prompts.
+export const HideOnFeedbackPage = ({ children }) => {
 	const { pathname } = useLocation();
-	return <FeedbackFAB hideOnSmallScreens={isMessagesRoute(pathname)} />;
+	return pathname.replace(/\/+$/, "") === FEEDBACK_PATH ? null : children;
 };
 
 // On /messages below md, the inbox and conversation fill the viewport edge-to-edge with no
@@ -194,6 +193,7 @@ const AnimatedRoutes = () => {
 						path="/register"
 						element={!user ? <Navigate to="/auth?mode=signup" state={location.state} replace /> : <Navigate to={getSafeReturnTo(location.state)} replace />}
 					/>
+					<Route path={FEEDBACK_PATH} element={<Feedback />} />
 					<Route
 						path="/privacy"
 						element={
@@ -312,11 +312,11 @@ const AnimatedRoutes = () => {
 						}
 					/>
 					<Route
-						path="/admin/tournaments"
+						path="/admin/:section"
 						element={
 							<AdminRoute>
 								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
-									<TournamentApprovals />
+									<Admin />
 								</motion.div>
 							</AdminRoute>
 						}
@@ -369,10 +369,10 @@ const AnimatedRoutes = () => {
 // eslint-disable-next-line react-refresh/only-export-components
 export { createAppTheme };
 
-// Caps page width: the Community feed (and a single post) gets a wider frame so big screens are not mostly empty.
+// Caps page width: the Community feed, a single post and the admin area get a wider frame so big screens are not mostly empty.
 function PageFrame({ children }) {
 	const { pathname } = useLocation();
-	const wide = pathname.startsWith("/community") || pathname.startsWith("/post/");
+	const wide = pathname.startsWith("/community") || pathname.startsWith("/admin") || pathname.startsWith("/post/");
 	return <Box sx={{ maxWidth: wide ? layout.wideWidth : layout.pageWidth, mx: 'auto', width: '100%' }}>{children}</Box>;
 }
 
@@ -438,8 +438,9 @@ function App() {
 					<FeedbackProvider>
 						<SkipLink />
 						<FeedbackModal />
-						<RouteAwareFeedbackFAB />
-					<Navbar onBadgesChange={setNavBadges} />
+					<HideOnFeedbackPage>
+						<Navbar onBadgesChange={setNavBadges} />
+					</HideOnFeedbackPage>
 
 					<Toaster 
 						position="top-center" 
@@ -457,18 +458,20 @@ function App() {
 					/>
 
 					<Box sx={{ display: 'flex', flex: 1, alignItems: 'stretch', minWidth: 0 }}>
-						{user && <SideNav badges={navBadges} />}
+						{user && <HideOnFeedbackPage><SideNav badges={navBadges} /></HideOnFeedbackPage>}
 						{/* The page's single <main> landmark; pages render inside it. */}
 						<RouteAwareMain user={user}>
 							<PageFrame>
-								<RouteAwareEmailBanner />
+								<HideOnFeedbackPage><RouteAwareEmailBanner /></HideOnFeedbackPage>
 								<RouteErrorBoundary>
 									<AnimatedRoutes />
 								</RouteErrorBoundary>
 							</PageFrame>
-							{user && <PushNotificationPrompt />}
-							<PWAInstallPrompt />
-							<RouteAwareChatDock />
+							<HideOnFeedbackPage>
+								{user && <PushNotificationPrompt />}
+								<PWAInstallPrompt />
+								<RouteAwareChatDock />
+							</HideOnFeedbackPage>
 						</RouteAwareMain>
 					</Box>
 					</FeedbackProvider>

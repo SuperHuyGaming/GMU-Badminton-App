@@ -6,6 +6,7 @@ const User = require("../models/User");
 const { authMiddleware } = require("../middleware/auth");
 const { analyzeContent } = require("../utils/aiModeration");
 const { decrypt } = require("../utils/encryption");
+const { formatMessagePushBody } = require("../utils/messagePreview");
 
 const MESSAGE_SELECT = "_id sender receiver content read timestamp isFlagged flagReason toxicityScore isDeletedByAdmin";
 
@@ -18,7 +19,7 @@ async function sendMessagePushNotification({ receiverId, senderName, content }) 
 
 	const payload = JSON.stringify({
 		title: `New message from ${senderName}`,
-		body: content.length > 50 ? content.substring(0, 50) + "..." : content,
+		body: formatMessagePushBody(content, 50),
 		url: "/messages",
 	});
 

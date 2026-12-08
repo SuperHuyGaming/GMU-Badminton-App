@@ -1,6 +1,7 @@
 // client/src/hooks/useMentionAutocomplete.js
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import apiFetch from "../utils/api";
+import { isComposingKey } from "../utils/ime";
 
 /**
  * Helper: extract mention query and cursor position from text.
@@ -290,6 +291,7 @@ export function useMentionAutocomplete({
 	 */
 	const handleKeyDown = useCallback(
 		(e) => {
+			if (isComposingKey(e)) return;
 			if (!isOpen || suggestions.length === 0) return;
 
 			if (e.key === "ArrowDown") {

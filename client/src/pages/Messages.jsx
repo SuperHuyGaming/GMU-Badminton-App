@@ -4,7 +4,7 @@ import {
 	Box, Typography, Paper, List, ListItemButton,
 	ListItemAvatar, ListItemText, Avatar, TextField, OutlinedInput,
 	InputAdornment, IconButton, Divider, Badge, CircularProgress,
-	Dialog, DialogContent, DialogActions, Button, Chip, Drawer,
+	Dialog, DialogContent, DialogActions, Button, ButtonBase, Chip, Drawer,
 	Tooltip, useTheme, useMediaQuery
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -28,10 +28,13 @@ import { previewText } from "../components/chat/chatFormat";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import PageHeader from "../components/layout/PageHeader";
 import EmptyState from "../components/EmptyState";
+import MediaLightbox from "../components/MediaLightbox";
 import { layout } from "../theme";
+import { isComposingKey } from "../utils/ime";
 import useConversation from "../components/messages/useConversation";
 import MobileInbox from "../components/messages/MobileInbox";
 import MobileConversation from "../components/messages/MobileConversation";
+import LinkedText from "../components/messages/LinkedText";
 import {
 	applyMessageToInboxList,
 	formatLastActive,
@@ -254,6 +257,7 @@ const Messages = () => {
 	const fileInputRef = useRef(null);
 	const [inspectedMessage, setInspectedMessage] = useState(null);
 	const [copyStatus, setCopyStatus] = useState("idle");
+	const [lightboxPhoto, setLightboxPhoto] = useState(null);
 
 	// Desktop-only viewport state (preserves desktop keyboard behavior and tests untouched)
 	const [isDesktopKeyboardOpen, setIsDesktopKeyboardOpen] = useState(false);
@@ -797,6 +801,18 @@ const Messages = () => {
 		setNewMessage(e.target.value);
 		conversation.emitTyping();
 	};
+
+	const openPhotoLightbox = useCallback((msg) => {
+		if (!msg || msg.isDeletedByAdmin || !isImageUrl(msg.content)) return;
+		const isMe = getSenderId(msg) === selfId;
+		const timestamp = msg.timestamp || msg.createdAt;
+		setLightboxPhoto({
+			url: msg.content.trim(),
+			authorName: isMe ? "You" : (effectiveActiveChat?.name || "Partner"),
+			authorPic: isMe ? (user?.profilePic || "") : (effectiveActiveChat?.profilePic || ""),
+			title: timestamp ? formatTime(timestamp) : "",
+		});
+	}, [selfId, effectiveActiveChat?.name, effectiveActiveChat?.profilePic, user?.profilePic]);
 
 	const handleReport = async (msgId) => {
 		if (window.confirm("Are you sure you want to report this message to admins?")) {
@@ -1538,26 +1554,48 @@ const Messages = () => {
 																	<Box sx={{ display: "flex", flexDirection: "column" }}>
 																		{/* Preserved body1 typography for accessibility and test selectors */}
 																		<Typography variant="body1" sx={{ display: "none" }}>{msg.content}</Typography>
-																		<Box
-																			component="img"
-																			src={msg.content}
-																			alt="Shared attachment"
-																			loading="lazy"
-																			sx={{
-																				maxWidth: "100%",
-																				maxHeight: 280,
-																				borderRadius: 1,
-																				display: "block",
-																				objectFit: "cover",
+																		<ButtonBase
+																			type="button"
+																			aria-label={`View photo from ${isMe ? "You" : (active.name || "partner")}`}
+																			onClick={(e) => {
+																				if (isFailed) return;
+																				e.stopPropagation();
+																				openPhotoLightbox(msg);
 																			}}
-																		/>
+																			sx={{
+																				display: "block",
+																				borderRadius: 1,
+																				overflow: "hidden",
+																				"&.Mui-focusVisible": {
+																					outline: "2px solid",
+																					outlineColor: isMe ? "primary.contrastText" : "primary.main",
+																					outlineOffset: 2,
+																				},
+																			}}
+																		>
+																			<Box
+																				component="img"
+																				src={msg.content.trim()}
+																				alt="Shared attachment"
+																				loading="lazy"
+																				sx={{
+																					maxWidth: "100%",
+																					maxHeight: 280,
+																					borderRadius: 1,
+																					display: "block",
+																					objectFit: "cover",
+																				}}
+																			/>
+																		</ButtonBase>
 																	</Box>
 																) : isThumbsUp ? (
 																	<Typography variant="body1" sx={{ fontSize: "2rem", lineHeight: 1, py: 0.25, userSelect: "none" }}>
 																		👍
 																	</Typography>
 																) : (
-																	<Typography variant="body1">{msg.content}</Typography>
+																	<Typography variant="body1">
+																		<LinkedText text={msg.content} />
+																	</Typography>
 																)}
 																{!isFailed && !isNextSame && (isMe && (!msg.read || idx === lastReadMsgIndex)) && (
 																	<Box sx={{ display: "flex", justifyContent: "flex-end", alignItems: "center", mt: 0.5, gap: 0.75 }}>
@@ -1686,6 +1724,7 @@ const Messages = () => {
 										}, 200);
 									}}
 									onKeyDown={(e) => {
+										if (isComposingKey(e)) return;
 										if (e.key === "Enter" && !e.shiftKey) {
 											e.preventDefault();
 											handleSendMessage(e);
@@ -1793,6 +1832,7 @@ const Messages = () => {
 						onLoadOlder={conversation.loadOlder}
 						onRetryLoad={conversation.retryLoad}
 						onInspectMessage={setInspectedMessage}
+						onOpenPhoto={openPhotoLightbox}
 						onOpenProfile={handleProfileClick}
 						onBack={handleBackToInbox}
 					/>
@@ -1935,15 +1975,37 @@ const Messages = () => {
 								}}
 							>
 								{isImageUrl(inspectedMessage.content) ? (
-									<Box
-										component="img"
-										src={inspectedMessage.content}
-										alt="Shared attachment"
-										sx={{ maxWidth: "100%", maxHeight: 150, borderRadius: 1, display: "block", mx: "auto" }}
-									/>
+									<ButtonBase
+										type="button"
+										aria-label={`View photo from ${senderName}`}
+										onClick={() => {
+											const target = inspectedMessage;
+											setInspectedMessage(null);
+											setCopyStatus("idle");
+											openPhotoLightbox(target);
+										}}
+										sx={{
+											display: "block",
+											mx: "auto",
+											borderRadius: 1,
+											overflow: "hidden",
+											"&.Mui-focusVisible": {
+												outline: "2px solid",
+												outlineColor: "primary.main",
+												outlineOffset: 2,
+											},
+										}}
+									>
+										<Box
+											component="img"
+											src={inspectedMessage.content.trim()}
+											alt="Shared attachment"
+											sx={{ maxWidth: "100%", maxHeight: 150, borderRadius: 1, display: "block", mx: "auto" }}
+										/>
+									</ButtonBase>
 								) : (
 									<Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: "text.primary" }}>
-										{inspectedMessage.content}
+										<LinkedText text={inspectedMessage.content} />
 									</Typography>
 								)}
 							</Paper>
@@ -2127,6 +2189,15 @@ const Messages = () => {
 					</DialogActions>
 				)}
 			</Dialog>
+
+			<MediaLightbox
+				open={Boolean(lightboxPhoto)}
+				onClose={() => setLightboxPhoto(null)}
+				images={lightboxPhoto ? [lightboxPhoto.url] : []}
+				authorName={lightboxPhoto?.authorName || ""}
+				authorPic={lightboxPhoto?.authorPic || ""}
+				title={lightboxPhoto?.title || ""}
+			/>
 		</Box>
 	);
 };
