@@ -5,6 +5,7 @@ import {
 	Alert, Tabs, Tab, Stepper, Step, StepLabel, Grid, Card, CardContent,
 	CircularProgress, Divider, Collapse, useTheme
 } from "@mui/material";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useAuth } from "../context/AuthContext";
 import { useServerStatus } from "../context/ServerStatusContext";
 import apiFetch from "../utils/api";
@@ -49,6 +50,7 @@ export default function Auth() {
 	const [googleReady, setGoogleReady] = useState(false);
 	const [googleScriptFailed, setGoogleScriptFailed] = useState(false);
 	const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
+	const [googleTried, setGoogleTried] = useState(false);
 	const googleButtonRef = useRef(null);
 	const googleIdRef = useRef(null);
 	const isGoogleSubmittingRef = useRef(false);
@@ -220,6 +222,7 @@ export default function Auth() {
 				text: "continue_with",
 				shape: "rectangular",
 				width,
+				click_listener: () => setGoogleTried(true),
 			});
 		} catch {
 			Promise.resolve().then(() => setGoogleScriptFailed(true));
@@ -508,7 +511,11 @@ export default function Auth() {
 	};
 
 	return (
-		<Box sx={{ maxWidth: 440, mx: "auto", mt: { xs: 1, md: 6 }, pb: { xs: "calc(24px + env(safe-area-inset-bottom))", md: 0 } }}>
+		<Box sx={{ maxWidth: 440, mx: "auto", mt: { xs: 0, md: 4 }, pb: { xs: "calc(24px + env(safe-area-inset-bottom))", md: 0 } }}>
+			{/* The Home Screen app has no browser Back button. */}
+			<Button component={RouterLink} to="/" color="inherit" startIcon={<ArrowBackIcon />} sx={{ minHeight: 44, mb: 1 }}>
+				Back to home
+			</Button>
 			<Paper
 				variant="outlined"
 				sx={{
@@ -588,6 +595,18 @@ export default function Auth() {
 								<Typography variant="body2" color="text.secondary">
 									Signing in with Google…
 								</Typography>
+							</Box>
+						)}
+						{googleTried && !isGoogleSubmitting && (
+							// After an unfinished try, phones can keep Google's window open but hidden, so new
+							// taps do nothing. Its window name only changes when the page loads again.
+							<Box role="status" sx={{ mt: 1, textAlign: "center" }}>
+								<Typography variant="body2" color="text.secondary">
+									Google window closed or not opening?
+								</Typography>
+								<Button type="button" variant="text" onClick={() => window.location.reload()} sx={{ minHeight: 44 }}>
+									Reset Google sign-in
+								</Button>
 							</Box>
 						)}
 						<Divider sx={{ mt: 2 }}>
@@ -730,15 +749,17 @@ export default function Auth() {
 									Next
 								</Button>
 							)}
-							<Button
-								variant="text"
-								disabled={activeStep === 0 || isSubmitting || isGoogleSubmitting}
-								onClick={handleBack}
-								color="inherit"
-								sx={{ minHeight: 44, width: { xs: '100%', sm: 'auto' } }}
-							>
-								Back
-							</Button>
+							{activeStep > 0 && (
+								<Button
+									variant="text"
+									disabled={isSubmitting || isGoogleSubmitting}
+									onClick={handleBack}
+									color="inherit"
+									sx={{ minHeight: 44, width: { xs: '100%', sm: 'auto' } }}
+								>
+									Back
+								</Button>
+							)}
 						</Box>
 					</Box>
 				)}
