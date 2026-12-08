@@ -44,7 +44,7 @@ test.describe('Tournament Admin & Public Flow', () => {
     await expect(dialog.getByText('Add a tournament')).toBeVisible();
 
     await dialog.getByLabel(/tournament name/i).fill('Playwright Test Open');
-    await dialog.getByLabel(/location \/ venue/i).fill('E2E Test Gym');
+    await dialog.getByLabel('Location').fill('E2E Test Gym');
     await dialog.getByLabel(/registration link/i).fill('https://example.com/register');
     await dialog.getByRole('button', { name: 'Publish tournament' }).click();
 
