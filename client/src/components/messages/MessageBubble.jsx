@@ -3,6 +3,8 @@ import { memo, useRef, useState } from "react";
 import { Avatar, Box, ButtonBase, Typography, useTheme } from "@mui/material";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
 import { getOptimizedAvatar } from "../../utils/image";
+import MediaLightbox from "../MediaLightbox";
+import LinkedText from "./LinkedText";
 import { formatTime, isImageUrl } from "./messageUtils";
 
 const LONG_PRESS_MS = 450;
@@ -19,9 +21,11 @@ const MessageBubble = memo(function MessageBubble({
 	partner,
 	onInspect,
 	onRetry,
+	onOpenPhoto,
 }) {
 	const theme = useTheme();
 	const [showInlineTime, setShowInlineTime] = useState(false);
+	const [localLightboxOpen, setLocalLightboxOpen] = useState(false);
 
 	const pressTimerRef = useRef(null);
 	const pressOriginRef = useRef(null);
@@ -98,6 +102,15 @@ const MessageBubble = memo(function MessageBubble({
 		inspect();
 	};
 
+	const openPhoto = () => {
+		if (!isImage || isFailed) return;
+		if (onOpenPhoto) {
+			onOpenPhoto(message);
+		} else {
+			setLocalLightboxOpen(true);
+		}
+	};
+
 	const handleBubbleClick = () => {
 		if (isFailed) {
 			onRetry?.(message);
@@ -105,6 +118,10 @@ const MessageBubble = memo(function MessageBubble({
 		}
 		if (longPressedRef.current) {
 			longPressedRef.current = false;
+			return;
+		}
+		if (isImage) {
+			openPhoto();
 			return;
 		}
 		setShowInlineTime((prev) => !prev);
@@ -115,6 +132,8 @@ const MessageBubble = memo(function MessageBubble({
 			e.preventDefault();
 			if (isFailed) {
 				onRetry?.(message);
+			} else if (isImage) {
+				openPhoto();
 			} else {
 				inspect();
 			}
@@ -138,8 +157,10 @@ const MessageBubble = memo(function MessageBubble({
 		};
 
 	const accessibleLabel = isFailed
-		? `Failed message: ${message.content}. Tap to retry.`
-		: `${isMe ? "You" : partnerName}: ${message.isDeletedByAdmin ? "Message removed by an admin" : isImage ? "Photo" : message.content}. Long press for options.`;
+		? `Failed message: ${isImage ? "Photo" : message.content}. Tap to retry.`
+		: isImage
+			? `View photo from ${isMe ? "You" : partnerName}`
+			: `${isMe ? "You" : partnerName}: ${message.isDeletedByAdmin ? "Message removed by an admin" : message.content}. Long press for options.`;
 
 	return (
 		<Box sx={{ display: "flex", flexDirection: "column", width: "100%" }}>
@@ -253,7 +274,7 @@ const MessageBubble = memo(function MessageBubble({
 								</Typography>
 								<Box
 									component="img"
-									src={message.content}
+									src={message.content.trim()}
 									alt="Shared attachment"
 									loading="lazy"
 									sx={{
@@ -281,7 +302,7 @@ const MessageBubble = memo(function MessageBubble({
 									whiteSpace: "pre-wrap",
 								}}
 							>
-								{message.content}
+								<LinkedText text={message.content} />
 							</Typography>
 						)}
 					</Box>
@@ -341,6 +362,16 @@ const MessageBubble = memo(function MessageBubble({
 					) : null}
 				</Box>
 			</Box>
+			{localLightboxOpen ? (
+				<MediaLightbox
+					open={localLightboxOpen}
+					onClose={() => setLocalLightboxOpen(false)}
+					images={[message.content.trim()]}
+					authorName={isMe ? "You" : partnerName}
+					authorPic={isMe ? "" : (partner?.profilePic || "")}
+					title={timestamp ? formatTime(timestamp) : ""}
+				/>
+			) : null}
 		</Box>
 	);
 });

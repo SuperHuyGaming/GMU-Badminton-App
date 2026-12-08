@@ -10,6 +10,7 @@ import FloatingChatBubble from './FloatingChatBubble';
 import { aboveBottomNav } from '../theme';
 import { dockReducer, initialDockState } from './chat/dockReducer';
 import { getPartner, previewText } from './chat/chatFormat';
+import { formatMessagePreview } from './messages/messageUtils';
 
 // Small chat windows docked at the bottom right, opened from the top-bar Chats list (or any
 // 'openChatWithUser' event). Minimize keeps a round bubble; close removes the chat.
@@ -193,7 +194,7 @@ export default function FloatingChatDock() {
                         name: sender.name || 'Badminton Player',
                         avatarUrl: sender.avatarUrl || sender.profilePic || '',
                     },
-                    preview: msg.content || '',
+                    preview: formatMessagePreview(msg),
                 });
                 // Drop a stale copy so the window loads fresh history when it opens.
                 setMessagesByChat(prev => {

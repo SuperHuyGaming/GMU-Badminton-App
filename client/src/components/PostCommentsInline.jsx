@@ -26,6 +26,7 @@ import { mergePostData, countCommentsTotal, isSamePost } from "./postLiveSync";
 
 import socket from "../utils/socket";
 import apiFetch from "../utils/api";
+import { isComposingKey } from "../utils/ime";
 
 export default function PostCommentsInline({
 	localPost,
@@ -704,6 +705,7 @@ export default function PostCommentsInline({
 					value={newReplyText}
 					onChange={handleTyping}
 					onKeyDown={(e) => {
+						if (isComposingKey(e)) return;
 						if (mentionSuggestions.length > 0) {
 							if (e.key === "ArrowDown") {
 								e.preventDefault();

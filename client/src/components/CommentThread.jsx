@@ -6,6 +6,7 @@ import SendIcon from "@mui/icons-material/Send";
 import SubdirectoryArrowRightIcon from "@mui/icons-material/SubdirectoryArrowRight";
 import { toast } from "react-hot-toast";
 import { useMentionAutocomplete } from "../hooks/useMentionAutocomplete";
+import { isComposingKey } from "../utils/ime";
 
 // Sub-components
 import CommentBubble from "./comments/CommentBubble";
@@ -255,6 +256,7 @@ export default function CommentThread({
 						value={nestedReplyText}
 						onChange={(e) => setNestedReplyText(e.target.value)}
 						onKeyDown={(e) => {
+							if (isComposingKey(e)) return;
 							if (replyMentions.isOpen && replyMentions.suggestions.length > 0) {
 								replyMentions.handleKeyDown(e);
 								if (e.defaultPrevented) return;
