@@ -207,7 +207,7 @@ export default function CrashReportsSection({ onChanged } = {}) {
 				columns={columns}
 				emptyTitle={status === "resolved" ? "No resolved crash reports" : "No open crash reports"}
 				filtered={Boolean(q)}
-				filters={
+				search={
 					<>
 						<SearchBox label="Search crashes or pages" onSearch={setQ} />
 						{statusChip("Open", "open")}

@@ -40,6 +40,7 @@ import Fuse from 'fuse.js';
 import apiFetch from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import socket from '../utils/socket';
+import { asDay, dayEnd, isDayOnly } from '../utils/dateUtils';
 
 const SKILL_LEVEL_OPTIONS = ['Beginner', 'Intermediate', 'Advanced', 'Open'];
 
@@ -84,7 +85,7 @@ function getTournamentStatus(tournament) {
     }
     const now = new Date();
     if (tournament.registrationDeadline) {
-        const deadline = new Date(tournament.registrationDeadline);
+        const deadline = dayEnd(tournament.registrationDeadline);
         if (deadline < now) {
             return { label: 'Registration Closed', color: 'default' };
         }
@@ -94,7 +95,7 @@ function getTournamentStatus(tournament) {
             return { label: 'Closing Soon', color: 'warning' };
         }
     }
-    if (tournament.startDate && new Date(tournament.startDate) < now) {
+    if (tournament.startDate && dayEnd(tournament.endDate || tournament.startDate) < now) {
         return { label: 'Completed', color: 'default' };
     }
     if (tournament.registrationUrl) {
@@ -688,8 +689,14 @@ export default function Tournaments() {
         };
 
         const tId = tournament._id || tournament.id || 'tourney';
-        const tStart = formatDateForICS(tournament.startDate || new Date().toISOString());
-        const tEnd = formatDateForICS(tournament.endDate || tournament.startDate || new Date().toISOString());
+        // A day without a time is an all-day event; its end is the first day after it.
+        const icsDay = (value, plusDays = 0) =>
+            new Date(new Date(value).getTime() + plusDays * 86400000).toISOString().slice(0, 10).replace(/-/g, '');
+        const start = tournament.startDate || new Date().toISOString();
+        const end = tournament.endDate || start;
+        const allDay = isDayOnly(start);
+        const tStart = allDay ? `;VALUE=DATE:${icsDay(start)}` : `:${formatDateForICS(start)}`;
+        const tEnd = allDay ? `;VALUE=DATE:${icsDay(end, 1)}` : `:${formatDateForICS(end)}`;
 
         const icsContent = `BEGIN:VCALENDAR
 VERSION:2.0
@@ -697,8 +704,8 @@ PRODID:-//Mason Badminton Connect//EN
 BEGIN:VEVENT
 UID:${tId}@masonbadminton.com
 DTSTAMP:${formatDateForICS(new Date().toISOString())}
-DTSTART:${tStart}
-DTEND:${tEnd}
+DTSTART${tStart}
+DTEND${tEnd}
 SUMMARY:${tournament.tournamentName || "Badminton Tournament"}
 LOCATION:${tournament.eventLocation || "TBD"}
 DESCRIPTION:${(tournament.originalCaption || "Open Badminton Tournament / Community Event").replace(/\n/g, '\\n')}
@@ -955,7 +962,7 @@ END:VCALENDAR`;
         const map = {};
         filteredTournaments.forEach(t => {
             if (!t.startDate) return;
-            const d = new Date(t.startDate);
+            const d = asDay(t.startDate);
             const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
             if (!map[key]) map[key] = [];
             map[key].push(t);
@@ -1340,7 +1347,7 @@ END:VCALENDAR`;
                         const extraBadgeCount = badges.length - visibleBadges.length;
                         const hostName = tournament.hostUniversity || tournament.hostClubHandle || 'Open Tournament';
                         const formattedDate = tournament.startDate
-                            ? new Date(tournament.startDate).toLocaleDateString('en-US', {
+                            ? asDay(tournament.startDate).toLocaleDateString('en-US', {
                                 weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
                             })
                             : 'Date TBD';
@@ -1930,7 +1937,7 @@ END:VCALENDAR`;
                                                     <EventOutlinedIcon fontSize="small" color="action" />
                                                     <Typography variant="body2">
                                                         {selectedTournament.startDate
-                                                            ? new Date(selectedTournament.startDate).toLocaleDateString('en-US', {
+                                                            ? asDay(selectedTournament.startDate).toLocaleDateString('en-US', {
                                                                 weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
                                                             })
                                                             : 'TBD'}
@@ -1940,7 +1947,7 @@ END:VCALENDAR`;
                                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
                                                         <ScheduleOutlinedIcon fontSize="small" color="error" />
                                                         <Typography variant="body2" color="error.main" fontWeight={600}>
-                                                            Registration deadline: {new Date(selectedTournament.registrationDeadline).toLocaleDateString()}
+                                                            Registration deadline: {asDay(selectedTournament.registrationDeadline).toLocaleDateString()}
                                                         </Typography>
                                                     </Box>
                                                 )}

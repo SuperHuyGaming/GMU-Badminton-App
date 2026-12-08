@@ -110,7 +110,8 @@ export const HideOnFeedbackPage = ({ children }) => {
 export const RouteAwareEmailBanner = () => {
 	const { user } = useAuth();
 	const { pathname } = useLocation();
-	if (!user) return null;
+	// The admin pages are for work; the notice is on every other page.
+	if (!user || /^\/admin(\/|$)/.test(pathname)) return null;
 	return <EmailVerificationBanner autoFetch={false} hideOnSmallScreens={isMessagesRoute(pathname)} />;
 };
 

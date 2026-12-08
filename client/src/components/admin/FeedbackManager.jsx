@@ -483,6 +483,7 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 					// One row that scrolls sideways on a phone.
 					flexWrap: { xs: "nowrap", md: "wrap" },
 					overflowX: { xs: "auto", md: "visible" },
+					scrollbarWidth: "none",
 					mx: { xs: -2, sm: -3, md: 0 },
 					px: { xs: 2, sm: 3, md: 0 },
 					alignItems: "center",

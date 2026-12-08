@@ -156,6 +156,11 @@ function EmailVerificationBannerInner({ autoFetch = true, hideOnSmallScreens = f
 					<Typography variant="body2" sx={{ fontWeight: 500, wordBreak: "break-word" }}>
 						Confirm your email
 					</Typography>
+					{!statusMessage && !errorMessage && (
+						<Typography variant="caption" color="text.secondary" component="div">
+							Open the link we sent you, so we know the address is yours.
+						</Typography>
+					)}
 					{statusMessage && (
 						<Typography variant="caption" color="success.main" role="status" component="div">
 							{statusMessage}

@@ -10,7 +10,7 @@ export default function AdminSideMenu() {
 	const { pathname } = useLocation();
 	return (
 		<>
-			<Button component={RouterLink} to="/" startIcon={<ArrowBackIcon />} color="inherit" fullWidth sx={{ minHeight: 44, px: 1.5, mb: 1, justifyContent: "flex-start" }}>
+			<Button component={RouterLink} to="/" startIcon={<ArrowBackIcon />} color="inherit" fullWidth sx={{ minHeight: 40, px: 1, mb: 0.5, justifyContent: "flex-start" }}>
 				Back to site
 			</Button>
 			<AdminMenu current={pathname.split("/")[2] || ""} summary={summary} />

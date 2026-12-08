@@ -17,3 +17,5 @@ export const dayStart = (day, plusDays = 0) => {
 
 // Who wrote to whom.
 export const people = (message) => `${message.sender?.name ?? "Deleted user"} → ${message.receiver?.name ?? "Deleted user"}`;
+
+export const nameOf = (person) => person.name?.trim() || "No name";

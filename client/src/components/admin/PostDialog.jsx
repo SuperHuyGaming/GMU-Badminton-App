@@ -17,7 +17,7 @@ function Said({ entry, note }) {
 	return (
 		<>
 			<Typography variant="subtitle2" component="p" sx={{ overflowWrap: "anywhere" }}>
-				{entry.authorId ? <Link component={RouterLink} to={`${adminPath("users")}/${entry.authorId}`} {...newTab} color="inherit">{name}</Link> : name}
+				{entry.authorId ? <Link component={RouterLink} to={`${adminPath("users")}/${entry.authorId}`} {...newTab}>{name}</Link> : name}
 				<Typography variant="caption" color="text.secondary" component="span"> · {dateAndTime(entry.at)}{note ? ` · ${note}` : ""}</Typography>
 			</Typography>
 			<Typography variant="body2" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.text || "(no text)"}</Typography>

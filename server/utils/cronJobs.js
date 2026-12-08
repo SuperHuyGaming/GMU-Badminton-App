@@ -1,3 +1,4 @@
+const { overBefore } = require("./tournamentDays");
 const mongoose = require("mongoose");
 const User = require("../models/User");
 const ActivityFeed = require("../models/ActivityFeed");
@@ -100,7 +101,8 @@ async function checkTournamentDeadlines() {
         // Find tournaments whose registration deadline is between now and 48 hours from now
         // and we haven't warned about them yet.
         const approachingTournaments = await Tournament.find({
-            registrationDeadline: { $gte: now, $lte: in48Hours },
+            // A deadline lasts through its day.
+            registrationDeadline: { $gte: overBefore(), $lte: in48Hours },
             hasSentDeadlineWarning: { $ne: true }
         });
 
@@ -123,7 +125,7 @@ async function checkTournamentDeadlines() {
 async function cleanupArchivedTournaments() {
     try {
         console.log("[Cron] Auto-Archiving past tournaments...");
-        const now = new Date();
+        const over = overBefore();
 
         if (mongoose.connection?.readyState !== 1 && !Tournament.updateMany._isMockFunction) {
             return { modifiedCount: 0 };
@@ -133,8 +135,8 @@ async function cleanupArchivedTournaments() {
             {
                 status: { $ne: "archived" },
                 $or: [
-                    { endDate: { $lt: now } },
-                    { endDate: null, startDate: { $lt: now } }
+                    { endDate: { $lt: over } },
+                    { endDate: null, startDate: { $lt: over } }
                 ]
             },
             { $set: { status: "archived", isOpenTournament: false } }
