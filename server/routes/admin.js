@@ -512,9 +512,9 @@ router.get("/messages/:id", async (req, res) => {
 		if (!mongoose.isValidObjectId(req.params.id)) {
 			return res.status(400).json({ message: "Invalid message ID format." });
 		}
-		const message = await Message.findById(req.params.id).select("content");
+		const message = await Message.findById(req.params.id).select("content isDeletedByAdmin");
 		if (!message) return res.status(404).json({ message: "Message not found" });
-		res.json({ _id: message._id, content: message.content });
+		res.json({ _id: message._id, content: message.isDeletedByAdmin ? "Censored" : message.content });
 	} catch (err) {
 		res.status(500).json({ message: "Server error fetching message" });
 	}

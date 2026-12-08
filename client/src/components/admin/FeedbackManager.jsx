@@ -21,6 +21,12 @@ import FeedbackList from "./FeedbackList";
 import FeedbackDetails from "./FeedbackDetails";
 import { KINDS, PAGE_SIZE, STATUS_CONFIG, STATUS_ORDER, TYPE_CONFIG } from "./FeedbackMeta";
 
+// The report after the given one (or before it, at the end of the list).
+const neighbourOf = (ids, id) => {
+	const at = ids.indexOf(id);
+	return at < 0 ? null : ids[at + 1] || ids[at - 1] || null;
+};
+
 export default function FeedbackManager({ kind = "feedback", reloadKey = 0, promptDelete, onChanged }) {
 	const types = KINDS[kind] || KINDS.feedback;
 	const scope = types.join(",");
@@ -54,7 +60,8 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 	const [savingNotes, setSavingNotes] = useState(false);
 	const [updatingStatus, setUpdatingStatus] = useState(false);
 
-	const prevIdsRef = useRef([]);
+	const loadedRef = useRef({ ids: [], url: "", reloadKey });
+
 
 	useEffect(() => {
 		phoneRef.current = phone;
@@ -112,8 +119,9 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 					return;
 				}
 
-				const prevIds = prevIdsRef.current;
-				prevIdsRef.current = data.feedback.map((item) => item._id);
+				const before = loadedRef.current;
+				const ids = data.feedback.map((item) => item._id);
+				loadedRef.current = { ids, url: listUrl, reloadKey };
 
 				setListData({
 					feedback: data.feedback,
@@ -123,17 +131,16 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 				if (data.counts) setCounts(data.counts);
 
 				setSelectedId((prev) => {
-					if (prev && data.feedback.some((item) => item._id === prev)) return prev;
-					if (phoneRef.current) return null;
-					// If the selected report left (e.g. after delete), pick its neighbour when possible.
-					if (prev) {
-						const oldIdx = prevIds.indexOf(prev);
-						if (oldIdx >= 0) {
-							const neighbour = data.feedback[oldIdx] || data.feedback[oldIdx - 1];
-							if (neighbour) return neighbour._id;
-						}
+					if (prev && ids.includes(prev)) return prev;
+					const first = phoneRef.current ? null : ids[0] || null;
+					// A new page or filter starts at its first report.
+					if (!prev || before.url !== listUrl) return first;
+					// This admin deleted it.
+					if (before.reloadKey !== reloadKey) {
+						return phoneRef.current ? null : neighbourOf(before.ids, prev) || first;
 					}
-					return data.feedback[0]?._id || null;
+					// A background refresh never closes the report being read.
+					return prev;
 				});
 			} catch {
 				if (current) setListError("Could not load the reports.");
@@ -228,11 +235,11 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 					? {
 							...prev,
 							feedback: prev.feedback.filter((f) => f._id !== deletedId),
-							total: Math.max(0, prev.total - 1),
 						}
 					: prev
 			);
-			setSelectedId((prev) => (prev === deletedId ? null : prev));
+			const next = phoneRef.current ? null : neighbourOf(loadedRef.current.ids, deletedId);
+			setSelectedId((prev) => (prev === deletedId ? next : prev));
 			setRefreshVersion((v) => v + 1);
 			onChanged?.();
 		};
@@ -250,13 +257,24 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 
 	const handleStatusChange = async (id, newStatus) => {
 		setUpdatingStatus(true);
+		// A note being typed is saved along with the decision.
+		const draft = draftNotes[id];
 		try {
 			const res = await apiFetch(`/api/feedback/admin/${id}`, {
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: newStatus }),
+				body: JSON.stringify({ status: newStatus, ...(draft !== undefined && { adminNotes: draft }) }),
 			});
 			if (!res?.ok) throw new Error("Failed to update status.");
+
+			if (draft !== undefined) {
+				setDraftNotes((prev) => {
+					if (prev[id] !== draft) return prev;
+					const next = { ...prev };
+					delete next[id];
+					return next;
+				});
+			}
 
 			const leavesFilter = statusFilter !== "all" && newStatus !== statusFilter;
 			if (leavesFilter) {
@@ -274,9 +292,8 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 							}
 						: prev
 				);
-				if (selectedId === id) {
-					setSelectedId(nextId);
-				}
+				// Only if it is still the open one.
+				setSelectedId((prev) => (prev === id ? nextId : prev));
 			} else {
 				setListData((prev) =>
 					prev
@@ -288,7 +305,7 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 				);
 				setDetailState((prev) =>
 					prev.report && prev.report._id === id
-						? { ...prev, report: { ...prev.report, status: newStatus } }
+						? { ...prev, report: { ...prev.report, status: newStatus, ...(draft !== undefined && { adminNotes: draft }) } }
 						: prev
 				);
 			}
@@ -557,7 +574,7 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 					</Box>
 					<Dialog
 						fullScreen
-						open={Boolean(selectedId)}
+						open={Boolean(effectiveSelectedId)}
 						onClose={() => setSelectedId(null)}
 						slotProps={{ paper: { "aria-label": "Report details", sx: { borderRadius: 0 } } }}
 					>
@@ -578,7 +595,7 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 					<Box sx={{ borderRight: 1, borderColor: "divider", minHeight: 480 }}>
 						{listNode}
 					</Box>
-					<Box sx={{ minWidth: 0, position: "sticky", top: 16 }}>
+					<Box key={selectedId} sx={{ minWidth: 0, position: "sticky", top: 80, maxHeight: "calc(100vh - 96px)", overflowY: "auto" }}>
 						{detailsNode}
 					</Box>
 				</Paper>

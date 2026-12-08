@@ -130,7 +130,7 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 					})}
 				</Paper>
 				{!phone && (
-					<Paper variant="outlined" component="section" aria-label="Details" sx={{ p: 2, position: "sticky", top: 80, maxHeight: "calc(100vh - 96px)", overflowY: "auto" }}>
+					<Paper key={open._id} variant="outlined" component="section" aria-label="Details" sx={{ p: 2, position: "sticky", top: 80, maxHeight: "calc(100vh - 96px)", overflowY: "auto" }}>
 						{details}
 					</Paper>
 				)}

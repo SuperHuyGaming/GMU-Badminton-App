@@ -98,6 +98,8 @@ describe("admin lists", () => {
 		expect(q.select.mock.calls[0][0]).not.toContain("content");
 		Message.findById.mockReturnValue(chain({ _id: "m1", content: "hi" }));
 		expect((await get("/messages/660000000000000000000020")).body).toEqual({ _id: "m1", content: "hi" });
+		Message.findById.mockReturnValue(chain({ _id: "m1", content: "hi", isDeletedByAdmin: true }));
+		expect((await get("/messages/660000000000000000000020")).body.content).toBe("Censored");
 		expect((await get("/messages/junk")).status).toBe(400);
 		Message.findById.mockReturnValue(chain(null));
 		expect((await get("/messages/660000000000000000000020")).status).toBe(404);
