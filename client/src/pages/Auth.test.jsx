@@ -133,4 +133,36 @@ describe('Auth sign-up stepper', () => {
         expect(screen.getByText(/By continuing, you agree to our/i)).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /^Privacy policy$/i })).toHaveAttribute('href', '/privacy');
     });
+
+    it('ignores composing Enter on signup name inputs and advances on normal Enter', () => {
+        render(
+            <AuthContext.Provider value={{ user: null, login: vi.fn() }}>
+                <MemoryRouter initialEntries={['/auth?mode=signup']}>
+                    <Auth />
+                </MemoryRouter>
+            </AuthContext.Provider>
+        );
+
+        fireEvent.change(screen.getByRole('textbox', { name: /Email Address/i }), { target: { value: 'player@gmu.edu' } });
+        fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: 'secret123' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Next$/i }));
+
+        const firstName = screen.getByRole('textbox', { name: /First Name/i });
+        const lastName = screen.getByRole('textbox', { name: /Last Name/i });
+        fireEvent.change(firstName, { target: { value: 'Minh' } });
+        fireEvent.change(lastName, { target: { value: 'Nguyễn' } });
+
+        const composingEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true });
+        lastName.dispatchEvent(composingEnter);
+        expect(composingEnter.defaultPrevented).toBe(false);
+        expect(screen.getByRole('textbox', { name: /Last Name/i })).toBeInTheDocument();
+
+        const safariEnter = new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true, isComposing: false });
+        lastName.dispatchEvent(safariEnter);
+        expect(safariEnter.defaultPrevented).toBe(false);
+        expect(screen.getByRole('textbox', { name: /Last Name/i })).toBeInTheDocument();
+
+        fireEvent.keyDown(lastName, { key: 'Enter', keyCode: 13 });
+        expect(screen.getByText('Skill level')).toBeInTheDocument();
+    });
 });

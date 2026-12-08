@@ -34,6 +34,7 @@ import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
 import { useFeedback } from "../context/FeedbackContext";
 import apiFetch from "../utils/api";
+import { isComposingKey } from "../utils/ime";
 import PageHeader from "./layout/PageHeader";
 import { aboveBottomNav } from '../theme';
 
@@ -702,7 +703,7 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 							value={urlInput}
 							onChange={(e) => setUrlInput(e.target.value)}
 							onKeyDown={(e) => {
-								if (e.key === "Enter") {
+								if (e.key === "Enter" && !isComposingKey(e)) {
 									e.preventDefault();
 									handleAddImageUrl();
 								}

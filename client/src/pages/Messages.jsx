@@ -30,7 +30,7 @@ import PageHeader from "../components/layout/PageHeader";
 import EmptyState from "../components/EmptyState";
 import MediaLightbox from "../components/MediaLightbox";
 import { layout } from "../theme";
-import { isComposingKey } from "../utils/ime";
+import { isComposingKey, useImeComposition } from "../utils/ime";
 import useConversation from "../components/messages/useConversation";
 import MobileInbox from "../components/messages/MobileInbox";
 import MobileConversation from "../components/messages/MobileConversation";
@@ -269,6 +269,14 @@ const Messages = () => {
 	const isFetchingInboxRef = useRef(false);
 	const inboxRequestIdRef = useRef(0);
 	const activePartnerIdRef = useRef("");
+	const desktopIme = useImeComposition();
+	const draftSentRef = useRef(false);
+
+	useEffect(() => {
+		if (!newMessage) {
+			draftSentRef.current = false;
+		}
+	}, [newMessage]);
 
 	const effectiveInbox = inboxState.userId === selfId ? inboxState : buildInitialInboxState(selfId);
 	const recentChats = effectiveInbox.chats;
@@ -766,11 +774,16 @@ const Messages = () => {
 		setInboxRefreshNonce((n) => n + 1);
 	}, [selfId]);
 
-	const sendMessageText = useCallback(async (customText) => {
+	const sendMessageText = useCallback(async (customText, { clearDraft = false } = {}) => {
+		if (clearDraft && draftSentRef.current) return;
 		const isCustom = typeof customText === "string";
-		const text = (isCustom ? customText : newMessage).trim();
+		const raw = isCustom
+			? customText
+			: (clearDraft ? desktopIme.commitText(newMessage) : newMessage);
+		const text = raw.trim();
 		if (!text) return;
-		if (!isCustom) {
+		if (clearDraft) {
+			draftSentRef.current = true;
 			setNewMessage("");
 		}
 		await conversation.sendMessage(text);
@@ -779,11 +792,11 @@ const Messages = () => {
 				messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
 			}, 50);
 		}
-	}, [newMessage, conversation, isMobile]);
+	}, [newMessage, desktopIme, conversation, isMobile]);
 
 	const handleSendMessage = (e) => {
 		if (e?.preventDefault) e.preventDefault();
-		sendMessageText();
+		sendMessageText(undefined, { clearDraft: true });
 	};
 
 	const handleSendQuickLike = () => {
@@ -798,6 +811,7 @@ const Messages = () => {
 	};
 
 	const handleTypingChange = (e) => {
+		draftSentRef.current = false;
 		setNewMessage(e.target.value);
 		conversation.emitTyping();
 	};
@@ -1712,6 +1726,7 @@ const Messages = () => {
 								{/* Message Input */}
 								<OutlinedInput
 									fullWidth
+									inputRef={desktopIme.inputRef}
 									size="small"
 									placeholder="Type a message..."
 									multiline
@@ -1730,7 +1745,7 @@ const Messages = () => {
 											handleSendMessage(e);
 										}
 									}}
-									inputProps={{ "aria-label": "Type a message" }}
+									inputProps={{ "aria-label": "Type a message", ...desktopIme.compositionProps }}
 									sx={{
 										borderRadius: 3,
 										bgcolor: "background.default",
@@ -1825,7 +1840,7 @@ const Messages = () => {
 						isUploadingImage={conversation.isUploadingImage}
 						draftValue={newMessage}
 						onDraftChange={handleTypingChange}
-						onSend={() => sendMessageText()}
+						onSend={(text) => sendMessageText(text, { clearDraft: true })}
 						onQuickLike={handleSendQuickLike}
 						onSelectImage={(file) => conversation.uploadAndSendImage(file)}
 						onRetryMessage={conversation.retryMessage}

@@ -6,7 +6,7 @@ import SendIcon from "@mui/icons-material/Send";
 import SubdirectoryArrowRightIcon from "@mui/icons-material/SubdirectoryArrowRight";
 import { toast } from "react-hot-toast";
 import { useMentionAutocomplete } from "../hooks/useMentionAutocomplete";
-import { isComposingKey } from "../utils/ime";
+import { isComposingKey, useImeComposition } from "../utils/ime";
 
 // Sub-components
 import CommentBubble from "./comments/CommentBubble";
@@ -29,6 +29,8 @@ export default function CommentThread({
 	const [nestedReplyText, setNestedReplyText] = useState("");
 	const [isExpanded, setIsExpanded] = useState(false);
 	const replyInputRef = useRef(null);
+	const replyIme = useImeComposition(replyInputRef);
+	const submittingReplyRef = useRef(false);
 
 	// Auto-focus reply input on open
 	useEffect(() => {
@@ -69,24 +71,31 @@ export default function CommentThread({
 			toast.error("Log in to reply to comments.");
 			return;
 		}
-		if (!nestedReplyText.trim() || isSubmittingReply) return;
+		if (submittingReplyRef.current) return;
+		const content = replyIme.commitText(nestedReplyText).trim();
+		if (!content) return;
+		submittingReplyRef.current = true;
 		setIsSubmittingReply(true);
-		const res = await apiCall(
-			`/api/forum/${localPost._id}/comments/${comment._id}/replies`,
-			"POST",
-			{
-				authorId: currentUserId,
-				authorName: currentUser.name,
-				content: nestedReplyText.trim(),
-			},
-			false,
-			"Couldn't post your reply. Please try again.",
-		);
-		setIsSubmittingReply(false);
-		if (!res) return;
-		setNestedReplyText("");
-		setIsReplying(false);
-		setIsExpanded(true);
+		try {
+			const res = await apiCall(
+				`/api/forum/${localPost._id}/comments/${comment._id}/replies`,
+				"POST",
+				{
+					authorId: currentUserId,
+					authorName: currentUser.name,
+					content,
+				},
+				false,
+				"Couldn't post your reply. Please try again.",
+			);
+			if (!res) return;
+			setNestedReplyText("");
+			setIsReplying(false);
+			setIsExpanded(true);
+		} finally {
+			submittingReplyRef.current = false;
+			setIsSubmittingReply(false);
+		}
 	};
 
 	const confirmDelete = async () => {
@@ -251,7 +260,7 @@ export default function CommentThread({
 						size="small"
 						multiline
 						maxRows={4}
-						inputProps={{ "aria-label": `Reply to ${comment.authorName}` }}
+						inputProps={{ "aria-label": `Reply to ${comment.authorName}`, ...replyIme.compositionProps }}
 						placeholder={`Reply to ${comment.authorName}...`}
 						value={nestedReplyText}
 						onChange={(e) => setNestedReplyText(e.target.value)}

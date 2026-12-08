@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import CommunityDirectory from './CommunityDirectory';
@@ -289,5 +289,37 @@ describe('CommunityDirectory Page Component', () => {
         expect(screen.queryByText(/win rate/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/matches played/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/current streak/i)).not.toBeInTheDocument();
+    });
+
+    it('ignores composing Enter in directory search while keeping Escape and normal Enter working', async () => {
+        localStorage.removeItem('matchmaking_recent_searches');
+        renderCommunityDirectory();
+
+        const searchInput = screen.getByPlaceholderText('Search by name or university...');
+        act(() => {
+            searchInput.focus();
+        });
+        fireEvent.change(searchInput, { target: { value: 'sài gòn' } });
+
+        const composingEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true });
+        searchInput.dispatchEvent(composingEnter);
+        expect(composingEnter.defaultPrevented).toBe(false);
+        expect(localStorage.getItem('matchmaking_recent_searches')).toBeNull();
+
+        const safariEnter = new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true, isComposing: false });
+        searchInput.dispatchEvent(safariEnter);
+        expect(safariEnter.defaultPrevented).toBe(false);
+        expect(localStorage.getItem('matchmaking_recent_searches')).toBeNull();
+
+        // Escape blurs and closes dropdown
+        fireEvent.keyDown(searchInput, { key: 'Escape' });
+        expect(document.activeElement).not.toBe(searchInput);
+
+        // Refocus and normal Enter submits and saves recent search
+        act(() => {
+            searchInput.focus();
+        });
+        fireEvent.keyDown(searchInput, { key: 'Enter', keyCode: 13 });
+        expect(JSON.parse(localStorage.getItem('matchmaking_recent_searches'))).toEqual(['sài gòn']);
     });
 });

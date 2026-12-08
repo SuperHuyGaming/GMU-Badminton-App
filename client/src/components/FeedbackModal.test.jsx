@@ -533,4 +533,25 @@ describe("FeedbackModal Component", () => {
 			});
 		}
 	});
+
+	it("ignores composing Enter in Image URL input and adds attachment on normal Enter", () => {
+		renderModal();
+
+		fireEvent.click(screen.getByRole("button", { name: /Add via URL/i }));
+		const urlField = screen.getByLabelText("Image URL");
+		fireEvent.change(urlField, { target: { value: "https://example.com/shot.png" } });
+
+		const composingEnter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true });
+		urlField.dispatchEvent(composingEnter);
+		expect(composingEnter.defaultPrevented).toBe(false);
+		expect(screen.queryByAltText("Attachment 1")).not.toBeInTheDocument();
+
+		const safariEnter = new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true, isComposing: false });
+		urlField.dispatchEvent(safariEnter);
+		expect(safariEnter.defaultPrevented).toBe(false);
+		expect(screen.queryByAltText("Attachment 1")).not.toBeInTheDocument();
+
+		fireEvent.keyDown(urlField, { key: "Enter", keyCode: 13 });
+		expect(screen.getByAltText("Attachment 1")).toHaveAttribute("src", "https://example.com/shot.png");
+	});
 });

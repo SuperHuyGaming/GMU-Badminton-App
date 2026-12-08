@@ -716,4 +716,54 @@ describe("Messages mobile Messenger experience (below md)", () => {
 		fireEvent.click(newMsgBtn);
 		expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search users" }));
 	});
+
+	it("commits IME text on mobile Send tap and clears the draft through MobileConversation", async () => {
+		apiFetch.mockImplementation(async (url, opts) => {
+			if (url.startsWith("/api/messages/recent/")) return json([]);
+			if (url.startsWith("/api/friends/")) return json({ friends: [ALICE] });
+			if (url === `/api/profile/${ALICE._id}`) return json(ALICE);
+			if (url.startsWith(`/api/messages/${ME.id}/${ALICE._id}`)) {
+				return json({ messages: [], hasMore: false });
+			}
+			if (url === "/api/messages" && opts?.method === "POST") {
+				const body = JSON.parse(opts.body);
+				return json({
+					_id: "m-mobile-ime",
+					sender: ME,
+					receiver: ALICE,
+					content: body.content,
+					timestamp: new Date().toISOString(),
+					read: false,
+				});
+			}
+			return json({});
+		});
+
+		renderMobileMessages([`/messages?userId=${ALICE._id}`]);
+		const input = await screen.findByRole("textbox", { name: "Type a message" });
+		await waitFor(() => {
+			expect(input).not.toBeDisabled();
+		});
+
+		act(() => {
+			input.focus();
+		});
+		fireEvent.compositionStart(input);
+		fireEvent.change(input, { target: { value: "tin nh" } });
+		input.addEventListener("blur", () => {
+			const proto = input.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+			Object.getOwnPropertyDescriptor(proto, "value").set.call(input, "tin nhắn");
+			input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "nhắn" }));
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		}, { once: true });
+
+		fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+		await waitFor(() => {
+			const sent = apiFetch.mock.calls.filter(([url, opts]) => url === "/api/messages" && opts?.method === "POST");
+			expect(sent).toHaveLength(1);
+			expect(JSON.parse(sent[0][1].body).content).toBe("tin nhắn");
+		});
+		expect(input.value).toBe("");
+	});
 });
