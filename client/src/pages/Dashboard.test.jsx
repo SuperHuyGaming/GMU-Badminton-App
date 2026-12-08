@@ -2,16 +2,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import Dashboard from './Dashboard';
+import { byDay, nowAndNext } from '../components/home/courtTimes';
 import { BrowserRouter } from 'react-router-dom';
-
-const mockNavigate = vi.fn();
-vi.mock('react-router-dom', async () => {
-    const actual = await vi.importActual('react-router-dom');
-    return {
-        ...actual,
-        useNavigate: () => mockNavigate,
-    };
-});
 
 vi.mock('../context/AuthContext', () => ({
     useAuth: () => ({
@@ -44,7 +36,7 @@ vi.mock('../utils/api', () => ({
 
 import apiFetch from '../utils/api';
 
-describe('Personal Dashboard Page Component (Phase 1)', () => {
+describe('Home page', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         localStorage.setItem('user', JSON.stringify({
@@ -62,7 +54,7 @@ describe('Personal Dashboard Page Component (Phase 1)', () => {
                             _id: 'ann-1',
                             content: 'Racquet restringing clinic this Friday at RAC!',
                             authorName: 'Coach Alan',
-                            createdAt: new Date().toISOString()
+                            timestamp: new Date().toISOString()
                         }
                     ]
                 };
@@ -71,80 +63,80 @@ describe('Personal Dashboard Page Component (Phase 1)', () => {
         });
     });
 
-    it('1. Renders personalized welcome header with skill level badge and action buttons', async () => {
-        render(
-            <BrowserRouter>
-                <Dashboard />
-            </BrowserRouter>
-        );
+    const open = (props) => render(<BrowserRouter><Dashboard {...props} /></BrowserRouter>);
+    const reply = (body) => ({ ok: true, json: async () => body });
+    const update = { _id: 'ann-1', content: 'Racquet restringing clinic this Friday at RAC!', authorName: 'Coach Alan', timestamp: '2026-12-01T17:00:00.000Z' };
 
-        expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
-        expect(screen.getByText(/Patriot Player/i)).toBeInTheDocument();
-        expect(screen.getByText(/Advanced/)).toBeInTheDocument();
-        expect(screen.getByText(/George Mason University/i)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Find Players/i })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Tournaments/i })).toBeInTheDocument();
-    });
-
-    it('2. Renders dynamic RAC Live Court Status hero widget', async () => {
-        render(
-            <BrowserRouter>
-                <Dashboard />
-            </BrowserRouter>
-        );
-
-        expect(screen.getByText(/Court status/i)).toBeInTheDocument();
-        expect(screen.getByText(/RAC Linn Gym Court B/i)).toBeInTheDocument();
+    it('greets the member and shows the court', async () => {
+        open();
+        expect(screen.getByRole('heading', { level: 1, name: 'Hi, Patriot' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Court status' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /Check Mason Recreation/i })).toBeInTheDocument();
+        await screen.findByText(/Racquet restringing/);
     });
 
-    it('3. Does not show Elo ratings, Recent Matches, View Leaderboard, Log Match, or Pending Match Verifications', async () => {
-        render(
-            <BrowserRouter>
-                <Dashboard />
-            </BrowserRouter>
-        );
-
-        await waitFor(() => {
-            expect(screen.getByText(/Racquet restringing clinic this Friday at RAC!/i)).toBeInTheDocument();
-        });
-
-        expect(screen.queryByRole('heading', { name: /Your rating/i })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /Log Match/i })).not.toBeInTheDocument();
-        expect(screen.queryByRole('heading', { name: /Recent Matches/i })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /View Leaderboard/i })).not.toBeInTheDocument();
-        expect(screen.queryByText(/Pending Match Verifications/i)).not.toBeInTheDocument();
-        expect(screen.queryByText(/Singles Elo/i)).not.toBeInTheDocument();
-        expect(screen.queryByText(/Doubles Elo/i)).not.toBeInTheDocument();
-        expect(apiFetch).not.toHaveBeenCalledWith(expect.stringContaining('/api/matches/user/'));
-        expect(apiFetch).not.toHaveBeenCalledWith('/api/matches/pending');
+    it('shows when a club update was posted', async () => {
+        apiFetch.mockImplementation(async (url) => (url === '/api/announcements' ? reply([update]) : { ok: false }));
+        open();
+        expect(await screen.findByText(/Coach Alan · Dec 1/)).toBeInTheDocument();
     });
 
-    it('4. Renders club announcements and allows admin to publish updates', async () => {
-        render(
-            <BrowserRouter>
-                <Dashboard />
-            </BrowserRouter>
-        );
+    it('says when club updates could not load, and tries again', async () => {
+        apiFetch.mockResolvedValue({ ok: false, status: 0, json: async () => ({}) });
+        open();
+        const retry = await screen.findByRole('button', { name: 'Try again' });
+        apiFetch.mockImplementation(async (url) => (url === '/api/announcements' ? reply([update]) : { ok: false }));
+        fireEvent.click(retry);
+        expect(await screen.findByText(/Racquet restringing/)).toBeInTheDocument();
+    });
 
-        await waitFor(() => {
-            expect(screen.getByText(/Racquet restringing clinic this Friday at RAC!/i)).toBeInTheDocument();
-        });
+    it('lets an admin post, and keeps the text when it fails', async () => {
+        open();
+        await screen.findByText(/Racquet restringing/);
+        fireEvent.click(screen.getByRole('button', { name: 'Post update' }));
+        const box = screen.getByLabelText('Club update');
+        fireEvent.change(box, { target: { value: 'New hours on Saturday' } });
+        apiFetch.mockRejectedValueOnce(new Error('Not now'));
+        fireEvent.click(screen.getByRole('button', { name: 'Post to everyone' }));
+        expect(await screen.findByText('Not now')).toBeInTheDocument();
+        expect(box).toHaveValue('New hours on Saturday');
+        apiFetch.mockResolvedValueOnce(reply({ _id: 'ann-2', content: 'New hours on Saturday', authorName: 'Ada' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Post to everyone' }));
+        await waitFor(() => expect(screen.queryByLabelText('Club update')).not.toBeInTheDocument());
+        expect(screen.getByText('New hours on Saturday')).toBeInTheDocument();
+    });
 
-        // Admin publish form
-        const input = screen.getByLabelText(/Post a club announcement/i);
-        fireEvent.change(input, { target: { value: 'New open drop-in hours added for Saturday!' } });
+    it('hides posting when an admin looks at the page as a member', async () => {
+        open({ viewAs: { name: 'Sam Lee' } });
+        await screen.findByText(/Racquet restringing/);
+        expect(screen.getByRole('heading', { name: 'Hi, Sam' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Post update' })).not.toBeInTheDocument();
+    });
 
-        const publishBtn = screen.getByRole('button', { name: /Publish Announcement/i });
-        expect(publishBtn).not.toBeDisabled();
-        fireEvent.click(publishBtn);
+    it('lists the next tournaments on the day they were saved for, and leaves out old ones', async () => {
+        apiFetch.mockImplementation(async (url) => reply(url === '/api/announcements' ? [] : { tournaments: [
+            { _id: 't1', tournamentName: 'Spring Open', startDate: '2099-04-04T00:00:00.000Z', status: 'active' },
+            { _id: 't2', tournamentName: 'Old Open', startDate: '2020-04-04T00:00:00.000Z', status: 'active' },
+        ] }));
+        open();
+        expect(await screen.findByText('Spring Open')).toBeInTheDocument();
+        expect(screen.getByText(/Apr 4/)).toBeInTheDocument();
+        expect(screen.queryByText('Old Open')).not.toBeInTheDocument();
+    });
+});
 
-        expect(apiFetch).toHaveBeenCalledWith(
-            '/api/announcements',
-            expect.objectContaining({
-                method: 'POST',
-                body: expect.stringContaining('New open drop-in hours added for Saturday!')
-            })
-        );
+describe('court times', () => {
+    const at = (day, hour) => new Date(2026, 11, day, hour).getTime();
+    const slot = (day, start, end, status) => ({ startTime: at(day, start), endTime: at(day, end), status, eventName: status });
+    const slots = [slot(8, 7, 11, 'OPEN_REC'), slot(8, 16, 18, 'DEDICATED'), slot(8, 20, 23, 'OPEN_REC'), slot(9, 7, 17, 'OPEN_REC'), slot(10, 19, 21, 'CLUB_ONLY')];
+
+    it('are grouped by day', () => {
+        expect(byDay(slots, at(8, 6)).map((d) => [d.day, d.slots.length])).toEqual([['Today', 3], ['Tomorrow', 1], ['Thu, Dec 10', 1]]);
+    });
+
+    it('put badminton before open hours', () => {
+        expect(nowAndNext(slots, at(8, 8))).toEqual({ active: slots[0], next: slots[1] });
+        expect(nowAndNext(slots, at(8, 18))).toEqual({ active: undefined, next: slots[4] });
+        expect(nowAndNext(slots.slice(0, 1), at(8, 6))).toEqual({ active: undefined, next: slots[0] });
     });
 });

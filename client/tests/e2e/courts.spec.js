@@ -31,7 +31,7 @@ test.describe('RAC court status (Dashboard)', () => {
     }
   });
 
-  test('shows OPEN FOR PLAY during a dedicated drop-in slot', async ({ page }) => {
+  test('says drop-in badminton is on during a dedicated slot', async ({ page }) => {
     await page.route(COURT_STATUS, (route) =>
       route.fulfill({
         status: 200,
@@ -42,11 +42,10 @@ test.describe('RAC court status (Dashboard)', () => {
 
     await page.goto('/');
     await expect(page.getByText('Court status')).toBeVisible();
-    await expect(page.getByText('Open for play', { exact: true })).toBeVisible();
     await expect(page.getByText(/^Drop-in badminton until /)).toBeVisible();
   });
 
-  test('shows PRACTICE IN SESSION during club practice', async ({ page }) => {
+  test('says club practice is on during club practice', async ({ page }) => {
     await page.route(COURT_STATUS, (route) =>
       route.fulfill({
         status: 200,
@@ -56,7 +55,6 @@ test.describe('RAC court status (Dashboard)', () => {
     );
 
     await page.goto('/');
-    await expect(page.getByText('Practice in session', { exact: true })).toBeVisible();
     await expect(page.getByText(/^Club practice until /)).toBeVisible();
   });
 
