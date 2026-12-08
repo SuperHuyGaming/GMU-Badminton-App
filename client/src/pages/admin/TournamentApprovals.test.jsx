@@ -853,7 +853,6 @@ describe("TournamentApprovals Admin Page Component", () => {
 		const origToLocaleString = Date.prototype.toLocaleString;
 		const toLocaleStringOptions = [];
 
-
 		vi.spyOn(Date.prototype, "toLocaleString").mockImplementation(function (locales, options) {
 			toLocaleStringOptions.push(options);
 			return origToLocaleString.call(this, locales || "en-US", {
@@ -925,6 +924,8 @@ describe("TournamentApprovals Admin Page Component", () => {
 			expect(savedBody.registrationDeadline).toBe("2026-11-15T00:00:00.000Z");
 		});
 
+		// Close is off until the save ends.
+		await waitFor(() => expect(screen.getByLabelText("Close")).toBeEnabled());
 		fireEvent.click(screen.getByLabelText("Close"));
 		await waitFor(() => {
 			expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
