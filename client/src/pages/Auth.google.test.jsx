@@ -157,6 +157,19 @@ describe('Auth Google sign-in and staging test sign-in', () => {
 		expect(screen.getByText(/^or$/i)).toBeInTheDocument();
 	});
 
+	it('offers a reset after an unfinished Google try, and a way back to home', async () => {
+		apiFetch.mockImplementation(() => okJson({ googleEnabled: true, googleClientId: 'gmu-cid', testLoginEnabled: false }));
+		renderAuth({ initialEntries: ['/auth?mode=signup'] });
+		await waitFor(() => expect(mockRenderButton).toHaveBeenCalled());
+		expect(screen.queryByRole('button', { name: 'Reset Google sign-in' })).not.toBeInTheDocument();
+
+		act(() => mockRenderButton.mock.calls[0][1].click_listener());
+		expect(screen.getByRole('button', { name: 'Reset Google sign-in' })).toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole('link', { name: 'Back to home' }));
+		expect(screen.getByTestId('home-route')).toBeInTheDocument();
+	});
+
 	it('uses the dark Google button theme when the app is in dark mode', async () => {
 		apiFetch.mockImplementation((path) => {
 			if (path === '/api/auth/config') {
