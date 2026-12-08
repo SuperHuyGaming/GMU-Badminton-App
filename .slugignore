@@ -1,0 +1,8 @@
+# The API needs only server/. Left out of the Heroku build:
+/client
+/test-automation
+/docs
+/assets
+/search-service
+/tournament-services
+/server/tests

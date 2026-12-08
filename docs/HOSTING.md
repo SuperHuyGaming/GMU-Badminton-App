@@ -140,30 +140,29 @@ Checked on 2026-12-06: the Pack no longer has DigitalOcean. **Heroku** gives $13
 
 1. Claim the offer from the Heroku card on https://education.github.com/pack/offers and confirm the credit shows
    under **Account → Billing**. (Heroku asks for a card to verify; the credit pays the dyno.)
-2. Claude adds two small files at the repo root (a `package.json` that installs `server/` and a
-   `Procfile` with `web: cd server && node --max-old-space-size=300 server.js`), because Heroku
-   builds from the repo root and our API lives in `server/`. That ships through `develop` → `main`.
+2. The root `package.json`, `Procfile` and `.slugignore` let Heroku build from the repo root and run
+   only the API in `server/`. They must be on `main`.
 3. Heroku dashboard → **New → Create new app** (e.g. `gmu-badminton-api`, region United States).
-4. **Deploy** tab → GitHub → repo `GMU-Badminton-App` → **Enable Automatic Deploys** from `main`
-   → **Deploy Branch** once.
-5. **Resources** tab → change the dyno type to **Basic**.
-6. **Settings → Reveal Config Vars**: copy every variable from Render → `gmu-badminton-api` →
-   Environment (`NODE_ENV`, `APP_ENV`, `JWT_SECRET`, `ENCRYPTION_KEY` if set, `MONGO_URI`,
-   Cloudinary, Gemini, `FRONTEND_URL`, `ADDITIONAL_ALLOWED_ORIGINS`, Google/Resend ones from
-   `docs/RELEASE_4_SETUP.md`). **`JWT_SECRET` and `ENCRYPTION_KEY` must be exactly the same**, or
-   everyone is logged out and old direct messages cannot be read. Do not add `PORT`.
-7. **Settings → Domains → Add domain** `api.gmubadmintonschedule.bentruong.dev`; create the
-   `CNAME` it shows in your DNS. Turn on **Automatic Certificate Management** (HTTPS). Custom
-   domains need a paid dyno, which Basic is.
-8. **MongoDB Atlas → Network Access**: keep `0.0.0.0/0` (Heroku has no fixed outbound IPs).
-9. Test the new API directly: `https://api.gmubadmintonschedule.bentruong.dev/api/status` and
-   `/api/auth/config` should answer.
-10. **Switch the website over**: Render → `GMU-Badminton-OpenPlaySchedule` → Environment →
-    `VITE_API_URL` = `https://api.gmubadmintonschedule.bentruong.dev` → save and redeploy. The
-    website's address does not change, so CORS and Google sign-in need no change.
-11. Smoke test (section 3). Sign in, post, open chat. Keep the old Render API running for a week.
+4. **Settings → Reveal Config Vars**: copy the variables from Render → `gmu-badminton-api` →
+   Environment. **`JWT_SECRET` and `ENCRYPTION_KEY` (if set) must be exactly the same**, or everyone
+   is logged out and old direct messages cannot be read. Do **not** copy `PORT`, `NODE_OPTIONS`,
+   anything starting with `RENDER`, or `REDIS_URL` (Render's Redis can't be reached from Heroku).
+5. **Deploy** tab → GitHub → repo `GMU-Badminton-App` → **Deploy Branch** `main` once, then
+   **Enable Automatic Deploys**.
+6. **Resources** tab → change the dyno type to **Basic**.
+7. **MongoDB Atlas → Network Access**: keep `0.0.0.0/0` (Heroku has no fixed outbound IPs).
+8. Test the new API directly: `<heroku app address>/api/status` and `/api/auth/config` should answer.
+9. **Switch the website over**: Render → `GMU-Badminton-OpenPlaySchedule` → Environment →
+   `VITE_API_URL` = the Heroku app address → save and redeploy. The website's address does not
+   change, so CORS and Google sign-in need no change.
+10. Smoke test (section 3). Once it passes, **suspend** the old Render API soon: two running APIs do
+    the scheduled jobs twice, and live chat does not reach people on the other one.
 
-**Undo:** set `VITE_API_URL` back to `https://gmu-badminton-api.onrender.com` and redeploy the site.
+**Scheduled jobs:** an always-on API really runs its nightly and hourly jobs (Instagram search, AI
+tournament search), which a sleeping one mostly skipped. Watch Apify and Gemini usage the first week.
+
+**Undo:** resume the Render API, set `VITE_API_URL` back to `https://gmu-badminton-api.onrender.com`
+and redeploy the site.
 
 **Staging** can stay on free Render; a slow first load there is fine.
 

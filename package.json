@@ -1,0 +1,11 @@
+{
+  "name": "gmu-badminton-app",
+  "private": true,
+  "description": "Lets Heroku, which builds from the repo root, install and run the API in server/.",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "heroku-postbuild": "npm ci --prefix server --omit=dev --legacy-peer-deps --no-audit --no-fund"
+  }
+}
