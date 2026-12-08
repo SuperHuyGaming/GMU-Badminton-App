@@ -136,7 +136,7 @@ describe('Backend Notification Foundation & Real-Time Sockets (M1)', () => {
 			expect(limitMock).toHaveBeenCalledWith(30);
 		});
 
-		test('allows admin to fetch any user\'s notifications', async () => {
+		test('refuses an admin who asks for another user\'s notifications', async () => {
 			const limitMock = jest.fn().mockResolvedValue([]);
 			const sortMock = jest.fn().mockReturnValue({ limit: limitMock });
 			Notification.find.mockReturnValue({ sort: sortMock });
@@ -145,8 +145,8 @@ describe('Backend Notification Foundation & Real-Time Sockets (M1)', () => {
 				.get(`/api/forum/notifications/${otherUserId}`)
 				.set('Authorization', `Bearer ${adminToken}`);
 
-			expect(res.status).toBe(200);
-			expect(Notification.find).toHaveBeenCalledWith({ targetUserId: otherUserId });
+			expect(res.status).toBe(403);
+			expect(Notification.find).not.toHaveBeenCalled();
 		});
 
 		test('returns 500 when database query throws an error', async () => {
@@ -241,7 +241,7 @@ describe('Backend Notification Foundation & Real-Time Sockets (M1)', () => {
 			});
 		});
 
-		test('allows admin to mark another user\'s notifications as read', async () => {
+		test('refuses an admin marking another user\'s notifications as read', async () => {
 			Notification.updateMany.mockResolvedValue({
 				acknowledged: true,
 				modifiedCount: 2,
@@ -251,13 +251,9 @@ describe('Backend Notification Foundation & Real-Time Sockets (M1)', () => {
 				.put(`/api/forum/notifications/${otherUserId}/read`)
 				.set('Authorization', `Bearer ${adminToken}`);
 
-			expect(res.status).toBe(200);
-			expect(res.body.markedReadCount).toBe(2);
-			expect(mockIo.to).toHaveBeenCalledWith(otherUserId);
-			expect(mockIo.emit).toHaveBeenCalledWith('notificationsMarkedRead', {
-				userId: otherUserId,
-				unreadCount: 0,
-			});
+			expect(res.status).toBe(403);
+			expect(Notification.updateMany).not.toHaveBeenCalled();
+			expect(mockIo.emit).not.toHaveBeenCalled();
 		});
 
 		test('returns 500 when updateMany throws an error', async () => {
@@ -336,7 +332,7 @@ describe('Backend Notification Foundation & Real-Time Sockets (M1)', () => {
 			expect(mockIo.emit).toHaveBeenCalledWith('notificationsCleared', { userId });
 		});
 
-		test('allows admin to clear notifications for any user', async () => {
+		test('refuses an admin clearing another user\'s notifications', async () => {
 			Notification.deleteMany.mockResolvedValue({
 				acknowledged: true,
 				deletedCount: 3,
@@ -346,10 +342,9 @@ describe('Backend Notification Foundation & Real-Time Sockets (M1)', () => {
 				.delete(`/api/forum/notifications/${otherUserId}`)
 				.set('Authorization', `Bearer ${adminToken}`);
 
-			expect(res.status).toBe(200);
-			expect(res.body.deletedCount).toBe(3);
-			expect(mockIo.to).toHaveBeenCalledWith(otherUserId);
-			expect(mockIo.emit).toHaveBeenCalledWith('notificationsCleared', { userId: otherUserId });
+			expect(res.status).toBe(403);
+			expect(Notification.deleteMany).not.toHaveBeenCalled();
+			expect(mockIo.emit).not.toHaveBeenCalled();
 		});
 
 		test('returns 500 when deleteMany throws an error', async () => {
@@ -438,7 +433,7 @@ describe('Backend Notification Foundation & Real-Time Sockets (M1)', () => {
 			});
 		});
 
-		test('allows admin to mark single notification read for any user', async () => {
+		test("refuses an admin marking another user's single notification read", async () => {
 			const mockNotif = {
 				_id: notifId,
 				targetUserId: otherUserId,
@@ -451,13 +446,9 @@ describe('Backend Notification Foundation & Real-Time Sockets (M1)', () => {
 				.put(`/api/forum/notifications/single/${notifId}/read`)
 				.set('Authorization', `Bearer ${adminToken}`);
 
-			expect(res.status).toBe(200);
-			expect(mockNotif.read).toBe(true);
-			expect(mockIo.to).toHaveBeenCalledWith(otherUserId);
-			expect(mockIo.emit).toHaveBeenCalledWith('notificationRead', {
-				notifId,
-				read: true,
-			});
+			expect(res.status).toBe(403);
+			expect(mockNotif.read).toBe(false);
+			expect(mockNotif.save).not.toHaveBeenCalled();
 		});
 
 		test('returns 500 when save throws an error', async () => {

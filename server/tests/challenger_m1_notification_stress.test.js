@@ -455,7 +455,7 @@ describe('Empirical Challenger: Notification System Stress & Boundary Testing (M
 			expect(inMemoryNotifs).toHaveLength(1);
 		});
 
-		test('admin user can mark-read and clear-all on behalf of other users', async () => {
+		test('an admin cannot mark-read or clear-all on behalf of other users', async () => {
 			inMemoryNotifs = [
 				{ _id: '661000000000000000000005', targetUserId: otherUserId, message: 'User 2 notif', link: '/community?postId=99', read: false, time: new Date() }
 			];
@@ -464,17 +464,15 @@ describe('Empirical Challenger: Notification System Stress & Boundary Testing (M
 			const putRes = await request(app)
 				.put(`/api/forum/notifications/${otherUserId}/read`)
 				.set('Authorization', `Bearer ${adminToken}`);
-			expect(putRes.status).toBe(200);
-			expect(putRes.body.markedReadCount).toBe(1);
-			expect(inMemoryNotifs[0].read).toBe(true);
+			expect(putRes.status).toBe(403);
+			expect(inMemoryNotifs[0].read).toBe(false);
 
 			// Admin clears otherUserId notifications
 			const delRes = await request(app)
 				.delete(`/api/forum/notifications/${otherUserId}`)
 				.set('Authorization', `Bearer ${adminToken}`);
-			expect(delRes.status).toBe(200);
-			expect(delRes.body.deletedCount).toBe(1);
-			expect(inMemoryNotifs).toHaveLength(0);
+			expect(delRes.status).toBe(403);
+			expect(inMemoryNotifs).toHaveLength(1);
 		});
 	});
 

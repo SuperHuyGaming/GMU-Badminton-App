@@ -126,9 +126,6 @@ app.options("*", cors(corsOptions));
 // 1. HTTP Security Headers
 app.use(helmet());
 
-// 2. Prevent NoSQL Injection
-app.use(mongoSanitize());
-
 const { redisClient, redisEnabled } = require("./config/redis");
 const RedisStore = require("rate-limit-redis").default;
 
@@ -195,6 +192,10 @@ app.use("/api", accountGuard);
 
 app.use(express.json({ limit: "1mb" })); // Reduced to 1mb for security
 app.use(express.urlencoded({ limit: "1mb", extended: true }));
+
+// Removes database operators ($ne and the like) from what people send. It must come after the two
+// parsers above: before them there is no body to clean.
+app.use(mongoSanitize());
 
 const authRoutes = require("./routes/auth");
 app.use("/api/auth", authRoutes);

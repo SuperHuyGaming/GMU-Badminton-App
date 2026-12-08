@@ -651,7 +651,7 @@ router.get("/notifications/:userId", authMiddleware, async (req, res) => {
 		}
 
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();
-		if (req.user.role !== "admin" && currentUserId !== req.params.userId) {
+		if (currentUserId !== req.params.userId) {
 			return res.status(403).json({ message: "Unauthorized to access these notifications." });
 		}
 
@@ -673,7 +673,7 @@ router.put("/notifications/:userId/read", authMiddleware, async (req, res) => {
 		}
 
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();
-		if (req.user.role !== "admin" && currentUserId !== req.params.userId) {
+		if (currentUserId !== req.params.userId) {
 			return res.status(403).json({ message: "Unauthorized to update these notifications." });
 		}
 
@@ -698,7 +698,7 @@ router.delete("/notifications/:userId", authMiddleware, async (req, res) => {
 		}
 
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();
-		if (req.user.role !== "admin" && currentUserId !== req.params.userId) {
+		if (currentUserId !== req.params.userId) {
 			return res.status(403).json({ message: "Unauthorized to clear these notifications." });
 		}
 
@@ -723,7 +723,7 @@ router.put("/notifications/single/:notifId/read", authMiddleware, async (req, re
 		if (!notif) return res.status(404).json({ message: "Notification not found" });
 
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();
-		if (req.user.role !== "admin" && currentUserId !== notif.targetUserId?.toString()) {
+		if (currentUserId !== notif.targetUserId?.toString()) {
 			return res.status(403).json({ message: "Unauthorized to update this notification." });
 		}
 
