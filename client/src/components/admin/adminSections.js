@@ -29,7 +29,7 @@ export const adminGroups = [
 	{
 		title: "Records",
 		items: [
-			{ id: "chat-logs", label: "Chat logs", icon: ForumOutlinedIcon, subtitle: "Private messages, newest first. Find them by person or date." },
+			{ id: "chat-logs", label: "Chat logs", icon: ForumOutlinedIcon, subtitle: "Who messaged whom, newest first. A message's text only loads when you open it." },
 			{ id: "users", label: "Users", icon: GroupOutlinedIcon, subtitle: "Everyone with an account." },
 			{ id: "posts", label: "Posts", icon: ArticleOutlinedIcon, subtitle: "Community posts. Hidden posts can be restored." },
 		],

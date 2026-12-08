@@ -479,7 +479,8 @@ router.get("/all-messages", async (req, res) => {
 		const { page, limit, skip } = readPage(req.query);
 		const filter = {};
 
-		// Message text is stored encrypted, so logs are searched by person and date only.
+		// Message text is stored encrypted, so logs are searched by person and date only. The list leaves
+		// the text out; GET /messages/:id returns one message.
 		const search = readSearch(req.query.q);
 		if (search) {
 			const people = await User.find({ $or: [{ name: search }, { email: search }] }).select("_id").lean();
@@ -492,7 +493,7 @@ router.get("/all-messages", async (req, res) => {
 
 		const [items, total] = await Promise.all([
 			Message.find(filter)
-				.select("sender receiver content timestamp isDeletedByAdmin")
+				.select("sender receiver timestamp isDeletedByAdmin isFlagged")
 				.populate("sender", "name")
 				.populate("receiver", "name")
 				.sort({ timestamp: -1, _id: -1 })
@@ -503,6 +504,19 @@ router.get("/all-messages", async (req, res) => {
 		res.json({ items, total, page, limit });
 	} catch (err) {
 		res.status(500).json({ message: "Server error fetching all messages" });
+	}
+});
+
+router.get("/messages/:id", async (req, res) => {
+	try {
+		if (!mongoose.isValidObjectId(req.params.id)) {
+			return res.status(400).json({ message: "Invalid message ID format." });
+		}
+		const message = await Message.findById(req.params.id).select("content isDeletedByAdmin");
+		if (!message) return res.status(404).json({ message: "Message not found" });
+		res.json({ _id: message._id, content: message.isDeletedByAdmin ? "Censored" : message.content });
+	} catch (err) {
+		res.status(500).json({ message: "Server error fetching message" });
 	}
 });
 

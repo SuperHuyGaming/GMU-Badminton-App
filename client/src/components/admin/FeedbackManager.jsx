@@ -1,151 +1,247 @@
 // client/src/components/admin/FeedbackManager.jsx
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
-	Alert,
-	Card,
-	Paper,
-	Typography,
 	Box,
-	Divider,
-	Table,
-	TableBody,
-	TableCell,
-	TableContainer,
-	TableHead,
-	TableRow,
 	Button,
 	Chip,
 	Dialog,
-	DialogTitle,
-	DialogContent,
-	DialogActions,
-	TextField,
-	Select,
-	MenuItem,
-	FormControl,
-	InputLabel,
-	Stack,
+	Divider,
 	IconButton,
-	Skeleton,
+	Paper,
 	Tooltip,
+	useMediaQuery,
+	useTheme,
 } from "@mui/material";
-import CloseOutlinedIcon from "@mui/icons-material/CloseOutlined";
-import DeleteOutlineOutlinedIcon from "@mui/icons-material/DeleteOutlineOutlined";
-import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
-import PhotoCameraOutlinedIcon from "@mui/icons-material/PhotoCameraOutlined";
 import toast from "react-hot-toast";
-import EmptyState from "../EmptyState";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
-import MediaLightbox from "../MediaLightbox";
+import { SearchBox } from "./AdminList";
+import FeedbackList from "./FeedbackList";
+import FeedbackDetails from "./FeedbackDetails";
+import { KINDS, PAGE_SIZE, STATUS_CONFIG, STATUS_ORDER, TYPE_CONFIG } from "./FeedbackMeta";
 
-const TYPE_CONFIG = {
-	bug: { label: "Bug", color: "error" },
-	feature: { label: "Feature", color: "warning" },
-	feedback: { label: "Feedback", color: "info" },
-};
-
-const SEVERITY_COLORS = {
-	low: "success",
-	medium: "info",
-	high: "warning",
-	critical: "error",
-};
-
-const STATUS_CONFIG = {
-	pending: { label: "Pending", color: "warning", countKey: "pending" },
-	in_progress: { label: "In Progress", color: "info", countKey: "inProgress" },
-	resolved: { label: "Resolved", color: "success", countKey: "resolved" },
-	dismissed: { label: "Dismissed", color: "default", countKey: "dismissed" },
-};
-
-// Each admin page shows its own kinds of report.
-const KINDS = {
-	feedback: ["feature", "feedback"],
-	errors: ["bug"],
+// The report after the given one (or before it, at the end of the list).
+const neighbourOf = (ids, id) => {
+	const at = ids.indexOf(id);
+	return at < 0 ? null : ids[at + 1] || ids[at - 1] || null;
 };
 
 export default function FeedbackManager({ kind = "feedback", reloadKey = 0, promptDelete, onChanged }) {
-	const types = KINDS[kind];
-	const [loadError, setLoadError] = useState(false);
-	const [feedbackList, setFeedbackList] = useState([]);
-	const [counts, setCounts] = useState({
-		total: 0,
-		pending: 0,
-		inProgress: 0,
-		resolved: 0,
-		dismissed: 0,
-	});
-	const [loading, setLoading] = useState(true);
-	const [statusFilter, setStatusFilter] = useState("all");
+	const types = KINDS[kind] || KINDS.feedback;
+	const scope = types.join(",");
+	const theme = useTheme();
+	const phone = useMediaQuery(theme.breakpoints.down("md"));
+	const phoneRef = useRef(phone);
+
+	const [statusFilter, setStatusFilter] = useState("pending");
 	const [typeFilter, setTypeFilter] = useState("all");
+	const [searchQuery, setSearchQuery] = useState("");
+	const [searchResetKey, setSearchResetKey] = useState(0);
+	const filterKey = `${kind}|${statusFilter}|${typeFilter}|${searchQuery}`;
+	const [place, setPlace] = useState({ key: filterKey, page: 1 });
+	const [refreshVersion, setRefreshVersion] = useState(0);
 
-	// Detail Modal
-	const [selectedReport, setSelectedReport] = useState(null);
-	const [adminNotes, setAdminNotes] = useState("");
+	if (place.key !== filterKey) setPlace({ key: filterKey, page: 1 });
+	const page = place.key === filterKey ? place.page : 1;
+	const setPage = (next) => setPlace({ key: filterKey, page: next });
+
+	const [listData, setListData] = useState(null);
+	const [counts, setCounts] = useState(null);
+	const [listLoading, setListLoading] = useState(true);
+	const [listError, setListError] = useState("");
+
+	const [selectedId, setSelectedId] = useState(null);
+	const [detailVersion, setDetailVersion] = useState(0);
+	const [detailState, setDetailState] = useState({ id: null, report: null, loading: false, error: "" });
+
+	// Unsaved notes keyed by report ID so background list refreshes never wipe them.
+	const [draftNotes, setDraftNotes] = useState({});
 	const [savingNotes, setSavingNotes] = useState(false);
+	const [updatingStatus, setUpdatingStatus] = useState(false);
 
-	// Lightbox viewer for attached pictures
-	const [lightboxOpen, setLightboxOpen] = useState(false);
-	const [lightboxIndex, setLightboxIndex] = useState(0);
+	const loadedRef = useRef({ ids: [], url: "", reloadKey });
 
-	const hasActiveFilters = typeFilter !== "all" || statusFilter !== "all";
 
-	const resetFilters = () => {
-		setTypeFilter("all");
-		setStatusFilter("all");
+	useEffect(() => {
+		phoneRef.current = phone;
+	}, [phone]);
+
+	const activeType = types.length > 1 && typeFilter !== "all" ? typeFilter : scope;
+	const params = new URLSearchParams({
+		page: String(page),
+		limit: String(PAGE_SIZE),
+		type: activeType,
+		scope,
+	});
+	if (statusFilter !== "all") params.set("status", statusFilter);
+	if (searchQuery) params.set("q", searchQuery);
+	const listUrl = `/api/feedback/admin?${params.toString()}`;
+
+	const refreshList = () => setRefreshVersion((v) => v + 1);
+
+	const selectStatus = (next) => {
+		if (next === statusFilter) return;
+		setStatusFilter(next);
 	};
 
-	const fetchFeedback = useCallback(async () => {
-		setLoading(true);
-		try {
-			const scope = types.join(",");
-			const url = `/api/feedback/admin?status=${statusFilter}&type=${typeFilter === "all" ? scope : typeFilter}&scope=${scope}`;
-			const res = await apiFetch(url);
-			if (!res.ok) throw new Error(`status ${res.status}`);
-			const data = await res.json();
-			setFeedbackList(data.feedback || []);
-			if (data.counts) {
-				setCounts(data.counts);
-			}
-			setLoadError(false);
-		} catch (err) {
-			console.error("Failed to load feedback reports", err);
-			setLoadError(true);
-		} finally {
-			setLoading(false);
-		}
-	}, [statusFilter, typeFilter, types]);
+	const selectType = (next) => {
+		if (next === typeFilter) return;
+		setTypeFilter(next);
+	};
 
+	const hasActiveFilters = statusFilter !== "pending" || typeFilter !== "all" || Boolean(searchQuery);
+
+	const resetFilters = () => {
+		setStatusFilter("pending");
+		setTypeFilter("all");
+		setSearchQuery("");
+		setSearchResetKey((k) => k + 1);
+	};
+
+	// Fetch paged inbox list. Slow old responses are ignored via the cleanup flag.
 	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
-		fetchFeedback();
-	}, [fetchFeedback, reloadKey]);
+		let current = true;
+		const load = async () => {
+			setListLoading(true);
+			setListError("");
+			try {
+				const res = await apiFetch(listUrl);
+				if (!res?.ok) throw new Error("Failed to load reports.");
+				const data = await res.json();
+				if (!Array.isArray(data?.feedback)) throw new Error("Unexpected response.");
+				if (!current) return;
 
-	// Real-time socket updates
+				const nextTotal = typeof data.total === "number" ? data.total : data.feedback.length;
+				const lastPage = Math.max(1, Math.ceil(nextTotal / PAGE_SIZE));
+				if (page > lastPage) {
+					setPlace({ key: filterKey, page: lastPage });
+					return;
+				}
+
+				const before = loadedRef.current;
+				const ids = data.feedback.map((item) => item._id);
+				loadedRef.current = { ids, url: listUrl, reloadKey };
+
+				setListData({
+					feedback: data.feedback,
+					total: nextTotal,
+					url: listUrl,
+				});
+				if (data.counts) setCounts(data.counts);
+
+				setSelectedId((prev) => {
+					if (prev && ids.includes(prev)) return prev;
+					const first = phoneRef.current ? null : ids[0] || null;
+					// A new page or filter starts at its first report.
+					if (!prev || before.url !== listUrl) return first;
+					// This admin deleted it.
+					if (before.reloadKey !== reloadKey) {
+						return phoneRef.current ? null : neighbourOf(before.ids, prev) || first;
+					}
+					// A background refresh never closes the report being read.
+					return prev;
+				});
+			} catch {
+				if (current) setListError("Could not load the reports.");
+			} finally {
+				if (current) setListLoading(false);
+			}
+		};
+		load();
+		return () => {
+			current = false;
+		};
+	}, [listUrl, filterKey, page, reloadKey, refreshVersion]);
+
+	// Fetch full report details (with images and populated user) for the selected row.
+	useEffect(() => {
+		if (!selectedId) return;
+		let current = true;
+		const loadDetail = async () => {
+			setDetailState((prev) => ({
+				id: selectedId,
+				report: prev.id === selectedId ? prev.report : null,
+				loading: true,
+				error: "",
+			}));
+			try {
+				const res = await apiFetch(`/api/feedback/admin/${selectedId}`);
+				if (!res?.ok) throw new Error("Failed to load report details.");
+				const data = await res.json();
+				const report = data?.feedback || data;
+				if (!report?._id) throw new Error("Unexpected response.");
+				if (!current) return;
+				setDetailState({ id: selectedId, report, loading: false, error: "" });
+			} catch (err) {
+				if (!current) return;
+				const message = err?.status === 404
+					? "This report could not be found."
+					: "Could not load report details.";
+				setDetailState((prev) => ({
+					id: selectedId,
+					report: prev.id === selectedId ? prev.report : null,
+					loading: false,
+					error: message,
+				}));
+			}
+		};
+		loadDetail();
+		return () => {
+			current = false;
+		};
+	}, [selectedId, detailVersion]);
+
+	// Real-time socket updates (payloads have the list-row shape, without raw images).
 	useEffect(() => {
 		const handleCreated = (item) => {
-			if (!types.includes(item.type)) return;
-			fetchFeedback();
+			if (!item || !types.includes(item.type)) return;
+			setRefreshVersion((v) => v + 1);
 			onChanged?.();
-			toast("New user feedback or bug report submitted.");
+			toast("New report submitted.");
 		};
 
 		const handleUpdated = (item) => {
-			setFeedbackList((prev) => prev.map((f) => (f._id === item._id ? item : f)));
-			if (selectedReport && selectedReport._id === item._id) {
-				setSelectedReport(item);
+			if (!item?._id) return;
+			setListData((prev) =>
+				prev
+					? {
+							...prev,
+							feedback: prev.feedback.map((f) => (f._id === item._id ? { ...f, ...item } : f)),
+						}
+					: prev
+			);
+			setDetailState((prev) => {
+				if (!prev.report || prev.report._id !== item._id) return prev;
+				return {
+					...prev,
+					report: {
+						...prev.report,
+						...item,
+						// Keep already-loaded images and populated user object intact.
+						images: prev.report.images,
+						user: prev.report.user && typeof prev.report.user === "object" ? prev.report.user : item.user,
+					},
+				};
+			});
+			if (types.includes(item.type)) {
+				setRefreshVersion((v) => v + 1);
 			}
 		};
 
 		const handleDeleted = (deletedId) => {
-			fetchFeedback();
+			setListData((prev) =>
+				prev
+					? {
+							...prev,
+							feedback: prev.feedback.filter((f) => f._id !== deletedId),
+						}
+					: prev
+			);
+			const next = phoneRef.current ? null : neighbourOf(loadedRef.current.ids, deletedId);
+			setSelectedId((prev) => (prev === deletedId ? next : prev));
+			setRefreshVersion((v) => v + 1);
 			onChanged?.();
-			setFeedbackList((prev) => prev.filter((f) => f._id !== deletedId));
-			if (selectedReport && selectedReport._id === deletedId) {
-				setSelectedReport(null);
-			}
 		};
 
 		socket.on("feedbackCreated", handleCreated);
@@ -157,600 +253,353 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 			socket.off("feedbackUpdated", handleUpdated);
 			socket.off("feedbackDeleted", handleDeleted);
 		};
-	}, [selectedReport, types, fetchFeedback, onChanged]);
+	}, [types, onChanged]);
 
 	const handleStatusChange = async (id, newStatus) => {
+		setUpdatingStatus(true);
+		// A note being typed is saved along with the decision.
+		const draft = draftNotes[id];
 		try {
 			const res = await apiFetch(`/api/feedback/admin/${id}`, {
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: newStatus }),
+				body: JSON.stringify({ status: newStatus, ...(draft !== undefined && { adminNotes: draft }) }),
 			});
-			if (!res.ok) throw new Error("Failed to update status");
+			if (!res?.ok) throw new Error("Failed to update status.");
 
-			setFeedbackList((prev) =>
-				prev.map((f) => (f._id === id ? { ...f, status: newStatus } : f))
-			);
-			if (selectedReport && selectedReport._id === id) {
-				setSelectedReport({ ...selectedReport, status: newStatus });
+			if (draft !== undefined) {
+				setDraftNotes((prev) => {
+					if (prev[id] !== draft) return prev;
+					const next = { ...prev };
+					delete next[id];
+					return next;
+				});
 			}
+
+			const leavesFilter = statusFilter !== "all" && newStatus !== statusFilter;
+			if (leavesFilter) {
+				const currentItems = listData?.feedback || [];
+				const idx = currentItems.findIndex((f) => f._id === id);
+				const nextItem = idx >= 0 ? currentItems[idx + 1] || currentItems[idx - 1] || null : null;
+				const nextId = nextItem?._id || null;
+
+				setListData((prev) =>
+					prev
+						? {
+								...prev,
+								feedback: prev.feedback.filter((f) => f._id !== id),
+								total: Math.max(0, prev.total - 1),
+							}
+						: prev
+				);
+				// Only if it is still the open one.
+				setSelectedId((prev) => (prev === id ? nextId : prev));
+			} else {
+				setListData((prev) =>
+					prev
+						? {
+								...prev,
+								feedback: prev.feedback.map((f) => (f._id === id ? { ...f, status: newStatus } : f)),
+							}
+						: prev
+				);
+				setDetailState((prev) =>
+					prev.report && prev.report._id === id
+						? { ...prev, report: { ...prev.report, status: newStatus, ...(draft !== undefined && { adminNotes: draft }) } }
+						: prev
+				);
+			}
+
 			toast.success(`Status updated to ${STATUS_CONFIG[newStatus]?.label || newStatus}`);
-			fetchFeedback();
+			refreshList();
 			onChanged?.();
 		} catch (err) {
-			toast.error(err.message || "Could not update status.");
+			toast.error(err?.message || "Could not update status.");
+		} finally {
+			setUpdatingStatus(false);
 		}
 	};
 
 	const handleSaveNotes = async () => {
-		if (!selectedReport) return;
+		if (!selectedId) return;
+		const id = selectedId;
+		const value = Object.prototype.hasOwnProperty.call(draftNotes, id)
+			? draftNotes[id]
+			: detailState.report?.adminNotes ?? "";
+
 		setSavingNotes(true);
 		try {
-			const res = await apiFetch(`/api/feedback/admin/${selectedReport._id}`, {
+			const res = await apiFetch(`/api/feedback/admin/${id}`, {
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ adminNotes }),
+				body: JSON.stringify({ adminNotes: value }),
 			});
-			if (!res.ok) throw new Error("Failed to save admin notes");
-
+			if (!res?.ok) throw new Error("Failed to save admin notes.");
 			const data = await res.json();
-			setSelectedReport(data.feedback);
-			setFeedbackList((prev) =>
-				prev.map((f) => (f._id === selectedReport._id ? data.feedback : f))
+			const savedNotes = data?.feedback?.adminNotes ?? value;
+
+			setDetailState((prev) =>
+				prev.report && prev.report._id === id
+					? { ...prev, report: { ...prev.report, adminNotes: savedNotes } }
+					: prev
 			);
+			setListData((prev) =>
+				prev
+					? {
+							...prev,
+							feedback: prev.feedback.map((f) => (f._id === id ? { ...f, adminNotes: savedNotes } : f)),
+						}
+					: prev
+			);
+			setDraftNotes((prev) => {
+				if (prev[id] !== value) return prev;
+				const next = { ...prev };
+				delete next[id];
+				return next;
+			});
 			toast.success("Admin notes saved.");
 		} catch (err) {
-			toast.error(err.message || "Failed to save notes.");
+			toast.error(err?.message || "Failed to save notes.");
 		} finally {
 			setSavingNotes(false);
 		}
 	};
 
-	const openDetails = (report) => {
-		setSelectedReport(report);
-		setAdminNotes(report.adminNotes || "");
-	};
+	const stale = Boolean(listData) && listData.url !== listUrl;
+	const shownList = listData && !(stale && listError) ? listData : null;
+	const items = shownList?.feedback || [];
+	const total = shownList?.total || 0;
+	const loaded = Boolean(shownList);
+
+	const activeReport = selectedId && detailState.id === selectedId ? detailState.report : null;
+	const detailLoading = Boolean(selectedId) && (detailState.id !== selectedId || detailState.loading);
+	const detailError = selectedId && detailState.id === selectedId ? detailState.error : "";
+
+	const savedNotes = activeReport?.adminNotes ?? "";
+	const hasDraft = Boolean(selectedId) && Object.prototype.hasOwnProperty.call(draftNotes, selectedId);
+	const notesValue = hasDraft ? draftNotes[selectedId] : savedNotes;
+	const hasUnsavedNotes = hasDraft && draftNotes[selectedId] !== savedNotes;
+
+	const emptyTitle = searchQuery || typeFilter !== "all"
+		? "No matching reports"
+		: statusFilter === "all"
+			? "No reports yet"
+			: `No ${STATUS_CONFIG[statusFilter]?.label.toLowerCase() || ""} reports`;
+	const emptyDescription = searchQuery || typeFilter !== "all"
+		? "Try a different search or filter."
+		: statusFilter === "pending"
+			? "You're all caught up."
+			: "Nothing in this view right now.";
+	const emptyActionLabel = searchQuery || typeFilter !== "all"
+		? "Reset filters"
+		: statusFilter !== "all" && (counts?.total || 0) > 0
+			? "Show all reports"
+			: undefined;
+	const handleEmptyAction = searchQuery || typeFilter !== "all"
+		? resetFilters
+		: statusFilter !== "all" && (counts?.total || 0) > 0
+			? () => selectStatus("all")
+			: undefined;
+
+	const hideStaleDetails = Boolean(listError) && (!loaded || stale);
+	const effectiveSelectedId = hideStaleDetails ? null : selectedId;
+
+	const detailsNode = (
+		<FeedbackDetails
+			selectedId={effectiveSelectedId}
+			report={hideStaleDetails ? null : activeReport}
+			loading={hideStaleDetails ? false : detailLoading}
+			error={hideStaleDetails ? "" : detailError}
+			onRetry={() => setDetailVersion((v) => v + 1)}
+			onClose={() => setSelectedId(null)}
+			phone={phone}
+			notesValue={notesValue}
+			hasUnsavedNotes={hasUnsavedNotes}
+			onNotesChange={(val) => {
+				if (!selectedId) return;
+				setDraftNotes((prev) => ({ ...prev, [selectedId]: val }));
+			}}
+			onSaveNotes={handleSaveNotes}
+			savingNotes={savingNotes}
+			onStatusChange={handleStatusChange}
+			updatingStatus={updatingStatus}
+			onDelete={promptDelete ? (id) => promptDelete("feedback", id) : undefined}
+		/>
+	);
+
+	const listNode = (
+		<FeedbackList
+			items={items}
+			total={total}
+			loaded={loaded}
+			stale={stale}
+			loading={listLoading}
+			error={listError}
+			page={page}
+			onPageChange={setPage}
+			onRetry={refreshList}
+			selectedId={selectedId}
+			onSelect={setSelectedId}
+			showType={types.length > 1}
+			showStatus={statusFilter === "all"}
+			phone={phone}
+			label={kind === "errors" ? "Error reports" : "User feedback"}
+			emptyTitle={emptyTitle}
+			emptyDescription={emptyDescription}
+			emptyActionLabel={emptyActionLabel}
+			onEmptyAction={handleEmptyAction}
+		/>
+	);
+
+	const chipSx = { minHeight: { xs: 44, md: 32 } };
 
 	return (
-		<Card sx={{ overflow: "hidden" }}>
-			{/* Section Header */}
-			<Box
-				sx={{
-					p: 2,
-					borderBottom: 1,
-					borderColor: "divider",
-					display: "flex",
-					flexWrap: "wrap",
-					justifyContent: "space-between",
-					alignItems: "center",
-					gap: 1.5,
-				}}
-			>
-				<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-					<Chip size="small" label={`${counts.total} total`} variant="outlined" />
-					<Tooltip title="Refresh submissions">
-						<span>
-							<IconButton
-								onClick={fetchFeedback}
-								disabled={loading}
-								aria-label="Refresh submissions"
-							>
-								<RefreshOutlinedIcon fontSize="small" />
-							</IconButton>
-						</span>
-					</Tooltip>
-				</Box>
+		<Box>
+			{/* Search & refresh */}
+			<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
+				<SearchBox
+					key={searchResetKey}
+					label="Search title, description, or reporter"
+					onSearch={setSearchQuery}
+				/>
+				<Tooltip title="Refresh">
+					<span>
+						<IconButton
+							onClick={refreshList}
+							disabled={listLoading}
+							aria-label="Refresh reports"
+							sx={{ minWidth: 44, minHeight: 44 }}
+						>
+							<RefreshOutlinedIcon fontSize="small" />
+						</IconButton>
+					</span>
+				</Tooltip>
 			</Box>
 
-			{/* Filter Chips & Status Counters in One Wrapping Row */}
+			{/* Filter chips */}
 			<Box
 				sx={{
-					px: 2,
-					py: 1.5,
-					borderBottom: 1,
-					borderColor: "divider",
 					display: "flex",
-					flexWrap: "wrap",
+					// One row that scrolls sideways on a phone.
+					flexWrap: { xs: "nowrap", md: "wrap" },
+					overflowX: { xs: "auto", md: "visible" },
+					mx: { xs: -2, sm: -3, md: 0 },
+					px: { xs: 2, sm: 3, md: 0 },
 					alignItems: "center",
 					gap: 1,
+					mb: 2,
+					"& > *": { flexShrink: 0 },
 				}}
 			>
-				{types.length > 1 && ["all", ...types].map((t) => (
-					<Chip
-						key={t}
-						label={t === "all" ? "All Types" : TYPE_CONFIG[t]?.label || t}
-						size="small"
-						clickable
-						onClick={() => setTypeFilter(t)}
-						color={typeFilter === t ? "primary" : "default"}
-						variant={typeFilter === t ? "filled" : "outlined"}
-					/>
-				))}
-
-				{types.length > 1 && (
-					<Divider
-						orientation="vertical"
-						flexItem
-						sx={{ mx: 0.5, display: { xs: "none", sm: "block" } }}
-					/>
-				)}
-
-				<Chip
-					label="All Status"
-					size="small"
-					clickable
-					onClick={() => setStatusFilter("all")}
-					color={statusFilter === "all" ? "primary" : "default"}
-					variant={statusFilter === "all" ? "filled" : "outlined"}
-				/>
-				{["pending", "in_progress", "resolved", "dismissed"].map((s) => {
+				{STATUS_ORDER.map((s) => {
 					const cfg = STATUS_CONFIG[s];
-					const count = counts[cfg.countKey] ?? 0;
+					const count = counts ? counts[cfg.countKey] ?? 0 : null;
 					const isSelected = statusFilter === s;
 					return (
 						<Chip
 							key={s}
-							label={`${cfg.label} (${count})`}
+							label={count === null ? cfg.label : `${cfg.label} (${count})`}
 							size="small"
 							clickable
-							onClick={() => setStatusFilter(isSelected ? "all" : s)}
+							aria-pressed={isSelected}
+							onClick={() => selectStatus(s)}
 							color={isSelected ? "primary" : count > 0 ? cfg.color : "default"}
 							variant={isSelected ? "filled" : "outlined"}
+							sx={chipSx}
 						/>
 					);
 				})}
+
+				<Chip
+					label={counts ? `All (${counts.total ?? 0})` : "All"}
+					size="small"
+					clickable
+					aria-pressed={statusFilter === "all"}
+					onClick={() => selectStatus("all")}
+					color={statusFilter === "all" ? "primary" : "default"}
+					variant={statusFilter === "all" ? "filled" : "outlined"}
+					sx={chipSx}
+				/>
+
+				{types.length > 1 && (
+					<>
+						<Divider
+							orientation="vertical"
+							flexItem
+							sx={{ mx: 0.5, display: { xs: "none", sm: "block" } }}
+						/>
+						{["all", ...types].map((t) => {
+							const isSelected = typeFilter === t;
+							return (
+								<Chip
+									key={t}
+									label={t === "all" ? "All Types" : TYPE_CONFIG[t]?.label || t}
+									size="small"
+									clickable
+									aria-pressed={isSelected}
+									onClick={() => selectType(t)}
+									color={isSelected ? "primary" : "default"}
+									variant={isSelected ? "filled" : "outlined"}
+									sx={chipSx}
+								/>
+							);
+						})}
+					</>
+				)}
 
 				{hasActiveFilters && (
 					<Button
 						size="small"
 						variant="text"
 						onClick={resetFilters}
-						sx={{ ml: { sm: "auto" }, minHeight: 40, whiteSpace: "nowrap" }}
+						sx={{ ml: { sm: "auto" }, minHeight: { xs: 44, md: 32 }, whiteSpace: "nowrap" }}
 					>
-						Reset Filters
+						Reset filters
 					</Button>
 				)}
 			</Box>
 
-			{/* Submissions Table */}
-			{loading && feedbackList.length === 0 ? (
-				<TableContainer sx={{ width: "100%", overflowX: "auto" }}>
-					<Table size="small" sx={{ minWidth: 680 }}>
-						<TableHead>
-							<TableRow>
-								<TableCell>Type</TableCell>
-								<TableCell>Title</TableCell>
-								<TableCell>Reporter</TableCell>
-								<TableCell>Page Location</TableCell>
-								<TableCell>Status</TableCell>
-								<TableCell>Date</TableCell>
-								<TableCell align="right">Actions</TableCell>
-							</TableRow>
-						</TableHead>
-						<TableBody>
-							{Array.from({ length: 4 }).map((_, idx) => (
-								<TableRow key={idx}>
-									<TableCell>
-										<Skeleton variant="rounded" width={64} height={24} />
-									</TableCell>
-									<TableCell>
-										<Skeleton variant="text" width="70%" />
-									</TableCell>
-									<TableCell>
-										<Skeleton variant="text" width="60%" />
-									</TableCell>
-									<TableCell>
-										<Skeleton variant="text" width={60} />
-									</TableCell>
-									<TableCell>
-										<Skeleton variant="text" width={72} />
-									</TableCell>
-									<TableCell>
-										<Skeleton variant="text" width={64} />
-									</TableCell>
-									<TableCell align="right">
-										<Skeleton variant="rounded" width={64} height={24} sx={{ ml: "auto" }} />
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</TableContainer>
-			) : loadError ? (
-				<Alert
-					severity="error"
-					sx={{ m: 2 }}
-					action={<Button color="inherit" size="small" onClick={fetchFeedback}>Try again</Button>}
-				>
-					Could not load the reports.
-				</Alert>
-			) : feedbackList.length === 0 ? (
-				<EmptyState
-					compact
-					bordered={false}
-					type="no-results"
-					title="No feedback reports"
-					description="No feedback or bug reports match the selected filters."
-					actionLabel={hasActiveFilters ? "Reset Filters" : undefined}
-					onAction={hasActiveFilters ? resetFilters : undefined}
-				/>
+			{/* Inbox layout: split pane on desktop, edge-to-edge list + full-screen details on phone */}
+			{phone ? (
+				<>
+					<Box
+						sx={{
+							mx: { xs: -2, sm: -3 },
+							borderTop: 1,
+							borderColor: "divider",
+							bgcolor: "background.paper",
+						}}
+					>
+						{listNode}
+					</Box>
+					<Dialog
+						fullScreen
+						open={Boolean(effectiveSelectedId)}
+						onClose={() => setSelectedId(null)}
+						slotProps={{ paper: { "aria-label": "Report details", sx: { borderRadius: 0 } } }}
+					>
+						{detailsNode}
+					</Dialog>
+				</>
 			) : (
-				<TableContainer sx={{ width: "100%", overflowX: "auto" }}>
-					<Table size="small" sx={{ minWidth: 680 }}>
-						<TableHead>
-							<TableRow>
-								<TableCell>Type</TableCell>
-								<TableCell>Title</TableCell>
-								<TableCell>Reporter</TableCell>
-								<TableCell>Page Location</TableCell>
-								<TableCell>Status</TableCell>
-								<TableCell>Date</TableCell>
-								<TableCell align="right">Actions</TableCell>
-							</TableRow>
-						</TableHead>
-						<TableBody>
-							{feedbackList.map((item) => {
-								const typeCfg = TYPE_CONFIG[item.type] || TYPE_CONFIG.bug;
-								const statusCfg = STATUS_CONFIG[item.status] || STATUS_CONFIG.pending;
-								const severityColor = SEVERITY_COLORS[item.severity] || "info";
-								const statusTextColor =
-									statusCfg.color === "default"
-										? "text.secondary"
-										: `${statusCfg.color}.main`;
-
-								return (
-									<TableRow key={item._id} hover>
-										<TableCell sx={{ whiteSpace: "nowrap" }}>
-											<Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-												<Chip
-													size="small"
-													label={typeCfg.label}
-													color={typeCfg.color}
-													variant="outlined"
-												/>
-												{item.type === "bug" && item.severity && (
-													<Chip
-														size="small"
-														label={item.severity}
-														color={severityColor}
-														variant="filled"
-													/>
-												)}
-											</Stack>
-										</TableCell>
-										<TableCell sx={{ maxWidth: 260 }}>
-											<Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
-												<Typography variant="body2" fontWeight={600} noWrap color="text.primary">
-													{item.title}
-												</Typography>
-												{item.images && item.images.length > 0 && (
-													<Tooltip title={`${item.images.length} picture(s) attached`}>
-														<Chip
-															size="small"
-															icon={<PhotoCameraOutlinedIcon fontSize="small" />}
-															label={item.images.length}
-															variant="outlined"
-															color="primary"
-															onClick={() => openDetails(item)}
-															sx={{ flexShrink: 0 }}
-														/>
-													</Tooltip>
-												)}
-											</Box>
-											<Typography
-												variant="caption"
-												color="text.secondary"
-												noWrap
-												sx={{ display: "block" }}
-											>
-												{item.description}
-											</Typography>
-										</TableCell>
-										<TableCell sx={{ whiteSpace: "nowrap" }}>
-											<Typography variant="body2" color="text.primary">
-												{item.userName || "Anonymous"}
-											</Typography>
-											{item.userEmail && (
-												<Typography variant="caption" color="text.secondary" display="block">
-													{item.userEmail}
-												</Typography>
-											)}
-										</TableCell>
-										<TableCell sx={{ whiteSpace: "nowrap" }}>
-											<Typography
-												variant="caption"
-												sx={{
-													fontFamily: "monospace",
-													bgcolor: "action.hover",
-													px: 0.75,
-													py: 0.25,
-													borderRadius: 1,
-												}}
-											>
-												{item.pageUrl || "/"}
-											</Typography>
-										</TableCell>
-										<TableCell sx={{ whiteSpace: "nowrap" }}>
-											<FormControl size="small" variant="standard">
-												<Select
-													value={item.status}
-													onChange={(e) => handleStatusChange(item._id, e.target.value)}
-													disableUnderline
-													sx={{
-														fontSize: "0.8125rem",
-														fontWeight: 600,
-														color: statusTextColor,
-													}}
-												>
-													<MenuItem value="pending">Pending</MenuItem>
-													<MenuItem value="in_progress">In Progress</MenuItem>
-													<MenuItem value="resolved">Resolved</MenuItem>
-													<MenuItem value="dismissed">Dismissed</MenuItem>
-												</Select>
-											</FormControl>
-										</TableCell>
-										<TableCell sx={{ whiteSpace: "nowrap" }}>
-											<Typography
-												variant="caption"
-												color="text.secondary"
-												sx={{ fontVariantNumeric: "tabular-nums" }}
-											>
-												{new Date(item.createdAt).toLocaleDateString()}
-											</Typography>
-										</TableCell>
-										<TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-											<Stack direction="row" spacing={0.5} sx={{ justifyContent: "flex-end" }}>
-												<Tooltip title="View full details & notes">
-													<IconButton
-														color="primary"
-														onClick={() => openDetails(item)}
-														aria-label="View report details"
-													>
-														<VisibilityOutlinedIcon fontSize="small" />
-													</IconButton>
-												</Tooltip>
-												<Tooltip title="Delete report">
-													<IconButton
-														color="error"
-														onClick={() =>
-															promptDelete
-																? promptDelete("feedback", item._id)
-																: handleStatusChange(item._id, "dismissed")
-														}
-														aria-label="Delete report"
-													>
-														<DeleteOutlineOutlinedIcon fontSize="small" />
-													</IconButton>
-												</Tooltip>
-											</Stack>
-										</TableCell>
-									</TableRow>
-								);
-							})}
-						</TableBody>
-					</Table>
-				</TableContainer>
+				<Paper
+					variant="outlined"
+					sx={{
+						display: "grid",
+						gridTemplateColumns: "minmax(300px, 380px) minmax(0, 1fr)",
+						alignItems: "start",
+						minHeight: 480,
+						overflow: "clip",
+					}}
+				>
+					<Box sx={{ borderRight: 1, borderColor: "divider", minHeight: 480 }}>
+						{listNode}
+					</Box>
+					<Box key={selectedId} sx={{ minWidth: 0, position: "sticky", top: 80, maxHeight: "calc(100vh - 96px)", overflowY: "auto" }}>
+						{detailsNode}
+					</Box>
+				</Paper>
 			)}
-
-			{/* Detailed Inspection Dialog */}
-			<Dialog
-				open={Boolean(selectedReport)}
-				onClose={() => setSelectedReport(null)}
-				maxWidth="sm"
-				fullWidth
-			>
-				{selectedReport && (
-					<>
-						<DialogTitle
-							sx={{
-								display: "flex",
-								justifyContent: "space-between",
-								alignItems: "flex-start",
-								gap: 1,
-							}}
-						>
-							<Box sx={{ minWidth: 0 }}>
-								<Stack direction="row" spacing={1} useFlexGap sx={{ mb: 1, alignItems: "center", flexWrap: "wrap" }}>
-									<Chip
-										size="small"
-										label={TYPE_CONFIG[selectedReport.type]?.label || selectedReport.type}
-										color={TYPE_CONFIG[selectedReport.type]?.color || "default"}
-										variant="outlined"
-									/>
-									{selectedReport.type === "bug" && selectedReport.severity && (
-										<Chip
-											size="small"
-											label={`Severity: ${selectedReport.severity}`}
-											color={SEVERITY_COLORS[selectedReport.severity] || "info"}
-										/>
-									)}
-									<Chip
-										size="small"
-										label={STATUS_CONFIG[selectedReport.status]?.label || selectedReport.status}
-										color={STATUS_CONFIG[selectedReport.status]?.color || "default"}
-										variant="outlined"
-									/>
-								</Stack>
-								<Typography variant="h6" color="text.primary">
-									{selectedReport.title}
-								</Typography>
-							</Box>
-							<IconButton
-								onClick={() => setSelectedReport(null)}
-								aria-label="Close details"
-							>
-								<CloseOutlinedIcon fontSize="small" />
-							</IconButton>
-						</DialogTitle>
-
-						<DialogContent dividers>
-							{/* Description */}
-							<Typography
-								variant="overline"
-								color="text.secondary"
-								sx={{ display: "block" }}
-							>
-								Detailed Report
-							</Typography>
-							<Paper
-								variant="outlined"
-								sx={{
-									p: 2,
-									mt: 0.5,
-									mb: 2,
-									bgcolor: "background.default",
-								}}
-							>
-								<Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: "text.primary" }}>
-									{selectedReport.description}
-								</Typography>
-							</Paper>
-
-							{/* Attached Pictures & Screenshots */}
-							{selectedReport.images && selectedReport.images.length > 0 && (
-								<Box sx={{ my: 2 }}>
-									<Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 1 }}>
-										<PhotoCameraOutlinedIcon fontSize="small" color="action" />
-										<Typography variant="overline" color="text.secondary">
-											Attached Pictures ({selectedReport.images.length}) — Click to enlarge
-										</Typography>
-									</Box>
-									<Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: "wrap" }}>
-										{selectedReport.images.map((imgUrl, idx) => (
-											<Box
-												key={idx}
-												component="button"
-												type="button"
-												onClick={() => {
-													setLightboxIndex(idx);
-													setLightboxOpen(true);
-												}}
-												sx={{
-													width: 80,
-													height: 80,
-													p: 0,
-													borderRadius: 1.5,
-													overflow: "hidden",
-													border: 1,
-													borderColor: "divider",
-													bgcolor: "background.default",
-													cursor: "pointer",
-													"&:hover": {
-														borderColor: "primary.main",
-													},
-												}}
-											>
-												<Box
-													component="img"
-													src={imgUrl}
-													alt={`Screenshot ${idx + 1}`}
-													sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-												/>
-											</Box>
-										))}
-									</Stack>
-								</Box>
-							)}
-
-							{/* Metadata */}
-							<Stack spacing={1} sx={{ mt: 2, mb: 3 }}>
-								<Box sx={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
-									<Typography variant="body2" color="text.secondary">
-										Reporter:
-									</Typography>
-									<Typography variant="body2" fontWeight={600} color="text.primary">
-										{selectedReport.userName}{" "}
-										{selectedReport.userEmail ? `(${selectedReport.userEmail})` : "(Guest)"}
-									</Typography>
-								</Box>
-								<Box sx={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
-									<Typography variant="body2" color="text.secondary">
-										Page Location:
-									</Typography>
-									<Typography variant="body2" sx={{ fontFamily: "monospace" }} color="text.primary">
-										{selectedReport.pageUrl || "/"}
-									</Typography>
-								</Box>
-								<Box sx={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
-									<Typography variant="body2" color="text.secondary">
-										Submitted:
-									</Typography>
-									<Typography variant="body2" color="text.primary">
-										{new Date(selectedReport.createdAt).toLocaleString()}
-									</Typography>
-								</Box>
-							</Stack>
-
-							{/* Admin Internal Notes */}
-							<Typography
-								variant="overline"
-								color="text.secondary"
-								sx={{ display: "block", mb: 0.5 }}
-							>
-								Admin Internal Notes
-							</Typography>
-							<TextField
-								fullWidth
-								multiline
-								rows={3}
-								size="small"
-								placeholder="Add internal debugging notes, Jira links, or resolution status here..."
-								value={adminNotes}
-								onChange={(e) => setAdminNotes(e.target.value)}
-								slotProps={{ htmlInput: { maxLength: 1000 } }}
-								helperText={`${adminNotes.length}/1000 characters`}
-							/>
-							<Button
-								size="small"
-								variant="outlined"
-								onClick={handleSaveNotes}
-								disabled={savingNotes}
-								sx={{ mt: 1, minHeight: 40 }}
-							>
-								{savingNotes ? "Saving..." : "Save Admin Notes"}
-							</Button>
-						</DialogContent>
-
-						<DialogActions sx={{ justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
-							<FormControl size="small" sx={{ minWidth: 150 }}>
-								<InputLabel id="dialog-status-label">Update Status</InputLabel>
-								<Select
-									labelId="dialog-status-label"
-									label="Update Status"
-									value={selectedReport.status}
-									onChange={(e) => handleStatusChange(selectedReport._id, e.target.value)}
-								>
-									<MenuItem value="pending">Pending</MenuItem>
-									<MenuItem value="in_progress">In Progress</MenuItem>
-									<MenuItem value="resolved">Resolved</MenuItem>
-									<MenuItem value="dismissed">Dismissed</MenuItem>
-								</Select>
-							</FormControl>
-
-							<Button
-								onClick={() => setSelectedReport(null)}
-								color="primary"
-								variant="contained"
-								sx={{ minHeight: 40 }}
-							>
-								Done
-							</Button>
-						</DialogActions>
-					</>
-				)}
-			</Dialog>
-
-			{/* Fullscreen Lightbox for Screenshot Inspection */}
-			{selectedReport && selectedReport.images && selectedReport.images.length > 0 && (
-				<MediaLightbox
-					open={lightboxOpen}
-					onClose={() => setLightboxOpen(false)}
-					images={selectedReport.images}
-					initialIndex={lightboxIndex}
-					title={selectedReport.title}
-					authorName={selectedReport.userName}
-				/>
-			)}
-		</Card>
+		</Box>
 	);
 }

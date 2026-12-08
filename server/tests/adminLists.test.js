@@ -42,7 +42,7 @@ beforeEach(() => {
 });
 
 describe("admin lists", () => {
-	it.each(["/summary", "/users", "/posts", "/all-messages"])("%s is for admins only", async (path) => {
+	it.each(["/summary", "/users", "/posts", "/all-messages", "/messages/660000000000000000000020"])("%s is for admins only", async (path) => {
 		expect((await get(path, userToken)).status).toBe(403);
 		expect((await request(app).get(`/api/admin${path}`)).status).toBe(401);
 	});
@@ -89,6 +89,20 @@ describe("admin lists", () => {
 			$or: [{ sender: { $in: [] } }, { receiver: { $in: [] } }],
 			timestamp: { $gte: new Date("2026-12-01T05:00:00.000Z") },
 		});
+	});
+
+	it("leaves message text out of the chat log list; one message is read by id", async () => {
+		const q = chain([]);
+		Message.find.mockReturnValue(q);
+		await get("/all-messages");
+		expect(q.select.mock.calls[0][0]).not.toContain("content");
+		Message.findById.mockReturnValue(chain({ _id: "m1", content: "hi" }));
+		expect((await get("/messages/660000000000000000000020")).body).toEqual({ _id: "m1", content: "hi" });
+		Message.findById.mockReturnValue(chain({ _id: "m1", content: "hi", isDeletedByAdmin: true }));
+		expect((await get("/messages/660000000000000000000020")).body.content).toBe("Censored");
+		expect((await get("/messages/junk")).status).toBe(400);
+		Message.findById.mockReturnValue(chain(null));
+		expect((await get("/messages/660000000000000000000020")).status).toBe(404);
 	});
 
 	it("counts what waits in each queue, without hidden posts", async () => {
