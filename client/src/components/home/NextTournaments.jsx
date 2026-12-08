@@ -11,7 +11,7 @@ const day = (date) => new Date(date).toLocaleDateString("en-US", { timeZone: "UT
 const notOver = (t) => new Date(t.endDate || t.startDate).getTime() > Date.now() - 29 * 60 * 60 * 1000;
 
 // The next tournaments. Nothing at all when there are none, or they can't load: it's an extra.
-export default function NextTournaments({ sx }) {
+export default function NextTournaments() {
 	const [tournaments, setTournaments] = useState([]);
 
 	useEffect(() => {
@@ -39,7 +39,6 @@ export default function NextTournaments({ sx }) {
 		<HomeCard
 			id="next-tournaments-heading"
 			title="Next tournaments"
-			sx={sx}
 			action={<Button component={RouterLink} to="/tournaments" sx={{ minHeight: { xs: 44, md: 36 } }}>See all</Button>}
 		>
 			{tournaments.map((t) => (

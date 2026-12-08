@@ -40,7 +40,7 @@ const send = async (url, options) => {
 
 const withUpdate = (update) => (list) => (list.some((u) => u._id === update._id) ? list : [update, ...list]);
 
-export default function ClubUpdates({ canPost, sx }) {
+export default function ClubUpdates({ canPost }) {
 	const [updates, setUpdates] = useState([]);
 	const [status, setStatus] = useState("loading");
 	const [all, setAll] = useState(false);
@@ -54,7 +54,8 @@ export default function ClubUpdates({ canPost, sx }) {
 		() =>
 			send("/api/announcements")
 				.then((list) => {
-					setUpdates(list);
+					// Keeps what arrived while this was loading.
+					setUpdates((prev) => [...prev.filter((u) => !list.some((l) => l._id === u._id)), ...list]);
 					setStatus("ready");
 				})
 				.catch(() => setStatus("failed")),
@@ -89,6 +90,7 @@ export default function ClubUpdates({ canPost, sx }) {
 		run(async () => {
 			const update = await send("/api/announcements", { method: "POST", body: JSON.stringify({ content: text }) });
 			setUpdates(withUpdate(update));
+			if (status === "failed") load();
 			setText("");
 			setWriting(false);
 		});
@@ -110,6 +112,11 @@ export default function ClubUpdates({ canPost, sx }) {
 		setDeleting(id);
 	};
 
+	const stopDeleting = () => {
+		setError("");
+		setDeleting(null);
+	};
+
 	const retry = () => {
 		setStatus("loading");
 		load();
@@ -119,7 +126,6 @@ export default function ClubUpdates({ canPost, sx }) {
 		<HomeCard
 			id="club-updates-heading"
 			title="Club updates"
-			sx={sx}
 			action={
 				canPost && !writing ? (
 					<Button onClick={startWriting} sx={{ minHeight: { xs: 44, md: 36 } }}>
@@ -191,7 +197,7 @@ export default function ClubUpdates({ canPost, sx }) {
 				</>
 			)}
 
-			<Dialog open={Boolean(deleting)} onClose={() => !busy && setDeleting(null)} maxWidth="xs" fullWidth>
+			<Dialog open={Boolean(deleting)} onClose={() => !busy && stopDeleting()} maxWidth="xs" fullWidth>
 				<DialogTitle>Delete this update?</DialogTitle>
 				<DialogContent>
 					<Typography variant="body2" color="text.secondary">
@@ -200,7 +206,7 @@ export default function ClubUpdates({ canPost, sx }) {
 					{error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
 				</DialogContent>
 				<DialogActions>
-					<Button onClick={() => setDeleting(null)} color="inherit" disabled={busy} sx={{ minHeight: 44 }}>
+					<Button onClick={stopDeleting} color="inherit" disabled={busy} sx={{ minHeight: 44 }}>
 						Cancel
 					</Button>
 					<Button onClick={remove} variant="contained" color="error" disabled={busy} sx={{ minHeight: 44 }}>

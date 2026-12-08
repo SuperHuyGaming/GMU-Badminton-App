@@ -1,26 +1,26 @@
 import { useState } from "react";
 import { Box, Button, Link, Typography } from "@mui/material";
 import HomeCard from "./HomeCard";
-import { byDay, clock, dayName, isBadminton, nowAndNext } from "./courtTimes";
+import { byDay, clock, dayName, isBadminton, nowAndNext, sessionName } from "./courtTimes";
 import { SCHEDULE_URL } from "../../data/gymSchedule";
 
 const DAYS_SHOWN = 3;
 
-export function CourtNow({ schedule, now, sx }) {
+export function CourtNow({ schedule, now }) {
 	const { active, next } = nowAndNext(schedule.timeSlots || [], now);
 	const color = !active ? "text.disabled" : active.status === "CLUB_ONLY" ? "warning.main" : "success.main";
 
 	return (
-		<HomeCard id="court-now-heading" title="Court status" sx={sx}>
+		<HomeCard id="court-now-heading" title="Court status">
 			<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
 				<Box component="span" aria-hidden="true" sx={{ width: 10, height: 10, flexShrink: 0, borderRadius: "50%", bgcolor: color }} />
 				<Typography variant="h5" component="p">
-					{active ? `${active.eventName} until ${clock(active.endTime)}` : "Nothing on right now"}
+					{active ? `${sessionName(active)} until ${clock(active.endTime)}` : "Nothing on right now"}
 				</Typography>
 			</Box>
 			<Typography sx={{ mt: 0.5 }}>
 				{next
-					? `Next: ${next.eventName}, ${dayName(next.startTime, now).replace(/^To/, "to")} at ${clock(next.startTime)}`
+					? `Next: ${sessionName(next)}, ${dayName(next.startTime, now).replace(/^To/, "to")} at ${clock(next.startTime)}`
 					: active
 					? "No badminton session in the next 7 days"
 					: "Nothing scheduled in the next 7 days"}
@@ -41,13 +41,13 @@ export function CourtNow({ schedule, now, sx }) {
 	);
 }
 
-export function CourtHours({ schedule, now, sx }) {
+export function CourtHours({ schedule, now }) {
 	const [all, setAll] = useState(false);
 	const days = byDay(schedule.timeSlots || [], now);
 	const more = days.length - DAYS_SHOWN;
 
 	return (
-		<HomeCard id="court-hours-heading" title="Court hours, next 7 days" sx={sx}>
+		<HomeCard id="court-hours-heading" title="Court hours, next 7 days">
 			{days.length === 0 && <Typography color="text.secondary">No hours to show.</Typography>}
 			<Box component="dl" sx={{ m: 0 }}>
 				{(all ? days : days.slice(0, DAYS_SHOWN)).map(({ day, slots }) => (

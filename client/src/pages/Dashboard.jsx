@@ -44,7 +44,9 @@ function useSchedule(now) {
 			.then(setLive)
 			.catch((err) => console.error("Failed to fetch RAC schedule", err));
 	}, []);
-	return live || getGymSchedule(now);
+	// The service sends one day: once that is over, or it can't be read, the published schedule is used.
+	const left = live?.timeSlots?.filter((s) => s.endTime > now) || [];
+	return left.length > 0 ? { ...live, timeSlots: left } : getGymSchedule(now);
 }
 
 // `viewAs` is a member an admin is looking at: the page as that member sees it.
@@ -54,9 +56,6 @@ export default function Dashboard({ viewAs }) {
 	const now = useNow();
 	const schedule = useSchedule(now);
 	const firstName = user.name?.trim().split(/\s+/)[0];
-
-	// Two columns on a computer; on a phone, one list in `order`.
-	const column = { display: { xs: "contents", lg: "flex" }, flexDirection: "column", gap: 3, minWidth: 0 };
 
 	return (
 		<Box>
@@ -70,15 +69,14 @@ export default function Dashboard({ viewAs }) {
 				}
 			/>
 
-			<Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 360px" }, gap: { xs: 2, sm: 3 }, alignItems: "start" }}>
-				<Box sx={column}>
-					<CourtNow schedule={schedule} now={now} sx={{ order: 1 }} />
-					<CourtHours schedule={schedule} now={now} sx={{ order: 3 }} />
+			<Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 360px" }, gridTemplateRows: { lg: "auto 1fr" }, gap: { xs: 2, sm: 3 }, alignItems: "start" }}>
+				<CourtNow schedule={schedule} now={now} />
+				{/* Second on a phone; the right-hand column on a computer. */}
+				<Box sx={{ display: "grid", gap: "inherit", minWidth: 0, gridColumn: { lg: 2 }, gridRow: { lg: "1 / 3" } }}>
+					<ClubUpdates canPost={user.role === "admin"} />
+					<NextTournaments />
 				</Box>
-				<Box sx={column}>
-					<ClubUpdates canPost={user.role === "admin"} sx={{ order: 2 }} />
-					<NextTournaments sx={{ order: 4 }} />
-				</Box>
+				<CourtHours schedule={schedule} now={now} />
 			</Box>
 		</Box>
 	);

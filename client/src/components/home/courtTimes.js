@@ -23,11 +23,16 @@ export const byDay = (slots, now) => {
 	return days;
 };
 
-export const isBadminton = (slot) => slot.status !== "OPEN_REC";
+export const isBadminton = (slot) => slot.status === "DEDICATED" || slot.status === "CLUB_ONLY";
+
+// What a session is called in the court status.
+export const sessionName = (slot) =>
+	slot.status === "DEDICATED" ? "Drop-in badminton" : slot.status === "CLUB_ONLY" ? "Club practice" : slot.eventName;
 
 // What is on now, and the next badminton session. With no badminton this week, the next open hours
 // count instead, unless the court is already open.
-export const nowAndNext = (slots, now) => {
+export const nowAndNext = (allSlots, now) => {
+	const slots = allSlots.filter((s) => s.status !== "UNAVAILABLE");
 	const on = slots.filter((s) => now >= s.startTime && now < s.endTime);
 	const active = on.find(isBadminton) || on[0];
 	const later = slots.filter((s) => s.startTime > now);

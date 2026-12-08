@@ -1,7 +1,7 @@
 import { Box, Card, CardContent, Typography } from "@mui/material";
 
 // A section of the home page: a card, which fills the width of a phone.
-export default function HomeCard({ id, title, action, sx, children }) {
+export default function HomeCard({ id, title, action, children }) {
 	return (
 		<Card
 			component="section"
@@ -12,7 +12,6 @@ export default function HomeCard({ id, title, action, sx, children }) {
 				borderRadius: { xs: 0, sm: undefined },
 				borderLeft: { xs: 0, sm: undefined },
 				borderRight: { xs: 0, sm: undefined },
-				...sx,
 			}}
 		>
 			<CardContent>
