@@ -460,7 +460,20 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 			</Box>
 
 			{/* Filter chips */}
-			<Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mb: 2 }}>
+			<Box
+				sx={{
+					display: "flex",
+					// One row that scrolls sideways on a phone.
+					flexWrap: { xs: "nowrap", md: "wrap" },
+					overflowX: { xs: "auto", md: "visible" },
+					mx: { xs: -2, sm: -3, md: 0 },
+					px: { xs: 2, sm: 3, md: 0 },
+					alignItems: "center",
+					gap: 1,
+					mb: 2,
+					"& > *": { flexShrink: 0 },
+				}}
+			>
 				{STATUS_ORDER.map((s) => {
 					const cfg = STATUS_CONFIG[s];
 					const count = counts ? counts[cfg.countKey] ?? 0 : null;
@@ -546,7 +559,7 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 						fullScreen
 						open={Boolean(selectedId)}
 						onClose={() => setSelectedId(null)}
-						slotProps={{ paper: { "aria-label": "Report details" } }}
+						slotProps={{ paper: { "aria-label": "Report details", sx: { borderRadius: 0 } } }}
 					>
 						{detailsNode}
 					</Dialog>

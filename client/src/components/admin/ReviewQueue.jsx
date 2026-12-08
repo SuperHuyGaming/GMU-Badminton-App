@@ -136,7 +136,7 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 				)}
 			</Box>
 			{phone && open && (
-				<Dialog fullScreen open onClose={() => setOpenId("")} aria-labelledby="review-details-title">
+				<Dialog fullScreen open onClose={() => setOpenId("")} aria-labelledby="review-details-title" slotProps={{ paper: { sx: { borderRadius: 0 } } }}>
 					<Box sx={{ display: "flex", alignItems: "center", gap: 1, p: 1, pt: "calc(8px + env(safe-area-inset-top))", borderBottom: 1, borderColor: "divider" }}>
 						<IconButton aria-label="Back to the list" onClick={() => setOpenId("")} sx={{ width: 44, height: 44 }}>
 							<ArrowBackIcon />

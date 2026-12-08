@@ -275,7 +275,7 @@ describe("Feedback & Error Reporting API", () => {
 				const pipeline = aggSpy.mock.calls[0][0];
 				const projectStage = pipeline.find((s) => s.$project).$project;
 				expect(projectStage.images).toBeUndefined();
-				expect(projectStage.imageCount).toEqual({ $size: { $ifNull: ["$images", []] } });
+				expect(projectStage.imageCount).toEqual({ $cond: [{ $isArray: "$images" }, { $size: "$images" }, 0] });
 			});
 
 			it("applies paging, filters, and escaped text search over title, description, and userName", async () => {
