@@ -1,12 +1,9 @@
-import { lazy, Suspense } from "react";
 import { Link as RouterLink, useLocation } from "react-router-dom";
 import { Box, Link, List, ListItemButton, ListItemIcon, ListItemText, ListSubheader, Badge } from "@mui/material";
 import { useAuth } from "../../context/AuthContext";
 import { adminNav, isNavActive, visibleNav } from "./navItems";
+import AdminSideMenu from "../admin/AdminSideMenu";
 import { layout } from "../../theme";
-
-// Only admins download it.
-const AdminSideMenu = lazy(() => import("../admin/AdminSideMenu"));
 
 const NavItem = ({ item, active, badge, onNavigate }) => {
 	const Icon = active ? item.activeIcon : item.icon;
@@ -92,13 +89,7 @@ export default function SideNav({ badges }) {
 			}}
 		>
 			<Box sx={{ flex: 1 }}>
-				{inAdmin ? (
-					<Suspense fallback={null}>
-						<AdminSideMenu />
-					</Suspense>
-				) : (
-					<NavList badges={badges} />
-				)}
+				{inAdmin ? <AdminSideMenu /> : <NavList badges={badges} />}
 			</Box>
 			<Box component="footer" sx={{ pt: 2, px: 1.5, borderTop: 1, borderColor: "divider" }}>
 				<Link

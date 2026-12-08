@@ -239,6 +239,11 @@ PostSchema.index({ authorId: 1, timestamp: -1 });
 PostSchema.index({ "comments.authorId": 1 });
 PostSchema.index({ "comments.replies.authorId": 1 });
 PostSchema.index({ "reactions.userId": 1 });
+// One member's activity looks for them in all of these at once, and reads every post if one has no index.
+PostSchema.index({ "playerMatchmaking.rsvpList.userId": 1 }, { sparse: true });
+PostSchema.index({ "reports.reportedBy": 1 }, { sparse: true });
+PostSchema.index({ "comments.reports.reportedBy": 1 }, { sparse: true });
+PostSchema.index({ "comments.replies.reports.reportedBy": 1 }, { sparse: true });
 
 PostSchema.pre('save', function (next) {
 	if (!this.createdAt && this.timestamp) {

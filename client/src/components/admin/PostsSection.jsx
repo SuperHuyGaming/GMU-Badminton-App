@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { Button, Checkbox, Chip, Link, Typography } from "@mui/material";
 import AdminList, { SearchBox } from "./AdminList";
@@ -56,13 +57,19 @@ export default function PostsSection() {
 	const [category, setCategory] = useState("");
 	const [from, setFrom] = useState("");
 	const [to, setTo] = useState("");
-	const [opened, setOpened] = useState(null);
+	// The open post is in the address, so the phone's Back button closes it.
+	const [params, setParams] = useSearchParams();
+	const navigate = useNavigate();
+	const { state } = useLocation();
+	const opened = params.get("post");
+	const openPost = (id) => setParams({ post: id }, { state: { fromList: true } });
+	const closePost = () => (state?.fromList ? navigate(-1) : setParams({}, { replace: true }));
 	const [picked, setPicked] = useState([]);
 	const list = useAdminList("/api/admin/posts", { q, status, category, from: dayStart(from), to: dayStart(to, 1) });
 	// Only what is on screen can be restored.
 	const chosen = list.items.filter((p) => p.status === "deleted" && picked.includes(p._id)).map((p) => p._id);
 	const onPage = list.items.map((p) => p._id);
-	const columns = postColumns(setOpened);
+	const columns = postColumns(openPost);
 	const hidden = status === "hidden";
 
 	const restore = async (post) => {
@@ -156,7 +163,7 @@ export default function PostsSection() {
 					)
 				}
 			/>
-			{opened && <PostDialog postId={opened} onClose={() => setOpened(null)} />}
+			{opened && <PostDialog key={opened} postId={opened} onClose={closePost} />}
 			<ConfirmDialog request={request} onClose={() => setRequest(null)} />
 		</>
 	);

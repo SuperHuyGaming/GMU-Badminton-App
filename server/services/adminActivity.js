@@ -5,6 +5,7 @@ const Post = require("../models/Post");
 const Match = require("../models/Match");
 const EquipmentListing = require("../models/EquipmentListing");
 const Feedback = require("../models/Feedback");
+const { memberNames } = require("../utils/memberNames");
 
 const TEXT_SHOWN = 500;
 const list = (path) => ({ $ifNull: [path, []] });
@@ -39,8 +40,6 @@ const signedUp = { kind: "signup", id: "$$r._id", authorId: "$$r.userId", author
 // Everything inside posts that can be one member's doing, besides what they wrote.
 const DEEDS = [
 	each("$reactions", reacted),
-	inEachComment(each("$$this.reactions", reacted)),
-	inEachReply(each("$$this.reactions", reacted)),
 	each("$reports", reported),
 	inEachComment(each("$$this.reports", reported)),
 	inEachReply(each("$$this.reports", reported)),
@@ -51,16 +50,25 @@ const OWN_POST = [[{ kind: "post", id: "$_id", authorId: "$authorId", authorName
 // What a member did outside posts. Each becomes rows of the same shape as the ones from posts.
 const outsidePosts = (memberId) => {
 	const id = new mongoose.Types.ObjectId(memberId);
-	const add = (Model, match, title, kind, text, at) => ({
+	const add = (Model, match, title, kind, text, at, extra) => ({
 		$unionWith: {
 			coll: Model.collection.name,
-			pipeline: [{ $match: match }, { $project: { title, hidden: { $literal: false }, entry: { kind: { $literal: kind }, id: "$_id", authorId: { $literal: memberId }, text, at } } }],
+			pipeline: [{ $match: match }, { $project: { title, hidden: { $literal: false }, entry: { kind: { $literal: kind }, id: "$_id", authorId: { $literal: memberId }, text, at, ...extra } } }],
 		},
 	});
-	const score = { $cond: [{ $in: ["$status", ["pending", "confirmed"]] }, { $concat: [", ", { $toString: "$team1Score" }, "–", { $toString: "$team2Score" }] }, ""] };
-	const game = { $concat: [{ $ifNull: ["$type", "singles"] }, ", ", { $ifNull: ["$status", "pending"] }, { $ifNull: [score, ""] }] };
+	// The result and score from this member's side.
+	const mine = (ifTeam1, ifTeam2) => ({ $cond: [{ $in: [id, list("$team1")] }, ifTeam1, ifTeam2] });
+	const result = {
+		$concat: [
+			{ $cond: [{ $eq: ["$winner", mine("team1", "team2")] }, ", won ", ", lost "] },
+			{ $toString: mine("$team1Score", "$team2Score") },
+			"–",
+			{ $toString: mine("$team2Score", "$team1Score") },
+		],
+	};
+	const game = { $concat: [{ $ifNull: ["$type", "singles"] }, { $ifNull: [result, ""] }, ", ", { $ifNull: ["$status", "pending"] }] };
 	return [
-		add(Match, { $or: [{ team1: id }, { team2: id }] }, { $literal: "" }, "match", game, "$date"),
+		add(Match, { $or: [{ team1: id }, { team2: id }] }, { $literal: "" }, "match", game, "$date", { against: mine(list("$team2"), list("$team1")) }),
 		add(EquipmentListing, { sellerId: id }, "$title", "listing", { $concat: ["$title", ", $", { $toString: "$price" }, ", ", "$status"] }, "$date"),
 		add(Feedback, { user: id }, "$title", "feedback", "$title", "$createdAt"),
 	];
@@ -75,7 +83,7 @@ async function listActivity({ memberId = "", search = null, flagged = false, spa
 	const posts = memberId
 		? {
 			$or: [
-				...["authorId", "comments.authorId", "comments.replies.authorId", "reactions.userId", "comments.reactions.userId", "comments.replies.reactions.userId", "playerMatchmaking.rsvpList.userId"].map((path) => ({ [path]: memberId })),
+				...["authorId", "comments.authorId", "comments.replies.authorId", "reactions.userId", "playerMatchmaking.rsvpList.userId"].map((path) => ({ [path]: memberId })),
 				...["reports.reportedBy", "comments.reports.reportedBy", "comments.replies.reports.reportedBy"].map((path) => ({ [path]: new mongoose.Types.ObjectId(memberId) })),
 			],
 		}
@@ -100,6 +108,9 @@ async function listActivity({ memberId = "", search = null, flagged = false, spa
 		Post.aggregate([...entries, { $sort: { "entry.at": -1, _id: -1, "entry.id": -1 } }, { $skip: skip }, { $limit: limit }]),
 		Post.aggregate([...entries, { $count: "n" }]),
 	]);
+	const opponents = rows.flatMap(({ entry }) => entry.against || []);
+	const person = opponents.length ? await memberNames(opponents) : null;
+	const against = (ids) => (ids?.length ? ` against ${ids.map((id) => person(id).name).join(" and ")}` : "");
 	return {
 		items: rows.map(({ _id, title, hidden, entry }, i) => ({
 			_id: `${entry.kind}-${entry.id || `${_id}-${i}`}`,
@@ -109,7 +120,7 @@ async function listActivity({ memberId = "", search = null, flagged = false, spa
 			postHidden: hidden,
 			authorId: entry.authorId || "",
 			authorName: entry.authorName || "",
-			text: String(entry.text || "").slice(0, TEXT_SHOWN),
+			text: `${String(entry.text || "").slice(0, TEXT_SHOWN)}${against(entry.against)}`,
 			at: entry.at,
 			flagged: Boolean(entry.flagged),
 			spam: entry.spam || [],
