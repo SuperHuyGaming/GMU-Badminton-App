@@ -54,7 +54,7 @@ describe("admin lists", () => {
 		const res = await get("/users?page=3");
 		expect(res.body).toEqual({ items: [{ _id: "u1", name: "Sam" }], total: 60, page: 3, limit: 25 });
 		expect(q.skip).toHaveBeenCalledWith(50);
-		expect(q.select).toHaveBeenCalledWith("name email role createdAt");
+		expect(q.select).toHaveBeenCalledWith("name email role createdAt lastActive");
 	});
 
 	it("caps the page size and ignores bad page numbers", async () => {

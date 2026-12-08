@@ -3,23 +3,29 @@ import { Link as RouterLink } from "react-router-dom";
 import { Button, Chip, Link } from "@mui/material";
 import AdminList, { SearchBox } from "./AdminList";
 import ConfirmDialog from "./ConfirmDialog";
+import DateField from "./DateField";
 import useAdminList from "./useAdminList";
 import { deleteUser } from "./adminActions";
 import { adminPath } from "./adminSections";
-import { shortDate } from "./adminFormat";
+import { dayStart, shortDate } from "./adminFormat";
 
 const columns = [
 	{ key: "name", label: "Name", primary: true, render: (u) => <Link component={RouterLink} to={`${adminPath("users")}/${u._id}`} color="inherit">{u.name}</Link> },
 	{ key: "email", label: "Email", render: (u) => u.email },
 	{ key: "role", label: "Role", width: 100, render: (u) => (u.role === "admin" ? "Admin" : "Member") },
-	{ key: "joined", label: "Joined", width: 130, render: (u) => shortDate(u.createdAt) },
+	{ key: "joined", label: "Joined", width: 150, render: (u) => `Joined ${shortDate(u.createdAt)}` },
+	{ key: "active", label: "Last active", width: 150, render: (u) => (u.lastActive ? `Active ${shortDate(u.lastActive)}` : "") },
 ];
 
 export default function UsersSection() {
 	const [q, setQ] = useState("");
 	const [role, setRole] = useState("");
+	const [unconfirmed, setUnconfirmed] = useState("");
+	const [sort, setSort] = useState("");
+	const [from, setFrom] = useState("");
+	const [to, setTo] = useState("");
 	const [request, setRequest] = useState(null);
-	const list = useAdminList("/api/admin/users", { q, role });
+	const list = useAdminList("/api/admin/users", { q, role, unconfirmed, sort, from: dayStart(from), to: dayStart(to, 1) });
 
 	const askDelete = (user) =>
 		setRequest({
@@ -33,6 +39,10 @@ export default function UsersSection() {
 			},
 		});
 
+	const toggle = (label, value, set, on) => (
+		<Chip label={label} clickable aria-pressed={Boolean(value)} color={value ? "primary" : "default"} variant={value ? "filled" : "outlined"} onClick={() => set(value ? "" : on)} />
+	);
+
 	return (
 		<>
 			<AdminList
@@ -40,18 +50,15 @@ export default function UsersSection() {
 				label="Users"
 				columns={columns}
 				emptyTitle="No users"
-				filtered={Boolean(q || role)}
+				filtered={Boolean(q || role || unconfirmed || from || to)}
 				filters={
 					<>
 						<SearchBox label="Search name or email" onSearch={setQ} />
-						<Chip
-							label="Admins only"
-							clickable
-							aria-pressed={role === "admin"}
-							color={role ? "primary" : "default"}
-							variant={role ? "filled" : "outlined"}
-							onClick={() => setRole(role ? "" : "admin")}
-						/>
+						<DateField label="Joined from" value={from} onChange={setFrom} />
+						<DateField label="Joined to" value={to} onChange={setTo} />
+						{toggle("Admins only", role, setRole, "admin")}
+						{toggle("Email not confirmed", unconfirmed, setUnconfirmed, "1")}
+						{toggle("Recently active first", sort, setSort, "active")}
 					</>
 				}
 				renderActions={(u) => (

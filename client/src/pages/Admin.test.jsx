@@ -156,6 +156,19 @@ describe("Admin", () => {
 		await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/admin/posts/p1/restore", { method: "PUT" }));
 	});
 
+	it("says who hid a post and why, and restores several at once", async () => {
+		const posts = ["p1", "p2"].map((_id) => ({ _id, title: `Post ${_id}`, status: "deleted", hiddenBy: "Ada", hiddenReason: "spam" }));
+		serve({ "GET /api/admin/posts": pageOf(posts), "PUT /api/admin/posts/restore": ok({ restored: 2 }) });
+		open("/admin/posts");
+		fireEvent.click(screen.getByText("Hidden"));
+		expect(await screen.findAllByText("Hidden by Ada: spam")).toHaveLength(2);
+		fireEvent.click(screen.getByRole("button", { name: "Select all on this page" }));
+		fireEvent.click(screen.getByRole("checkbox", { name: "Select Post p2" }));
+		fireEvent.click(screen.getByRole("button", { name: "Restore selected (1)" }));
+		fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Restore" }));
+		await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/admin/posts/restore", { method: "PUT", body: JSON.stringify({ ids: ["p1"] }) }));
+	});
+
 	it("keeps an item in the queue when approving fails, and shows its flagged comments", async () => {
 		const post = { _id: "p1", title: "Friday games", authorName: "Sam", status: "active", comments: [{ _id: "c1", authorName: "Bo", content: "bad words", isFlagged: true }, { _id: "c2", content: "nice" }] };
 		serve({ "GET /api/admin/flagged": pageOf([post]), "PUT /api/admin/flagged/p1/approve": fail("no") });

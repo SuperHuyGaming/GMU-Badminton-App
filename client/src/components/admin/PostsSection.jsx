@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Button, Chip, Link, Typography } from "@mui/material";
+import { Button, Checkbox, Chip, Link, TextField, Typography } from "@mui/material";
 import AdminList, { SearchBox } from "./AdminList";
 import ConfirmDialog from "./ConfirmDialog";
+import DateField from "./DateField";
 import useAdminList from "./useAdminList";
-import { hidePostRequest, restorePost } from "./adminActions";
-import { shortDate } from "./adminFormat";
+import { hidePostRequest, restorePost, restorePosts } from "./adminActions";
+import { dayStart, shortDate } from "./adminFormat";
 
 const columns = [
 	{
@@ -28,12 +29,39 @@ const columns = [
 	{ key: "date", label: "Posted", width: 130, render: (p) => shortDate(p.timestamp) },
 ];
 
+const hiddenColumn = {
+	key: "hidden",
+	label: "Hidden",
+	width: 240,
+	render: (p) => `Hidden${p.hiddenBy ? ` by ${p.hiddenBy}` : ""}${p.hiddenAt ? `, ${shortDate(p.hiddenAt)}` : ""}${p.hiddenReason ? `: ${p.hiddenReason}` : ""}`,
+};
+
+const CATEGORIES = [
+	["", "Any topic"],
+	["general", "General"],
+	["find_partner", "Find a partner"],
+	["meetup_rally", "Meetups"],
+	["challenge_match", "Challenges"],
+	["match_result", "Match results"],
+	["training", "Training"],
+	["gear_exchange", "Gear exchange"],
+	["gear_review", "Gear reviews"],
+	["qa_forum", "Questions"],
+];
+
 export default function PostsSection() {
 	const [q, setQ] = useState("");
 	const [status, setStatus] = useState("");
 	const [request, setRequest] = useState(null);
 	const [restoring, setRestoring] = useState("");
-	const list = useAdminList("/api/admin/posts", { q, status });
+	const [category, setCategory] = useState("");
+	const [from, setFrom] = useState("");
+	const [to, setTo] = useState("");
+	const [picked, setPicked] = useState([]);
+	const list = useAdminList("/api/admin/posts", { q, status, category, from: dayStart(from), to: dayStart(to, 1) });
+	// Only what is on screen can be restored.
+	const chosen = list.items.filter((p) => p.status === "deleted" && picked.includes(p._id)).map((p) => p._id);
+	const onPage = list.items.map((p) => p._id);
 	const hidden = status === "hidden";
 
 	const restore = async (post) => {
@@ -41,13 +69,31 @@ export default function PostsSection() {
 		try {
 			await restorePost(post._id);
 			toast.success("Post restored.");
-			await list.reload();
+			list.reload();
 		} catch (err) {
 			toast.error(err.message);
 		} finally {
 			setRestoring("");
 		}
 	};
+
+	const restoreChosen = () =>
+		setRequest({
+			title: `Restore ${chosen.length} ${chosen.length === 1 ? "post" : "posts"}?`,
+			body: "They will be back on the site for everyone who could see them before.",
+			confirmLabel: "Restore",
+			busyLabel: "Restoring…",
+			confirmColor: "primary",
+			run: async () => {
+				try {
+					await restorePosts(chosen);
+					setPicked([]);
+				} finally {
+					// Some may be back even if it stopped part-way.
+					list.reload();
+				}
+			},
+		});
 
 	const statusChip = (label, value) => (
 		<Chip
@@ -65,21 +111,53 @@ export default function PostsSection() {
 			<AdminList
 				list={list}
 				label="Posts"
-				columns={columns}
+				columns={hidden ? [...columns, hiddenColumn] : columns}
 				emptyTitle={hidden ? "No hidden posts" : "No posts"}
-				filtered={Boolean(q)}
+				filtered={Boolean(q || category || from || to || status === "reported")}
 				filters={
 					<>
 						<SearchBox label="Search posts or authors" onSearch={setQ} />
 						{statusChip("On the site", "")}
+						{statusChip("Reported", "reported")}
 						{statusChip("Hidden", "hidden")}
+						<TextField
+							select
+							size="small"
+							label="Topic"
+							value={category}
+							onChange={(e) => setCategory(e.target.value)}
+							slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
+							sx={{ flex: { xs: "1 1 130px", md: "0 0 160px" } }}
+						>
+							{CATEGORIES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+						</TextField>
+						<DateField label="From date" value={from} onChange={setFrom} />
+						<DateField label="To date" value={to} onChange={setTo} />
+						{hidden && list.items.length > 0 && (
+							<>
+								<Button onClick={() => setPicked(chosen.length === onPage.length ? [] : onPage)} sx={{ minHeight: { xs: 44, md: 36 } }}>
+									{chosen.length === onPage.length ? "Clear selection" : "Select all on this page"}
+								</Button>
+								<Button variant="contained" disabled={chosen.length === 0} onClick={restoreChosen} sx={{ minHeight: { xs: 44, md: 36 } }}>
+									Restore selected ({chosen.length})
+								</Button>
+							</>
+						)}
 					</>
 				}
 				renderActions={(p) =>
 					p.status === "deleted" ? (
-						<Button size="small" variant="outlined" disabled={restoring === p._id} onClick={() => restore(p)} sx={{ minHeight: { xs: 44, md: 32 } }}>
-							Restore
-						</Button>
+						<>
+							<Checkbox
+								checked={picked.includes(p._id)}
+								onChange={(e) => setPicked((ids) => (e.target.checked ? [...ids, p._id] : ids.filter((id) => id !== p._id)))}
+								slotProps={{ input: { "aria-label": `Select ${p.title || "Untitled"}` } }}
+								sx={{ width: 44, height: 44 }}
+							/>
+							<Button size="small" variant="outlined" disabled={restoring === p._id} onClick={() => restore(p)} sx={{ minHeight: { xs: 44, md: 32 } }}>
+								Restore
+							</Button>
+						</>
 					) : (
 						<Button size="small" variant="outlined" color="error" onClick={() => setRequest(hidePostRequest(p, list.reload))} sx={{ minHeight: { xs: 44, md: 32 } }}>
 							Hide

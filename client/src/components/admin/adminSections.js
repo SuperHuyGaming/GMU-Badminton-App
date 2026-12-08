@@ -17,7 +17,7 @@ export const adminGroups = [
 			{ id: "tournaments", label: "Tournament approvals", icon: EmojiEventsOutlinedIcon, countKey: "tournaments" },
 			{ id: "moderation", label: "Moderation queue", icon: ReportOutlinedIcon, countKey: "moderation", subtitle: "Posts and comments flagged as spam or reported by members." },
 			{ id: "reported-messages", label: "Reported private messages", icon: FlagOutlinedIcon, countKey: "reportedMessages", subtitle: "Private messages flagged or reported by members." },
-			{ id: "spam-check", label: "Spam check", icon: PolicyOutlinedIcon, subtitle: "Scan the whole site for spam, and restore hidden posts." },
+			{ id: "spam-check", label: "Spam check", icon: PolicyOutlinedIcon, subtitle: "Look through every post and comment for spam. New posts are checked as they are written." },
 		],
 	},
 	{
@@ -30,7 +30,7 @@ export const adminGroups = [
 	{
 		title: "Records",
 		items: [
-			{ id: "chat-logs", label: "Chat logs", icon: ForumOutlinedIcon, subtitle: "Who talks to whom. Opening a chat asks why, and is saved under Who looked." },
+			{ id: "chat-logs", label: "Chat logs", icon: ForumOutlinedIcon, subtitle: "Who talks to whom in the last 90 days; pick dates to see older chats. Opening a chat asks why, and is saved under Who looked." },
 			{ id: "users", label: "Users", icon: GroupOutlinedIcon, subtitle: "Everyone with an account. Open a member to see the site from their side." },
 			{ id: "posts", label: "Posts", icon: ArticleOutlinedIcon, subtitle: "Community posts. Hidden posts can be restored." },
 			{ id: "comments", label: "Comments", icon: CommentOutlinedIcon, subtitle: "Every comment and reply, newest first." },

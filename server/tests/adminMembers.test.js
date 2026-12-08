@@ -67,10 +67,10 @@ it("lists comments with the post they are on", async () => {
 });
 
 it("searches literally and never passes query operators on", async () => {
-	await get("/comments?q[$ne]=x&flagged[$ne]=1");
+	await get("/comments?q[$ne]=x&show[$ne]=1");
 	expect(Post.aggregate.mock.calls[0][0][3]).toEqual({ $match: {} });
 	Post.aggregate.mockClear();
-	await get("/comments?q=a.b&flagged=1");
+	await get("/comments?q=a.b&show=reported");
 	expect(Post.aggregate.mock.calls[0][0][3].$match).toMatchObject({ "entry.flagged": true, $or: [{ "entry.text": { $regex: "a\\.b" } }, {}] });
 });
 

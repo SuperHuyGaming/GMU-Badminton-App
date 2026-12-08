@@ -13,6 +13,7 @@ const commentEntry = (kind, at) => ({
 	text: `${at}.content`,
 	at: `${at}.timestamp`,
 	flagged: `${at}.isFlagged`,
+	spam: `${at}.spamReasons`,
 });
 
 const COMMENTS = { $map: { input: list("$comments"), as: "c", in: commentEntry("comment", "$$c") } };
@@ -33,7 +34,7 @@ const REACTIONS = {
 const OWN_POST = [[{ kind: "post", id: "$_id", authorId: "$authorId", authorName: "$authorName", text: "$content", at: "$timestamp", flagged: "$isFlagged" }]];
 
 // `memberId` limits it to one member; otherwise only comments and replies, from everyone.
-async function listActivity({ memberId = "", search = null, flagged = false, skip, limit }) {
+async function listActivity({ memberId = "", search = null, flagged = false, spam = false, skip, limit }) {
 	const sources = memberId ? [...OWN_POST, COMMENTS, REPLIES, REACTIONS] : [COMMENTS, REPLIES];
 	const posts = memberId
 		? { $or: [{ authorId: memberId }, { "comments.authorId": memberId }, { "comments.replies.authorId": memberId }, { "reactions.userId": memberId }] }
@@ -41,6 +42,7 @@ async function listActivity({ memberId = "", search = null, flagged = false, ski
 	const wanted = {
 		...(memberId && { "entry.authorId": memberId }),
 		...(flagged && { "entry.flagged": true }),
+		...(spam && { "entry.spam.0": { $exists: true } }),
 		...(search && { $or: [{ "entry.text": search }, { "entry.authorName": search }] }),
 	};
 	const entries = [
@@ -66,6 +68,7 @@ async function listActivity({ memberId = "", search = null, flagged = false, ski
 			text: String(entry.text || "").slice(0, TEXT_SHOWN),
 			at: entry.at,
 			flagged: Boolean(entry.flagged),
+			spam: entry.spam || [],
 		})),
 		total: counted[0]?.n || 0,
 	};

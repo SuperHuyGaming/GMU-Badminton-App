@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Button, Chip, TextField } from "@mui/material";
+import { Button, Chip } from "@mui/material";
 import AdminList, { SearchBox } from "./AdminList";
 import ChatViewer from "./ChatViewer";
+import DateField from "./DateField";
 import useAdminList from "./useAdminList";
 import { dateAndTime, dayStart } from "./adminFormat";
 
@@ -29,17 +30,6 @@ export function ChatList({ member, extraFilters }) {
 	const [opened, setOpened] = useState(null);
 	const list = useAdminList("/api/admin/chats", { user: member?._id, q, from: dayStart(from), to: dayStart(to, 1) });
 
-	const dateField = (label, value, onChange) => (
-		<TextField
-			type="date"
-			size="small"
-			label={label}
-			value={value}
-			onChange={(e) => onChange(e.target.value)}
-			slotProps={{ inputLabel: { shrink: true } }}
-			sx={{ flex: { xs: "1 1 130px", md: "0 0 160px" }, "& input": { fontSize: { xs: 16, md: 14 } } }}
-		/>
-	);
 	// The member being looked at goes last, so their messages are on the right, as in their own app.
 	const open = (row) => setOpened(member ? [...row.people].sort((a, b) => (a._id === member._id) - (b._id === member._id)) : row.people);
 
@@ -54,8 +44,8 @@ export function ChatList({ member, extraFilters }) {
 				filters={
 					<>
 						<SearchBox label="Search by person" onSearch={setQ} />
-						{dateField("From date", from, setFrom)}
-						{dateField("To date", to, setTo)}
+						<DateField label="From date" value={from} onChange={setFrom} />
+						<DateField label="To date" value={to} onChange={setTo} />
 						{extraFilters}
 					</>
 				}

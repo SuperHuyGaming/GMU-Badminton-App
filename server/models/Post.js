@@ -105,6 +105,8 @@ likedBy: { type: [String], default: [] },
 	spamReasons: { type: [String], default: [] },
 	// When an admin hid the post (status "deleted"); cleared on restore. Sorts the Hidden posts list.
 	hiddenAt: { type: Date, default: null },
+	hiddenBy: { type: String, default: "" },
+	hiddenReason: { type: String, default: "" },
 	reportCount: {
 		type: Number,
 		default: 0,
@@ -176,6 +178,8 @@ likedBy: { type: [String], default: [] },
 			isEdited: { type: Boolean, default: false }, // NEW: Track comment edits
 			editedAt: { type: Date }, // NEW: Comment edit timestamp
 			isFlagged: { type: Boolean, default: false },
+			// What the spam rules saw when it was written. For admins only; it does not hide the comment.
+			spamReasons: { type: [String], default: undefined },
 			reportCount: { type: Number, default: 0 },
 			reports: [
 				{
@@ -204,6 +208,8 @@ likedBy: { type: [String], default: [] },
 					isEdited: { type: Boolean, default: false }, // NEW: Track reply edits
 					editedAt: { type: Date }, // NEW: Reply edit timestamp
 					isFlagged: { type: Boolean, default: false },
+					// What the spam rules saw when it was written. For admins only; it does not hide the comment.
+					spamReasons: { type: [String], default: undefined },
 					reportCount: { type: Number, default: 0 },
 					reports: [
 						{

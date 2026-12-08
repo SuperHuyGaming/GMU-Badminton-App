@@ -9,6 +9,7 @@ jest.mock("../utils/notifyAdmins", () => jest.fn().mockResolvedValue());
 
 const feedbackRoutes = require("../routes/feedback");
 const Feedback = require("../models/Feedback");
+const Notification = require("../models/Notification");
 const notifyAdmins = require("../utils/notifyAdmins");
 
 const JWT_SECRET = process.env.JWT_SECRET || "gmu_badminton_super_secret_key_2026";
@@ -368,6 +369,31 @@ describe("Feedback & Error Reporting API", () => {
 					.set("Authorization", `Bearer ${adminToken}`);
 
 				expect(res.status).toBe(404);
+			});
+		});
+
+		describe("POST /api/feedback/admin/:id/reply", () => {
+			const id = "650000000000000000000105";
+			const reply = (text, token = adminToken) =>
+				request(app).post(`/api/feedback/admin/${id}/reply`).set("Authorization", `Bearer ${token}`).send({ reply: text });
+
+			it("tells the member and saves the reply", async () => {
+				const doc = { _id: id, title: "Broken link", user: regularUserId, save: jest.fn() };
+				jest.spyOn(Feedback, "findById").mockResolvedValue(doc);
+				const notify = jest.spyOn(Notification, "create").mockResolvedValue({});
+				const res = await reply("  Fixed, thank you!  ");
+				expect(res.status).toBe(200);
+				expect(doc.reply).toBe("Fixed, thank you!");
+				expect(notify).toHaveBeenCalledWith(expect.objectContaining({ targetUserId: regularUserId, message: 'Reply to your report "Broken link": Fixed, thank you!' }));
+			});
+
+			it("refuses members, empty replies and guests' reports", async () => {
+				const notify = jest.spyOn(Notification, "create").mockResolvedValue({});
+				expect((await reply("hi", regularUserToken)).status).toBe(403);
+				for (const bad of ["", "  ", "x".repeat(501), { $ne: 1 }]) expect((await reply(bad)).status).toBe(400);
+				jest.spyOn(Feedback, "findById").mockResolvedValue({ _id: id, title: "x", user: null });
+				expect((await reply("hi")).status).toBe(400);
+				expect(notify).not.toHaveBeenCalled();
 			});
 		});
 

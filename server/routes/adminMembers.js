@@ -29,7 +29,7 @@ router.param("id", (req, res, next, id) => {
 
 router.get("/comments", guard(async (req, res) => {
 	const { page, limit, skip } = readPage(req.query);
-	const found = await listActivity({ search: readSearch(req.query.q), flagged: req.query.flagged === "1", skip, limit });
+	const found = await listActivity({ search: readSearch(req.query.q), flagged: req.query.show === "reported", spam: req.query.show === "spam", skip, limit });
 	res.json({ ...found, page, limit });
 }));
 

@@ -16,6 +16,7 @@ const text = {
 		<>
 			{e.kind === "reaction" ? `Reacted ${e.text}` : e.text || "(no text)"}
 			{e.flagged && <Typography variant="caption" component="span" sx={{ display: "block", color: "error.main" }}>Reported</Typography>}
+			{e.spam?.length > 0 && <Typography variant="caption" component="span" color="text.secondary" sx={{ display: "block" }}>Possible spam: {e.spam.join(", ")}</Typography>}
 		</>
 	),
 };
@@ -50,26 +51,30 @@ export function MemberActivity({ memberId }) {
 
 export default function CommentsSection() {
 	const [q, setQ] = useState("");
-	const [flagged, setFlagged] = useState("");
-	const list = useAdminList("/api/admin/comments", { q, flagged });
+	const [show, setShow] = useState("");
+	const list = useAdminList("/api/admin/comments", { q, show });
+	const chip = (label, value) => (
+		<Chip
+			label={label}
+			clickable
+			aria-pressed={show === value}
+			color={show === value ? "primary" : "default"}
+			variant={show === value ? "filled" : "outlined"}
+			onClick={() => setShow(show === value ? "" : value)}
+		/>
+	);
 	return (
 		<AdminList
 			list={list}
 			label="Comments"
 			columns={commentColumns}
 			emptyTitle="No comments"
-			filtered={Boolean(q || flagged)}
+			filtered={Boolean(q || show)}
 			filters={
 				<>
 					<SearchBox label="Search comments or authors" onSearch={setQ} />
-					<Chip
-						label="Reported only"
-						clickable
-						aria-pressed={Boolean(flagged)}
-						color={flagged ? "primary" : "default"}
-						variant={flagged ? "filled" : "outlined"}
-						onClick={() => setFlagged(flagged ? "" : "1")}
-					/>
+					{chip("Reported", "reported")}
+					{chip("Possible spam", "spam")}
 				</>
 			}
 		/>
