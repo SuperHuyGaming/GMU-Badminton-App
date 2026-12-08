@@ -21,6 +21,7 @@ const ActivityFeed = require("../models/ActivityFeed");
 const EquipmentListing = require("../models/EquipmentListing");
 const CoachChat = require("../models/CoachChat");
 const Court = require("../models/Court");
+const { rememberDeletedAccount } = require("./deletedAccounts");
 const feedCache = require("../utils/feedCache");
 
 // Clean-up edits must not look like the other members changed their own documents.
@@ -89,6 +90,9 @@ async function deleteAccount(userId) {
 			QUIET
 		);
 
+		// Just before the account goes, so there is never a moment when neither exists.
+		const account = await User.findOne({ _id: id }, "email googleId");
+		if (account) await rememberDeletedAccount(account);
 		const { deletedCount } = await User.deleteOne({ _id: id });
 		return { deleted: deletedCount > 0, postsDeleted: postIds.length };
 	} finally {

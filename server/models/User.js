@@ -21,6 +21,8 @@ const userSchema = new mongoose.Schema({
 	// Last password reset/set/change or takeover-guard reset. Access tokens issued before it may not
 	// change credentials (they are stateless and live up to 15 minutes).
 	credentialsChangedAt: { type: Date },
+	// Set while an admin is deleting their own account (services/adminDeletion.js).
+	deletionStartedAt: { type: Date },
 
 	role: {
 		type: String,

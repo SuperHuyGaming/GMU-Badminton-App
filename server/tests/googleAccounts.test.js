@@ -1,9 +1,16 @@
 jest.mock("../models/User");
 jest.mock("../models/RefreshToken");
+jest.mock("../models/DeletedAccount");
 
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
-const { findOrLinkGoogleUser, GoogleAccountConflict, GoogleEmailUnverified, GoogleNoAccount, findByEmailAnyCase } = require("../services/googleAccounts");
+const { findOrLinkGoogleUser, GoogleAccountConflict, GoogleEmailUnverified, GoogleNoAccount, GoogleSignInTooOld, findByEmailAnyCase } = require("../services/googleAccounts");
+
+const DeletedAccount = require("../models/DeletedAccount");
+
+const deletedAt = (when) => {
+	DeletedAccount.find = jest.fn(() => ({ lean: () => Promise.resolve(when ? [{ deletedAt: new Date(when) }] : []) }));
+};
 
 const SIGNUP = { signup: { firstName: "Maya", lastName: "Chen", skillLevel: "C Level" } };
 
@@ -30,6 +37,7 @@ const stored = (overrides = {}) => ({
 
 beforeEach(() => {
 	jest.clearAllMocks();
+	deletedAt(null);
 	User.findOne = jest.fn().mockResolvedValue(null);
 	User.find = jest.fn().mockResolvedValue([]);
 	RefreshToken.deleteMany = jest.fn().mockResolvedValue({});
@@ -37,6 +45,18 @@ beforeEach(() => {
 });
 
 describe("findOrLinkGoogleUser", () => {
+	it("will not recreate a deleted account from a Google sign-in made before the deletion", async () => {
+		deletedAt(2_000_000);
+		await expect(findOrLinkGoogleUser({ ...PROFILE, issuedAt: 1999 }, SIGNUP)).rejects.toBeInstanceOf(GoogleSignInTooOld);
+		await expect(findOrLinkGoogleUser(PROFILE, SIGNUP)).rejects.toBeInstanceOf(GoogleSignInTooOld);
+		expect(User).not.toHaveBeenCalled();
+	});
+
+	it("lets someone sign up again with a new Google sign-in after deleting", async () => {
+		deletedAt(2_000_000);
+		expect((await findOrLinkGoogleUser({ ...PROFILE, issuedAt: 2001 }, SIGNUP)).isNewUser).toBe(true);
+	});
+
 	it("refuses a Google account whose email Google has not verified", async () => {
 		await expect(findOrLinkGoogleUser({ ...PROFILE, emailVerified: false })).rejects.toBeInstanceOf(GoogleEmailUnverified);
 	});

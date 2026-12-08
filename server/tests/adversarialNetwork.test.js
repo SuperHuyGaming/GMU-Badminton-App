@@ -20,6 +20,12 @@ jest.mock('../models/User', () => ({
     findByIdAndUpdate: jest.fn().mockResolvedValue(null)
 }));
 
+// These accounts are made up; tests/accountGuard.test.js covers the account check itself.
+jest.mock('../middleware/accountGuard', () => ({
+    accountGuard: (req, res, next) => next(),
+    isTokenCurrent: jest.fn().mockResolvedValue(true)
+}));
+
 jest.mock('../utils/aiModeration', () => ({
     analyzeContent: jest.fn().mockResolvedValue({ isFlagged: false, reason: "", score: 0 })
 }));
