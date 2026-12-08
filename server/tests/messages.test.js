@@ -413,6 +413,55 @@ describe("Message routes optimization & semantics", () => {
 			expect(User.findById).not.toHaveBeenCalled();
 			expect(webpush.sendNotification).not.toHaveBeenCalled();
 		});
+
+		it("formats push notification body as 'Sent a photo', 'Sent a link', or 'Sent an attachment' instead of raw URLs", async () => {
+			const { app } = buildApp();
+			const cases = [
+				{
+					content: "https://res.cloudinary.com/demo/image/upload/v1/court.jpg",
+					expectedBody: "Sent a photo",
+				},
+				{
+					content: "https://res.cloudinary.com/demo/video/upload/v1/rally.mp4",
+					expectedBody: "Sent an attachment",
+				},
+				{
+					content: "https://example.com/rules.pdf",
+					expectedBody: "Sent an attachment",
+				},
+				{
+					content: "https://recreation.gmu.edu/facilities-hours/",
+					expectedBody: "Sent a link",
+				},
+				{
+					content: "Check https://example.com/hours",
+					expectedBody: "Check https://example.com/hours",
+				},
+			];
+
+			for (const { content, expectedBody } of cases) {
+				webpush.sendNotification.mockClear();
+				stubSendMessage({ content });
+				User.findById = jest.fn().mockResolvedValue({
+					_id: USER_B,
+					pushSubscriptions: [{ endpoint: "https://push.example/sub1" }],
+					save: jest.fn().mockResolvedValue(true),
+				});
+				webpush.sendNotification.mockResolvedValue({});
+
+				const res = await request(app)
+					.post("/api/messages")
+					.set("Authorization", tokenFor(USER_A))
+					.send({ receiverId: USER_B, content });
+
+				expect(res.statusCode).toBe(200);
+				await flushMicrotasks();
+
+				expect(webpush.sendNotification).toHaveBeenCalledTimes(1);
+				const payload = JSON.parse(webpush.sendNotification.mock.calls[0][1]);
+				expect(payload.body).toBe(expectedBody);
+			}
+		});
 	});
 
 	describe("Message model indexes", () => {

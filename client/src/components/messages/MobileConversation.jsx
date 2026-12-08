@@ -92,6 +92,7 @@ export default function MobileConversation({
 	onLoadOlder,
 	onRetryLoad,
 	onInspectMessage,
+	onOpenPhoto,
 	onOpenProfile,
 	onBack,
 }) {
@@ -659,6 +660,7 @@ export default function MobileConversation({
 											partner={partner}
 											onInspect={onInspectMessage}
 											onRetry={onRetryMessage}
+											onOpenPhoto={onOpenPhoto}
 										/>
 									);
 								})}

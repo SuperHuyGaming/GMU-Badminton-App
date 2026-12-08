@@ -336,4 +336,52 @@ describe('PostCommentsInline Phase 8 QA Tests', () => {
 			expect(screen.queryByTestId('comments-error-state')).not.toBeInTheDocument();
 		});
 	});
+
+	describe('IME composition Enter handling', () => {
+		it('ignores Enter while composing (isComposing and Safari keyCode 229) in main comment box', () => {
+			renderComments();
+			const input = screen.getByRole('textbox', { name: 'Write a comment' });
+			fireEvent.change(input, { target: { value: 'tin nhắn' } });
+
+			const composingEvent = new KeyboardEvent('keydown', {
+				key: 'Enter',
+				bubbles: true,
+				cancelable: true,
+				isComposing: true,
+			});
+			input.dispatchEvent(composingEvent);
+			expect(composingEvent.defaultPrevented).toBe(false);
+
+			const safariEvent = new KeyboardEvent('keydown', {
+				key: 'Enter',
+				keyCode: 229,
+				bubbles: true,
+				cancelable: true,
+				isComposing: false,
+			});
+			input.dispatchEvent(safariEvent);
+			expect(safariEvent.defaultPrevented).toBe(false);
+			expect(apiFetch).not.toHaveBeenCalled();
+		});
+
+		it('ignores Enter while composing in nested reply box (CommentThread)', () => {
+			renderComments();
+			const replyButton = screen.getByRole('button', { name: /Reply to Alex Author/i });
+			fireEvent.click(replyButton);
+
+			const replyInput = screen.getByRole('textbox', { name: /Reply to Alex Author/i });
+			fireEvent.change(replyInput, { target: { value: 'tin nhắn' } });
+
+			const safariEvent = new KeyboardEvent('keydown', {
+				key: 'Enter',
+				keyCode: 229,
+				bubbles: true,
+				cancelable: true,
+				isComposing: false,
+			});
+			replyInput.dispatchEvent(safariEvent);
+			expect(safariEvent.defaultPrevented).toBe(false);
+			expect(apiFetch).not.toHaveBeenCalled();
+		});
+	});
 });

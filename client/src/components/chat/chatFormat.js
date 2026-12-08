@@ -1,5 +1,5 @@
 // Small text helpers shared by the Chats dropdown, the docked chat windows and the bubbles.
-import { idOf } from '../../utils/chatState';
+import { formatInboxPreview } from '../messages/messageUtils';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -39,15 +39,9 @@ export function formatSentAgo(value, now = Date.now()) {
     return `Sent ${shortDate(t)}`;
 }
 
-/** The grey line under a name: their last message, or "You: ..." for mine. */
+/** The grey line under a name: their last message, or "You: ..." / "You sent a photo" for mine. */
 export function previewText(conversation, selfId) {
-    const last = conversation?.lastMessage;
-    if (!last) return 'No messages yet';
-    if (typeof last === 'string') return last;
-    const content = last.content || '';
-    if (!content) return 'No messages yet';
-    const mine = selfId && String(idOf(last.sender)) === String(selfId);
-    return mine ? `You: ${content}` : content;
+    return formatInboxPreview(conversation, selfId);
 }
 
 const messageTime = (m) => toTime(m?.createdAt || m?.timestamp);

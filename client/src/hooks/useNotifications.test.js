@@ -320,6 +320,52 @@ describe('useNotifications hook', () => {
 		expect(toast).toHaveBeenCalledWith('New message from Alice', { icon: '💬' });
 	});
 
+	it('formats incoming privateMessage toast previews without raw photo/link/attachment URLs', async () => {
+		renderHook(() => useNotifications());
+
+		await waitFor(() => expect(mockSocketListeners['privateMessage']).toBeDefined());
+
+		act(() => {
+			mockSocketListeners['privateMessage']({
+				_id: 'pm-photo',
+				receiver: 'user_123',
+				sender: { _id: 'u9', name: 'Alice' },
+				content: 'https://res.cloudinary.com/demo/image/upload/v1/court.jpg',
+			});
+		});
+		expect(toast).toHaveBeenLastCalledWith('Alice sent a photo', { icon: '💬' });
+
+		act(() => {
+			mockSocketListeners['privateMessage']({
+				_id: 'pm-link',
+				receiver: 'user_123',
+				sender: { _id: 'u9', name: 'Alice' },
+				content: 'https://recreation.gmu.edu/facilities-hours/',
+			});
+		});
+		expect(toast).toHaveBeenLastCalledWith('Alice sent a link', { icon: '💬' });
+
+		act(() => {
+			mockSocketListeners['privateMessage']({
+				_id: 'pm-video',
+				receiver: 'user_123',
+				sender: { _id: 'u9', name: 'Alice' },
+				content: 'https://res.cloudinary.com/demo/video/upload/v1/rally.mp4',
+			});
+		});
+		expect(toast).toHaveBeenLastCalledWith('Alice sent an attachment', { icon: '💬' });
+
+		act(() => {
+			mockSocketListeners['privateMessage']({
+				_id: 'pm-text-url',
+				receiver: 'user_123',
+				sender: { _id: 'u9', name: 'Alice' },
+				content: 'See https://recreation.gmu.edu/facilities-hours/',
+			});
+		});
+		expect(toast).toHaveBeenLastCalledWith('New message from Alice', { icon: '💬' });
+	});
+
 	it('cleans up all socket listeners and window event listeners on unmount', async () => {
 		const { unmount } = renderHook(() => useNotifications());
 

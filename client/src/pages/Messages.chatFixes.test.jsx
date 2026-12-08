@@ -1,0 +1,179 @@
+// client/src/pages/Messages.chatFixes.test.jsx
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import Messages from "./Messages";
+import apiFetch from "../utils/api";
+import chatCache from "../utils/chatCache";
+
+const ALICE = { id: "user-alice", _id: "user-alice", name: "Alice Tran", profilePic: "" };
+const BOB = { _id: "user-bob", name: "Bob Park", profilePic: "" };
+
+vi.mock("../context/AuthContext", () => ({
+	useAuth: () => ({ user: ALICE }),
+}));
+
+vi.mock("../utils/api", () => ({
+	default: vi.fn(),
+}));
+
+vi.mock("../utils/socket", () => ({
+	default: {
+		on: vi.fn(),
+		off: vi.fn(),
+		emit: vi.fn(),
+	},
+}));
+
+const json = (data, ok = true) => ({
+	ok,
+	status: ok ? 200 : 500,
+	json: async () => data,
+});
+
+describe("Messages page chat fixes (IME, photo lightbox, previews, links)", () => {
+	const photoUrl = "https://res.cloudinary.com/demo/image/upload/v1/court_photo.jpg";
+	const linkUrl = "https://recreation.gmu.edu/facilities-hours/";
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		chatCache.clear();
+		localStorage.clear();
+		Element.prototype.scrollIntoView = vi.fn();
+
+		apiFetch.mockImplementation(async (url, opts) => {
+			if (url.startsWith("/api/messages/recent/")) {
+				return json([
+					{
+						friend: BOB,
+						lastMessage: {
+							_id: "m-photo",
+							sender: ALICE,
+							receiver: BOB,
+							content: photoUrl,
+							timestamp: "2026-11-01T12:00:00Z",
+							read: true,
+						},
+						unreadCount: 0,
+					},
+				]);
+			}
+			if (url.startsWith("/api/friends/")) {
+				return json({ friends: [BOB] });
+			}
+			if (url.startsWith(`/api/messages/${ALICE.id}/${BOB._id}`)) {
+				return json({
+					messages: [
+						{
+							_id: "m-photo",
+							sender: BOB,
+							receiver: ALICE,
+							content: photoUrl,
+							timestamp: "2026-11-01T12:00:00Z",
+							read: true,
+						},
+						{
+							_id: "m-link",
+							sender: BOB,
+							receiver: ALICE,
+							content: `Court hours: ${linkUrl}`,
+							timestamp: "2026-11-01T12:01:00Z",
+							read: true,
+						},
+					],
+					hasMore: false,
+				});
+			}
+			if (url === "/api/messages" && opts?.method === "POST") {
+				const body = JSON.parse(opts.body);
+				return json({
+					_id: "m-sent",
+					sender: ALICE,
+					receiver: BOB,
+					content: body.content,
+					timestamp: new Date().toISOString(),
+					read: false,
+				});
+			}
+			return json({});
+		});
+	});
+
+	it("shows 'You sent a photo' in inbox preview (no raw URL), opens full-page lightbox on photo click, and keeps ordinary links clickable", async () => {
+		render(
+			<MemoryRouter initialEntries={[`/messages?userId=${BOB._id}`]}>
+				<Messages />
+			</MemoryRouter>
+		);
+
+		const bobRow = await screen.findByRole("button", { name: "Conversation with Bob Park" });
+		expect(within(bobRow).getByText("You sent a photo")).toBeInTheDocument();
+		expect(within(bobRow).queryByText(photoUrl)).not.toBeInTheDocument();
+
+		// Ordinary link stays clickable in the conversation
+		const link = await screen.findByRole("link", { name: linkUrl });
+		expect(link).toHaveAttribute("href", linkUrl);
+		expect(link).toHaveAttribute("target", "_blank");
+
+		// Photo is keyboard-reachable with accessible name and opens MediaLightbox
+		const photoBtn = screen.getByRole("button", { name: "View photo from Bob Park" });
+		fireEvent.click(photoBtn);
+
+		const fullImg = screen.getByAltText("Media attachment 1");
+		expect(fullImg).toHaveAttribute("src", photoUrl);
+
+		// Escape closes the lightbox
+		fireEvent.keyDown(window, { key: "Escape" });
+		expect(screen.queryByAltText("Media attachment 1")).not.toBeInTheDocument();
+
+		// Opening inspect drawer on the photo bubble and clicking the drawer photo also opens MediaLightbox
+		const photoBubble = photoBtn.parentElement.parentElement;
+		fireEvent.click(photoBubble);
+		const closeDetailsBtn = await screen.findByRole("button", { name: "Close message details" });
+		const drawer = closeDetailsBtn.closest(".MuiDrawer-paper");
+		fireEvent.click(within(drawer).getByRole("button", { name: "View photo from Bob Park" }));
+		expect(screen.getByAltText("Media attachment 1")).toHaveAttribute("src", photoUrl);
+		fireEvent.click(screen.getByRole("button", { name: "Close fullscreen gallery" }));
+		expect(screen.queryByAltText("Media attachment 1")).not.toBeInTheDocument();
+	});
+
+	it("ignores Enter while IME is composing (isComposing or Safari keyCode 229) without sending or preventDefault", async () => {
+		render(
+			<MemoryRouter initialEntries={[`/messages?userId=${BOB._id}`]}>
+				<Messages />
+			</MemoryRouter>
+		);
+
+		const input = await screen.findByRole("textbox", { name: "Type a message" });
+		fireEvent.change(input, { target: { value: "tin nhắn" } });
+
+		const composingEvent = new KeyboardEvent("keydown", {
+			key: "Enter",
+			bubbles: true,
+			cancelable: true,
+			isComposing: true,
+		});
+		input.dispatchEvent(composingEvent);
+		expect(composingEvent.defaultPrevented).toBe(false);
+
+		const safariEvent = new KeyboardEvent("keydown", {
+			key: "Enter",
+			keyCode: 229,
+			bubbles: true,
+			cancelable: true,
+			isComposing: false,
+		});
+		input.dispatchEvent(safariEvent);
+		expect(safariEvent.defaultPrevented).toBe(false);
+
+		const postCalls = apiFetch.mock.calls.filter(([url, opts]) => url === "/api/messages" && opts?.method === "POST");
+		expect(postCalls).toHaveLength(0);
+
+		// Normal Enter sends the message once
+		fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
+		await waitFor(() => {
+			const sent = apiFetch.mock.calls.filter(([url, opts]) => url === "/api/messages" && opts?.method === "POST");
+			expect(sent).toHaveLength(1);
+		});
+	});
+});

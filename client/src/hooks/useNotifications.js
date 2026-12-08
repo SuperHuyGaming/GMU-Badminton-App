@@ -5,6 +5,7 @@ import apiFetch from "../utils/api";
 import socket from "../utils/socket";
 import { toast } from "react-hot-toast";
 import { CHAT_READ_EVENT, idOf, isChatVisible } from "../utils/chatState";
+import { formatMessagePreview } from "../components/messages/messageUtils";
 
 const UNKNOWN_PARTNER = "__unknown__";
 
@@ -184,7 +185,11 @@ export const useNotifications = () => {
 			// The user is looking at this conversation right now: it's read on arrival.
 			if (isChatVisible(partnerId)) return;
 			setUnreadByPartner(prev => ({ ...prev, [partnerId]: (prev[partnerId] || 0) + 1 }));
-			toast(`New message from ${msg?.sender?.name || 'someone'}`, { icon: '💬' });
+			const senderName = msg?.sender?.name || 'someone';
+			// A photo, link or file is named; the words of a message never pop up on screen.
+			const sent = formatMessagePreview(msg).match(/^Sent (a photo|a link|an attachment)$/);
+			const isUrl = String(msg?.content || '').trim().toLowerCase().startsWith('http');
+			toast(sent && isUrl ? `${senderName} sent ${sent[1]}` : `New message from ${senderName}`, { icon: '💬' });
 		};
 
 		socket.on("newNotification", handleNewNotification);
