@@ -8,7 +8,7 @@ const Message = require("../models/Message");
 const SiteVisit = require("../models/SiteVisit");
 const Feedback = require("../models/Feedback");
 const ProposedTournament = require("../models/ProposedTournament");
-const { readPage, readSearch, readDate } = require("../utils/listQuery");
+const { readPage, readSearch } = require("../utils/listQuery");
 const feedCache = require("../utils/feedCache");
 const { scanForSpam } = require("../services/spamScan");
 const { deleteAccount } = require("../services/accountDeletion");
@@ -18,6 +18,8 @@ const router = express.Router();
 
 router.use(authMiddleware);
 router.use(adminMiddleware);
+
+router.use("/chats", require("./adminChats"));
 
 // ==========================================
 // VISITOR STATS
@@ -220,10 +222,18 @@ router.get("/spam-report", async (req, res) => {
 
 router.get("/flagged", async (req, res) => {
 	try {
-		const flaggedPosts = await Post.find(NEEDS_REVIEW)
-			.populate("reports.reportedBy", "name profilePic email")
-			.sort({ timestamp: -1 });
-		res.json(flaggedPosts);
+		const { page, limit, skip } = readPage(req.query);
+		const [items, total] = await Promise.all([
+			Post.find(NEEDS_REVIEW)
+				.select("title content authorName timestamp status isFlagged spamReasons reports comments")
+				.populate("reports.reportedBy", "name")
+				.sort({ timestamp: -1, _id: -1 })
+				.skip(skip)
+				.limit(limit)
+				.lean(),
+			Post.countDocuments(NEEDS_REVIEW),
+		]);
+		res.json({ items, total, page, limit });
 	} catch (err) {
 		res.status(500).json({
 			message: "Server error fetching flagged posts",
@@ -474,59 +484,22 @@ router.put("/posts/:id/restore", async (req, res) => {
 // MESSAGE MODERATION ROUTES
 // ==========================================
 
-router.get("/all-messages", async (req, res) => {
+router.get("/flagged-messages", async (req, res) => {
 	try {
 		const { page, limit, skip } = readPage(req.query);
-		const filter = {};
-
-		// Message text is stored encrypted, so logs are searched by person and date only. The list leaves
-		// the text out; GET /messages/:id returns one message.
-		const search = readSearch(req.query.q);
-		if (search) {
-			const people = await User.find({ $or: [{ name: search }, { email: search }] }).select("_id").lean();
-			const ids = people.map((p) => p._id);
-			filter.$or = [{ sender: { $in: ids } }, { receiver: { $in: ids } }];
-		}
-		const from = readDate(req.query.from);
-		const to = readDate(req.query.to);
-		if (from || to) filter.timestamp = { ...(from && { $gte: from }), ...(to && { $lt: to }) };
-
+		// No text: an admin opens the chat, with a reason, to read it (routes/adminChats.js).
 		const [items, total] = await Promise.all([
-			Message.find(filter)
-				.select("sender receiver timestamp isDeletedByAdmin isFlagged")
+			Message.find({ isFlagged: true })
+				.select("sender receiver timestamp flagReason")
 				.populate("sender", "name")
 				.populate("receiver", "name")
 				.sort({ timestamp: -1, _id: -1 })
 				.skip(skip)
-				.limit(limit),
-			Message.countDocuments(filter),
+				.limit(limit)
+				.lean(),
+			Message.countDocuments({ isFlagged: true }),
 		]);
 		res.json({ items, total, page, limit });
-	} catch (err) {
-		res.status(500).json({ message: "Server error fetching all messages" });
-	}
-});
-
-router.get("/messages/:id", async (req, res) => {
-	try {
-		if (!mongoose.isValidObjectId(req.params.id)) {
-			return res.status(400).json({ message: "Invalid message ID format." });
-		}
-		const message = await Message.findById(req.params.id).select("content isDeletedByAdmin");
-		if (!message) return res.status(404).json({ message: "Message not found" });
-		res.json({ _id: message._id, content: message.isDeletedByAdmin ? "Censored" : message.content });
-	} catch (err) {
-		res.status(500).json({ message: "Server error fetching message" });
-	}
-});
-
-router.get("/flagged-messages", async (req, res) => {
-	try {
-		const messages = await Message.find({ isFlagged: true })
-			.populate("sender", "name profilePic")
-			.populate("receiver", "name profilePic")
-			.sort({ timestamp: -1 });
-		res.json(messages);
 	} catch (err) {
 		res.status(500).json({ message: "Server error fetching flagged messages" });
 	}
@@ -544,7 +517,7 @@ router.put("/messages/:id/dismiss", async (req, res) => {
 			{ new: true }
 		);
 		if (!msg) return res.status(404).json({ message: "Message not found" });
-		res.json(msg);
+		res.json({ message: "Report dismissed." });
 	} catch (err) {
 		res.status(500).json({ message: "Server error dismissing flag" });
 	}
