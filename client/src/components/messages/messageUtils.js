@@ -1,18 +1,126 @@
 // client/src/components/messages/messageUtils.js
 import { idOf, isTempMessage, mergeMessage } from "../../utils/chatState";
-import { previewText } from "../chat/chatFormat";
+
+const IMAGE_EXT_RE = /\.(jpeg|jpg|gif|png|webp|avif|heic|heif|bmp|svg)$/i;
+const ATTACHMENT_EXT_RE = /\.(mp4|mov|webm|m4v|avi|mkv|ogv|mp3|wav|m4a|ogg|aac|flac|pdf|doc|docx|xls|xlsx|ppt|pptx|csv|txt|zip|rar|7z|tar|gz|ics|rtf)$/i;
+const URL_IN_TEXT_RE = /https?:\/\/[^\s<>]+/gi;
+const TRAILING_PUNCT_RE = /[.,!?;:]+$/;
 
 export const getSenderId = (msg) => idOf(msg?.sender) || "";
 
+export const parseSingleUrl = (value) => {
+	if (typeof value !== "string") return null;
+	const trimmed = value.trim();
+	if (!trimmed || /\s/.test(trimmed)) return null;
+	if (!/^https?:\/\//i.test(trimmed)) return null;
+	try {
+		const parsed = new URL(trimmed);
+		if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+		if (!parsed.hostname || (!parsed.hostname.includes(".") && parsed.hostname !== "localhost")) {
+			return null;
+		}
+		return parsed;
+	} catch {
+		return null;
+	}
+};
+
+export const isAttachmentUrl = (value) => {
+	const parsed = parseSingleUrl(value);
+	if (!parsed) return false;
+	const host = parsed.hostname.toLowerCase();
+	const pathname = parsed.pathname;
+	if (ATTACHMENT_EXT_RE.test(pathname)) return true;
+	if (
+		(host === "cloudinary.com" || host.endsWith(".cloudinary.com")) &&
+		/\/(video|raw)\/upload\//i.test(pathname)
+	) {
+		return true;
+	}
+	return false;
+};
+
 export const isImageUrl = (url) => {
-	if (typeof url !== "string") return false;
-	const trimmed = url.trim();
-	if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) return false;
-	return (
-		trimmed.includes("cloudinary.com") ||
-		trimmed.includes("res.cloudinary.com") ||
-		/\.(jpeg|jpg|gif|png|webp|svg)($|\?)/i.test(trimmed)
-	);
+	const parsed = parseSingleUrl(url);
+	if (!parsed) return false;
+	if (isAttachmentUrl(url)) return false;
+	const host = parsed.hostname.toLowerCase();
+	const pathname = parsed.pathname;
+	if (IMAGE_EXT_RE.test(pathname)) return true;
+	if (host === "res.cloudinary.com" && pathname.length > 1) return true;
+	return false;
+};
+
+const trimUrlTrailingPunctuation = (raw) => {
+	let url = raw;
+	while (url.length > 0) {
+		if (TRAILING_PUNCT_RE.test(url)) {
+			url = url.replace(TRAILING_PUNCT_RE, "");
+			continue;
+		}
+		const last = url[url.length - 1];
+		if (last === ")" || last === "]" || last === "}") {
+			const open = last === ")" ? "(" : (last === "]" ? "[" : "{");
+			const openCount = (url.match(new RegExp(`\\${open}`, "g")) || []).length;
+			const closeCount = (url.match(new RegExp(`\\${last}`, "g")) || []).length;
+			if (closeCount > openCount) {
+				url = url.slice(0, -1);
+				continue;
+			}
+		}
+		break;
+	}
+	return url;
+};
+
+export const splitTextWithLinks = (text) => {
+	if (typeof text !== "string" || !text) return [];
+	if (!/https?:\/\//i.test(text)) {
+		return [{ type: "text", value: text }];
+	}
+	const parts = [];
+	let lastIndex = 0;
+	const regex = new RegExp(URL_IN_TEXT_RE.source, "gi");
+	let match;
+	while ((match = regex.exec(text)) !== null) {
+		const candidate = trimUrlTrailingPunctuation(match[0]);
+		const parsed = parseSingleUrl(candidate);
+		if (!parsed) continue;
+		const start = match.index;
+		if (start > lastIndex) {
+			parts.push({ type: "text", value: text.slice(lastIndex, start) });
+		}
+		parts.push({ type: "link", value: candidate, href: parsed.href });
+		lastIndex = start + candidate.length;
+		regex.lastIndex = lastIndex;
+	}
+	if (lastIndex < text.length) {
+		parts.push({ type: "text", value: text.slice(lastIndex) });
+	}
+	return parts.length > 0 ? parts : [{ type: "text", value: text }];
+};
+
+export const formatMessagePreview = (messageOrContent, { isMine = false, emptyText = "" } = {}) => {
+	if (!messageOrContent) return emptyText;
+	const isObj = typeof messageOrContent === "object";
+	if (isObj && messageOrContent.isDeletedByAdmin) {
+		return isMine ? "You: Message removed" : "Message removed";
+	}
+	const raw = isObj ? messageOrContent.content : messageOrContent;
+	if (typeof raw !== "string") return emptyText;
+	const trimmed = raw.trim();
+	if (!trimmed) return emptyText;
+
+	if (isImageUrl(trimmed)) {
+		return isMine ? "You sent a photo" : "Sent a photo";
+	}
+	if (isAttachmentUrl(trimmed)) {
+		return isMine ? "You sent an attachment" : "Sent an attachment";
+	}
+	if (parseSingleUrl(trimmed)) {
+		return isMine ? "You sent a link" : "Sent a link";
+	}
+	return isMine ? `You: ${raw}` : raw;
 };
 
 export const formatTime = (dateString) => {
@@ -69,11 +177,12 @@ export const formatRelativeTime = (dateString) => {
 
 export const formatInboxPreview = (chat, selfId) => {
 	const last = chat?.lastMessage;
-	if (last && typeof last === "object" && isImageUrl(last.content)) {
-		const mine = selfId && String(idOf(last.sender)) === String(selfId);
-		return mine ? "You: Sent a photo" : "Sent a photo";
+	if (!last) return "No messages yet";
+	if (typeof last === "string") {
+		return formatMessagePreview(last, { isMine: false, emptyText: "No messages yet" });
 	}
-	return previewText(chat, selfId);
+	const mine = Boolean(selfId && String(idOf(last.sender)) === String(selfId));
+	return formatMessagePreview(last, { isMine: mine, emptyText: "No messages yet" });
 };
 
 export const mergeServerAndLiveMessages = (serverMessages, liveMessages, existingMessages, selfId) => {

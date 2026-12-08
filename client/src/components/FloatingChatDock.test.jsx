@@ -241,6 +241,25 @@ describe('FloatingChatDock: minimize (-), close (x) and bubbles', () => {
         expect(bubble).toHaveAccessibleDescription(/Alex Chen.*You up for doubles\?/);
         expect(readCalls()).toHaveLength(0);
     });
+
+    it('never shows raw Cloudinary photo URLs in incoming minimized bubble previews', async () => {
+        const photoUrl = 'https://res.cloudinary.com/demo/image/upload/v1/court.jpg';
+        renderDock();
+        await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/messages/recent/user-self-1'));
+
+        act(() => {
+            mockSocketListeners.privateMessage({
+                _id: 'msg-live-photo',
+                sender: { _id: 'user-friend-1', name: 'Alex Chen' },
+                receiver: { _id: 'user-self-1', name: 'Current Player' },
+                content: photoUrl
+            });
+        });
+
+        const bubble = await screen.findByTestId('floating-chat-bubble-user-friend-1');
+        expect(bubble).toHaveAccessibleDescription(/Alex Chen: Sent a photo/);
+        expect(screen.queryByText(photoUrl)).not.toBeInTheDocument();
+    });
 });
 
 describe('FloatingChatDock: new message window', () => {

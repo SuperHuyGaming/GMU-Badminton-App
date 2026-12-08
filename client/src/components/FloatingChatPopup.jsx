@@ -14,6 +14,9 @@ import AddCircleOutlineRoundedIcon from '@mui/icons-material/AddCircleOutlineRou
 import ThumbUpOutlinedIcon from '@mui/icons-material/ThumbUpOutlined';
 import { markChatVisible, idOf } from '../utils/chatState';
 import EmptyState from './EmptyState';
+import MediaLightbox from './MediaLightbox';
+import LinkedText from './messages/LinkedText';
+import { isImageUrl } from './messages/messageUtils';
 import { formatDividerTime, formatSentAgo, needsTimeDivider } from './chat/chatFormat';
 
 const HEADER_BUTTON_SX = {
@@ -126,6 +129,7 @@ export default function FloatingChatPopup({
 
     const [inputMessage, setInputMessage] = useState('');
     const [profileMenuAnchor, setProfileMenuAnchor] = useState(null);
+    const [lightboxPhoto, setLightboxPhoto] = useState(null);
 
     const viewProfile = () => {
         setProfileMenuAnchor(null);
@@ -485,6 +489,7 @@ export default function FloatingChatPopup({
                                     const senderId = idOf(m.sender);
                                     const isSelf = String(senderId) === String(currentUserId);
                                     const isThumbsUp = m.content === '👍' || m.content === '👍🏻' || m.content === '👍🏼';
+                                    const isImage = !m.isDeletedByAdmin && isImageUrl(m.content);
                                     const sentAt = m.createdAt || m.timestamp;
                                     const showDivider = sentAt && needsTimeDivider(messages[idx - 1], m);
                                     const isLastAndMine = isSelf && idx === messages.length - 1;
@@ -530,7 +535,60 @@ export default function FloatingChatPopup({
                                                 title={m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
                                                 placement={isSelf ? 'left' : 'right'}
                                             >
-                                                {isThumbsUp ? (
+                                                {m.isDeletedByAdmin ? (
+                                                    <Box
+                                                        sx={{
+                                                            px: 1.5,
+                                                            py: 1,
+                                                            borderRadius: isSelf ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
+                                                            bgcolor: isSelf ? 'primary.main' : 'action.hover',
+                                                            color: isSelf ? 'primary.contrastText' : 'error.main',
+                                                            fontSize: '0.875rem',
+                                                            fontStyle: 'italic',
+                                                            lineHeight: 1.45,
+                                                            wordBreak: 'break-word',
+                                                        }}
+                                                    >
+                                                        [This message was removed by an Admin]
+                                                    </Box>
+                                                ) : isImage ? (
+                                                    <ButtonBase
+                                                        type="button"
+                                                        aria-label={`View photo from ${isSelf ? 'You' : partnerName}`}
+                                                        onClick={() => setLightboxPhoto({
+                                                            url: m.content.trim(),
+                                                            authorName: isSelf ? 'You' : partnerName,
+                                                            authorPic: isSelf ? '' : avatarUrl,
+                                                            title: sentAt ? formatDividerTime(sentAt) : '',
+                                                        })}
+                                                        sx={{
+                                                            display: 'block',
+                                                            p: 0.5,
+                                                            borderRadius: isSelf ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
+                                                            bgcolor: isSelf ? 'primary.main' : 'action.hover',
+                                                            overflow: 'hidden',
+                                                            '&.Mui-focusVisible': {
+                                                                outline: '2px solid',
+                                                                outlineColor: 'primary.main',
+                                                                outlineOffset: 2,
+                                                            },
+                                                        }}
+                                                    >
+                                                        <Box
+                                                            component="img"
+                                                            src={m.content.trim()}
+                                                            alt="Shared attachment"
+                                                            loading="lazy"
+                                                            sx={{
+                                                                maxWidth: 200,
+                                                                maxHeight: 220,
+                                                                borderRadius: '12px',
+                                                                display: 'block',
+                                                                objectFit: 'cover',
+                                                            }}
+                                                        />
+                                                    </ButtonBase>
+                                                ) : isThumbsUp ? (
                                                     <Box
                                                         sx={{
                                                             p: 0.5,
@@ -554,7 +612,7 @@ export default function FloatingChatPopup({
                                                             wordBreak: 'break-word',
                                                         }}
                                                     >
-                                                        {m.content}
+                                                        <LinkedText text={m.content} />
                                                     </Box>
                                                 )}
                                             </Tooltip>
@@ -700,6 +758,14 @@ export default function FloatingChatPopup({
                     </>
                 ) : null}
             </Box>
+            <MediaLightbox
+                open={Boolean(lightboxPhoto)}
+                onClose={() => setLightboxPhoto(null)}
+                images={lightboxPhoto ? [lightboxPhoto.url] : []}
+                authorName={lightboxPhoto?.authorName || ''}
+                authorPic={lightboxPhoto?.authorPic || ''}
+                title={lightboxPhoto?.title || ''}
+            />
         </Paper>
     );
 }

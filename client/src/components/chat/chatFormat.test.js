@@ -59,6 +59,21 @@ describe('previewText (the grey line under a name)', () => {
     it('says so when there is nothing yet', () => {
         expect(previewText({}, 'me')).toBe('No messages yet');
     });
+
+    it('replaces single photo, link, and attachment URLs with friendly previews without doubling "You"', () => {
+        const photo = 'https://res.cloudinary.com/demo/image/upload/v1/court.jpg';
+        const link = 'https://recreation.gmu.edu/facilities-hours/';
+        const video = 'https://res.cloudinary.com/demo/video/upload/v1/match.mp4';
+
+        expect(previewText({ lastMessage: { content: photo, sender: { _id: 'them' } } }, 'me')).toBe('Sent a photo');
+        expect(previewText({ lastMessage: { content: photo, sender: { _id: 'me' } } }, 'me')).toBe('You sent a photo');
+        expect(previewText({ lastMessage: { content: link, sender: { _id: 'them' } } }, 'me')).toBe('Sent a link');
+        expect(previewText({ lastMessage: { content: link, sender: { _id: 'me' } } }, 'me')).toBe('You sent a link');
+        expect(previewText({ lastMessage: { content: video, sender: { _id: 'them' } } }, 'me')).toBe('Sent an attachment');
+        expect(previewText({ lastMessage: { content: video, sender: { _id: 'me' } } }, 'me')).toBe('You sent an attachment');
+        expect(previewText({ lastMessage: { content: `Check ${link}`, sender: { _id: 'them' } } }, 'me'))
+            .toBe(`Check ${link}`);
+    });
 });
 
 describe('time dividers inside a chat', () => {
