@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { Alert, Box, Button, Paper, Skeleton, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, ButtonBase, Dialog, IconButton, Paper, Skeleton, Typography, useMediaQuery, useTheme } from "@mui/material";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import EmptyState from "../EmptyState";
 import ConfirmDialog from "./ConfirmDialog";
 import apiFetch from "../../utils/api";
 import { approvePost, censorMessageRequest, dismissMessage, hidePostRequest } from "./adminActions";
-import { dateAndTime } from "./adminFormat";
+import { dateAndTime, people } from "./adminFormat";
 
-// A list of things waiting for a decision. An item leaves only once the server confirms it, and
+// Things waiting for a decision: the list, and the open one's details beside it (full screen on a
+// phone). An item leaves only once the server confirms it, and
 // "all clear" shows only after the server has answered.
-function ReviewQueue({ endpoint, emptyTitle, emptyType, renderItem, approve, approveLabel, approvedText, askRemove, removeLabel }) {
+function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, renderItem, approve, approveLabel, approvedText, askRemove, removeLabel }) {
+	const phone = useMediaQuery(useTheme().breakpoints.down("md"));
 	const [items, setItems] = useState(null);
+	const [openId, setOpenId] = useState("");
 	const [error, setError] = useState("");
 	const [busyId, setBusyId] = useState("");
 	const [request, setRequest] = useState(null);
@@ -32,7 +36,13 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, renderItem, approve, app
 		load();
 	}, [load]);
 
-	const remove = (id) => setItems((prev) => prev.filter((item) => item._id !== id));
+	// After a decision, a computer moves on to the next one and a phone goes back to the list.
+	const remove = (id) => {
+		const at = items.findIndex((item) => item._id === id);
+		const next = items[at + 1] || items[at - 1];
+		setOpenId((current) => (current && current !== id ? current : phone ? "" : next?._id || ""));
+		setItems((prev) => prev.filter((item) => item._id !== id));
+	};
 
 	const onApprove = async (item) => {
 		setBusyId(item._id);
@@ -61,32 +71,80 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, renderItem, approve, app
 			</Box>
 		);
 	}
+	if (items.length === 0) {
+		return <EmptyState compact type={emptyType} title={emptyTitle} description="Nothing is waiting for review." />;
+	}
+
+	// A computer always has one open; a phone shows the list until one is tapped.
+	const open = items.find((item) => item._id === openId) || (phone ? null : items[0]);
+	const busy = Boolean(open) && busyId === open._id;
+	const details = open && (
+		<>
+			{renderItem(open)}
+			<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 2 }}>
+				<Button variant="contained" disabled={busy} onClick={() => onApprove(open)} sx={{ minHeight: { xs: 44, md: 40 } }}>
+					{approveLabel}
+				</Button>
+				<Button
+					variant="outlined"
+					color="error"
+					disabled={busy}
+					onClick={() => setRequest(askRemove(open, () => remove(open._id)))}
+					sx={{ minHeight: { xs: 44, md: 40 } }}
+				>
+					{removeLabel}
+				</Button>
+			</Box>
+		</>
+	);
+
 	return (
 		<>
-			{items.length === 0 ? (
-				<EmptyState compact type={emptyType} title={emptyTitle} description="Nothing is waiting for review." />
-			) : (
-				<Stack spacing={2}>
-					{items.map((item) => (
-						<Paper key={item._id} variant="outlined" sx={{ p: 2 }}>
-							{renderItem(item)}
-							<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 2 }}>
-								<Button variant="contained" disabled={busyId === item._id} onClick={() => onApprove(item)} sx={{ minHeight: { xs: 44, md: 40 } }}>
-									{approveLabel}
-								</Button>
-								<Button
-									variant="outlined"
-									color="error"
-									disabled={busyId === item._id}
-									onClick={() => setRequest(askRemove(item, () => remove(item._id)))}
-									sx={{ minHeight: { xs: 44, md: 40 } }}
+			<Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 2fr) minmax(0, 3fr)" }, gap: 2, alignItems: "start" }}>
+				<Paper variant="outlined" component="ul" aria-label={label} sx={{ listStyle: "none", m: 0, p: 0, overflow: "hidden" }}>
+					{items.map((item) => {
+						const row = renderRow(item);
+						return (
+							<Box component="li" key={item._id} sx={{ borderBottom: 1, borderColor: "divider", "&:last-child": { borderBottom: 0 } }}>
+								<ButtonBase
+									onClick={() => setOpenId(item._id)}
+									aria-current={item._id === open?._id ? "true" : undefined}
+									sx={{
+										display: "block",
+										width: "100%",
+										textAlign: "left",
+										px: 2,
+										py: 1.5,
+										minHeight: 64,
+										bgcolor: item._id === open?._id ? "action.selected" : undefined,
+										"&:hover": { bgcolor: "action.hover" },
+										"&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 },
+									}}
 								>
-									{removeLabel}
-								</Button>
+									<Typography variant="subtitle2" component="span" noWrap sx={{ display: "block" }}>{row.title}</Typography>
+									<Typography variant="body2" component="span" noWrap sx={{ display: "block", color: "error.main" }}>{row.reason}</Typography>
+									<Typography variant="caption" component="span" sx={{ display: "block", color: "text.secondary" }}>{dateAndTime(item.timestamp)}</Typography>
+								</ButtonBase>
 							</Box>
-						</Paper>
-					))}
-				</Stack>
+						);
+					})}
+				</Paper>
+				{!phone && (
+					<Paper variant="outlined" component="section" aria-label="Details" sx={{ p: 2, position: "sticky", top: 80, maxHeight: "calc(100vh - 96px)", overflowY: "auto" }}>
+						{details}
+					</Paper>
+				)}
+			</Box>
+			{phone && open && (
+				<Dialog fullScreen open onClose={() => setOpenId("")} aria-labelledby="review-details-title">
+					<Box sx={{ display: "flex", alignItems: "center", gap: 1, p: 1, pt: "calc(8px + env(safe-area-inset-top))", borderBottom: 1, borderColor: "divider" }}>
+						<IconButton aria-label="Back to the list" onClick={() => setOpenId("")} sx={{ width: 44, height: 44 }}>
+							<ArrowBackIcon />
+						</IconButton>
+						<Typography id="review-details-title" variant="h6" component="h2">Details</Typography>
+					</Box>
+					<Box sx={{ p: 2, pb: "calc(16px + env(safe-area-inset-bottom))", overflowY: "auto", overscrollBehavior: "contain" }}>{details}</Box>
+				</Dialog>
 			)}
 			<ConfirmDialog request={request} onClose={() => setRequest(null)} />
 		</>
@@ -112,8 +170,27 @@ const Heading = ({ who, when }) => (
 const reasonsOf = (entry) =>
 	[...new Set([...(entry.spamReasons || []), ...(entry.reports || []).map((r) => r.reason)].filter(Boolean))].join(", ");
 
+const flaggedComments = (post) => (post.comments || []).flatMap((c) => [c, ...(c.replies || [])]).filter((c) => c.isFlagged);
+
+const postRow = (post) => {
+	const comments = flaggedComments(post).length;
+	const flagged = post.isFlagged || post.status === "quarantined";
+	return {
+		title: post.title || "Untitled",
+		reason: flagged ? reasonsOf(post) || "Flagged post" : `${comments} flagged ${comments === 1 ? "comment" : "comments"}`,
+	};
+};
+
+// What each member who reported it wrote.
+const Reports = ({ reports = [] }) =>
+	reports.map((r) => (
+		<Typography key={r._id} variant="body2" color="text.secondary" sx={{ mt: 1, overflowWrap: "anywhere" }}>
+			Reported by {r.reportedBy?.name || "a member"}: {r.reason}{r.details ? `. ${r.details}` : ""}
+		</Typography>
+	));
+
 function FlaggedPost({ post }) {
-	const comments = (post.comments || []).flatMap((c) => [c, ...(c.replies || [])]).filter((c) => c.isFlagged);
+	const comments = flaggedComments(post);
 	const postFlagged = post.isFlagged || post.status === "quarantined";
 	const reasons = reasonsOf(post);
 	return (
@@ -124,12 +201,15 @@ function FlaggedPost({ post }) {
 				<Typography variant="body2" sx={{ color: "error.main" }}>{reasons ? `Flagged: ${reasons}` : "This post was flagged"}</Typography>
 			)}
 			{post.content && <Quote>{post.content}</Quote>}
+			<Reports reports={post.reports} />
+			{!postFlagged && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>The post itself is fine; a comment on it was flagged. Hide post removes the whole post.</Typography>}
 			{comments.map((c) => (
 				<Box key={c._id} sx={{ mt: 1.5 }}>
 					<Typography variant="body2" sx={{ color: "error.main" }}>
 						Flagged comment by {c.authorName || "Deleted user"}{reasonsOf(c) ? `: ${reasonsOf(c)}` : ""}
 					</Typography>
 					<Quote>{c.content}</Quote>
+					<Reports reports={c.reports} />
 				</Box>
 			))}
 		</>
@@ -141,6 +221,8 @@ export const ModerationQueue = () => (
 		endpoint="/api/admin/flagged"
 		emptyTitle="No spam detected"
 		emptyType="no-posts"
+		label="Flagged posts"
+		renderRow={postRow}
 		renderItem={(post) => <FlaggedPost post={post} />}
 		approve={approvePost}
 		approveLabel="Approve (not spam)"
@@ -155,9 +237,11 @@ export const ReportedMessages = () => (
 		endpoint="/api/admin/flagged-messages"
 		emptyTitle="No reported messages"
 		emptyType="no-messages"
+		label="Reported messages"
+		renderRow={(msg) => ({ title: people(msg), reason: msg.flagReason || "Reported" })}
 		renderItem={(msg) => (
 			<>
-				<Heading who={`${msg.sender?.name ?? "Deleted user"} → ${msg.receiver?.name ?? "Deleted user"}`} when={msg.timestamp} />
+				<Heading who={people(msg)} when={msg.timestamp} />
 				{msg.flagReason && <Typography variant="body2" sx={{ color: "error.main" }}>{msg.flagReason}</Typography>}
 				<Quote>{msg.content}</Quote>
 			</>

@@ -40,7 +40,7 @@ export function SearchBox({ label, onSearch }) {
 			onChange={(e) => setText(e.target.value)}
 			sx={{ flex: "1 1 240px", "& input": { fontSize: { xs: 16, md: 14 } } }}
 			slotProps={{
-				htmlInput: { maxLength: 100 },
+				htmlInput: { maxLength: 100, name: "admin-search", autoComplete: "off", spellCheck: false },
 				input: {
 					startAdornment: (
 						<InputAdornment position="start">
@@ -109,7 +109,7 @@ export default function AdminList({ list, columns, filters, renderActions, empty
 	} else {
 		body = (
 			<TableContainer>
-				<Table size="small" aria-label={label}>
+				<Table size="small" aria-label={label} sx={{ fontVariantNumeric: "tabular-nums" }}>
 					<TableHead>
 						<TableRow>
 							{columns.map((c) => <TableCell key={c.key} sx={{ width: c.width }}>{c.label}</TableCell>)}

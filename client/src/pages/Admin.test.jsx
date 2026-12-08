@@ -163,11 +163,43 @@ describe("Admin", () => {
 		const approve = screen.getByRole("button", { name: "Approve (not spam)" });
 		fireEvent.click(approve);
 		await waitFor(() => expect(approve).toBeEnabled());
-		expect(screen.getByText("Friday games")).toBeInTheDocument();
+		expect(screen.getAllByText("Friday games").length).toBeGreaterThan(0);
 
 		serve({ "PUT /api/admin/flagged/p1/approve": ok({}) });
 		fireEvent.click(approve);
 		expect(await screen.findByText("No spam detected")).toBeInTheDocument();
+	});
+
+	it("opens the next item after a decision", async () => {
+		const posts = ["One", "Two", "Three"].map((title, i) => ({ _id: `p${i}`, title, isFlagged: true, content: `text of ${title}` }));
+		serve({ "GET /api/admin/flagged": ok(posts), "PUT /api/admin/flagged/p1/approve": ok({}) });
+		open("/admin/moderation");
+		expect(await screen.findByText("text of One")).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: /Two/ }));
+		expect(screen.getByText("text of Two")).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Approve (not spam)" }));
+		expect(await screen.findByText("text of Three")).toBeInTheDocument();
+		expect(screen.queryByText("Two")).not.toBeInTheDocument();
+	});
+
+	it("shows only the list on a phone until an item is tapped", async () => {
+		window.matchMedia = (query) => ({ matches: query.includes("max-width"), media: query, addEventListener() {}, removeEventListener() {} });
+		serve({ "GET /api/admin/flagged": ok([{ _id: "p1", title: "One", isFlagged: true, content: "text of One" }]) });
+		open("/admin/moderation");
+		fireEvent.click(await screen.findByRole("button", { name: /One/ }));
+		expect(await screen.findByText("text of One")).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Back to the list" }));
+		await waitFor(() => expect(screen.queryByText("text of One")).not.toBeInTheDocument());
+	});
+
+	it("loads a private message's text only when it is opened", async () => {
+		const message = { _id: "m1", sender: { name: "Ann" }, receiver: { name: "Bo" }, timestamp: "2026-12-01T12:00:00Z" };
+		serve({ "GET /api/admin/all-messages": pageOf([message]), "GET /api/admin/messages/m1": ok({ _id: "m1", content: "see you at the gym" }) });
+		open("/admin/chat-logs");
+		const button = await screen.findByRole("button", { name: /Open message: Ann → Bo/ });
+		expect(urls()).not.toContain("/api/admin/messages/m1");
+		fireEvent.click(button);
+		expect(await screen.findByText("see you at the gym")).toBeInTheDocument();
 	});
 
 	it("never says a queue is clear when it couldn't be loaded", async () => {
