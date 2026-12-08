@@ -101,7 +101,8 @@ async function checkTournamentDeadlines() {
         // Find tournaments whose registration deadline is between now and 48 hours from now
         // and we haven't warned about them yet.
         const approachingTournaments = await Tournament.find({
-            registrationDeadline: { $gte: now, $lte: in48Hours },
+            // A deadline lasts through its day.
+            registrationDeadline: { $gte: overBefore(), $lte: in48Hours },
             hasSentDeadlineWarning: { $ne: true }
         });
 

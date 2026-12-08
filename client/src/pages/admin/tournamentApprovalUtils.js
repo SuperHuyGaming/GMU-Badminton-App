@@ -1,13 +1,14 @@
+import { asDay } from "../../utils/dateUtils";
+
 export function formatDateOnly(dateVal, emptyLabel = "No date yet") {
 	if (!dateVal) return emptyLabel;
 	try {
-		const d = new Date(dateVal);
+		const d = asDay(dateVal);
 		if (Number.isNaN(d.getTime())) return emptyLabel;
 		return d.toLocaleDateString(undefined, {
 			year: "numeric",
 			month: "short",
 			day: "numeric",
-			timeZone: "UTC",
 		});
 	} catch {
 		return emptyLabel;
@@ -34,22 +35,6 @@ export function dateInputToIso(value) {
 	}
 }
 
-export function getUtcCalendarDay(dateVal) {
-	if (!dateVal) return null;
-	const trimmed = String(dateVal).trim();
-	if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-	try {
-		const d = new Date(dateVal);
-		if (Number.isNaN(d.getTime())) return null;
-		const year = d.getUTCFullYear();
-		const month = String(d.getUTCMonth() + 1).padStart(2, "0");
-		const day = String(d.getUTCDate()).padStart(2, "0");
-		return `${year}-${month}-${day}`;
-	} catch {
-		return null;
-	}
-}
-
 export function getLocalToday(now = new Date()) {
 	const year = now.getFullYear();
 	const month = String(now.getMonth() + 1).padStart(2, "0");
@@ -57,10 +42,17 @@ export function getLocalToday(now = new Date()) {
 	return `${year}-${month}-${day}`;
 }
 
+// The day members see, as YYYY-MM-DD.
+export function getCalendarDay(dateVal) {
+	if (!dateVal) return null;
+	const day = asDay(dateVal);
+	return Number.isNaN(day.getTime()) ? null : getLocalToday(day);
+}
+
 export function getProposalDateStatus(dateVal, now = new Date()) {
-	const utcDay = getUtcCalendarDay(dateVal);
-	if (!utcDay) return "missing";
-	if (utcDay < getLocalToday(now)) return "past";
+	const day = getCalendarDay(dateVal);
+	if (!day) return "missing";
+	if (day < getLocalToday(now)) return "past";
 	return "upcoming";
 }
 

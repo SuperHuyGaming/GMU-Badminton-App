@@ -145,16 +145,14 @@ export default function TournamentApprovals() {
 				toast.error(`Search finished with an issue: ${payload.error}`);
 			}
 			fetchProposals();
-			if (currentTab === 1) {
-				fetchDiscoveryQueue();
-			}
+			fetchDiscoveryQueue();
 		};
 
 		socket.on("hunterComplete", onHunterComplete);
 		return () => {
 			socket.off("hunterComplete", onHunterComplete);
 		};
-	}, [currentTab, fetchProposals, fetchDiscoveryQueue]);
+	}, [fetchProposals, fetchDiscoveryQueue]);
 
 	const handleToggleSelect = (id) => {
 		setSelectedIds((prev) =>
@@ -294,8 +292,9 @@ export default function TournamentApprovals() {
 							.map((s) => s.trim())
 							.filter(Boolean)
 					: [],
-				date: dateInputToIso(editForm.date),
-				registrationDeadline: dateInputToIso(editForm.registrationDeadline),
+				// null clears a date; undefined would leave the old one.
+				date: dateInputToIso(editForm.date) ?? null,
+				registrationDeadline: dateInputToIso(editForm.registrationDeadline) ?? null,
 				confidenceScore: Number(editForm.confidenceScore),
 				rawCaption: typeof editForm.rawCaption === "string" ? editForm.rawCaption.trim() : "",
 				flyerImageUrl: flyerUrl,
@@ -417,8 +416,12 @@ export default function TournamentApprovals() {
 							return parseApiResponse(res, "Could not approve all selected tournaments.");
 						})
 					);
-					const failed = results.find((r) => r.status === "rejected");
-					if (failed) throw failed.reason;
+					const failed = results.filter((r) => r.status === "rejected");
+					if (failed.length > 0) {
+						// The dialog closes: what failed is still in the list, to select again.
+						toast.error(`${failed.length} of ${results.length} didn't work: ${getErrorMessage(failed[0].reason, "please try again.")}`);
+						return;
+					}
 					toast.success(
 						`${selectedIds.length} ${selectedIds.length === 1 ? "tournament" : "tournaments"} approved and published.`
 					);
@@ -486,8 +489,12 @@ export default function TournamentApprovals() {
 							return parseApiResponse(res, "Could not reject all selected tournaments.");
 						})
 					);
-					const failed = results.find((r) => r.status === "rejected");
-					if (failed) throw failed.reason;
+					const failed = results.filter((r) => r.status === "rejected");
+					if (failed.length > 0) {
+						// The dialog closes: what failed is still in the list, to select again.
+						toast.error(`${failed.length} of ${results.length} didn't work: ${getErrorMessage(failed[0].reason, "please try again.")}`);
+						return;
+					}
 					toast.success(
 						`${selectedIds.length} ${selectedIds.length === 1 ? "tournament" : "tournaments"} rejected.`
 					);

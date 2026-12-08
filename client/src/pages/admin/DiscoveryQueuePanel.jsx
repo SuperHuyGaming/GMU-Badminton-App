@@ -68,26 +68,28 @@ export default function DiscoveryQueuePanel({
 	const theme = useTheme();
 	const rows = useMediaQuery(theme.breakpoints.down("lg"));
 
+	const errorAlert = error && (
+		<Alert
+			severity="error"
+			sx={{ m: 2 }}
+			action={
+				<Button
+					color="inherit"
+					size="small"
+					onClick={onRefresh}
+					sx={{ minHeight: { xs: 44, md: 36 } }}
+				>
+					Try again
+				</Button>
+			}
+		>
+			{error}
+		</Alert>
+	);
+
 	let body = null;
-	if (error) {
-		body = (
-			<Alert
-				severity="error"
-				sx={{ m: 2 }}
-				action={
-					<Button
-						color="inherit"
-						size="small"
-						onClick={onRefresh}
-						sx={{ minHeight: { xs: 44, md: 36 } }}
-					>
-						Try again
-					</Button>
-				}
-			>
-				{error}
-			</Alert>
-		);
+	if (error && items.length === 0) {
+		body = null;
 	} else if (!loaded && loading) {
 		body = (
 			<Box sx={{ p: 2 }} role="status" aria-label="Loading">
@@ -344,6 +346,7 @@ export default function DiscoveryQueuePanel({
 			</Box>
 
 			{loaded && loading && <LinearProgress aria-label="Loading" />}
+			{errorAlert}
 			{body}
 		</Box>
 	);

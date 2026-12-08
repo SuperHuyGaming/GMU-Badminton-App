@@ -78,7 +78,7 @@ export default function PendingProposalsList({
 	const actionMinHeight = phone ? 44 : 36;
 	const emptyActionMinHeight = phone ? 44 : 40;
 
-	if (error) {
+	if (error && sorted.length === 0) {
 		return (
 			<Box>
 				{loaded && loading && <LinearProgress aria-label="Loading" />}
@@ -128,7 +128,7 @@ export default function PendingProposalsList({
 						discoveryTotal > 0
 							? ` There ${discoveryTotal === 1 ? "is" : "are"} ${discoveryTotal} ${
 									discoveryTotal === 1 ? "web page" : "web pages"
-								} in the Found online tab waiting to be checked.`
+								} in the Found online tab.`
 							: ""
 					}`}
 					maxWidth={540}
@@ -183,6 +183,12 @@ export default function PendingProposalsList({
 	return (
 		<Box sx={{ position: "relative" }}>
 			{loading && <LinearProgress aria-label="Loading" />}
+
+			{error && (
+				<Alert severity="error" sx={{ m: 2 }} action={<Button color="inherit" size="small" onClick={onRefresh} sx={{ minHeight: actionMinHeight }}>Try again</Button>}>
+					{error}
+				</Alert>
+			)}
 
 			{hasLowConfidence && (
 				<Alert severity="warning" sx={{ m: 2 }}>

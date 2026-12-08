@@ -95,7 +95,7 @@ function getTournamentStatus(tournament) {
             return { label: 'Closing Soon', color: 'warning' };
         }
     }
-    if (tournament.startDate && dayEnd(tournament.startDate) < now) {
+    if (tournament.startDate && dayEnd(tournament.endDate || tournament.startDate) < now) {
         return { label: 'Completed', color: 'default' };
     }
     if (tournament.registrationUrl) {
