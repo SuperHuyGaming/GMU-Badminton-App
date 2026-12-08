@@ -219,7 +219,7 @@ describe('4. Admin moderation routes socket privacy & cache invalidation', () =>
 		expect(res.status).toBe(200);
 		expect(mockIo.emit).not.toHaveBeenCalledWith('postCreated', expect.anything());
 		expect(mockIo.to).toHaveBeenCalledWith([hostId]);
-		expect(roomEmitter.emit).toHaveBeenCalledWith('postCreated', privateFlagged);
+		expect(roomEmitter.emit).toHaveBeenCalledWith('postCreated', expect.objectContaining({ _id: postId }));
 		expect(feedCache.invalidateFeed).toHaveBeenCalled();
 	});
 

@@ -11,7 +11,10 @@ vi.mock("../components/admin/VisitorStats", () => ({ default: () => <div data-te
 vi.mock("./admin/TournamentApprovals", () => ({ default: () => <div>tournament approvals page</div> }));
 
 const ok = (body) => ({ ok: true, json: async () => body });
-const fail = (message, status = 500) => ({ ok: false, status, json: async () => ({ message }) });
+// apiFetch throws when the server refuses.
+const fail = (message, status = 500) => () => {
+	throw Object.assign(new Error(message), { status, data: { message } });
+};
 const summary = { tournaments: 0, moderation: 3, reportedMessages: 0, feedback: 2, errors: 0 };
 const sam = { _id: "u2", name: "Sam Lee", email: "sam@gmu.edu", role: "user", createdAt: "2026-11-02T12:00:00Z" };
 const pageOf = (items, total = items.length) => ok({ items, total, page: 1, limit: 25 });
@@ -79,6 +82,38 @@ describe("Admin", () => {
 		expect(urls().some((u) => u.includes("page=3") && u.includes("q=sam"))).toBe(false);
 	});
 
+	it("doesn't leave old rows under a new page or filter that failed to load", async () => {
+		serve({
+			"GET /api/admin/users": (url) => (url.includes("page=1&") ? ok({ items: [sam], total: 60, page: 1, limit: 25 }) : fail("down")()),
+		});
+		open("/admin/users");
+		await screen.findByText("Sam Lee");
+		fireEvent.click(screen.getByRole("button", { name: "Go to page 2" }));
+		expect(await screen.findByText("Could not load this list.")).toBeInTheDocument();
+		expect(screen.queryByText("Sam Lee")).not.toBeInTheDocument();
+	});
+
+	it("starts at page 1 again when a search is cleared", async () => {
+		serve({ "GET /api/admin/users": () => ok({ items: [sam], total: 60, page: 1, limit: 25 }) });
+		open("/admin/users");
+		await screen.findByText("Sam Lee");
+		fireEvent.click(screen.getByRole("button", { name: "Go to page 3" }));
+		await screen.findByText("51–60 of 60");
+		const box = screen.getByLabelText("Search name or email");
+		fireEvent.change(box, { target: { value: "sam" } });
+		await waitFor(() => expect(urls().at(-1)).toContain("q=sam"));
+		fireEvent.change(box, { target: { value: "" } });
+		await waitFor(() => expect(urls().at(-1)).toBe("/api/admin/users?page=1&limit=25"));
+	});
+
+	it("updates the counts after an action", async () => {
+		serve({ "GET /api/admin/posts": pageOf([{ _id: "p1", title: "Friday games", status: "active" }]), "DELETE /api/admin/posts/p1": ok({}) });
+		open("/admin/posts");
+		fireEvent.click(await screen.findByRole("button", { name: "Hide" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Hide post" }));
+		await waitFor(() => expect(urls().filter((u) => u === "/api/admin/summary")).toHaveLength(2));
+	});
+
 	it("offers a retry instead of an empty list when users can't be loaded", async () => {
 		serve({ "GET /api/admin/users": fail("down") });
 		open("/admin/users");
@@ -90,7 +125,7 @@ describe("Admin", () => {
 	});
 
 	it.each([
-		["refuses", () => fail("Server error deleting user"), "Server error deleting user"],
+		["refuses", fail("Server error deleting user"), "Server error deleting user"],
 		["can't be reached", () => { throw new Error("Failed to fetch"); }, "Could not reach the server. Please try again."],
 	])("keeps the user and says why when the server %s", async (_name, answer, message) => {
 		serve({ "GET /api/admin/users": pageOf([sam]), "DELETE /api/admin/users/u2": answer });

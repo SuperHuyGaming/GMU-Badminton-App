@@ -9,7 +9,7 @@ import { dateAndTime } from "./adminFormat";
 
 // A list of things waiting for a decision. An item leaves only once the server confirms it, and
 // "all clear" shows only after the server has answered.
-function ReviewQueue({ endpoint, emptyTitle, emptyType, onChanged, renderItem, approve, approveLabel, approvedText, askRemove, removeLabel }) {
+function ReviewQueue({ endpoint, emptyTitle, emptyType, renderItem, approve, approveLabel, approvedText, askRemove, removeLabel }) {
 	const [items, setItems] = useState(null);
 	const [error, setError] = useState("");
 	const [busyId, setBusyId] = useState("");
@@ -32,10 +32,7 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, onChanged, renderItem, a
 		load();
 	}, [load]);
 
-	const remove = (id) => {
-		setItems((prev) => prev.filter((item) => item._id !== id));
-		onChanged?.();
-	};
+	const remove = (id) => setItems((prev) => prev.filter((item) => item._id !== id));
 
 	const onApprove = async (item) => {
 		setBusyId(item._id);
@@ -139,12 +136,11 @@ function FlaggedPost({ post }) {
 	);
 }
 
-export const ModerationQueue = ({ onChanged }) => (
+export const ModerationQueue = () => (
 	<ReviewQueue
 		endpoint="/api/admin/flagged"
 		emptyTitle="No spam detected"
 		emptyType="no-posts"
-		onChanged={onChanged}
 		renderItem={(post) => <FlaggedPost post={post} />}
 		approve={approvePost}
 		approveLabel="Approve (not spam)"
@@ -154,12 +150,11 @@ export const ModerationQueue = ({ onChanged }) => (
 	/>
 );
 
-export const ReportedMessages = ({ onChanged }) => (
+export const ReportedMessages = () => (
 	<ReviewQueue
 		endpoint="/api/admin/flagged-messages"
 		emptyTitle="No reported messages"
 		emptyType="no-messages"
-		onChanged={onChanged}
 		renderItem={(msg) => (
 			<>
 				<Heading who={`${msg.sender?.name ?? "Deleted user"} → ${msg.receiver?.name ?? "Deleted user"}`} when={msg.timestamp} />

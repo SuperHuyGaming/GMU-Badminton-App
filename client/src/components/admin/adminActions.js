@@ -1,17 +1,19 @@
 import apiFetch from "../../utils/api";
 
+// Tells the menu that its review counts may have changed.
+export const ADMIN_CHANGED_EVENT = "adminChanged";
+
 // Sends an admin action and throws a readable error unless the server confirms it.
 async function send(url, method, fallback) {
 	let res;
 	try {
 		res = await apiFetch(url, { method });
-	} catch {
-		throw new Error("Could not reach the server. Please try again.");
+	} catch (err) {
+		// apiFetch throws the server's refusals too; those carry a status and the reason.
+		throw new Error(err?.status ? err.data?.message || fallback : "Could not reach the server. Please try again.", { cause: err });
 	}
-	if (!res.ok) {
-		const data = await res.json().catch(() => ({}));
-		throw new Error(data.message || fallback);
-	}
+	if (!res.ok) throw new Error(fallback);
+	window.dispatchEvent(new Event(ADMIN_CHANGED_EVENT));
 }
 
 export const deleteUser = (id) => send(`/api/admin/users/${id}`, "DELETE", "Could not delete this user.");

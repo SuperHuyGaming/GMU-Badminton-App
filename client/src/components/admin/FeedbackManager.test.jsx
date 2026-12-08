@@ -170,7 +170,7 @@ describe("FeedbackManager Component", () => {
 	});
 
 	it("asks only for bugs on the error reports page, and says so when they can't be loaded", async () => {
-		apiFetch.mockResolvedValue({ ok: false, status: 500 });
+		apiFetch.mockRejectedValue(Object.assign(new Error("down"), { status: 500 }));
 		render(<FeedbackManager kind="errors" promptDelete={vi.fn()} />);
 		expect(await screen.findByText("Could not load the reports.")).toBeInTheDocument();
 		expect(apiFetch).toHaveBeenCalledWith("/api/feedback/admin?status=all&type=bug&scope=bug");

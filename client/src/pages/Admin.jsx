@@ -57,12 +57,11 @@ function FeedbackSection({ kind, onChanged }) {
 			run: async () => {
 				await deleteFeedback(id);
 				setVersion((v) => v + 1);
-				onChanged();
 			},
 		});
 	return (
 		<>
-			<FeedbackManager key={version} kind={kind} promptDelete={askDelete} onChanged={onChanged} />
+			<FeedbackManager reloadKey={version} kind={kind} promptDelete={askDelete} onChanged={onChanged} />
 			<ConfirmDialog request={request} onClose={() => setRequest(null)} />
 		</>
 	);
@@ -70,8 +69,8 @@ function FeedbackSection({ kind, onChanged }) {
 
 const sectionBody = (id, refresh) => {
 	switch (id) {
-		case "moderation": return <ModerationQueue onChanged={refresh} />;
-		case "reported-messages": return <ReportedMessages onChanged={refresh} />;
+		case "moderation": return <ModerationQueue />;
+		case "reported-messages": return <ReportedMessages />;
 		case "spam-check": return <SpamCheckPanel />;
 		case "feedback": return <FeedbackSection key="feedback" kind="feedback" onChanged={refresh} />;
 		case "errors": return <FeedbackSection key="errors" kind="errors" onChanged={refresh} />;

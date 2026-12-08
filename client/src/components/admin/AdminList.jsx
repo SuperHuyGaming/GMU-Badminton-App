@@ -65,7 +65,7 @@ export function SearchBox({ label, onSearch }) {
 export default function AdminList({ list, columns, filters, renderActions, emptyTitle, filtered = false, label }) {
 	const theme = useTheme();
 	const phone = useMediaQuery(theme.breakpoints.down("md"));
-	const { items, total, loaded, page, setPage, loading, error, reload } = list;
+	const { items, total, loaded, stale, page, setPage, loading, error, reload } = list;
 	const pages = Math.ceil(total / PAGE_SIZE);
 	const primary = columns.find((c) => c.primary) || columns[0];
 
@@ -140,7 +140,8 @@ export default function AdminList({ list, columns, filters, renderActions, empty
 			{body && (
 				<Card sx={{ mx: { xs: -2, sm: -3, md: 0 }, borderRadius: { xs: 0, md: 1 }, position: "relative" }}>
 					{loading && loaded && <LinearProgress aria-label="Loading" sx={{ position: "absolute", top: 0, left: 0, right: 0 }} />}
-					{body}
+					{/* While the next page or filter loads, the old rows are dimmed and can't be acted on. */}
+					<Box inert={stale} sx={stale ? { opacity: 0.5 } : undefined}>{body}</Box>
 				</Card>
 			)}
 			{loaded && total > 0 && (

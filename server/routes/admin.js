@@ -257,10 +257,19 @@ router.put("/flagged/:id/approve", async (req, res) => {
 		await post.save();
 		feedCache.invalidateFeed();
 
+		// Who reported which comment is for admins only.
+		let shared = post;
+		if (typeof post.toObject === "function") {
+			shared = post.toObject();
+			for (const comment of shared.comments || []) {
+				for (const entry of [comment, ...(comment.replies || [])]) entry.reports = [];
+			}
+		}
+
 		if (req.io) {
 			const isPublic = !post.visibility || post.visibility === "PUBLIC";
 			if (isPublic) {
-				req.io.emit("postCreated", post);
+				req.io.emit("postCreated", shared);
 			} else {
 				const rooms = [post.authorId].filter(Boolean).map(String);
 				if (post.visibility === "FRIENDS_ONLY" && post.authorId) {
@@ -272,7 +281,7 @@ router.put("/flagged/:id/approve", async (req, res) => {
 					} catch (_) { /* fall back to author room */ }
 				}
 				const uniqueRooms = [...new Set(rooms)];
-				if (uniqueRooms.length > 0) req.io.to(uniqueRooms).emit("postCreated", post);
+				if (uniqueRooms.length > 0) req.io.to(uniqueRooms).emit("postCreated", shared);
 			}
 		}
 
@@ -441,6 +450,11 @@ router.put("/posts/:id/restore", async (req, res) => {
 
 		post.status = "active";
 		post.hiddenAt = null;
+		// A flag would keep it invisible to members and send it back to the moderation queue.
+		post.isFlagged = false;
+		post.reportCount = 0;
+		post.reports = [];
+		post.spamReasons = [];
 		// Saving triggers PostSchema.post('save'), which upserts the ActivityFeed entry.
 		await post.save();
 		feedCache.invalidateFeed();
@@ -468,7 +482,7 @@ router.get("/all-messages", async (req, res) => {
 		// Message text is stored encrypted, so logs are searched by person and date only.
 		const search = readSearch(req.query.q);
 		if (search) {
-			const people = await User.find({ $or: [{ name: search }, { email: search }] }).select("_id").limit(200).lean();
+			const people = await User.find({ $or: [{ name: search }, { email: search }] }).select("_id").lean();
 			const ids = people.map((p) => p._id);
 			filter.$or = [{ sender: { $in: ids } }, { receiver: { $in: ids } }];
 		}

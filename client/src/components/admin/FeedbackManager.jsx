@@ -66,7 +66,7 @@ const KINDS = {
 	errors: ["bug"],
 };
 
-export default function FeedbackManager({ kind = "feedback", promptDelete, onChanged }) {
+export default function FeedbackManager({ kind = "feedback", reloadKey = 0, promptDelete, onChanged }) {
 	const types = KINDS[kind];
 	const [loadError, setLoadError] = useState(false);
 	const [feedbackList, setFeedbackList] = useState([]);
@@ -121,7 +121,7 @@ export default function FeedbackManager({ kind = "feedback", promptDelete, onCha
 	useEffect(() => {
 		// eslint-disable-next-line react-hooks/set-state-in-effect
 		fetchFeedback();
-	}, [fetchFeedback]);
+	}, [fetchFeedback, reloadKey]);
 
 	// Real-time socket updates
 	useEffect(() => {
