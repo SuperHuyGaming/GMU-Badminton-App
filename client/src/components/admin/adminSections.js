@@ -16,7 +16,7 @@ export const adminGroups = [
 		items: [
 			{ id: "tournaments", label: "Tournament approvals", icon: EmojiEventsOutlinedIcon, countKey: "tournaments" },
 			{ id: "moderation", label: "Moderation queue", icon: ReportOutlinedIcon, countKey: "moderation", subtitle: "Posts and comments flagged as spam or reported by members." },
-			{ id: "reported-messages", label: "Reported private messages", icon: FlagOutlinedIcon, countKey: "reportedMessages", subtitle: "Private messages flagged or reported by members." },
+			{ id: "reported-messages", label: "Reported messages", icon: FlagOutlinedIcon, countKey: "reportedMessages", subtitle: "Private messages flagged or reported by members." },
 			{ id: "spam-check", label: "Spam check", icon: PolicyOutlinedIcon, subtitle: "Look through every post and comment for spam. New posts are checked as they are written." },
 		],
 	},

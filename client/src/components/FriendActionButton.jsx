@@ -286,6 +286,10 @@ export default function FriendActionButton({
           bgcolor: 'action.hover',
           color: 'text.secondary',
         }),
+        // It can't be pressed, but it says something true, so it isn't greyed out.
+        ...(status === 'friends' && {
+          '&.Mui-disabled': { color: 'success.main', borderColor: 'success.main' },
+        }),
         ...sx,
       }}
     >

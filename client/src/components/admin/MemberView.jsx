@@ -5,8 +5,9 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import EmptyState from "../EmptyState";
 import { ChatList } from "./ChatLogsSection";
 import { MemberActivity } from "./CommentsSection";
+import usePageTitle from "./usePageTitle";
 import { adminPath } from "./adminSections";
-import { dateAndTime, shortDate } from "./adminFormat";
+import { dateAndTime, nameOf, shortDate } from "./adminFormat";
 import apiFetch from "../../utils/api";
 import Dashboard from "../../pages/Dashboard";
 
@@ -95,6 +96,8 @@ export default function MemberView({ memberId }) {
 	const [params, setParams] = useSearchParams();
 	const tab = TABS.some(([id]) => id === params.get("tab")) ? params.get("tab") : "home";
 
+	usePageTitle(member ? `${member.name} | Admin` : "Member | Admin");
+
 	useEffect(() => {
 		let current = true;
 		const load = async () => {
@@ -103,7 +106,7 @@ export default function MemberView({ memberId }) {
 				const res = await apiFetch(`/api/admin/members/${memberId}`);
 				if (!res.ok) throw new Error("load failed");
 				const body = await res.json();
-				if (current) setMember(body);
+				if (current) setMember({ ...body, name: nameOf(body) });
 			} catch (err) {
 				if (current) setError([400, 404].includes(err?.status) ? "This account no longer exists." : "Could not load this member.");
 			}

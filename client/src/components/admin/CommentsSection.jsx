@@ -30,7 +30,7 @@ const KINDS = [
 	["signup", "Games joined"],
 	["match", "Matches"],
 	["listing", "Items for sale"],
-	["feedback", "Feedback sent"],
+	["feedback", "Feedback and problems"],
 	["report", "Reports made"],
 ];
 
@@ -59,7 +59,7 @@ const post = {
 	label: "Post",
 	width: 240,
 	render: (e) =>
-		!e.postId ? null : e.postHidden ? `${e.postTitle || "Untitled"} (hidden)` : <Link component={RouterLink} to={`/post/${e.postId}`} color="inherit">{e.postTitle || "Untitled"}</Link>,
+		!e.postId ? null : e.postHidden ? `${e.postTitle || "Untitled"} (hidden)` : <Link component={RouterLink} to={`/post/${e.postId}`}>{e.postTitle || "Untitled"}</Link>,
 };
 const when = { key: "when", label: "Date", width: 200, render: (e) => dateAndTime(e.at) };
 
@@ -69,12 +69,12 @@ const commentColumns = [
 		key: "author",
 		label: "By",
 		width: 160,
-		render: (e) => (e.authorId ? <Link component={RouterLink} to={`${adminPath("users")}/${e.authorId}`} color="inherit">{e.authorName || "Deleted user"}</Link> : e.authorName || "Deleted user"),
+		render: (e) => (e.authorId ? <Link component={RouterLink} to={`${adminPath("users")}/${e.authorId}`}>{e.authorName || "Deleted user"}</Link> : e.authorName || "Deleted user"),
 	},
 	post,
 	when,
 ];
-const activityColumns = [{ ...text, label: "Details" }, { key: "kind", label: "What", width: 130, render: (e) => did[e.kind] }, post, when];
+const activityColumns = [{ ...text, label: "Details" }, { key: "kind", label: "What", width: 130, render: (e) => (e.bug ? "Reported a problem" : did[e.kind]) }, post, when];
 
 // What one member did, from what the site already saves. It doesn't track which pages they look at.
 export function MemberActivity({ memberId }) {
@@ -90,9 +90,10 @@ export function MemberActivity({ memberId }) {
 			columns={activityColumns}
 			emptyTitle="No activity"
 			filtered={Boolean(q || kind || from || to)}
+			search={<SearchBox label="Search their activity" onSearch={setQ} />}
+			filtersOn={[kind, from, to].filter(Boolean).length}
 			filters={
 				<>
-					<SearchBox label="Search their activity" onSearch={setQ} />
 					<SelectField label="Show" value={kind} onChange={setKind} options={KINDS} />
 					<DateField label="From date" value={from} onChange={setFrom} />
 					<DateField label="To date" value={to} onChange={setTo} />
@@ -141,7 +142,7 @@ export default function CommentsSection() {
 					)
 					: undefined
 			}
-			filters={
+			search={
 				<>
 					<SearchBox label="Search comments or authors" onSearch={setQ} />
 					{chip("Reported", "reported")}

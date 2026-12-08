@@ -8,7 +8,7 @@ const json = (body, status = 200) => ({
 });
 
 test.describe('Tournament Admin & Public Flow', () => {
-  test('admin can create a tournament through Manual Entry', async ({ page }) => {
+  test('admin can create a tournament by hand', async ({ page }) => {
     await stubApi(page);
     await signInAs(page, ADMIN);
 
@@ -37,16 +37,16 @@ test.describe('Tournament Admin & Public Flow', () => {
     });
 
     await page.goto('/admin/tournaments');
-    await expect(page.getByText('Tournament Approvals', { exact: true })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'Tournament approvals' })).toBeVisible({ timeout: 10000 });
 
-    await page.getByRole('button', { name: /manual entry/i }).click();
+    await page.getByRole('button', { name: 'Add tournament' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByText('Create Tournament (Manual Entry)')).toBeVisible();
+    await expect(dialog.getByText('Add a tournament')).toBeVisible();
 
     await dialog.getByLabel(/tournament name/i).fill('Playwright Test Open');
-    await dialog.getByLabel(/location \/ venue/i).fill('E2E Test Gym');
+    await dialog.getByLabel('Location').fill('E2E Test Gym');
     await dialog.getByLabel(/registration link/i).fill('https://example.com/register');
-    await dialog.getByRole('button', { name: /create tournament/i }).click();
+    await dialog.getByRole('button', { name: 'Publish tournament' }).click();
 
     await expect(page.getByText('Tournament created successfully!')).toBeVisible({ timeout: 5000 });
     expect(manualBody).toMatchObject({ tournamentName: 'Playwright Test Open' });
@@ -58,7 +58,7 @@ test.describe('Tournament Admin & Public Flow', () => {
     await page.goto('/admin/tournaments');
 
     await expect(page).not.toHaveURL(/\/admin\/tournaments/);
-    await expect(page.getByText('Tournament Approvals', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Tournament approvals' })).toHaveCount(0);
   });
 
   test('visitor can browse tournaments, switch to calendar, and open the detail modal', async ({ page }) => {

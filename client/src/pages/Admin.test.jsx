@@ -134,7 +134,8 @@ describe("Admin", () => {
 		serve({ "GET /api/admin/users": pageOf([sam]), "DELETE /api/admin/users/u2": answer });
 		open("/admin/users");
 		const row = (await screen.findByText("Sam Lee")).closest("tr");
-		fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+		fireEvent.click(within(row).getByRole("button", { name: "More for Sam Lee" }));
+		fireEvent.click(await screen.findByRole("menuitem", { name: "Delete account" }));
 		const dialog = await screen.findByRole("dialog");
 		expect(dialog).toHaveTextContent("Private messages stay with the other person");
 		fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
@@ -325,6 +326,27 @@ describe("Admin", () => {
 		fireEvent.click(screen.getByRole("tab", { name: "Chats" }));
 		expect(await screen.findByText("Ann and Bo")).toBeInTheDocument();
 		expect(urls().some((u) => u.startsWith("/api/admin/chats?") && u.includes("user=u2"))).toBe(true);
+	});
+
+	it("names the browser tab after the section or the member", async () => {
+		serve({ "GET /api/admin/users": pageOf([{ ...sam, name: " " }]), "GET /api/admin/members/u2": ok({ ...sam, postCount: 0, friendCount: 0 }), "GET /api/admin/members/u2/activity": pageOf([]) });
+		const { unmount } = open("/admin/users");
+		expect(await screen.findByText("No name")).toBeInTheDocument();
+		expect(document.title).toBe("Users | Admin");
+		unmount();
+		open("/admin/users/u2?tab=activity");
+		await waitFor(() => expect(document.title).toBe("Sam Lee | Admin"));
+	});
+
+	it("keeps the filters behind a button on a phone", async () => {
+		window.matchMedia = (query) => ({ matches: query.includes("max-width"), media: query, addEventListener() {}, removeEventListener() {} });
+		serve({ "GET /api/admin/users": pageOf([sam]) });
+		open("/admin/users");
+		await screen.findByText("Sam Lee");
+		expect(screen.queryByText("Admins only")).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+		fireEvent.click(screen.getByText("Admins only"));
+		expect(await screen.findByRole("button", { name: "Filters, 1 on" })).toBeInTheDocument();
 	});
 
 	it("says when a member's account is gone", async () => {

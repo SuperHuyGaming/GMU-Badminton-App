@@ -18,7 +18,7 @@ const postColumns = (open) => [
 		primary: true,
 		render: (p) => (
 			<>
-				<Link component="button" type="button" color="inherit" onClick={() => open(p._id)} sx={{ font: "inherit", textAlign: "left", overflowWrap: "anywhere", minHeight: { xs: 44, md: 0 } }}>
+				<Link component="button" type="button" onClick={() => open(p._id)} sx={{ font: "inherit", textAlign: "left", overflowWrap: "anywhere", minHeight: { xs: 44, md: 0 } }}>
 					{p.title || "Untitled"}
 				</Link>
 				{p.excerpt && p.excerpt !== p.title && <Typography variant="body2" color="text.secondary">{p.excerpt}</Typography>}
@@ -122,15 +122,12 @@ export default function PostsSection() {
 				columns={hidden ? [...columns, hiddenColumn] : columns}
 				emptyTitle={hidden ? "No hidden posts" : "No posts"}
 				filtered={Boolean(q || category || from || to || status === "reported")}
-				filters={
+				search={
 					<>
 						<SearchBox label="Search posts or authors" onSearch={setQ} />
 						{statusChip("Visible", "")}
 						{statusChip("Reported", "reported")}
 						{statusChip("Hidden", "hidden")}
-						<SelectField label="Topic" value={category} onChange={setCategory} options={CATEGORIES} />
-						<DateField label="From date" value={from} onChange={setFrom} />
-						<DateField label="To date" value={to} onChange={setTo} />
 						{hidden && list.items.length > 0 && (
 							<>
 								<Button onClick={() => setPicked(chosen.length === onPage.length ? [] : onPage)} sx={{ minHeight: { xs: 44, md: 36 } }}>
@@ -141,6 +138,14 @@ export default function PostsSection() {
 								</Button>
 							</>
 						)}
+					</>
+				}
+				filtersOn={[category, from, to].filter(Boolean).length}
+				filters={
+					<>
+						<SelectField label="Topic" value={category} onChange={setCategory} options={CATEGORIES} />
+						<DateField label="From date" value={from} onChange={setFrom} />
+						<DateField label="To date" value={to} onChange={setTo} />
 					</>
 				}
 				renderActions={(p) =>

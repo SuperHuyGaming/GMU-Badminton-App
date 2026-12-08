@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Chip } from "@mui/material";
+import { Button, Chip, Typography } from "@mui/material";
 import AdminList, { SearchBox } from "./AdminList";
 import ChatViewer from "./ChatViewer";
 import DateField from "./DateField";
@@ -9,15 +9,23 @@ import { dateAndTime, dayStart } from "./adminFormat";
 
 const pair = (row) => row.people.map((p) => p.name).join(" and ");
 
+// Names, with emails under them: two members can have almost the same name.
+const pairWithEmails = (row) => (
+	<>
+		{pair(row)}
+		<Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{row.people.map((p) => p.email || "no account").join(", ")}</Typography>
+	</>
+);
+
 const chatColumns = [
-	{ key: "people", label: "Between", primary: true, render: pair },
+	{ key: "people", label: "Between", primary: true, render: pairWithEmails },
 	{ key: "count", label: "Messages", width: 180, render: (c) => `${c.count} ${c.count === 1 ? "message" : "messages"}${c.reported ? `, ${c.reported} reported` : ""}` },
 	{ key: "last", label: "Last message", width: 220, render: (c) => dateAndTime(c.lastAt) },
 ];
 
 const logColumns = [
 	{ key: "admin", label: "Who looked", primary: true, width: 180, render: (e) => e.adminName },
-	{ key: "people", label: "Chat between", render: pair },
+	{ key: "people", label: "Chat between", render: pairWithEmails },
 	{ key: "reason", label: "Reason", render: (e) => e.reason },
 	{ key: "when", label: "When", width: 200, render: (e) => dateAndTime(e.openedAt) },
 ];
@@ -45,8 +53,9 @@ export function ChatList({ member, extraFilters }) {
 				columns={chatColumns}
 				emptyTitle={other ? `${one.name} and ${other.name} have never chatted` : one ? `${one.name} has no chats` : "No chats"}
 				filtered={Boolean(q || from || to)}
-				filters={
+				search={
 					<>
+						{extraFilters}
 						{member ? (
 							<SearchBox label="Search by person" onSearch={setQ} />
 						) : (
@@ -55,11 +64,15 @@ export function ChatList({ member, extraFilters }) {
 								<PersonPicker label="Person 2" value={second} onChange={setSecond} not={first} />
 							</>
 						)}
-						<DateField label="From date" value={from} onChange={setFrom} />
-						<DateField label="To date" value={to} onChange={setTo} />
-						{extraFilters}
 					</>
 				}
+				filters={
+					<>
+						<DateField label="From date" value={from} onChange={setFrom} />
+						<DateField label="To date" value={to} onChange={setTo} />
+					</>
+				}
+				filtersOn={[from, to].filter(Boolean).length}
 				renderActions={(row) => (
 					<Button size="small" variant="outlined" aria-label={`Open chat: ${pair(row)}`} onClick={() => open(row)} sx={{ minHeight: { xs: 44, md: 32 } }}>
 						Open
@@ -73,7 +86,7 @@ export function ChatList({ member, extraFilters }) {
 
 function AccessLog({ extraFilters }) {
 	const list = useAdminList("/api/admin/chats/access-log");
-	return <AdminList list={list} label="Access log" columns={logColumns} emptyTitle="No admin has opened a chat" filters={extraFilters} />;
+	return <AdminList list={list} label="Access log" columns={logColumns} emptyTitle="No admin has opened a chat" search={extraFilters} />;
 }
 
 export default function ChatLogsSection() {

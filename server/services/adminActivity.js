@@ -70,7 +70,7 @@ const outsidePosts = (memberId) => {
 	return [
 		add(Match, { $or: [{ team1: id }, { team2: id }] }, { $literal: "" }, "match", game, "$date", { against: mine(list("$team2"), list("$team1")) }),
 		add(EquipmentListing, { sellerId: id }, "$title", "listing", { $concat: ["$title", ", $", { $toString: "$price" }, ", ", "$status"] }, "$date"),
-		add(Feedback, { user: id }, "$title", "feedback", "$title", "$createdAt"),
+		add(Feedback, { user: id }, "$title", "feedback", "$title", "$createdAt", { bug: { $eq: ["$type", "bug"] } }),
 	];
 };
 
@@ -122,6 +122,7 @@ async function listActivity({ memberId = "", search = null, flagged = false, spa
 			authorName: entry.authorName || "",
 			text: `${String(entry.text || "").slice(0, TEXT_SHOWN)}${against(entry.against)}`,
 			at: entry.at,
+			bug: Boolean(entry.bug),
 			flagged: Boolean(entry.flagged),
 			spam: entry.spam || [],
 		})),
