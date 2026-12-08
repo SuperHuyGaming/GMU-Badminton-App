@@ -7,6 +7,7 @@ const mongoose = require("mongoose");
 const User = require("../models/User");
 const Message = require("../models/Message");
 const ChatAccess = require("../models/ChatAccess");
+const { memberNames } = require("../utils/memberNames");
 const { readPage, readSearch, readDate } = require("../utils/listQuery");
 
 const router = express.Router();
@@ -20,13 +21,6 @@ const PEOPLE_MATCHED = 500;
 
 const isId = (value) => typeof value === "string" && /^[0-9a-f]{24}$/i.test(value);
 const between = ([a, b]) => ({ $or: [{ sender: a, receiver: b }, { sender: b, receiver: a }] });
-
-// Turns ids into { _id, name }, for lists where some accounts may be gone.
-const namesFor = async (ids) => {
-	const people = await User.find({ _id: { $in: [...new Set(ids.map(String))] } }).select("name").lean();
-	const names = new Map(people.map((p) => [String(p._id), p.name]));
-	return (id) => ({ _id: String(id), name: names.get(String(id)) || "Deleted user" });
-};
 
 const guard = (handler) => async (req, res) => {
 	res.set("Cache-Control", "no-store");
@@ -79,7 +73,7 @@ router.get("/", guard(async (req, res) => {
 		{ $facet: { items: [{ $skip: skip }, { $limit: limit }], total: [{ $count: "n" }] } },
 	]);
 	const rows = result?.items || [];
-	const person = await namesFor(rows.flatMap((r) => [r._id.a, r._id.b]));
+	const person = await memberNames(rows.flatMap((r) => [r._id.a, r._id.b]));
 	res.json({
 		items: rows.map(({ _id, count, reported, lastAt }) => ({
 			_id: `${_id.a}-${_id.b}`,
@@ -100,7 +94,7 @@ router.get("/access-log", guard(async (req, res) => {
 		ChatAccess.find({}).sort({ openedAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
 		ChatAccess.countDocuments({}),
 	]);
-	const person = await namesFor(entries.flatMap((e) => e.people));
+	const person = await memberNames(entries.flatMap((e) => e.people));
 	res.json({
 		items: entries.map(({ _id, adminName, people, reason, openedAt }) => ({ _id, adminName, people: people.map(person), reason, openedAt })),
 		total,
@@ -150,7 +144,7 @@ router.get("/open/:id", guard(async (req, res) => {
 		.sort({ timestamp: -1, _id: -1 })
 		.limit(MESSAGES_PER_PAGE + 1)
 		.lean();
-	const person = await namesFor(pass.people);
+	const person = await memberNames(pass.people);
 	res.json({
 		people: pass.people.map(person),
 		messages: found

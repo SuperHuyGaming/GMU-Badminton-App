@@ -129,6 +129,7 @@ const userSchema = new mongoose.Schema({
 userSchema.index({ location: "2dsphere" });
 
 userSchema.index({ name: 1 });
+userSchema.index({ createdAt: -1 });
 userSchema.index({ homeUniversity: 1, lastActive: -1 });
 userSchema.index({ skillLevel: 1, lastActive: -1 });
 

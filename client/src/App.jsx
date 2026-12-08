@@ -321,6 +321,16 @@ const AnimatedRoutes = () => {
 							</AdminRoute>
 						}
 					/>
+					<Route
+						path="/admin/:section/:recordId"
+						element={
+							<AdminRoute>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
+									<Admin />
+								</motion.div>
+							</AdminRoute>
+						}
+					/>
 					<Route path="/marketplace" element={<Navigate to="/community" replace />} />
 					<Route path="/players" element={<Navigate to="/matchmaking" replace />} />
 					<Route

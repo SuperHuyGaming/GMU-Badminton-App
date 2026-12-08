@@ -5,6 +5,7 @@ import PolicyOutlinedIcon from "@mui/icons-material/PolicyOutlined";
 import FeedbackOutlinedIcon from "@mui/icons-material/FeedbackOutlined";
 import BugReportOutlinedIcon from "@mui/icons-material/BugReportOutlined";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
+import CommentOutlinedIcon from "@mui/icons-material/CommentOutlined";
 import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
 import ArticleOutlinedIcon from "@mui/icons-material/ArticleOutlined";
 
@@ -29,9 +30,10 @@ export const adminGroups = [
 	{
 		title: "Records",
 		items: [
-			{ id: "chat-logs", label: "Chat logs", icon: ForumOutlinedIcon, subtitle: "Who messaged whom, newest first. A message's text only loads when you open it." },
-			{ id: "users", label: "Users", icon: GroupOutlinedIcon, subtitle: "Everyone with an account." },
+			{ id: "chat-logs", label: "Chat logs", icon: ForumOutlinedIcon, subtitle: "Who talks to whom. Opening a chat asks why, and is saved under Who looked." },
+			{ id: "users", label: "Users", icon: GroupOutlinedIcon, subtitle: "Everyone with an account. Open a member to see the site from their side." },
 			{ id: "posts", label: "Posts", icon: ArticleOutlinedIcon, subtitle: "Community posts. Hidden posts can be restored." },
+			{ id: "comments", label: "Comments", icon: CommentOutlinedIcon, subtitle: "Every comment and reply, newest first." },
 		],
 	},
 ];

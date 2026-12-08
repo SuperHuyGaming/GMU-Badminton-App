@@ -227,6 +227,12 @@ PostSchema.index({ category: 1, createdAt: -1 });
 PostSchema.index({ tags: 1, createdAt: -1 });
 PostSchema.index({ createdAt: -1 });
 PostSchema.index({ timestamp: -1 });
+// The admin lists
+PostSchema.index({ status: 1, timestamp: -1 });
+PostSchema.index({ authorId: 1, timestamp: -1 });
+PostSchema.index({ "comments.authorId": 1 });
+PostSchema.index({ "comments.replies.authorId": 1 });
+PostSchema.index({ "reactions.userId": 1 });
 
 PostSchema.pre('save', function (next) {
 	if (!this.createdAt && this.timestamp) {

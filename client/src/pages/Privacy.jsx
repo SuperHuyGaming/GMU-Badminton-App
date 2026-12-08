@@ -152,6 +152,12 @@ export default function Privacy() {
 				</ListItem>
 				<ListItem>
 					<Typography variant="body1">
+						Private messages are stored encrypted. Club admins can read a conversation when they need to, for
+						example after a report. They must give a reason, and each time is recorded with who looked and when.
+					</Typography>
+				</ListItem>
+				<ListItem>
+					<Typography variant="body1">
 						Data is stored with MongoDB Atlas, Cloudinary and PostHog.
 					</Typography>
 				</ListItem>

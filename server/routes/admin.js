@@ -8,6 +8,7 @@ const Message = require("../models/Message");
 const SiteVisit = require("../models/SiteVisit");
 const Feedback = require("../models/Feedback");
 const ProposedTournament = require("../models/ProposedTournament");
+const { memberNames } = require("../utils/memberNames");
 const { readPage, readSearch } = require("../utils/listQuery");
 const feedCache = require("../utils/feedCache");
 const { scanForSpam } = require("../services/spamScan");
@@ -20,6 +21,7 @@ router.use(authMiddleware);
 router.use(adminMiddleware);
 
 router.use("/chats", require("./adminChats"));
+router.use(require("./adminMembers"));
 
 // ==========================================
 // VISITOR STATS
@@ -488,17 +490,18 @@ router.get("/flagged-messages", async (req, res) => {
 	try {
 		const { page, limit, skip } = readPage(req.query);
 		// No text: an admin opens the chat, with a reason, to read it (routes/adminChats.js).
-		const [items, total] = await Promise.all([
+		const [found, total] = await Promise.all([
 			Message.find({ isFlagged: true })
 				.select("sender receiver timestamp flagReason")
-				.populate("sender", "name")
-				.populate("receiver", "name")
 				.sort({ timestamp: -1, _id: -1 })
 				.skip(skip)
 				.limit(limit)
 				.lean(),
 			Message.countDocuments({ isFlagged: true }),
 		]);
+		// Not populate(): that would drop the id of a deleted account, and the chat couldn't be opened.
+		const person = await memberNames(found.flatMap((m) => [m.sender, m.receiver]));
+		const items = found.map((m) => ({ ...m, sender: person(m.sender), receiver: person(m.receiver) }));
 		res.json({ items, total, page, limit });
 	} catch (err) {
 		res.status(500).json({ message: "Server error fetching flagged messages" });

@@ -1,5 +1,6 @@
 // client/src/pages/Admin.jsx
-// The admin area: /admin is the overview and /admin/<section> is one section. Only the open section
+// The admin area: /admin is the overview, /admin/<section> is one section and /admin/users/<id> is one
+// member. Only the open section
 // loads its data.
 import { useState } from "react";
 import { Link as RouterLink, useParams } from "react-router-dom";
@@ -9,8 +10,10 @@ import AdminShell, { AdminMenu } from "../components/admin/AdminShell";
 import { adminPath, adminSections } from "../components/admin/adminSections";
 import useAdminSummary from "../components/admin/useAdminSummary";
 import ChatLogsSection from "../components/admin/ChatLogsSection";
+import CommentsSection from "../components/admin/CommentsSection";
 import ConfirmDialog from "../components/admin/ConfirmDialog";
 import FeedbackManager from "../components/admin/FeedbackManager";
+import MemberView from "../components/admin/MemberView";
 import PostsSection from "../components/admin/PostsSection";
 import { ModerationQueue, ReportedMessages } from "../components/admin/ReviewQueue";
 import SpamCheckPanel from "../components/admin/SpamCheckPanel";
@@ -77,12 +80,13 @@ const sectionBody = (id, refresh) => {
 		case "chat-logs": return <ChatLogsSection />;
 		case "users": return <UsersSection />;
 		case "posts": return <PostsSection />;
+		case "comments": return <CommentsSection />;
 		default: return null;
 	}
 };
 
 export default function Admin() {
-	const { section: id = "" } = useParams();
+	const { section: id = "", recordId = "" } = useParams();
 	const { summary, failed, refresh } = useAdminSummary();
 
 	if (!id) {
@@ -104,7 +108,14 @@ export default function Admin() {
 	}
 
 	const section = adminSections.find((s) => s.id === id);
-	if (!section) return <NotFound />;
+	if (!section || (recordId && id !== "users")) return <NotFound />;
+	if (recordId) {
+		return (
+			<AdminShell current={id} summary={summary}>
+				<MemberView key={recordId} memberId={recordId} />
+			</AdminShell>
+		);
+	}
 	return (
 		<AdminShell current={id} summary={summary}>
 			{id === "tournaments" ? (

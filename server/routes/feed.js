@@ -290,7 +290,8 @@ router.get("/trending-tags", async (req, res, next) => {
 	}
 });
 
-router.get("/", authMiddleware, async (req, res, next) => {
+// Exported so an admin can see a member's feed (routes/adminMembers.js).
+const feedHandler = async (req, res, next) => {
 	try {
 		const allowedTabs = ["saved", "latest", "top", "foryou", "activity", "recent_activity", "recent"];
 		const tab = allowedTabs.includes(req.query.tab) ? req.query.tab : "foryou";
@@ -689,8 +690,11 @@ router.get("/", authMiddleware, async (req, res, next) => {
 	} catch (error) {
 		next(error);
 	}
-});
+};
+
+router.get("/", authMiddleware, feedHandler);
 
 router.addAndCondition = addAndCondition;
+router.feedHandler = feedHandler;
 
 module.exports = router;

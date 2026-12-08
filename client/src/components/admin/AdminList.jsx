@@ -101,7 +101,7 @@ export default function AdminList({ list, columns, filters, renderActions, empty
 								<Box key={c.key} sx={{ fontSize: 14, color: "text.secondary", overflowWrap: "anywhere" }}>{c.render(row)}</Box>
 							))}
 						</Box>
-						{renderActions(row)}
+						{renderActions?.(row)}
 					</Box>
 				))}
 			</Box>
@@ -113,14 +113,14 @@ export default function AdminList({ list, columns, filters, renderActions, empty
 					<TableHead>
 						<TableRow>
 							{columns.map((c) => <TableCell key={c.key} sx={{ width: c.width }}>{c.label}</TableCell>)}
-							<TableCell align="right">Actions</TableCell>
+							{renderActions && <TableCell align="right">Actions</TableCell>}
 						</TableRow>
 					</TableHead>
 					<TableBody>
 						{items.map((row) => (
 							<TableRow key={row._id} hover>
 								{columns.map((c) => <TableCell key={c.key} sx={{ overflowWrap: "anywhere" }}>{c.render(row)}</TableCell>)}
-								<TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{renderActions(row)}</TableCell>
+								{renderActions && <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{renderActions(row)}</TableCell>}
 							</TableRow>
 						))}
 					</TableBody>

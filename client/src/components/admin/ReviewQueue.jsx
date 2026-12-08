@@ -3,10 +3,14 @@ import toast from "react-hot-toast";
 import { Alert, Box, Button, ButtonBase, Dialog, IconButton, Paper, Skeleton, Typography, useMediaQuery, useTheme } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import EmptyState from "../EmptyState";
+import ChatViewer from "./ChatViewer";
 import ConfirmDialog from "./ConfirmDialog";
 import apiFetch from "../../utils/api";
 import { approvePost, censorMessageRequest, dismissMessage, hidePostRequest } from "./adminActions";
 import { dateAndTime, people } from "./adminFormat";
+
+const STEP = 25;
+const MOST = 100;
 
 // Things waiting for a decision: the list, and the open one's details beside it (full screen on a
 // phone). An item leaves only once the server confirms it, and
@@ -14,6 +18,8 @@ import { dateAndTime, people } from "./adminFormat";
 function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, renderItem, approve, approveLabel, approvedText, askRemove, removeLabel }) {
 	const phone = useMediaQuery(useTheme().breakpoints.down("md"));
 	const [items, setItems] = useState(null);
+	const [total, setTotal] = useState(0);
+	const [limit, setLimit] = useState(STEP);
 	const [openId, setOpenId] = useState("");
 	const [error, setError] = useState("");
 	const [busyId, setBusyId] = useState("");
@@ -22,14 +28,15 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 	const load = useCallback(async () => {
 		setError("");
 		try {
-			const res = await apiFetch(endpoint);
+			const res = await apiFetch(`${endpoint}?limit=${limit}`);
 			const data = res.ok ? await res.json() : null;
-			if (!Array.isArray(data)) throw new Error("load failed");
-			setItems(data);
+			if (!Array.isArray(data?.items)) throw new Error("load failed");
+			setItems(data.items);
+			setTotal(data.total);
 		} catch {
 			setError("Could not load this queue.");
 		}
-	}, [endpoint]);
+	}, [endpoint, limit]);
 
 	useEffect(() => {
 		// eslint-disable-next-line react-hooks/set-state-in-effect
@@ -42,6 +49,9 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 		const next = items[at + 1] || items[at - 1];
 		setOpenId((current) => (current && current !== id ? current : phone ? "" : next?._id || ""));
 		setItems((prev) => prev.filter((item) => item._id !== id));
+		setTotal((n) => n - 1);
+		// The last one on screen is done but more are waiting.
+		if (items.length === 1 && total > 1) load();
 	};
 
 	const onApprove = async (item) => {
@@ -64,14 +74,14 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 			</Alert>
 		);
 	}
-	if (!items) {
+	if (!items || (items.length === 0 && total > 0)) {
 		return (
 			<Box role="status" aria-label="Loading">
 				{[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={140} sx={{ mb: 2 }} />)}
 			</Box>
 		);
 	}
-	if (items.length === 0) {
+	if (items.length === 0 && total <= 0) {
 		return <EmptyState compact type={emptyType} title={emptyTitle} description="Nothing is waiting for review." />;
 	}
 
@@ -128,6 +138,14 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 							</Box>
 						);
 					})}
+					{total > items.length && (
+						<Box component="li" sx={{ p: 2 }}>
+							<Typography variant="body2" color="text.secondary">Showing {items.length} of {total}.</Typography>
+							{limit < MOST && (
+								<Button fullWidth onClick={() => setLimit(limit + STEP)} sx={{ mt: 1, minHeight: 44 }}>Show more</Button>
+							)}
+						</Box>
+					)}
 				</Paper>
 				{!phone && (
 					<Paper key={open._id} variant="outlined" component="section" aria-label="Details" sx={{ p: 2, position: "sticky", top: 80, maxHeight: "calc(100vh - 96px)", overflowY: "auto" }}>
@@ -232,6 +250,17 @@ export const ModerationQueue = () => (
 	/>
 );
 
+// The message itself is in a private chat, which opens only with a reason.
+function ReadChat({ message }) {
+	const [open, setOpen] = useState(false);
+	return (
+		<>
+			<Button variant="outlined" onClick={() => setOpen(true)} sx={{ mt: 2, minHeight: { xs: 44, md: 40 } }}>Read the chat</Button>
+			{open && <ChatViewer people={[message.receiver, message.sender]} markedId={message._id} onClose={() => setOpen(false)} />}
+		</>
+	);
+}
+
 export const ReportedMessages = () => (
 	<ReviewQueue
 		endpoint="/api/admin/flagged-messages"
@@ -243,7 +272,7 @@ export const ReportedMessages = () => (
 			<>
 				<Heading who={people(msg)} when={msg.timestamp} />
 				{msg.flagReason && <Typography variant="body2" sx={{ color: "error.main" }}>{msg.flagReason}</Typography>}
-				<Quote>{msg.content}</Quote>
+				<ReadChat message={msg} />
 			</>
 		)}
 		approve={dismissMessage}

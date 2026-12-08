@@ -1,78 +1,33 @@
-import { useEffect, useState } from "react";
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from "@mui/material";
+import { useState } from "react";
+import { Button, Chip, TextField } from "@mui/material";
 import AdminList, { SearchBox } from "./AdminList";
-import ConfirmDialog from "./ConfirmDialog";
+import ChatViewer from "./ChatViewer";
 import useAdminList from "./useAdminList";
-import { censorMessageRequest } from "./adminActions";
-import { dateAndTime, dayStart, people } from "./adminFormat";
-import apiFetch from "../../utils/api";
+import { dateAndTime, dayStart } from "./adminFormat";
 
-const columns = [
-	{ key: "people", label: "From → to", primary: true, render: people },
-	{ key: "date", label: "Date", width: 220, render: (m) => dateAndTime(m.timestamp) },
-	{
-		key: "state",
-		label: "Status",
-		width: 120,
-		render: (m) => (m.isDeletedByAdmin ? "Censored" : m.isFlagged ? "Reported" : ""),
-	},
+const pair = (row) => row.people.map((p) => p.name).join(" and ");
+
+const chatColumns = [
+	{ key: "people", label: "Between", primary: true, render: pair },
+	{ key: "count", label: "Messages", width: 180, render: (c) => `${c.count} ${c.count === 1 ? "message" : "messages"}${c.reported ? `, ${c.reported} reported` : ""}` },
+	{ key: "last", label: "Last message", width: 220, render: (c) => dateAndTime(c.lastAt) },
 ];
 
-// One private message. Its text is only fetched when an admin opens it.
-function MessageDialog({ message, onClose, onCensor }) {
-	const [text, setText] = useState(null);
-	const [error, setError] = useState("");
-	const [attempt, setAttempt] = useState(0);
+const logColumns = [
+	{ key: "admin", label: "Who looked", primary: true, width: 180, render: (e) => e.adminName },
+	{ key: "people", label: "Chat between", render: pair },
+	{ key: "reason", label: "Reason", render: (e) => e.reason },
+	{ key: "when", label: "When", width: 200, render: (e) => dateAndTime(e.openedAt) },
+];
 
-	useEffect(() => {
-		let current = true;
-		const load = async () => {
-			setError("");
-			try {
-				const res = await apiFetch(`/api/admin/messages/${message._id}`);
-				if (!res.ok) throw new Error("load failed");
-				const body = await res.json();
-				if (current) setText(body.content);
-			} catch {
-				if (current) setError("Could not load this message.");
-			}
-		};
-		load();
-		return () => {
-			current = false;
-		};
-	}, [message._id, attempt]);
-
-	return (
-		<Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="chat-message-title">
-			<DialogTitle id="chat-message-title" sx={{ overflowWrap: "anywhere" }}>{people(message)}</DialogTitle>
-			<DialogContent>
-				<Typography variant="caption" color="text.secondary">{dateAndTime(message.timestamp)}</Typography>
-				{error ? (
-					<Alert severity="error" sx={{ mt: 1 }} action={<Button color="inherit" size="small" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}>
-						{error}
-					</Alert>
-				) : (
-					<Typography sx={{ mt: 1, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{text ?? "Loading…"}</Typography>
-				)}
-			</DialogContent>
-			<DialogActions>
-				<Button color="inherit" onClick={onClose} sx={{ minHeight: { xs: 44, md: 40 } }}>Close</Button>
-				<Button color="error" variant="outlined" disabled={message.isDeletedByAdmin || text === null} onClick={onCensor} sx={{ minHeight: { xs: 44, md: 40 } }}>
-					Censor
-				</Button>
-			</DialogActions>
-		</Dialog>
-	);
-}
-
-export default function ChatLogsSection() {
+// Whole conversations, without their text; opening one asks for a reason. `member` is { _id, name }
+// to show one person's chats only.
+export function ChatList({ member, extraFilters }) {
 	const [q, setQ] = useState("");
 	const [from, setFrom] = useState("");
 	const [to, setTo] = useState("");
 	const [opened, setOpened] = useState(null);
-	const [request, setRequest] = useState(null);
-	const list = useAdminList("/api/admin/all-messages", { q, from: dayStart(from), to: dayStart(to, 1) });
+	const list = useAdminList("/api/admin/chats", { user: member?._id, q, from: dayStart(from), to: dayStart(to, 1) });
 
 	const dateField = (label, value, onChange) => (
 		<TextField
@@ -85,46 +40,58 @@ export default function ChatLogsSection() {
 			sx={{ flex: { xs: "1 1 130px", md: "0 0 160px" }, "& input": { fontSize: { xs: 16, md: 14 } } }}
 		/>
 	);
+	// The member being looked at goes last, so their messages are on the right, as in their own app.
+	const open = (row) => setOpened(member ? [...row.people].sort((a, b) => (a._id === member._id) - (b._id === member._id)) : row.people);
 
 	return (
 		<>
 			<AdminList
 				list={list}
-				label="Chat logs"
-				columns={columns}
-				emptyTitle="No messages"
+				label="Chats"
+				columns={chatColumns}
+				emptyTitle="No chats"
 				filtered={Boolean(q || from || to)}
 				filters={
 					<>
 						<SearchBox label="Search by person" onSearch={setQ} />
 						{dateField("From date", from, setFrom)}
 						{dateField("To date", to, setTo)}
+						{extraFilters}
 					</>
 				}
-				renderActions={(m) => (
-					<Button
-						size="small"
-						variant="outlined"
-						aria-label={`Open message: ${people(m)}, ${dateAndTime(m.timestamp)}`}
-						onClick={() => setOpened(m)}
-						sx={{ minHeight: { xs: 44, md: 32 } }}
-					>
+				renderActions={(row) => (
+					<Button size="small" variant="outlined" aria-label={`Open chat: ${pair(row)}`} onClick={() => open(row)} sx={{ minHeight: { xs: 44, md: 32 } }}>
 						Open
 					</Button>
 				)}
 			/>
-			{opened && (
-				<MessageDialog
-					key={opened._id}
-					message={opened}
-					onClose={() => setOpened(null)}
-					onCensor={() => {
-						setOpened(null);
-						setRequest(censorMessageRequest(opened, list.reload));
-					}}
-				/>
-			)}
-			<ConfirmDialog request={request} onClose={() => setRequest(null)} />
+			{opened && <ChatViewer people={opened} onClose={() => setOpened(null)} onChanged={list.reload} />}
 		</>
 	);
+}
+
+function AccessLog({ extraFilters }) {
+	const list = useAdminList("/api/admin/chats/access-log");
+	return <AdminList list={list} label="Access log" columns={logColumns} emptyTitle="No admin has opened a chat" filters={extraFilters} />;
+}
+
+export default function ChatLogsSection() {
+	const [view, setView] = useState("chats");
+	const chip = (id, label) => (
+		<Chip
+			label={label}
+			clickable
+			aria-pressed={view === id}
+			color={view === id ? "primary" : "default"}
+			variant={view === id ? "filled" : "outlined"}
+			onClick={() => setView(id)}
+		/>
+	);
+	const views = (
+		<>
+			{chip("chats", "Chats")}
+			{chip("log", "Who looked")}
+		</>
+	);
+	return view === "chats" ? <ChatList extraFilters={views} /> : <AccessLog extraFilters={views} />;
 }

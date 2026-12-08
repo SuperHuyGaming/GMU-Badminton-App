@@ -1,13 +1,15 @@
 import { useState } from "react";
-import { Button, Chip } from "@mui/material";
+import { Link as RouterLink } from "react-router-dom";
+import { Button, Chip, Link } from "@mui/material";
 import AdminList, { SearchBox } from "./AdminList";
 import ConfirmDialog from "./ConfirmDialog";
 import useAdminList from "./useAdminList";
 import { deleteUser } from "./adminActions";
+import { adminPath } from "./adminSections";
 import { shortDate } from "./adminFormat";
 
 const columns = [
-	{ key: "name", label: "Name", primary: true, render: (u) => u.name },
+	{ key: "name", label: "Name", primary: true, render: (u) => <Link component={RouterLink} to={`${adminPath("users")}/${u._id}`} color="inherit">{u.name}</Link> },
 	{ key: "email", label: "Email", render: (u) => u.email },
 	{ key: "role", label: "Role", width: 100, render: (u) => (u.role === "admin" ? "Admin" : "Member") },
 	{ key: "joined", label: "Joined", width: 130, render: (u) => shortDate(u.createdAt) },
