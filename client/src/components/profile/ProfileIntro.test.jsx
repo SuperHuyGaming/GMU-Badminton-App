@@ -42,3 +42,33 @@ describe("ProfileIntro friends count", () => {
 		expect(screen.queryByText("5")).not.toBeInTheDocument();
 	});
 });
+
+describe("ProfileIntro join date", () => {
+	it("formats createdAt as 'Joined <Month YYYY>'", () => {
+		render(
+			<ProfileIntro
+				profileData={{ ...base, createdAt: "2025-03-15T12:00:00.000Z" }}
+				isOwnProfile={false}
+				onFriendsClick={() => {}}
+			/>
+		);
+		expect(screen.getByText("Joined March 2025")).toBeInTheDocument();
+		expect(screen.queryByText(/joined recently/i)).not.toBeInTheDocument();
+	});
+
+	it("hides the join date line when createdAt is missing or invalid", () => {
+		const { rerender } = render(
+			<ProfileIntro profileData={{ ...base }} isOwnProfile={false} onFriendsClick={() => {}} />
+		);
+		expect(screen.queryByText(/joined/i)).not.toBeInTheDocument();
+
+		rerender(
+			<ProfileIntro
+				profileData={{ ...base, createdAt: "not-a-date" }}
+				isOwnProfile={false}
+				onFriendsClick={() => {}}
+			/>
+		);
+		expect(screen.queryByText(/joined/i)).not.toBeInTheDocument();
+	});
+});
