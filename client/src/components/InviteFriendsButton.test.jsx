@@ -1,0 +1,33 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+import InviteFriendsButton from "./InviteFriendsButton";
+import apiFetch from "../utils/api";
+
+vi.mock("../utils/api", () => ({ default: vi.fn() }));
+
+beforeEach(() => {
+	vi.clearAllMocks();
+	apiFetch.mockResolvedValue({ ok: true, json: async () => ({ code: "AbCd2345" }) });
+	Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue() } });
+});
+
+describe("Invite friends", () => {
+	it("shows your personal link and a QR code, and copies the link", async () => {
+		render(<InviteFriendsButton />);
+		fireEvent.click(screen.getByRole("button", { name: /Invite friends/ }));
+		const link = `${window.location.origin}/join/AbCd2345`;
+		expect(await screen.findByDisplayValue(link)).toBeInTheDocument();
+		expect(screen.getByRole("img", { name: /QR code/ })).toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+		expect(navigator.clipboard.writeText).toHaveBeenCalledWith(link);
+		expect(await screen.findByText("Copied")).toBeInTheDocument();
+	});
+
+	it("says so when the link can't be made", async () => {
+		apiFetch.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
+		render(<InviteFriendsButton />);
+		fireEvent.click(screen.getByRole("button", { name: /Invite friends/ }));
+		expect(await screen.findByText(/Couldn't make your invite link/)).toBeInTheDocument();
+	});
+});

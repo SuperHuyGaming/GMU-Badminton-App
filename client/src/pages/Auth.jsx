@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Link as RouterLink, useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { clearInviteCode, pendingInviteCode } from "../utils/invite";
 import {
 	Paper, Typography, TextField, Button, Box, Link,
 	Alert, Tabs, Tab, Stepper, Step, StepLabel, Grid, Card, CardContent,
@@ -355,9 +356,11 @@ export default function Auth() {
 					firstName: formData.firstName.trim(),
 					lastName: formData.lastName.trim(),
 					skillLevel: formData.skillLevel,
+					inviteCode: pendingInviteCode() || undefined,
 				}),
 			});
 			const data = await res.json();
+			if (data.isNewUser) clearInviteCode();
 			const welcomeMsg = data.isNewUser
 				? `Welcome to the courts, ${data.user.name}!`
 				: data.passwordCleared
@@ -402,7 +405,7 @@ export default function Auth() {
 				{
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(formData),
+					body: JSON.stringify(isLogin ? formData : { ...formData, inviteCode: pendingInviteCode() || undefined }),
 				},
 			);
 
@@ -410,6 +413,7 @@ export default function Auth() {
 			if (!response.ok)
 				throw new Error(data.message || "Something went wrong.");
 
+			if (!isLogin) clearInviteCode();
 			const welcomeMsg = isLogin ? `Welcome back, ${data.user.name}!` : `Welcome to the courts, ${data.user.name}!`;
 			login(data.user, data.accessToken, data.refreshToken, welcomeMsg);
 			navigate(getSafeReturnTo(location.state), { replace: true });
