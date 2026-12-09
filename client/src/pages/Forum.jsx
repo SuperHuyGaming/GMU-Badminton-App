@@ -101,8 +101,10 @@ export default function Forum() {
 	const navigate = useNavigate();
 	const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
 	const urlSearch = searchParams.get("search") || searchParams.get("q") || "";
+	// "?tab=saved" opens Saved posts (the side menu's shortcut links here).
+	const urlTab = searchParams.get("tab") === "saved" ? "saved" : null;
 
-	const [tab, setTab] = useState("latest");
+	const [tab, setTab] = useState(urlTab || "latest");
 	const tabRef = useRef(tab);
 	useEffect(() => { tabRef.current = tab; }, [tab]);
 	const tabsCacheRef = useRef({});

@@ -302,4 +302,22 @@ describe('Profile Friends tab navigation wiring', () => {
 			expect(screen.getByRole('tab', { name: /posts/i })).toHaveAttribute('aria-selected', 'true');
 		});
 	});
+
+	it('opens straight on the Friends tab from the side menu shortcut (?tab=friends)', async () => {
+		apiFetch.mockImplementation(async (url) => {
+			if (url === '/api/profile') return { ok: true, json: async () => ({ _id: 'user-a', name: 'Alice', friends: ['user-b'] }) };
+			if (url.startsWith('/api/friends/user-a/list')) {
+				return { ok: true, json: async () => ({ friends: [{ _id: 'user-b', name: 'Bob', profilePic: '', mutualFriendsCount: 2 }], nextCursor: null }) };
+			}
+			if (url.startsWith('/api/forum/user/')) return { ok: true, json: async () => ([]) };
+			return { ok: true, json: async () => ({}) };
+		});
+
+		renderProfile(['/profile?tab=friends']);
+
+		const selected = await screen.findAllByRole('tab', { selected: true });
+		expect(selected.length).toBeGreaterThan(0);
+		selected.forEach((tab) => expect(tab).toHaveTextContent(/friends/i));
+		expect(await screen.findByRole('link', { name: 'Bob' })).toBeInTheDocument();
+	});
 });

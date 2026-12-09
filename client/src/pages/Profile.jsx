@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 // client/src/pages/Profile.jsx
 import { useState, useEffect, useRef } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { ProfileSkeleton } from "../components/Skeletons";
 import {
 	Typography,
@@ -34,9 +34,12 @@ export default function Profile() {
 	const targetUserId = id || currentUserId;
 	const isOwnProfile = Boolean(user && (!id || id === currentUserId));
 
-	const [tabSelection, setTabSelection] = useState({ userId: targetUserId, tab: "posts" });
-	const activeTab = tabSelection.userId === targetUserId ? tabSelection.tab : "posts";
-	const setActiveTab = (tab) => setTabSelection({ userId: targetUserId, tab });
+	// "?tab=friends" opens the Friends tab (the side menu's shortcut links here).
+	const [searchParams] = useSearchParams();
+	const urlTab = searchParams.get("tab") === "friends" ? "friends" : "posts";
+	const [tabSelection, setTabSelection] = useState({ userId: targetUserId, tab: urlTab, urlTab });
+	const activeTab = tabSelection.userId === targetUserId && tabSelection.urlTab === urlTab ? tabSelection.tab : urlTab;
+	const setActiveTab = (tab) => setTabSelection({ userId: targetUserId, tab, urlTab });
 	const [friendStatus, setFriendStatus] = useState("none");
 
 	const [userPosts, setUserPosts] = useState([]);
