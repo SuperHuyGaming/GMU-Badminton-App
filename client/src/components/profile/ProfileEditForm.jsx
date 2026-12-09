@@ -276,7 +276,7 @@ export default function ProfileEditForm({
 								Preferences
 							</Typography>
 							<Typography variant="body1" color="text.primary" sx={{ mb: { xs: 3, md: 4 } }}>
-								Customize your tournament discovery radius and home university.
+								Choose your home university.
 							</Typography>
 							<Box
 								sx={{
@@ -306,21 +306,6 @@ export default function ProfileEditForm({
 									<MenuItem value="Georgetown University">Georgetown University</MenuItem>
 									<MenuItem value="Other">Other</MenuItem>
 								</TextField>
-								<TextField
-									fullWidth
-									type="number"
-									label="Search Radius (Miles)"
-									name="searchRadius"
-									placeholder="50"
-									value={formData.searchRadius}
-									onChange={(e) => {
-										const val = e.target.value;
-										handleChange({ target: { name: "searchRadius", value: val === "" ? "" : Number(val) } });
-									}}
-									onFocus={(e) => e.target.select()}
-									variant="outlined"
-									slotProps={{ input: { sx: { borderRadius: 2 } }, htmlInput: { min: 1, max: 500 } }}
-								/>
 							</Box>
 						</Box>
 					)}
