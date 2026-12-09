@@ -90,7 +90,7 @@ export const createAppTheme = (mode = "light") => {
 	theme.components = {
 		MuiCssBaseline: {
 			styleOverrides: {
-				html: { WebkitFontSmoothing: "antialiased", MozOsxFontSmoothing: "grayscale" },
+				html: { colorScheme: light ? "light" : "dark", WebkitFontSmoothing: "antialiased", MozOsxFontSmoothing: "grayscale" },
 				body: { backgroundColor: theme.palette.background.default, minHeight: "100vh" },
 				"*:focus-visible": { outline: focusRing, outlineOffset: 2 },
 				"::selection": { backgroundColor: alpha(primary.main, 0.2) },

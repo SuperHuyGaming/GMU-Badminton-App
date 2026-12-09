@@ -233,9 +233,9 @@ describe('Auto Spam Review (classifyText integration in forum routes)', () => {
 				.get('/api/admin/flagged')
 				.set('Authorization', `Bearer ${tokenAdmin}`);
 			expect(flaggedRes.statusCode).toBe(200);
-			expect(flaggedRes.body).toHaveLength(1);
-			expect(flaggedRes.body[0]._id).toBe(postStore[0]._id);
-			expect(flaggedRes.body[0].spamReasons).toEqual(expect.arrayContaining(['crypto-spam']));
+			expect(flaggedRes.body.items).toHaveLength(1);
+			expect(flaggedRes.body.items[0]._id).toBe(postStore[0]._id);
+			expect(flaggedRes.body.items[0].spamReasons).toEqual(expect.arrayContaining(['crypto-spam']));
 		});
 	});
 
@@ -288,6 +288,10 @@ describe('Auto Spam Review (classifyText integration in forum routes)', () => {
 
 			expect(res.statusCode).not.toBe(400);
 			expect(res.statusCode).toBeLessThan(300);
+			// Admins can find it later; members never see the mark.
+			expect(cleanPost.comments[0].spamReasons).toEqual(['nsfw', 'link-spam']);
+			expect(cleanPost.comments[0].isFlagged).not.toBe(true);
+			expect(JSON.stringify(res.body)).not.toContain('link-spam');
 		});
 
 		it('flags/blocks editing a clean comment into crypto spam', async () => {
@@ -437,9 +441,9 @@ describe('Auto Spam Review (classifyText integration in forum routes)', () => {
 				.get('/api/admin/flagged')
 				.set('Authorization', `Bearer ${tokenAdmin}`);
 			expect(flaggedRes.statusCode).toBe(200);
-			expect(flaggedRes.body).toHaveLength(1);
-			expect(flaggedRes.body[0]._id).toBe(cleanPost._id);
-			expect(flaggedRes.body[0].spamReasons).toEqual(expect.arrayContaining(['crypto-spam']));
+			expect(flaggedRes.body.items).toHaveLength(1);
+			expect(flaggedRes.body.items[0]._id).toBe(cleanPost._id);
+			expect(flaggedRes.body.items[0].spamReasons).toEqual(expect.arrayContaining(['crypto-spam']));
 		});
 	});
 
@@ -468,7 +472,7 @@ describe('Auto Spam Review (classifyText integration in forum routes)', () => {
 				.get('/api/admin/flagged')
 				.set('Authorization', `Bearer ${tokenAdmin}`);
 			expect(flaggedRes.statusCode).toBe(200);
-			expect(flaggedRes.body).toHaveLength(0);
+			expect(flaggedRes.body.items).toHaveLength(0);
 		});
 
 		it('allows a post linking to the club own site without flagging', async () => {
@@ -495,7 +499,7 @@ describe('Auto Spam Review (classifyText integration in forum routes)', () => {
 				.get('/api/admin/flagged')
 				.set('Authorization', `Bearer ${tokenAdmin}`);
 			expect(flaggedRes.statusCode).toBe(200);
-			expect(flaggedRes.body).toHaveLength(0);
+			expect(flaggedRes.body.items).toHaveLength(0);
 		});
 	});
 });

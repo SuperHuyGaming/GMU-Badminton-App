@@ -6,9 +6,43 @@ const xss = require("xss");
 const multer = require("multer");
 const rateLimit = require("express-rate-limit");
 const Feedback = require("../models/Feedback");
+const Notification = require("../models/Notification");
 const { authMiddleware, adminMiddleware } = require("../middleware/auth");
 const notifyAdmins = require("../utils/notifyAdmins");
+const { readPage, readSearch } = require("../utils/listQuery");
 const { cloudinary } = require("../config/cloudinary");
+
+const VALID_TYPES = ["bug", "feedback", "feature"];
+const VALID_STATUSES = ["pending", "in_progress", "resolved", "dismissed"];
+const VALID_SEVERITIES = ["low", "medium", "high", "critical"];
+
+// Projection for list rows: drops image data and keeps only the count.
+const LIST_PROJECTION = {
+	type: 1,
+	title: 1,
+	description: 1,
+	severity: 1,
+	pageUrl: 1,
+	user: 1,
+	userName: 1,
+	userEmail: 1,
+	status: 1,
+	adminNotes: 1,
+	createdAt: 1,
+	updatedAt: 1,
+	imageCount: { $cond: [{ $isArray: "$images" }, { $size: "$images" }, 0] },
+};
+
+// Strips image data from a report before sending it over live sockets.
+const toListRow = (doc) => {
+	const raw = typeof doc?.toObject === "function" ? doc.toObject() : doc || {};
+	const { images, save, ...rest } = raw;
+	void save;
+	return {
+		...rest,
+		imageCount: Array.isArray(images) ? images.length : Number(raw.imageCount) || 0,
+	};
+};
 
 const router = express.Router();
 const { JWT_SECRET } = require("../config/jwtSecret");
@@ -121,8 +155,7 @@ router.post("/", feedbackSubmitLimiter, optionalAuthMiddleware, async (req, res)
 		const { type, title, description, severity, pageUrl, userName, userEmail, images, imageUrls } = req.body;
 
 		// Validation: Type
-		const validTypes = ["bug", "feedback", "feature"];
-		const feedbackType = validTypes.includes(type) ? type : "bug";
+		const feedbackType = VALID_TYPES.includes(type) ? type : "bug";
 
 		// Validation: Title
 		if (!title || typeof title !== "string" || !title.trim()) {
@@ -147,8 +180,7 @@ router.post("/", feedbackSubmitLimiter, optionalAuthMiddleware, async (req, res)
 		}
 
 		// Validation: Severity
-		const validSeverities = ["low", "medium", "high", "critical"];
-		const feedbackSeverity = validSeverities.includes(severity) ? severity : "medium";
+		const feedbackSeverity = VALID_SEVERITIES.includes(severity) ? severity : "medium";
 
 		// Validation: Optional Email
 		if (userEmail && typeof userEmail === "string" && userEmail.trim()) {
@@ -208,8 +240,8 @@ router.post("/", feedbackSubmitLimiter, optionalAuthMiddleware, async (req, res)
 
 		await feedback.save();
 
-		// Realtime socket notification for admins
-		await notifyAdmins(req.io || req.app?.get("io"), "feedbackCreated", feedback);
+		// Realtime socket notification for admins (list-row shape, no image data)
+		await notifyAdmins(req.io || req.app?.get("io"), "feedbackCreated", toListRow(feedback));
 
 		res.status(201).json({
 			success: true,
@@ -229,27 +261,44 @@ router.post("/", feedbackSubmitLimiter, optionalAuthMiddleware, async (req, res)
 router.get("/admin", authMiddleware, adminMiddleware, async (req, res) => {
 	try {
 		const { status, type, severity } = req.query;
+		const { page, limit, skip } = readPage(req.query);
 		const query = {};
 
-		if (status && status !== "all") {
+		// Only allow known string values so query operators (?status[$ne]=x) never reach Mongo.
+		if (typeof status === "string" && VALID_STATUSES.includes(status)) {
 			query.status = status;
 		}
 		// One type, or several separated by commas ("feedback,feature").
-		const types = String(type || "all").split(",").filter((t) => ["bug", "feedback", "feature"].includes(t));
+		const types = typeof type === "string"
+			? type.split(",").filter((t) => VALID_TYPES.includes(t))
+			: [];
 		const typeFilter = types.length > 1 ? { type: { $in: types } } : types.length === 1 ? { type: types[0] } : {};
 		Object.assign(query, typeFilter);
-		// The status numbers cover the whole page, so they don't change as its type filter does.
-		const scope = String(req.query.scope || "").split(",").filter((t) => ["bug", "feedback", "feature"].includes(t));
+
+		// The status numbers cover the whole page, so they don't change as its type filter or search does.
+		const scope = typeof req.query.scope === "string"
+			? req.query.scope.split(",").filter((t) => VALID_TYPES.includes(t))
+			: [];
 		const countFilter = scope.length > 0 ? { type: { $in: scope } } : {};
-		if (severity && severity !== "all") {
+
+		if (typeof severity === "string" && VALID_SEVERITIES.includes(severity)) {
 			query.severity = severity;
 		}
 
-		const feedbackList = await Feedback.find(query)
-			.populate("user", "username email firstName lastName role")
-			.sort({ createdAt: -1 });
+		const search = readSearch(req.query.q);
+		if (search) {
+			query.$or = [{ title: search }, { description: search }, { userName: search }];
+		}
 
-		const [total, pending, inProgress, resolved, dismissed] = await Promise.all([
+		const [feedbackList, total, scopeTotal, pending, inProgress, resolved, dismissed] = await Promise.all([
+			Feedback.aggregate([
+				{ $match: query },
+				{ $sort: { createdAt: -1, _id: -1 } },
+				{ $skip: skip },
+				{ $limit: limit },
+				{ $project: LIST_PROJECTION },
+			]),
+			Feedback.countDocuments(query),
 			Feedback.countDocuments(countFilter),
 			Feedback.countDocuments({ ...countFilter, status: "pending" }),
 			Feedback.countDocuments({ ...countFilter, status: "in_progress" }),
@@ -259,8 +308,11 @@ router.get("/admin", authMiddleware, adminMiddleware, async (req, res) => {
 
 		res.json({
 			feedback: feedbackList,
+			total,
+			page,
+			limit,
 			counts: {
-				total,
+				total: scopeTotal,
 				pending,
 				inProgress,
 				resolved,
@@ -269,6 +321,26 @@ router.get("/admin", authMiddleware, adminMiddleware, async (req, res) => {
 		});
 	} catch (err) {
 		console.error("Error fetching feedback list:", err);
+		res.status(500).json({ message: "Server error fetching feedback" });
+	}
+});
+
+router.get("/admin/:id", authMiddleware, adminMiddleware, async (req, res) => {
+	try {
+		const { id } = req.params;
+		if (!mongoose.isValidObjectId(id)) {
+			return res.status(400).json({ message: "Invalid feedback ID format." });
+		}
+
+		const query = Feedback.findById(id).populate("user", "name email firstName lastName role");
+		const feedback = typeof query?.lean === "function" ? await query.lean() : await query;
+		if (!feedback) {
+			return res.status(404).json({ message: "Feedback report not found." });
+		}
+
+		res.json({ feedback });
+	} catch (err) {
+		console.error("Error fetching feedback detail:", err);
 		res.status(500).json({ message: "Server error fetching feedback" });
 	}
 });
@@ -288,8 +360,7 @@ router.patch("/admin/:id", authMiddleware, adminMiddleware, async (req, res) => 
 		const { status, adminNotes, images } = req.body;
 
 		if (status) {
-			const validStatuses = ["pending", "in_progress", "resolved", "dismissed"];
-			if (!validStatuses.includes(status)) {
+			if (typeof status !== "string" || !VALID_STATUSES.includes(status)) {
 				return res.status(400).json({ message: "Invalid status value." });
 			}
 			feedback.status = status;
@@ -308,7 +379,7 @@ router.patch("/admin/:id", authMiddleware, adminMiddleware, async (req, res) => 
 
 		await feedback.save();
 
-		await notifyAdmins(req.io || req.app?.get("io"), "feedbackUpdated", feedback);
+		await notifyAdmins(req.io || req.app?.get("io"), "feedbackUpdated", toListRow(feedback));
 
 		res.json({
 			success: true,
@@ -318,6 +389,41 @@ router.patch("/admin/:id", authMiddleware, adminMiddleware, async (req, res) => 
 	} catch (err) {
 		console.error("Error updating feedback:", err);
 		res.status(500).json({ message: "Server error updating feedback" });
+	}
+});
+
+router.post("/admin/:id/reply", authMiddleware, adminMiddleware, async (req, res) => {
+	try {
+		if (!mongoose.isValidObjectId(req.params.id)) {
+			return res.status(400).json({ message: "Invalid feedback ID format." });
+		}
+		const text = typeof req.body?.reply === "string" ? req.body.reply.trim() : "";
+		if (!text || text.length > 500) {
+			return res.status(400).json({ message: "Write a reply of up to 500 characters." });
+		}
+		const feedback = await Feedback.findById(req.params.id);
+		if (!feedback) return res.status(404).json({ message: "Feedback report not found." });
+		if (!feedback.user) {
+			return res.status(400).json({ message: "This was sent by a guest, so there is no account to reply to." });
+		}
+
+		// Told first: a reply is only shown as sent once the member has it.
+		const notification = await Notification.create({
+			targetUserId: String(feedback.user),
+			message: `Reply to your report "${feedback.title}": ${text}`,
+			link: "/",
+			type: "feedback_reply",
+		});
+		feedback.reply = text;
+		feedback.repliedAt = new Date();
+		await feedback.save();
+		const io = req.io || req.app?.get("io");
+		if (io) io.to(String(feedback.user)).emit("newNotification", notification);
+
+		res.json({ reply: feedback.reply, repliedAt: feedback.repliedAt });
+	} catch (err) {
+		console.error("Error replying to feedback:", err);
+		res.status(500).json({ message: "Could not send the reply. Please try again." });
 	}
 });
 

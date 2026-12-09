@@ -1,10 +1,10 @@
 // client/src/components/messages/Composer.jsx
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Box, CircularProgress, IconButton, InputBase, Typography, useTheme } from "@mui/material";
 import SendIcon from "@mui/icons-material/Send";
 import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 import ThumbUpOutlinedIcon from "@mui/icons-material/ThumbUpOutlined";
-import { isComposingKey } from "../../utils/ime";
+import { isComposingKey, useImeComposition } from "../../utils/ime";
 
 export default function Composer({
 	value,
@@ -20,6 +20,14 @@ export default function Composer({
 }) {
 	const theme = useTheme();
 	const fileInputRef = useRef(null);
+	const ime = useImeComposition();
+	const draftSentRef = useRef(false);
+
+	useEffect(() => {
+		if (!value) {
+			draftSentRef.current = false;
+		}
+	}, [value]);
 
 	if (unavailable) {
 		return (
@@ -45,11 +53,22 @@ export default function Composer({
 	const hasText = Boolean(value && value.trim());
 	const pillBg = theme.palette.mode === "dark" ? theme.palette.grey[800] : theme.palette.grey[100];
 
+	const handleChange = (e) => {
+		draftSentRef.current = false;
+		onChange?.(e);
+	};
+
+	const sendDraft = () => {
+		if (disabled || draftSentRef.current) return;
+		const committed = ime.commitText(value);
+		if (!committed.trim()) return;
+		draftSentRef.current = true;
+		onSend?.(committed);
+	};
+
 	const handleSubmit = (e) => {
 		e.preventDefault();
-		if (hasText && !disabled) {
-			onSend?.();
-		}
+		sendDraft();
 	};
 
 	const handleFileChange = (e) => {
@@ -133,25 +152,25 @@ export default function Composer({
 			>
 				<InputBase
 					fullWidth
+					inputRef={ime.inputRef}
 					multiline
 					maxRows={5}
 					placeholder="Message"
 					value={value}
 					disabled={disabled}
-					onChange={onChange}
+					onChange={handleChange}
 					onFocus={onFocus}
 					onKeyDown={(e) => {
 						if (isComposingKey(e)) return;
 						if (e.key === "Enter" && !e.shiftKey) {
 							e.preventDefault();
-							if (hasText && !disabled) {
-								onSend?.();
-							}
+							sendDraft();
 						}
 					}}
 					inputProps={{
 						"aria-label": "Type a message",
 						enterKeyHint: "send",
+						...ime.compositionProps,
 					}}
 					sx={{
 						fontSize: "1rem",

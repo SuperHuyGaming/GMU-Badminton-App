@@ -50,21 +50,12 @@ describe('Admin Spam Check Routes', () => {
 	describe('Auth & Admin middleware enforcement', () => {
 		it('rejects unauthenticated requests with 401', async () => {
 			expect((await request(app).get('/api/admin/spam-report')).statusCode).toBe(401);
-			expect((await request(app).put(`/api/admin/users/${userId}/hide`).send({ hidden: true })).statusCode).toBe(401);
 			expect((await request(app).put(`/api/admin/posts/${postId}/restore`)).statusCode).toBe(401);
 		});
 
 		it('rejects non-admin users with 403', async () => {
 			expect(
 				(await request(app).get('/api/admin/spam-report').set('Authorization', `Bearer ${userToken}`)).statusCode
-			).toBe(403);
-			expect(
-				(
-					await request(app)
-						.put(`/api/admin/users/${userId}/hide`)
-						.set('Authorization', `Bearer ${userToken}`)
-						.send({ hidden: true })
-				).statusCode
 			).toBe(403);
 			expect(
 				(await request(app).put(`/api/admin/posts/${postId}/restore`).set('Authorization', `Bearer ${userToken}`))
@@ -109,7 +100,7 @@ describe('Admin Spam Check Routes', () => {
 			expect(res.statusCode).toBe(200);
 			expect(scanForSpam).toHaveBeenCalledWith({ User, Post, Reply });
 			expect(res.body.items).toHaveLength(1);
-			expect(res.body.accounts).toHaveLength(1);
+			expect(res.body.accounts).toBeUndefined();
 			expect(res.body.skippedDeleted).toBe(2);
 			expect(typeof res.body.scannedAt).toBe('string');
 			expect(Number.isNaN(Date.parse(res.body.scannedAt))).toBe(false);
@@ -123,86 +114,6 @@ describe('Admin Spam Check Routes', () => {
 				.set('Authorization', `Bearer ${adminToken}`);
 
 			expect(res.statusCode).toBe(500);
-		});
-	});
-
-	describe('PUT /api/admin/users/:id/hide', () => {
-		it('returns 400 for invalid user ObjectId', async () => {
-			const res = await request(app)
-				.put('/api/admin/users/not-a-valid-id/hide')
-				.set('Authorization', `Bearer ${adminToken}`)
-				.send({ hidden: true });
-
-			expect(res.statusCode).toBe(400);
-		});
-
-		it.each([{}, { hidden: 'true' }, { hidden: 1 }, { hidden: null }])(
-			'returns 400 when hidden is not a boolean (%p)',
-			async (body) => {
-				const res = await request(app)
-					.put(`/api/admin/users/${userId}/hide`)
-					.set('Authorization', `Bearer ${adminToken}`)
-					.send(body);
-
-				expect(res.statusCode).toBe(400);
-			}
-		);
-
-		it('returns 404 when user is not found', async () => {
-			User.findById.mockResolvedValue(null);
-
-			const res = await request(app)
-				.put(`/api/admin/users/${userId}/hide`)
-				.set('Authorization', `Bearer ${adminToken}`)
-				.send({ hidden: true });
-
-			expect(res.statusCode).toBe(404);
-		});
-
-		it('refuses to hide an admin account with 400', async () => {
-			User.findById.mockResolvedValue({ _id: adminId, role: 'admin', hideFromSearch: false });
-
-			const res = await request(app)
-				.put(`/api/admin/users/${adminId}/hide`)
-				.set('Authorization', `Bearer ${adminToken}`)
-				.send({ hidden: true });
-
-			expect(res.statusCode).toBe(400);
-			expect(User.findByIdAndUpdate).not.toHaveBeenCalled();
-		});
-
-		it('hides and unhides a non-admin user and returns { id, hidden }', async () => {
-			User.findById.mockResolvedValue({ _id: userId, role: 'user', hideFromSearch: false });
-			User.findByIdAndUpdate.mockResolvedValue({ _id: userId, role: 'user', hideFromSearch: true });
-
-			const hideRes = await request(app)
-				.put(`/api/admin/users/${userId}/hide`)
-				.set('Authorization', `Bearer ${adminToken}`)
-				.send({ hidden: true });
-
-			expect(hideRes.statusCode).toBe(200);
-			expect(hideRes.body).toEqual({ id: userId, hidden: true });
-			expect(User.findByIdAndUpdate).toHaveBeenCalledWith(
-				userId,
-				{ hideFromSearch: true },
-				{ new: true }
-			);
-
-			User.findById.mockResolvedValue({ _id: userId, role: 'user', hideFromSearch: true });
-			User.findByIdAndUpdate.mockResolvedValue({ _id: userId, role: 'user', hideFromSearch: false });
-
-			const showRes = await request(app)
-				.put(`/api/admin/users/${userId}/hide`)
-				.set('Authorization', `Bearer ${adminToken}`)
-				.send({ hidden: false });
-
-			expect(showRes.statusCode).toBe(200);
-			expect(showRes.body).toEqual({ id: userId, hidden: false });
-			expect(User.findByIdAndUpdate).toHaveBeenCalledWith(
-				userId,
-				{ hideFromSearch: false },
-				{ new: true }
-			);
 		});
 	});
 

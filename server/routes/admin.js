@@ -8,6 +8,8 @@ const Message = require("../models/Message");
 const SiteVisit = require("../models/SiteVisit");
 const Feedback = require("../models/Feedback");
 const ProposedTournament = require("../models/ProposedTournament");
+const { censored } = require("../utils/censored");
+const { memberNames } = require("../utils/memberNames");
 const { readPage, readSearch, readDate } = require("../utils/listQuery");
 const feedCache = require("../utils/feedCache");
 const { scanForSpam } = require("../services/spamScan");
@@ -16,8 +18,17 @@ const { authMiddleware, adminMiddleware } = require("../middleware/auth");
 
 const router = express.Router();
 
+const dateFilter = (query) => {
+	const from = readDate(query.from);
+	const to = readDate(query.to);
+	return from || to ? { ...(from && { $gte: from }), ...(to && { $lt: to }) } : null;
+};
+
 router.use(authMiddleware);
 router.use(adminMiddleware);
+
+router.use("/chats", require("./adminChats"));
+router.use(require("./adminMembers"));
 
 // ==========================================
 // VISITOR STATS
@@ -127,17 +138,21 @@ router.get("/users", async (req, res) => {
 		const search = readSearch(req.query.q);
 		const filter = search ? { $or: [{ name: search }, { email: search }] } : {};
 		if (["user", "admin"].includes(req.query.role)) filter.role = req.query.role;
+		if (req.query.unconfirmed === "1") filter.emailVerified = { $ne: true };
+		const joined = dateFilter(req.query);
+		if (joined) filter.createdAt = joined;
+		const sort = req.query.sort === "active" ? { lastActive: -1, _id: -1 } : { createdAt: -1, _id: -1 };
 
 		const [users, total] = await Promise.all([
 			User.find(filter)
-				.select("name email role createdAt")
-				.sort({ createdAt: -1, _id: -1 })
+				.select("name email role createdAt lastActive")
+				.sort(sort)
 				.skip(skip)
 				.limit(limit)
 				.lean(),
 			User.countDocuments(filter),
 		]);
-		const items = users.map(({ _id, name, email, role, createdAt }) => ({ _id, name, email, role, createdAt }));
+		const items = users.map(({ _id, name, email, role, createdAt, lastActive }) => ({ _id, name, email, role, createdAt, lastActive }));
 		res.json({ items, total, page, limit });
 	} catch (err) {
 		res.status(500).json({ message: "Server error fetching users" });
@@ -172,44 +187,15 @@ router.delete("/users/:id", async (req, res) => {
 	}
 });
 
-router.put("/users/:id/hide", async (req, res) => {
-	try {
-		if (!mongoose.isValidObjectId(req.params.id)) {
-			return res.status(400).json({ message: "Invalid user ID format." });
-		}
-		if (typeof req.body?.hidden !== "boolean") {
-			return res.status(400).json({ message: "hidden must be a boolean." });
-		}
-
-		const user = await User.findById(req.params.id);
-		if (!user) {
-			return res.status(404).json({ message: "User not found" });
-		}
-		if (user.role === "admin") {
-			return res.status(400).json({ message: "Cannot hide an admin account." });
-		}
-
-		const updated = await User.findByIdAndUpdate(
-			req.params.id,
-			{ hideFromSearch: req.body.hidden },
-			{ new: true }
-		);
-		res.json({ id: String(updated._id), hidden: Boolean(updated.hideFromSearch) });
-	} catch (err) {
-		res.status(500).json({ message: "Server error updating user visibility" });
-	}
-});
-
 // ==========================================
 // SPAM & MODERATION ROUTES
 // ==========================================
 
 router.get("/spam-report", async (req, res) => {
 	try {
-		const { items, accounts, skippedDeleted } = await scanForSpam({ User, Post, Reply });
+		const { items, skippedDeleted } = await scanForSpam({ User, Post, Reply });
 		res.json({
 			items,
-			accounts,
 			skippedDeleted,
 			scannedAt: new Date().toISOString(),
 		});
@@ -220,10 +206,18 @@ router.get("/spam-report", async (req, res) => {
 
 router.get("/flagged", async (req, res) => {
 	try {
-		const flaggedPosts = await Post.find(NEEDS_REVIEW)
-			.populate("reports.reportedBy", "name profilePic email")
-			.sort({ timestamp: -1 });
-		res.json(flaggedPosts);
+		const { page, limit, skip } = readPage(req.query);
+		const [items, total] = await Promise.all([
+			Post.find(NEEDS_REVIEW)
+				.select("title content authorName timestamp status isFlagged spamReasons reports comments")
+				.populate("reports.reportedBy", "name")
+				.sort({ timestamp: -1, _id: -1 })
+				.skip(skip)
+				.limit(limit)
+				.lean(),
+			Post.countDocuments(NEEDS_REVIEW),
+		]);
+		res.json({ items, total, page, limit });
 	} catch (err) {
 		res.status(500).json({
 			message: "Server error fetching flagged posts",
@@ -245,6 +239,10 @@ router.put("/flagged/:id/approve", async (req, res) => {
 		post.reportCount = 0;
 		post.reports = [];
 		post.spamReasons = [];
+		// Another admin may have hidden it meanwhile; why is for admins only.
+		post.hiddenAt = null;
+		post.hiddenBy = "";
+		post.hiddenReason = "";
 		// The queue also lists posts for their comments; without this they would come straight back.
 		for (const comment of post.comments || []) {
 			for (const entry of [comment, ...(comment.replies || [])]) {
@@ -261,8 +259,12 @@ router.put("/flagged/:id/approve", async (req, res) => {
 		let shared = post;
 		if (typeof post.toObject === "function") {
 			shared = post.toObject();
+			for (const field of ["reports", "spamReasons", "hiddenBy", "hiddenReason"]) delete shared[field];
 			for (const comment of shared.comments || []) {
-				for (const entry of [comment, ...(comment.replies || [])]) entry.reports = [];
+				for (const entry of [comment, ...(comment.replies || [])]) {
+					entry.reports = [];
+					delete entry.spamReasons;
+				}
 			}
 		}
 
@@ -295,17 +297,24 @@ router.put("/flagged/:id/approve", async (req, res) => {
 // FORUM MANAGEMENT ROUTES
 // ==========================================
 
+const POST_CATEGORIES = ["general", "match_result", "gear_review", "meetup_rally", "training", "find_partner", "challenge_match", "qa_forum", "gear_exchange"];
+
 router.get("/posts", async (req, res) => {
 	try {
 		const { page, limit, skip } = readPage(req.query);
 		const search = readSearch(req.query.q);
-		const filter = req.query.status === "hidden" ? { status: "deleted" } : { status: { $ne: "deleted" } };
+		const hidden = req.query.status === "hidden";
+		const filter = { status: hidden ? "deleted" : { $ne: "deleted" } };
+		if (req.query.status === "reported") filter.isFlagged = true;
+		if (POST_CATEGORIES.includes(req.query.category)) filter.category = req.query.category;
+		const posted = dateFilter(req.query);
+		if (posted) filter.timestamp = posted;
 		if (search) filter.$or = [{ title: search }, { content: search }, { authorName: search }];
 
 		const [posts, total] = await Promise.all([
 			Post.find(filter)
-				.select("title content authorName targetDate timestamp status visibility isFlagged")
-				.sort({ timestamp: -1, _id: -1 })
+				.select("title content authorId authorName targetDate timestamp status visibility isFlagged category hiddenAt hiddenBy hiddenReason")
+				.sort(hidden ? { hiddenAt: -1, timestamp: -1, _id: -1 } : { timestamp: -1, _id: -1 })
 				.skip(skip)
 				.limit(limit)
 				.lean(),
@@ -330,7 +339,16 @@ router.delete("/posts/:id", async (req, res) => {
 		const prevPost = typeof Post.findById === "function" ? await Promise.resolve(Post.findById(req.params.id)).catch(() => null) : null;
 		const wasAlreadyHidden = Boolean(prevPost && (prevPost.isFlagged || prevPost.status === "quarantined" || prevPost.status === "deleted"));
 
-		const deletedPost = await Post.findByIdAndUpdate(req.params.id, { status: "deleted", hiddenAt: new Date() }, { new: true });
+		const deletedPost = await Post.findByIdAndUpdate(
+			req.params.id,
+			{
+				status: "deleted",
+				hiddenAt: new Date(),
+				hiddenBy: req.user.name || "Admin",
+				hiddenReason: typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 200) : "",
+			},
+			{ new: true }
+		);
 		if (!deletedPost)
 			return res.status(404).json({ message: "Post not found" });
 
@@ -389,48 +407,42 @@ router.delete("/posts/:id", async (req, res) => {
 	}
 });
 
-const HIDDEN_POSTS_LIMIT = 200;
-
-const toIsoDate = (value) => {
-	if (!value) return "";
-	const date = new Date(value);
-	return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+const restorePost = async (post) => {
+	post.status = "active";
+	post.hiddenAt = null;
+	post.hiddenBy = "";
+	post.hiddenReason = "";
+	// A flag would keep it invisible to members and send it back to the moderation queue.
+	post.isFlagged = false;
+	post.reportCount = 0;
+	post.reports = [];
+	post.spamReasons = [];
+	// Saving triggers PostSchema.post('save'), which upserts the ActivityFeed entry.
+	await post.save();
 };
 
-router.get("/hidden-posts", async (req, res) => {
+router.put("/posts/restore", async (req, res) => {
+	const { ids } = req.body || {};
+	if (!Array.isArray(ids) || ids.length < 1 || ids.length > 100 || !ids.every((id) => typeof id === "string" && /^[0-9a-f]{24}$/i.test(id))) {
+		return res.status(400).json({ message: "Choose between 1 and 100 posts." });
+	}
 	try {
-		const filter = { status: "deleted" };
-		const [posts, total] = await Promise.all([
-			Post.find(filter)
-				.select("title content authorId authorName createdAt timestamp updatedAt hiddenAt deletedAt visibility")
-				.sort({ hiddenAt: -1, deletedAt: -1, updatedAt: -1, createdAt: -1, timestamp: -1, _id: -1 })
-				.limit(HIDDEN_POSTS_LIMIT)
-				.lean(),
-			Post.countDocuments(filter),
-		]);
-
-		const items = (Array.isArray(posts) ? posts : []).map((post) => {
-			const createdAt = toIsoDate(post.createdAt || post.timestamp);
-			const hiddenRaw = post.hiddenAt || post.deletedAt || post.updatedAt || null;
-			const hiddenAt = hiddenRaw ? toIsoDate(hiddenRaw) || null : null;
-			return {
-				id: String(post._id),
-				title: post.title || "",
-				excerpt: String(post.content || "").replace(/\s+/g, " ").trim().slice(0, 140),
-				authorId: post.authorId ? String(post.authorId) : "",
-				authorName: post.authorName || "",
-				createdAt,
-				hiddenAt,
-				visibility: post.visibility || "PUBLIC",
-			};
-		});
-
-		res.json({
-			items,
-			total: typeof total === "number" ? total : items.length,
-		});
+		const posts = await Post.find({ _id: { $in: ids }, status: "deleted" });
+		const failed = [];
+		for (const post of posts) {
+			try {
+				await restorePost(post);
+			} catch (err) {
+				console.error("Could not restore post", String(post._id), err?.message || err);
+				failed.push(post.title || "Untitled");
+			}
+		}
+		const restored = posts.length - failed.length;
+		if (restored > 0) feedCache.invalidateFeed();
+		if (failed.length > 0) return res.status(500).json({ message: `Restored ${restored}. Could not restore: ${failed.join(", ")}.` });
+		res.json({ restored });
 	} catch (err) {
-		res.status(500).json({ message: "Server error fetching hidden posts" });
+		res.status(500).json({ message: "Could not restore these posts." });
 	}
 });
 
@@ -448,15 +460,7 @@ router.put("/posts/:id/restore", async (req, res) => {
 			return res.status(400).json({ message: "Only hidden posts can be restored." });
 		}
 
-		post.status = "active";
-		post.hiddenAt = null;
-		// A flag would keep it invisible to members and send it back to the moderation queue.
-		post.isFlagged = false;
-		post.reportCount = 0;
-		post.reports = [];
-		post.spamReasons = [];
-		// Saving triggers PostSchema.post('save'), which upserts the ActivityFeed entry.
-		await post.save();
+		await restorePost(post);
 		feedCache.invalidateFeed();
 
 		res.json({
@@ -474,45 +478,23 @@ router.put("/posts/:id/restore", async (req, res) => {
 // MESSAGE MODERATION ROUTES
 // ==========================================
 
-router.get("/all-messages", async (req, res) => {
-	try {
-		const { page, limit, skip } = readPage(req.query);
-		const filter = {};
-
-		// Message text is stored encrypted, so logs are searched by person and date only.
-		const search = readSearch(req.query.q);
-		if (search) {
-			const people = await User.find({ $or: [{ name: search }, { email: search }] }).select("_id").lean();
-			const ids = people.map((p) => p._id);
-			filter.$or = [{ sender: { $in: ids } }, { receiver: { $in: ids } }];
-		}
-		const from = readDate(req.query.from);
-		const to = readDate(req.query.to);
-		if (from || to) filter.timestamp = { ...(from && { $gte: from }), ...(to && { $lt: to }) };
-
-		const [items, total] = await Promise.all([
-			Message.find(filter)
-				.select("sender receiver content timestamp isDeletedByAdmin")
-				.populate("sender", "name")
-				.populate("receiver", "name")
-				.sort({ timestamp: -1, _id: -1 })
-				.skip(skip)
-				.limit(limit),
-			Message.countDocuments(filter),
-		]);
-		res.json({ items, total, page, limit });
-	} catch (err) {
-		res.status(500).json({ message: "Server error fetching all messages" });
-	}
-});
-
 router.get("/flagged-messages", async (req, res) => {
 	try {
-		const messages = await Message.find({ isFlagged: true })
-			.populate("sender", "name profilePic")
-			.populate("receiver", "name profilePic")
-			.sort({ timestamp: -1 });
-		res.json(messages);
+		const { page, limit, skip } = readPage(req.query);
+		// No text: an admin opens the chat, with a reason, to read it (routes/adminChats.js).
+		const [found, total] = await Promise.all([
+			Message.find({ isFlagged: true })
+				.select("sender receiver timestamp flagReason")
+				.sort({ timestamp: -1, _id: -1 })
+				.skip(skip)
+				.limit(limit)
+				.lean(),
+			Message.countDocuments({ isFlagged: true }),
+		]);
+		// Not populate(): that would drop the id of a deleted account, and the chat couldn't be opened.
+		const person = await memberNames(found.flatMap((m) => [m.sender, m.receiver]));
+		const items = found.map((m) => ({ ...m, sender: person(m.sender), receiver: person(m.receiver) }));
+		res.json({ items, total, page, limit });
 	} catch (err) {
 		res.status(500).json({ message: "Server error fetching flagged messages" });
 	}
@@ -530,7 +512,7 @@ router.put("/messages/:id/dismiss", async (req, res) => {
 			{ new: true }
 		);
 		if (!msg) return res.status(404).json({ message: "Message not found" });
-		res.json(msg);
+		res.json({ message: "Report dismissed." });
 	} catch (err) {
 		res.status(500).json({ message: "Server error dismissing flag" });
 	}
@@ -550,7 +532,7 @@ router.delete("/messages/:id", async (req, res) => {
 		await msg.save();
 		
 		// If we want to notify clients of deleted message
-		const populatedMsg = await Message.findById(msg._id).populate("sender", "_id name").populate("receiver", "_id name");
+		const populatedMsg = censored(await Message.findById(msg._id).populate("sender", "_id name").populate("receiver", "_id name"));
 		if (req.io) {
 			req.io.to(msg.receiver.toString()).emit("privateMessage", populatedMsg);
 			req.io.to(msg.sender.toString()).emit("privateMessage", populatedMsg);

@@ -1,5 +1,5 @@
 // client/src/pages/Messages.chatFixes.test.jsx
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import Messages from "./Messages";
@@ -175,5 +175,53 @@ describe("Messages page chat fixes (IME, photo lightbox, previews, links)", () =
 			const sent = apiFetch.mock.calls.filter(([url, opts]) => url === "/api/messages" && opts?.method === "POST");
 			expect(sent).toHaveLength(1);
 		});
+	});
+
+	it("commits composing text on Send click without leaving word behind, skips blur on normal send, deduplicates rapid Enter, and allows resending same text", async () => {
+		render(
+			<MemoryRouter initialEntries={[`/messages?userId=${BOB._id}`]}>
+				<Messages />
+			</MemoryRouter>
+		);
+
+		const input = await screen.findByRole("textbox", { name: "Type a message" });
+		act(() => {
+			input.focus();
+		});
+
+		fireEvent.compositionStart(input);
+		fireEvent.change(input, { target: { value: "sài g" } });
+		input.addEventListener("blur", () => {
+			const proto = input.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+			Object.getOwnPropertyDescriptor(proto, "value").set.call(input, "sài gòn");
+			input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "gòn" }));
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		}, { once: true });
+
+		fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+		await waitFor(() => {
+			const sent = apiFetch.mock.calls.filter(([url, opts]) => url === "/api/messages" && opts?.method === "POST");
+			expect(sent).toHaveLength(1);
+			expect(JSON.parse(sent[0][1].body).content).toBe("sài gòn");
+		});
+		expect(input.value).toBe("");
+		expect(document.activeElement).toBe(input);
+
+		// Normal send does not blur and rapid double Enter before re-render sends once
+		const blurSpy = vi.spyOn(input, "blur");
+		fireEvent.change(input, { target: { value: "sài gòn" } });
+		act(() => {
+			input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+			input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+		});
+
+		await waitFor(() => {
+			const sent = apiFetch.mock.calls.filter(([url, opts]) => url === "/api/messages" && opts?.method === "POST");
+			expect(sent).toHaveLength(2);
+			expect(JSON.parse(sent[1][1].body).content).toBe("sài gòn");
+		});
+		expect(blurSpy).not.toHaveBeenCalled();
+		expect(input.value).toBe("");
 	});
 });

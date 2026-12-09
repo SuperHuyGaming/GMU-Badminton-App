@@ -24,6 +24,7 @@ import MemberHoverCard from "../components/MemberHoverCard";
 import AdminModerationModal from "../components/AdminModerationModal";
 import socket from "../utils/socket";
 import { compressImage } from "../utils/imageUtils";
+import { asDay, dayEnd } from "../utils/dateUtils";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { useMentionAutocomplete, renderContentWithMentions } from "../hooks/useMentionAutocomplete";
 
@@ -32,7 +33,7 @@ const isTournamentUpcoming = (t, now = new Date()) => {
 	if (!t || t.status === 'archived' || t.status === 'canceled') return false;
 	const raw = t.endDate || t.startDate;
 	if (!raw) return true;
-	const date = new Date(raw);
+	const date = asDay(raw);
 	if (Number.isNaN(date.getTime())) return true;
 	const startOfToday = new Date(now);
 	startOfToday.setHours(0, 0, 0, 0);
@@ -992,10 +993,10 @@ export default function Forum() {
 	const displayTournaments = useMemo(() => {
 		const now = new Date();
 		return upcomingTournaments.filter(t => isTournamentUpcoming(t, now)).map(t => {
-			const deadline = t.registrationDeadline ? new Date(t.registrationDeadline) : null;
+			const deadline = t.registrationDeadline ? dayEnd(t.registrationDeadline) : null;
 			const registrationOpen = t.status === 'active' && deadline && !Number.isNaN(deadline.getTime()) && deadline >= now;
 			const soldOut = t.status === 'sold_out';
-			const start = t.startDate ? new Date(t.startDate) : null;
+			const start = t.startDate ? asDay(t.startDate) : null;
 			return {
 				_id: t._id,
 				tournamentName: t.tournamentName || t.name || 'Tournament',

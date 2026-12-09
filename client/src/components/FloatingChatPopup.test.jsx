@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import FloatingChatPopup from './FloatingChatPopup';
 
@@ -268,5 +268,82 @@ describe('FloatingChatPopup Component', () => {
         const link = screen.getByRole('link', { name: 'https://recreation.gmu.edu/facilities-hours/' });
         expect(link).toHaveAttribute('href', 'https://recreation.gmu.edu/facilities-hours/');
         expect(link).toHaveAttribute('target', '_blank');
+    });
+
+    it('blocks composing Enter from submitting the single-line form without preventing non-Enter keys', () => {
+        const onSendMessage = vi.fn();
+        render(
+            <FloatingChatPopup
+                chat={mockPartner}
+                messages={[]}
+                currentUserId="user-self-1"
+                onMinimize={vi.fn()}
+                onClose={vi.fn()}
+                onSendMessage={onSendMessage}
+            />
+        );
+
+        const input = screen.getByRole('textbox', { name: 'Type a message' });
+        fireEvent.change(input, { target: { value: 'tin nhắn' } });
+
+        const composingEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true });
+        input.dispatchEvent(composingEnter);
+        expect(composingEnter.defaultPrevented).toBe(true);
+
+        const safariEnter = new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true, isComposing: false });
+        input.dispatchEvent(safariEnter);
+        expect(safariEnter.defaultPrevented).toBe(true);
+
+        const composingLetter = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true, isComposing: true });
+        input.dispatchEvent(composingLetter);
+        expect(composingLetter.defaultPrevented).toBe(false);
+
+        expect(onSendMessage).not.toHaveBeenCalled();
+    });
+
+    it('commits composing text on Send click, avoids blur on normal send, deduplicates rapid submits, and allows resending same text', () => {
+        const onSendMessage = vi.fn();
+        render(
+            <FloatingChatPopup
+                chat={mockPartner}
+                messages={[]}
+                currentUserId="user-self-1"
+                onMinimize={vi.fn()}
+                onClose={vi.fn()}
+                onSendMessage={onSendMessage}
+            />
+        );
+
+        const input = screen.getByRole('textbox', { name: 'Type a message' });
+        act(() => {
+            input.focus();
+        });
+
+        fireEvent.compositionStart(input);
+        fireEvent.change(input, { target: { value: 'tin nh' } });
+        input.addEventListener('blur', () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'tin nhắn');
+            input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'nhắn' }));
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }, { once: true });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+        expect(onSendMessage).toHaveBeenCalledTimes(1);
+        expect(onSendMessage).toHaveBeenLastCalledWith('user-partner-1', 'tin nhắn');
+        expect(input.value).toBe('');
+        expect(document.activeElement).toBe(input);
+
+        // Normal send does not blur and two submits before re-render send once
+        const blurSpy = vi.spyOn(input, 'blur');
+        fireEvent.change(input, { target: { value: 'tin nhắn' } });
+        const form = input.closest('form');
+        act(() => {
+            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        });
+        expect(blurSpy).not.toHaveBeenCalled();
+        expect(onSendMessage).toHaveBeenCalledTimes(2);
+        expect(onSendMessage).toHaveBeenLastCalledWith('user-partner-1', 'tin nhắn');
+        expect(input.value).toBe('');
     });
 });

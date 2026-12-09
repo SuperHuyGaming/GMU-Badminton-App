@@ -33,7 +33,10 @@ router.get("/export", authMiddleware, async (req, res, next) => {
             $or: [{ team1: userId }, { team2: userId }]
         }).lean();
 
-        const userPosts = await Post.find({ authorId: userId.toString() }).lean();
+        const userPosts = await Post.find({ authorId: userId.toString() })
+            // Moderation details are for admins: who reported it, and why it was hidden.
+            .select("-reports -spamReasons -hiddenBy -hiddenReason -comments.reports -comments.spamReasons -comments.replies.reports -comments.replies.spamReasons")
+            .lean();
 
         // 2. Set headers for file download
         const safeName = (userProfile.name || "user").replace(/\s+/g, '_');

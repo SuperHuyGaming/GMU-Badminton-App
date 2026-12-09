@@ -44,11 +44,11 @@ const emitSocket = (event, payload) => {
 
 const currentUser = { id: 'user-a', _id: 'user-a', name: 'Alice' };
 
-const renderProfile = (initialEntries) => {
+const renderProfile = (initialEntries, viewer = currentUser) => {
 	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	return render(
 		<QueryClientProvider client={qc}>
-			<AuthContext.Provider value={{ user: currentUser, setUser: vi.fn(), setToastMessage: vi.fn() }}>
+			<AuthContext.Provider value={{ user: viewer, setUser: vi.fn(), setToastMessage: vi.fn() }}>
 				<MemoryRouter initialEntries={initialEntries}>
 					<Routes>
 						<Route path="/profile/:id?" element={<Profile />} />
@@ -168,6 +168,21 @@ describe('Profile posts read path & live sync', () => {
 
 		unmount();
 		expect(listenersByEvent.postUpdated.has(externalListener)).toBe(true);
+	});
+
+	it('links to a member\'s chat logs for admins only, and not from their own profile', async () => {
+		apiFetch.mockImplementation(async (url) => ({
+			ok: true,
+			json: async () => (url === '/api/profile/user-b' ? { _id: 'user-b', name: 'Bob' } : url === '/api/profile' ? { _id: 'user-a', name: 'Alice', friends: [] } : []),
+		}));
+		for (const [path, role, shown] of [['/profile/user-b', 'admin', true], ['/profile/user-b', 'user', false], ['/profile', 'admin', false]]) {
+			const { unmount } = renderProfile([path], { ...currentUser, role });
+			await screen.findByRole('button', { name: 'Share profile' });
+			const link = screen.queryByRole('link', { name: 'Chat logs' });
+			if (shown) expect(link).toHaveAttribute('href', '/admin/users/user-b?tab=chats');
+			else expect(link).toBeNull();
+			unmount();
+		}
 	});
 
 	it('derives friend action button state from friendshipStatus when friends and request arrays are omitted', async () => {

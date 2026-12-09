@@ -44,6 +44,16 @@ describe("Calendar Feed ICS API (GET /api/calendar/feed/:userId.ics)", () => {
         expect(res.text).toContain("END:VCALENDAR");
     });
 
+    it("puts a tournament without a time on its own day, all day", async () => {
+        jest.spyOn(User, "findById").mockResolvedValue({ _id: "650000000000000000000003", rsvpedTournaments: [] });
+        const day = new Date("2027-05-20T00:00:00.000Z");
+        jest.spyOn(Tournament, "find").mockResolvedValue([{ tournamentName: "Open", hostUniversity: "GMU", registrationUrl: "https://example.com", startDate: day, endDate: day }]);
+
+        const res = await request(app).get("/api/calendar/feed/650000000000000000000003.ics");
+        expect(res.text).toContain("DTSTART;VALUE=DATE:20270520");
+        expect(res.text).toContain("DTEND;VALUE=DATE:20270521");
+    });
+
     it("generates ICS feed querying both user.rsvpedTournaments and attendees: userId with t.startDate", async () => {
         const userId = "650000000000000000000003";
         const tourneyId1 = "650000000000000000000101";

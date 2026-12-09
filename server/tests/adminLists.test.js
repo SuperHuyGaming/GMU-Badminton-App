@@ -42,7 +42,7 @@ beforeEach(() => {
 });
 
 describe("admin lists", () => {
-	it.each(["/summary", "/users", "/posts", "/all-messages"])("%s is for admins only", async (path) => {
+	it.each(["/summary", "/users", "/posts", "/flagged", "/flagged-messages"])("%s is for admins only", async (path) => {
 		expect((await get(path, userToken)).status).toBe(403);
 		expect((await request(app).get(`/api/admin${path}`)).status).toBe(401);
 	});
@@ -54,7 +54,7 @@ describe("admin lists", () => {
 		const res = await get("/users?page=3");
 		expect(res.body).toEqual({ items: [{ _id: "u1", name: "Sam" }], total: 60, page: 3, limit: 25 });
 		expect(q.skip).toHaveBeenCalledWith(50);
-		expect(q.select).toHaveBeenCalledWith("name email role createdAt");
+		expect(q.select).toHaveBeenCalledWith("name email role createdAt lastActive");
 	});
 
 	it("caps the page size and ignores bad page numbers", async () => {
@@ -79,16 +79,6 @@ describe("admin lists", () => {
 		expect(res.body.items[0].excerpt).toHaveLength(140);
 		await get("/posts?status=hidden");
 		expect(Post.find.mock.calls[1][0]).toEqual({ status: "deleted" });
-	});
-
-	it("filters chat logs by person and date; an unknown person finds nothing", async () => {
-		User.find.mockReturnValue(chain([]));
-		Message.find.mockReturnValue(chain([]));
-		await get("/all-messages?q=nobody&from=2026-12-01T05:00:00.000Z&to=junk");
-		expect(Message.find).toHaveBeenCalledWith({
-			$or: [{ sender: { $in: [] } }, { receiver: { $in: [] } }],
-			timestamp: { $gte: new Date("2026-12-01T05:00:00.000Z") },
-		});
 	});
 
 	it("counts what waits in each queue, without hidden posts", async () => {

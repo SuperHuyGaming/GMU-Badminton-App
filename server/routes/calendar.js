@@ -4,6 +4,7 @@ const router = express.Router();
 const ics = require("ics");
 const User = require("../models/User");
 const Tournament = require("../models/Tournament");
+const { isDayOnly } = require("../utils/tournamentDays");
 const rateLimit = require("express-rate-limit");
 
 const calendarLimiter = rateLimit({
@@ -43,22 +44,16 @@ router.get("/feed/:userId.ics", calendarLimiter, async (req, res, next) => {
         const events = tournaments.map(t => {
             // Use t.startDate for event start time
             const date = t.startDate || t.registrationDeadline || new Date();
-            const startArray = [
-                date.getFullYear(),
-                date.getMonth() + 1, // ICS expects 1-indexed months
-                date.getDate(),
-                date.getHours(),
-                date.getMinutes()
-            ];
-            
-            const endDate = t.endDate || new Date(date.getTime() + 8 * 60 * 60 * 1000);
-            const endArray = [
-                endDate.getFullYear(),
-                endDate.getMonth() + 1,
-                endDate.getDate(),
-                endDate.getHours(),
-                endDate.getMinutes()
-            ];
+            // A day without a time is an all-day event, which ends on the first day after it.
+            const allDay = isDayOnly(date);
+            const toArray = (d) => allDay
+                ? [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()] // ICS expects 1-indexed months
+                : [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()];
+
+            const startArray = toArray(date);
+            const endArray = toArray(allDay
+                ? new Date((t.endDate || date).getTime() + 24 * 60 * 60 * 1000)
+                : t.endDate || new Date(date.getTime() + 8 * 60 * 60 * 1000));
 
             return {
                 title: t.tournamentName || "Badminton Tournament",

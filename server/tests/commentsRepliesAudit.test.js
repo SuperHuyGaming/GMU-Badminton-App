@@ -470,6 +470,7 @@ describe('Suspect #3: Comment and reply reports must never leak in public GET re
 
 		const getPost = await request(app).get(`/api/forum/${postId}`);
 		expect(getPost.status).toBe(200);
+		expect(getPost.body.reports).toBeUndefined();
 		expect(getPost.body.comments[0].reports).toBeUndefined();
 		expect(getPost.body.comments[0].replies[0].reports).toBeUndefined();
 	});
@@ -562,11 +563,9 @@ describe('Suspect #4: Flagged comments and replies are hidden from non-admins an
 		expect(reportsRes.body[0].comments).toHaveLength(1);
 		expect(reportsRes.body[0].comments[0].reports).toHaveLength(1);
 
-		Post.find.mockReturnValueOnce({
-			populate: jest.fn().mockReturnValue({
-				sort: jest.fn().mockResolvedValue([flaggedCommentPost]),
-			}),
-		});
+		const flaggedQuery = { lean: jest.fn().mockResolvedValue([flaggedCommentPost]) };
+		for (const m of ['select', 'populate', 'sort', 'skip', 'limit']) flaggedQuery[m] = jest.fn(() => flaggedQuery);
+		Post.find.mockReturnValueOnce(flaggedQuery);
 
 		const adminFlaggedRes = await request(app)
 			.get('/api/admin/flagged')

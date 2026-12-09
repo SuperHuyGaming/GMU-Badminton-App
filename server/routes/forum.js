@@ -332,6 +332,8 @@ const hydrateWithPictures = async (data, options = {}) => {
 
 	const attach = (post) => {
 		if (!post) return post;
+		// Who reported it, and why it was flagged or hidden, are for admins.
+		if (!includeReports) for (const field of ["reports", "spamReasons", "hiddenBy", "hiddenReason"]) delete post[field];
 		const authorInfo = userMap[post.authorId?.toString()];
 		post.authorPic = authorInfo?.profilePic || "";
 		post.authorRole = authorInfo?.role || "user";
@@ -360,20 +362,20 @@ const hydrateWithPictures = async (data, options = {}) => {
 				post.originalPostUnavailable = true;
 			}
 		}
-		const hydrateReactionList = (list) =>
-			Array.isArray(list)
-				? list.map((r) => {
-						if (!r) return r;
-						const uid = r.userId ? r.userId.toString() : "";
-						const info = uid ? userMap[uid] : null;
-						return {
-							...r,
-							userName: info?.name || r.userName || "Player",
-							profilePic: info?.profilePic || r.profilePic || "",
-						};
-					})
-				: list;
-
+		const hydrateReactionList = (list) =>
+			Array.isArray(list)
+				? list.map((r) => {
+						if (!r) return r;
+						const uid = r.userId ? r.userId.toString() : "";
+						const info = uid ? userMap[uid] : null;
+						return {
+							...r,
+							userName: info?.name || r.userName || "Player",
+							profilePic: info?.profilePic || r.profilePic || "",
+						};
+					})
+				: list;
+
 		post.likedByDetails = Array.isArray(post.likedBy)
 			? post.likedBy.map((id) => ({
 					id,
@@ -394,6 +396,7 @@ const hydrateWithPictures = async (data, options = {}) => {
 				const comment = { ...rawComment };
 				if (!includeReports) {
 					delete comment.reports;
+					delete comment.spamReasons;
 				}
 				comment.authorPic =
 					userMap[comment.authorId?.toString()]?.profilePic || "";
@@ -420,6 +423,7 @@ const hydrateWithPictures = async (data, options = {}) => {
 						const reply = { ...rawReply };
 						if (!includeReports) {
 							delete reply.reports;
+							delete reply.spamReasons;
 						}
 						reply.authorPic =
 							userMap[reply.authorId?.toString()]?.profilePic || "";
@@ -647,7 +651,7 @@ router.get("/notifications/:userId", authMiddleware, async (req, res) => {
 		}
 
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();
-		if (req.user.role !== "admin" && currentUserId !== req.params.userId) {
+		if (currentUserId !== req.params.userId) {
 			return res.status(403).json({ message: "Unauthorized to access these notifications." });
 		}
 
@@ -669,7 +673,7 @@ router.put("/notifications/:userId/read", authMiddleware, async (req, res) => {
 		}
 
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();
-		if (req.user.role !== "admin" && currentUserId !== req.params.userId) {
+		if (currentUserId !== req.params.userId) {
 			return res.status(403).json({ message: "Unauthorized to update these notifications." });
 		}
 
@@ -694,7 +698,7 @@ router.delete("/notifications/:userId", authMiddleware, async (req, res) => {
 		}
 
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();
-		if (req.user.role !== "admin" && currentUserId !== req.params.userId) {
+		if (currentUserId !== req.params.userId) {
 			return res.status(403).json({ message: "Unauthorized to clear these notifications." });
 		}
 
@@ -719,7 +723,7 @@ router.put("/notifications/single/:notifId/read", authMiddleware, async (req, re
 		if (!notif) return res.status(404).json({ message: "Notification not found" });
 
 		const currentUserId = (req.user.id || req.user.userId || req.user._id).toString();
-		if (req.user.role !== "admin" && currentUserId !== notif.targetUserId?.toString()) {
+		if (currentUserId !== notif.targetUserId?.toString()) {
 			return res.status(403).json({ message: "Unauthorized to update this notification." });
 		}
 
@@ -2050,6 +2054,9 @@ router.put("/reports/:postId/resolve", authMiddleware, adminMiddleware, async (r
 			post.isFlagged = false;
 			post.status = "active";
 			post.spamReasons = [];
+			post.hiddenAt = null;
+			post.hiddenBy = "";
+			post.hiddenReason = "";
 			await post.save();
 			if (!wasInteractable && post.originalPostId) {
 				const orig = await loadPostLean(post.originalPostId);
@@ -2094,6 +2101,8 @@ router.put("/reports/:postId/resolve", authMiddleware, adminMiddleware, async (r
 		if (action === "delete") {
 			post.status = "deleted";
 			post.isFlagged = true;
+			post.hiddenAt = new Date();
+			post.hiddenBy = req.user.name || "Admin";
 			await post.save();
 			await ActivityFeed.deleteOne({ type: "post", referenceId: post._id });
 			if (wasInteractable && post.originalPostId) {
@@ -2392,16 +2401,17 @@ router.post("/:postId/comments", authMiddleware, commentLimiter, async (req, res
 		}
 
 		const aiAnalysis = await analyzeContent(cleanContent);
-		// Comments and replies are refused outright (no review queue), so only the high-confidence
-		// crypto/scam rule applies here; posts use every rule and go to admin review instead.
-		const isCryptoSpam = classifyText(cleanContent).includes("crypto-spam");
+		// Only the high-confidence crypto/scam rule refuses a comment or reply. The other rules just mark
+		// it for admins; posts use every rule and go to admin review instead.
+		const spamReasons = classifyText(cleanContent);
+		const isCryptoSpam = spamReasons.includes("crypto-spam");
 		if (aiAnalysis.isFlagged || isCryptoSpam) {
 			return res
 				.status(400)
 				.json({ message: "Comment rejected: Spam or toxicity detected." });
 		}
 
-		post.comments.push({ authorId, authorName: cleanAuthorName, content: cleanContent });
+		post.comments.push({ authorId, authorName: cleanAuthorName, content: cleanContent, ...(spamReasons.length > 0 && { spamReasons }) });
 		const pushedComment = post.comments[post.comments.length - 1];
 		post.lastActivityAt = new Date();
 		await post.save();
@@ -2471,13 +2481,15 @@ router.put("/:postId/comments/:commentId", authMiddleware, async (req, res) => {
 		if (comment.authorId?.toString() !== currentUserId && req.user.role !== "admin")
 			return res.status(403).json({ message: "Unauthorized" });
 		const aiAnalysis = await analyzeContent(cleanContent);
-		// Comments and replies are refused outright (no review queue), so only the high-confidence
-		// crypto/scam rule applies here; posts use every rule and go to admin review instead.
-		const isCryptoSpam = classifyText(cleanContent).includes("crypto-spam");
+		// Only the high-confidence crypto/scam rule refuses a comment or reply. The other rules just mark
+		// it for admins; posts use every rule and go to admin review instead.
+		const spamReasons = classifyText(cleanContent);
+		const isCryptoSpam = spamReasons.includes("crypto-spam");
 		if (aiAnalysis.isFlagged || isCryptoSpam)
 			return res.status(400).json({ message: "Comment rejected: Spam or toxicity detected." });
 
 		comment.content = cleanContent;
+		comment.spamReasons = spamReasons.length > 0 ? spamReasons : undefined;
 		comment.isEdited = true;
 		comment.editedAt = new Date();
 		await post.save();
@@ -2563,16 +2575,17 @@ router.post(
 			if (!comment) return res.status(404).json({ message: "Comment not found" });
 
 			const aiAnalysis = await analyzeContent(cleanContent);
-			// Comments and replies are refused outright (no review queue), so only the high-confidence
-		// crypto/scam rule applies here; posts use every rule and go to admin review instead.
-		const isCryptoSpam = classifyText(cleanContent).includes("crypto-spam");
+			// Only the high-confidence crypto/scam rule refuses a comment or reply. The other rules just mark
+			// it for admins; posts use every rule and go to admin review instead.
+			const spamReasons = classifyText(cleanContent);
+			const isCryptoSpam = spamReasons.includes("crypto-spam");
 			if (aiAnalysis.isFlagged || isCryptoSpam) {
 				return res
 					.status(400)
 					.json({ message: "Reply rejected: Spam or toxicity detected." });
 			}
 
-			comment.replies.push({ authorId, authorName: cleanAuthorName, content: cleanContent });
+			comment.replies.push({ authorId, authorName: cleanAuthorName, content: cleanContent, ...(spamReasons.length > 0 && { spamReasons }) });
 			const pushedReply = comment.replies[comment.replies.length - 1];
 			post.lastActivityAt = new Date();
 			await post.save();
@@ -2660,13 +2673,15 @@ router.put(
 			if (reply.authorId?.toString() !== currentUserId && req.user.role !== "admin")
 				return res.status(403).json({ message: "Unauthorized" });
 			const aiAnalysis = await analyzeContent(cleanContent);
-			// Comments and replies are refused outright (no review queue), so only the high-confidence
-		// crypto/scam rule applies here; posts use every rule and go to admin review instead.
-		const isCryptoSpam = classifyText(cleanContent).includes("crypto-spam");
+			// Only the high-confidence crypto/scam rule refuses a comment or reply. The other rules just mark
+			// it for admins; posts use every rule and go to admin review instead.
+			const spamReasons = classifyText(cleanContent);
+			const isCryptoSpam = spamReasons.includes("crypto-spam");
 			if (aiAnalysis.isFlagged || isCryptoSpam)
 				return res.status(400).json({ message: "Reply rejected: Spam or toxicity detected." });
 
 			reply.content = cleanContent;
+			reply.spamReasons = spamReasons.length > 0 ? spamReasons : undefined;
 			reply.isEdited = true;
 			reply.editedAt = new Date();
 			await post.save();

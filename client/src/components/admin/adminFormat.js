@@ -14,3 +14,8 @@ export const dayStart = (day, plusDays = 0) => {
 	const date = new Date(y, m - 1, d + plusDays);
 	return day && !Number.isNaN(date.getTime()) ? date.toISOString() : "";
 };
+
+// Who wrote to whom.
+export const people = (message) => `${message.sender?.name ?? "Deleted user"} → ${message.receiver?.name ?? "Deleted user"}`;
+
+export const nameOf = (person) => person.name?.trim() || "No name";

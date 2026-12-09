@@ -110,7 +110,8 @@ export const HideOnFeedbackPage = ({ children }) => {
 export const RouteAwareEmailBanner = () => {
 	const { user } = useAuth();
 	const { pathname } = useLocation();
-	if (!user) return null;
+	// The admin pages are for work; the notice is on every other page.
+	if (!user || /^\/admin(\/|$)/.test(pathname)) return null;
 	return <EmailVerificationBanner autoFetch={false} hideOnSmallScreens={isMessagesRoute(pathname)} />;
 };
 
@@ -313,6 +314,16 @@ const AnimatedRoutes = () => {
 					/>
 					<Route
 						path="/admin/:section"
+						element={
+							<AdminRoute>
+								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
+									<Admin />
+								</motion.div>
+							</AdminRoute>
+						}
+					/>
+					<Route
+						path="/admin/:section/:recordId"
 						element={
 							<AdminRoute>
 								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>

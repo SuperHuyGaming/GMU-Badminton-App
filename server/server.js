@@ -126,9 +126,6 @@ app.options("*", cors(corsOptions));
 // 1. HTTP Security Headers
 app.use(helmet());
 
-// 2. Prevent NoSQL Injection
-app.use(mongoSanitize());
-
 const { redisClient, redisEnabled } = require("./config/redis");
 const RedisStore = require("rate-limit-redis").default;
 
@@ -196,6 +193,10 @@ app.use("/api", accountGuard);
 app.use(express.json({ limit: "1mb" })); // Reduced to 1mb for security
 app.use(express.urlencoded({ limit: "1mb", extended: true }));
 
+// Removes database operators ($ne and the like) from what people send. It must come after the two
+// parsers above: before them there is no body to clean.
+app.use(mongoSanitize());
+
 const authRoutes = require("./routes/auth");
 app.use("/api/auth", authRoutes);
 // Tester sign-in: staging and local only. A bad setting stops the server rather than going live.
@@ -233,6 +234,7 @@ app.use("/api/scrape", require("./routes/scrape"));
 app.use("/api/search", require("./routes/search"));
 app.use("/api/feedback", require("./routes/feedback"));
 app.use("/api/visits", require("./routes/visits"));
+app.use("/api/error-reports", require("./routes/errorReports"));
 
 // Make io accessible globally
 app.set("io", io);
@@ -285,6 +287,7 @@ io.on("connection", (socket) => {
 		if (!socket.connected) return;
 
 		// If socket previously joined under a different userId, clean up previous association
+		if (socket.userId && socket.userId !== userId) socket.leave(socket.userId);
 		if (socket.userId && socket.userId !== userId && onlineUsers.has(socket.userId)) {
 			onlineUsers.get(socket.userId).delete(socket.id);
 			if (onlineUsers.get(socket.userId).size === 0) {

@@ -31,6 +31,7 @@ import SportsTennisOutlinedIcon from '@mui/icons-material/SportsTennisOutlined';
 import { Link, useNavigate } from 'react-router-dom';
 import apiFetch from '../utils/api';
 import socket from '../utils/socket';
+import { isComposingKey } from '../utils/ime';
 import FriendActionButton from '../components/FriendActionButton';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/layout/PageHeader';
@@ -691,7 +692,7 @@ export default function CommunityDirectory() {
 
     const handleKeyDown = (e) => {
         if (!isFocused) return;
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && !isComposingKey(e)) {
             e.preventDefault();
             handleSearchSubmit(searchQuery);
         } else if (e.key === 'Escape') {

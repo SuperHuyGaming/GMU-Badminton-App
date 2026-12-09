@@ -13,7 +13,7 @@ function SectionLink({ item, active, count, showChevron }) {
 			to={adminPath(item.id)}
 			selected={active}
 			aria-current={active ? "page" : undefined}
-			sx={{ minHeight: { xs: 56, md: 44 }, px: { xs: 2, md: 1.5 }, gap: 1 }}
+			sx={{ minHeight: { xs: 56, md: 36 }, py: { md: 0.5 }, px: { xs: 2, md: 1 }, gap: { xs: 1, md: 0.5 } }}
 		>
 			<ListItemIcon sx={{ color: active ? "primary.main" : "text.secondary", minWidth: 32 }}>
 				<Icon fontSize="small" />
@@ -41,9 +41,9 @@ export function AdminMenu({ current, summary, phone = false }) {
 				<List
 					key={group.title}
 					disablePadding
-					sx={{ mt: 1.5 }}
+					sx={{ mt: { xs: 1.5, md: 1 } }}
 					subheader={
-						<ListSubheader disableSticky sx={{ bgcolor: "transparent", px: { xs: 2, md: 1.5 }, lineHeight: "32px", typography: "overline", color: "text.secondary" }}>
+						<ListSubheader disableSticky sx={{ bgcolor: "transparent", px: { xs: 2, md: 1 }, lineHeight: { xs: "32px", md: "28px" }, typography: "overline", color: "text.secondary" }}>
 							{group.title}
 						</ListSubheader>
 					}
@@ -57,26 +57,22 @@ export function AdminMenu({ current, summary, phone = false }) {
 	);
 }
 
-export default function AdminShell({ current = "", summary, children }) {
+// On a computer the admin menu is in the side menu (AdminSideMenu); a phone gets a way back to the list.
+export default function AdminShell({ current = "", children }) {
 	return (
-		<Box sx={{ display: "flex", alignItems: "flex-start", gap: 3 }}>
-			<Box component="aside" sx={{ display: { xs: "none", md: "block" }, width: 240, flexShrink: 0, pr: 2, borderRight: 1, borderColor: "divider" }}>
-				<AdminMenu current={current} summary={summary} />
-			</Box>
-			<Box sx={{ flex: 1, minWidth: 0 }}>
-				{current && current !== "tournaments" && (
-					<Button
-						component={RouterLink}
-						to="/admin"
-						startIcon={<ArrowBackIcon />}
-						color="inherit"
-						sx={{ display: { xs: "inline-flex", md: "none" }, minHeight: 44, ml: -1, mb: 0.5 }}
-					>
-						Admin
-					</Button>
-				)}
-				{children}
-			</Box>
-		</Box>
+		<>
+			{current && current !== "tournaments" && (
+				<Button
+					component={RouterLink}
+					to="/admin"
+					startIcon={<ArrowBackIcon />}
+					color="inherit"
+					sx={{ display: { xs: "inline-flex", md: "none" }, minHeight: 44, ml: -1, mb: 0.5 }}
+				>
+					Admin
+				</Button>
+			)}
+			{children}
+		</>
 	);
 }

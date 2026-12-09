@@ -301,11 +301,9 @@ describe('Problem 16: Feed Anti-Spam & Automated Community Quarantine', () => {
 		it('fetches quarantined posts including reports population for admin review', async () => {
 			const mockFlagged = [{ _id: quarantinedId, status: 'quarantined', reportCount: 3 }];
 			Post.find = jest.fn().mockImplementation((q) => {
-				return {
-					populate: jest.fn().mockReturnValue({
-						sort: jest.fn().mockResolvedValue(mockFlagged),
-					}),
-				};
+				const chain = { lean: jest.fn().mockResolvedValue(mockFlagged) };
+				for (const m of ['select', 'populate', 'sort', 'skip', 'limit']) chain[m] = jest.fn(() => chain);
+				return chain;
 			});
 
 			const res = await request(app)
@@ -313,7 +311,7 @@ describe('Problem 16: Feed Anti-Spam & Automated Community Quarantine', () => {
 				.set('Authorization', `Bearer ${tokenAdmin}`);
 
 			expect(res.statusCode).toBe(200);
-			expect(res.body).toEqual(mockFlagged);
+			expect(res.body.items).toEqual(mockFlagged);
 		});
 
 		it('reinstates quarantined post to active status and clears reports upon admin approval', async () => {

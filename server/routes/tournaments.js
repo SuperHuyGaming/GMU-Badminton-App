@@ -1,4 +1,5 @@
 const express = require('express');
+const { overBefore } = require('../utils/tournamentDays');
 const router = express.Router();
 const mongoose = require('mongoose');
 const Tournament = require('../models/Tournament');
@@ -137,13 +138,13 @@ router.get('/', async (req, res) => {
         // Proactively auto-archive elapsed tournaments when connected to MongoDB
         if (mongoose.connection?.readyState === 1 && !status && includeArchived !== 'true') {
             try {
-                const now = new Date();
+                const over = overBefore();
                 const updateResult = await Tournament.updateMany(
                     {
                         status: { $ne: "archived" },
                         $or: [
-                            { endDate: { $lt: now } },
-                            { endDate: null, startDate: { $lt: now } }
+                            { endDate: { $lt: over } },
+                            { endDate: null, startDate: { $lt: over } }
                         ]
                     },
                     { $set: { status: "archived", isOpenTournament: false } }
@@ -198,7 +199,7 @@ router.get('/', async (req, res) => {
         }
 
         if (upcoming === 'true') {
-            const now = new Date();
+            const now = overBefore();
             query.$or = [
                 { endDate: { $gte: now } },
                 { startDate: { $gte: now } }

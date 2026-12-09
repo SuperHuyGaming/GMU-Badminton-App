@@ -1,8 +1,13 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import ErrorBoundary from './ErrorBoundary';
+import { reportError } from '../utils/errorReporter';
 
 const mockOpenFeedbackModal = vi.fn();
+
+vi.mock('../utils/errorReporter', () => ({
+    reportError: vi.fn(),
+}));
 
 vi.mock('../context/FeedbackContext', () => ({
     useFeedback: () => ({
@@ -104,5 +109,18 @@ describe('ErrorBoundary Component', () => {
                 })
             })
         );
+    });
+
+    it('automatically reports caught render errors via reportError', () => {
+        render(
+            <ErrorBoundary>
+                <BrokenComponent />
+            </ErrorBoundary>
+        );
+
+        expect(reportError).toHaveBeenCalledWith({
+            error: expect.objectContaining({ message: 'Test crash in component' }),
+            source: 'render',
+        });
     });
 });
