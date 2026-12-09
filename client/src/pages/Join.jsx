@@ -5,7 +5,7 @@ import { Link as RouterLink, useParams } from "react-router-dom";
 import { Avatar, Box, Button, CircularProgress, Paper, Stack, Typography } from "@mui/material";
 import apiFetch from "../utils/api";
 import { useAuth } from "../context/AuthContext";
-import { saveInviteCode } from "../utils/invite";
+import { clearInviteCode, saveInviteCode } from "../utils/invite";
 
 export default function Join() {
 	const { code } = useParams();
@@ -19,13 +19,16 @@ export default function Join() {
 			.catch(() => null)
 			.then((body) => {
 				if (!live) return;
-				if (body?.firstName !== undefined) saveInviteCode(code);
-				setInviter(body?.firstName !== undefined ? body : null);
+				const valid = body?.firstName !== undefined;
+				// Only a visitor who'll sign up keeps the invite; a bad link drops any older one.
+				if (valid && !user) saveInviteCode(code);
+				if (!valid) clearInviteCode();
+				setInviter(valid ? body : null);
 			});
 		return () => {
 			live = false;
 		};
-	}, [code]);
+	}, [code, user]);
 
 	return (
 		<Box sx={{ minHeight: "70vh", display: "grid", placeItems: "center", px: 2, py: 4 }}>

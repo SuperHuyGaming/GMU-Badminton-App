@@ -12,7 +12,7 @@ const { getSiteUrl } = require("../utils/siteUrl");
 const { generateAccessToken, userPayload, newSession, issuedBeforeCredentialChange } = require("../services/sessions");
 const { verifyGoogleCredential } = require("../services/googleIdentity");
 const { deleteAccount } = require("../services/accountDeletion");
-const { befriendInviter } = require("../services/invites");
+const { befriendInviter, rememberInviter, claimInvite } = require("../services/invites");
 const { reserveAdminDeletion, releaseAdminDeletion } = require("../services/adminDeletion");
 const {
 	findOrLinkGoogleUser,
@@ -104,8 +104,9 @@ router.post("/register", authLimiter, validateRegistration, async (req, res, nex
 			onboardingComplete: false,
 			emailVerified: false,
 		});
+		// Friends with the inviter once this email is confirmed (see /verify-email).
+		if (req.body.inviteCode) await rememberInviter(user, req.body.inviteCode);
 		await user.save();
-		if (req.body.inviteCode) await befriendInviter(user, req.body.inviteCode, req.app.get("io"));
 
 		const accessToken = generateAccessToken(user);
 		const refreshToken = await RefreshToken.createToken(user);
@@ -295,6 +296,7 @@ router.post("/reset-password", authLimiter, async (req, res, next) => {
 		if (!user.emailVerifiedAt) user.emailVerifiedAt = new Date();
 		await user.save();
 		await RefreshToken.deleteMany({ user: user._id });
+		await claimInvite(user._id, req.app.get("io"));
 
 		res.json({ message: "Password updated. Please sign in." });
 	} catch (error) {
@@ -314,6 +316,7 @@ router.post("/verify-email", authLimiter, async (req, res, next) => {
 		user.emailVerified = true;
 		user.emailVerifiedAt = new Date();
 		await user.save();
+		await claimInvite(user._id, req.app.get("io"));
 
 		res.json({ message: "Email confirmed.", emailVerified: true });
 	} catch (error) {

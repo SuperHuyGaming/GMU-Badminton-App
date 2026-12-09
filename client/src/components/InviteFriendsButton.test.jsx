@@ -24,6 +24,16 @@ describe("Invite friends", () => {
 		expect(await screen.findByText("Copied")).toBeInTheDocument();
 	});
 
+	it("makes a new link on request", async () => {
+		apiFetch.mockImplementation(async (url) => ({ ok: true, json: async () => ({ code: url.endsWith("/reset") ? "NewCode23" : "AbCd2345" }) }));
+		render(<InviteFriendsButton />);
+		fireEvent.click(screen.getByRole("button", { name: /Invite friends/ }));
+		await screen.findByDisplayValue(`${window.location.origin}/join/AbCd2345`);
+		fireEvent.click(screen.getByRole("button", { name: "Get a new link" }));
+		expect(await screen.findByDisplayValue(`${window.location.origin}/join/NewCode23`)).toBeInTheDocument();
+		expect(apiFetch).toHaveBeenCalledWith("/api/invites/mine/reset", { method: "POST" });
+	});
+
 	it("says so when the link can't be made", async () => {
 		apiFetch.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
 		render(<InviteFriendsButton />);

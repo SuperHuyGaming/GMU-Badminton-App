@@ -19,6 +19,12 @@ export const pendingInviteCode = () => {
 	}
 };
 
-export const clearInviteCode = () => localStorage.removeItem(KEY);
+export const clearInviteCode = () => {
+	try {
+		localStorage.removeItem(KEY);
+	} catch {
+		/* storage off: nothing was saved */
+	}
+};
 
 export const inviteLink = (code) => `${window.location.origin}/join/${code}`;

@@ -2,7 +2,7 @@
 const express = require("express");
 const rateLimit = require("express-rate-limit");
 const { authMiddleware } = require("../middleware/auth");
-const { inviteCodeFor, findInviter } = require("../services/invites");
+const { inviteCodeFor, resetInviteCode, findInviter } = require("../services/invites");
 
 const router = express.Router();
 
@@ -12,6 +12,17 @@ const lookupLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHea
 router.get("/mine", authMiddleware, async (req, res, next) => {
 	try {
 		const code = await inviteCodeFor(req.user.id);
+		if (!code) return res.status(404).json({ message: "Account not found." });
+		res.json({ code });
+	} catch (err) {
+		next(err);
+	}
+});
+
+// "New link": the old one stops working (e.g. it was posted somewhere public).
+router.post("/mine/reset", authMiddleware, async (req, res, next) => {
+	try {
+		const code = await resetInviteCode(req.user.id);
 		if (!code) return res.status(404).json({ message: "Account not found." });
 		res.json({ code });
 	} catch (err) {

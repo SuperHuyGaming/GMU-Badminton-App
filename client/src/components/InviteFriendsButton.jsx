@@ -30,6 +30,16 @@ export default function InviteFriendsButton({ buttonProps }) {
 			.then(() => setCopied(true))
 			.catch(() => setError("Couldn't copy. Press and hold the link to copy it."));
 
+	// A fresh link; the old one stops working (e.g. it ended up somewhere public).
+	const newLink = () => {
+		setError("");
+		setCopied(false);
+		apiFetch("/api/invites/mine/reset", { method: "POST" })
+			.then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+			.then((body) => setLink(inviteLink(body.code)))
+			.catch(() => setError("Couldn't make a new link. Please try again."));
+	};
+
 	const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 	const share = () => navigator.share({ title: "GMU Badminton", text: "Come play badminton with me at GMU:", url: link }).catch(() => {});
 
@@ -42,7 +52,7 @@ export default function InviteFriendsButton({ buttonProps }) {
 				<DialogTitle>Invite friends</DialogTitle>
 				<DialogContent>
 					<Typography color="text.secondary" sx={{ mb: 2 }}>
-						Anyone who joins through your link becomes your friend right away. Friends can scan the code from your phone.
+						Anyone who joins through your link becomes your friend (email sign-ups once they confirm their email). Friends can scan the code from your phone.
 					</Typography>
 					{error && <Alert severity="warning" sx={{ mb: 2 }}>{error}</Alert>}
 					{!link && !error && (
@@ -60,8 +70,17 @@ export default function InviteFriendsButton({ buttonProps }) {
 								value={link}
 								fullWidth
 								size="small"
-								slotProps={{ htmlInput: { readOnly: true, style: { fontSize: 16 } } }}
 								onFocus={(e) => e.target.select()}
+								helperText={
+									<>
+										Shared it somewhere public?{" "}
+										<Button size="small" onClick={newLink} sx={{ p: 0, minWidth: 0, verticalAlign: "baseline", textTransform: "none" }}>
+											Get a new link
+										</Button>{" "}
+										and the old one stops working.
+									</>
+								}
+								slotProps={{ htmlInput: { readOnly: true, style: { fontSize: 16 } }, formHelperText: { component: "div" } }}
 							/>
 						</Stack>
 					)}

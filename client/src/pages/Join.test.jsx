@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import Join from "./Join";
 import apiFetch from "../utils/api";
-import { pendingInviteCode } from "../utils/invite";
+import { pendingInviteCode, saveInviteCode } from "../utils/invite";
 
 vi.mock("../utils/api", () => ({ default: vi.fn() }));
 let mockUser = null;
@@ -46,10 +46,19 @@ describe("Invite welcome page", () => {
 		expect(screen.getByRole("link", { name: /Join GMU Badminton/ })).toBeInTheDocument();
 	});
 
-	it("sends members who are already signed in home", async () => {
+	it("sends members who are already signed in home, without keeping the invite", async () => {
 		mockUser = { _id: "u1", name: "Anna" };
 		apiFetch.mockResolvedValue({ ok: true, json: async () => ({ firstName: "Huy", profilePic: "" }) });
 		renderAt("AbCd2345");
 		expect(await screen.findByText(/already a member/)).toBeInTheDocument();
+		expect(pendingInviteCode()).toBeNull();
+	});
+
+	it("drops an older saved invite when this link isn't valid", async () => {
+		saveInviteCode("Older234");
+		apiFetch.mockResolvedValue({ ok: false, status: 404, json: async () => ({}) });
+		renderAt("ZZZZZZZZ");
+		await screen.findByText(/link isn't valid/);
+		expect(pendingInviteCode()).toBeNull();
 	});
 });
