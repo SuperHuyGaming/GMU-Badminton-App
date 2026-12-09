@@ -46,6 +46,14 @@ describe("Invite welcome page", () => {
 		expect(screen.getByRole("link", { name: /Join GMU Badminton/ })).toBeInTheDocument();
 	});
 
+	it("keeps the invite when the server can't be reached, without calling the link invalid", async () => {
+		apiFetch.mockResolvedValue({ ok: false, status: 503, json: async () => ({}) });
+		renderAt("AbCd2345");
+		expect(await screen.findByRole("heading", { name: "Welcome to GMU Badminton" })).toBeInTheDocument();
+		expect(screen.queryByText(/isn't valid/)).not.toBeInTheDocument();
+		expect(pendingInviteCode()).toBe("AbCd2345");
+	});
+
 	it("sends members who are already signed in home, without keeping the invite", async () => {
 		mockUser = { _id: "u1", name: "Anna" };
 		apiFetch.mockResolvedValue({ ok: true, json: async () => ({ firstName: "Huy", profilePic: "" }) });

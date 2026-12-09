@@ -10,20 +10,22 @@ import { clearInviteCode, saveInviteCode } from "../utils/invite";
 export default function Join() {
 	const { code } = useParams();
 	const { user } = useAuth();
-	const [inviter, setInviter] = useState(undefined); // undefined = loading, null = not valid
+	// undefined = loading, null = not valid, false = couldn't check (offline, busy server)
+	const [inviter, setInviter] = useState(undefined);
 
 	useEffect(() => {
 		let live = true;
 		apiFetch(`/api/invites/${encodeURIComponent(code)}`)
-			.then((res) => (res.ok ? res.json() : null))
-			.catch(() => null)
+			.then(async (res) => (res.ok ? await res.json() : res.status === 404 ? null : false))
+			.catch(() => false)
 			.then((body) => {
 				if (!live) return;
 				const valid = body?.firstName !== undefined;
-				// Only a visitor who'll sign up keeps the invite; a bad link drops any older one.
-				if (valid && !user) saveInviteCode(code);
-				if (!valid) clearInviteCode();
-				setInviter(valid ? body : null);
+				// Only a real "not found" drops the invite. If we couldn't check, keep it: the server
+				// checks the code again at sign-up.
+				if (body === null) clearInviteCode();
+				else if (!user) saveInviteCode(code);
+				setInviter(valid ? body : body === null ? null : false);
 			});
 		return () => {
 			live = false;
@@ -48,7 +50,9 @@ export default function Join() {
 						<Typography color="text.secondary">
 							{inviter
 								? "See who's playing at the gym today, find people at your level, and you'll be friends with them as soon as you join."
-								: "This invite link isn't valid anymore, but you can still join and find people to play with."}
+								: inviter === null
+									? "This invite link isn't valid anymore, but you can still join and find people to play with."
+									: "See who's playing at the gym today and find people at your level."}
 						</Typography>
 						{user ? (
 							<>

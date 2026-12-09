@@ -372,7 +372,10 @@ export default function Navbar({ onBadgesChange } = {}) {
     const iconButtonSx = { color: "text.secondary", "&:hover": { color: "text.primary", bgcolor: "action.hover" } };
     const isMessagesRoute = location.pathname === "/messages" || location.pathname.startsWith("/messages/");
     // On a phone, screens under a main tab swap the menu button for a back arrow that stays on screen.
-    const showBack = Boolean(backFallback(location.pathname));
+    // Your own profile is a main screen (side menu, avatar menu), so it keeps the menu button.
+    const myId = user?.id || user?._id;
+    const onOwnProfile = location.pathname === "/profile" || (myId && location.pathname === `/profile/${myId}`);
+    const showBack = Boolean(backFallback(location.pathname)) && !onOwnProfile;
     const goBack = useGoBack();
 
     return (

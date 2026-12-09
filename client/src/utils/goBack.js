@@ -19,8 +19,11 @@ export function useGoBack(fallback) {
 	const navigate = useNavigate();
 	const location = useLocation();
 	return useCallback(() => {
-		// "default" is the first page of this visit: there is nothing in the app to go back to.
-		if (location.key && location.key !== "default") navigate(-1);
+		// The router numbers this visit's pages from 0 and keeps the number when a page is replaced
+		// (sign-in redirects, the parent-page jump below), so 0 means nothing in the app to go back to.
+		const idx = window.history.state?.idx;
+		const canGoBack = typeof idx === "number" ? idx > 0 : location.key !== "default";
+		if (canGoBack) navigate(-1);
 		else navigate(fallback || backFallback(location.pathname) || "/", { replace: true });
 	}, [navigate, location.key, location.pathname, fallback]);
 }

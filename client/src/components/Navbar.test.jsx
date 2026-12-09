@@ -105,6 +105,10 @@ describe('Navbar Component & Global Search UI', () => {
         expect(screen.queryByRole('button', { name: 'Go back' })).not.toBeInTheDocument();
         unmount();
 
+        const own = renderNavbar(mockUser, '/profile');
+        expect(screen.queryByRole('button', { name: 'Go back' })).not.toBeInTheDocument();
+        own.unmount();
+
         renderNavbar(mockUser, '/admin/feedback');
         fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
         // Opened straight from a link, so back goes up to the admin menu.
