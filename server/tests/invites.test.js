@@ -101,3 +101,9 @@ describe("invite links", () => {
 		expect(docs.find((d) => d._id === INVITER).friends).toEqual([]);
 	});
 });
+
+describe("invite code privacy", () => {
+	it("is hidden from ordinary user queries, so other members can't read it", () => {
+		expect(User.schema.path("inviteCode").options.select).toBe(false);
+	});
+});

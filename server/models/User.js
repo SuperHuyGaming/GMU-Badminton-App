@@ -74,7 +74,7 @@ const userSchema = new mongoose.Schema({
 	onboardingComplete: { type: Boolean },
 	friends: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
 	// Personal invite link code (see services/invites.js); created on first use.
-	inviteCode: { type: String, unique: true, sparse: true },
+	inviteCode: { type: String, unique: true, sparse: true, select: false }, // never sent with profiles
 	friendRequests: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
 	sentFriendRequests: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
 	friendsListVisibility: {
