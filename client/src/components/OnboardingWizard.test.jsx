@@ -54,6 +54,15 @@ describe('OnboardingWizard (one screen)', () => {
         expect(body).not.toHaveProperty('homeUniversity');
     });
 
+    // Sign-up replies don't include the school; the account's default is GMU.
+    it('shows GMU as the school when the sign-up reply has none, and does not resend it', async () => {
+        const { onComplete } = renderWizard({ ...alice, homeUniversity: undefined });
+        expect(screen.getByRole('combobox', { name: /School/ })).toHaveTextContent('George Mason University (GMU)');
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(onComplete).toHaveBeenCalled());
+        expect(profileBody()).toEqual({ onboardingComplete: true });
+    });
+
     // The server only accepts D, C and B Level; offering anything else made sign-up fail.
     it('offers only the skill levels the server accepts, each explained', async () => {
         renderWizard({ ...alice, skillLevel: undefined });

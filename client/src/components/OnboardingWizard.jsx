@@ -17,7 +17,8 @@ export default function OnboardingWizard({ onComplete }) {
 	// Start from what the member chose at sign-up, and remember it so only changes are sent.
 	const [initialData] = useState(() => ({
 		skillLevel: isSkillLevel(user?.skillLevel) ? user.skillLevel : "",
-		homeUniversity: isSchool(user?.homeUniversity) ? user.homeUniversity : "",
+		// Sign-in replies leave the school out; new accounts are stored with GMU.
+		homeUniversity: isSchool(user?.homeUniversity) ? user.homeUniversity : "George Mason University",
 	}));
 	const [formData, setFormData] = useState(initialData);
 	const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
