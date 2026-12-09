@@ -19,17 +19,10 @@ import {
 } from "@mui/material";
 import apiFetch from "../utils/api";
 import { useAuth } from "../context/AuthContext";
+import { SKILL_LEVELS, isSkillLevel } from "../constants/skillLevels";
 
 const steps = ["Overview", "Your Info", "Play Style", "Review"];
 
-const skillLevels = [
-	"A Level",
-	"B Level",
-	"C Level",
-	"D Level",
-	"E Level",
-	"Beginner",
-];
 
 const playStyles = ["Singles", "Doubles", "Mixed Doubles", "Any"];
 
@@ -46,7 +39,7 @@ export default function OnboardingWizard({ onComplete }) {
 	// hard-coded defaults, and remember it so only fields the user changes are saved.
 	const [initialData] = useState(() => ({
 		name: user?.name || "",
-		skillLevel: skillLevels.includes(user?.skillLevel) ? user.skillLevel : "",
+		skillLevel: isSkillLevel(user?.skillLevel) ? user.skillLevel : "",
 		preferredPlay: playStyles.includes(user?.preferredPlay) ? user.preferredPlay : "Any",
 		racket: user?.racket || "",
 		bio: user?.bio || "",
@@ -181,10 +174,19 @@ export default function OnboardingWizard({ onComplete }) {
 							size="small"
 							fullWidth
 							aria-label="Skill Level"
+							slotProps={{
+								select: {
+									renderValue: (value) => {
+										const level = SKILL_LEVELS.find((s) => s.value === value);
+										return level ? `${level.value} (${level.title})` : "";
+									},
+								},
+							}}
 						>
-							{skillLevels.map((level) => (
-								<MenuItem key={level} value={level}>
-									{level}
+							{/* The closed picker shows "C Level (Intermediate)"; the open list adds the description. */}
+							{SKILL_LEVELS.map((level) => (
+								<MenuItem key={level.value} value={level.value}>
+									{level.value} ({level.title}): {level.desc}
 								</MenuItem>
 							))}
 						</TextField>

@@ -8,6 +8,7 @@ import { aboveBottomNav } from '../theme';
 const PushNotificationPrompt = () => {
     const [open, setOpen] = useState(false);
     const [subscribing, setSubscribing] = useState(false);
+    const [notice, setNotice] = useState("");
 
     useEffect(() => {
         const isSupported =
@@ -42,22 +43,19 @@ const PushNotificationPrompt = () => {
         try {
             const permission = await Notification.requestPermission();
             if (permission === 'granted') {
-                let vapidKey = import.meta.env.VITE_VAPID_PUBLIC_KEY;
-                if (!vapidKey) {
-                    try {
-                        const keyData = await apiFetch('/api/push/vapid-public-key');
-                        if (keyData?.publicKey) {
-                            vapidKey = keyData.publicKey;
-                        }
-                    } catch (e) {
-                        console.warn('[PushPrompt] Could not fetch public VAPID key:', e);
-                    }
+                // Always ask the server: its public key must match the private key it sends with.
+                let vapidKey = null;
+                try {
+                    const res = await apiFetch('/api/push/vapid-public-key');
+                    const keyData = res?.ok ? await res.json() : null;
+                    vapidKey = keyData?.publicKey || null;
+                } catch (e) {
+                    console.warn('[PushPrompt] Could not fetch public VAPID key:', e);
                 }
 
                 if (!vapidKey) {
-                    console.warn('[PushPrompt] No VAPID public key available.');
-                    setOpen(false);
-                    setSubscribing(false);
+                    // The server has no notification keys yet: say so, and ask again on a later visit.
+                    setNotice("Notifications aren't available yet. Please try again later.");
                     return;
                 }
 
@@ -137,7 +135,7 @@ const PushNotificationPrompt = () => {
                         Stay in the match
                     </Typography>
                     <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.25, lineHeight: 1.25 }}>
-                        Get instant alerts for messages, court challenges, and tournament openings.
+                        {notice || "Get instant alerts for messages, court challenges, and tournament openings."}
                     </Typography>
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: { xs: 'flex-end', sm: 'flex-start' }, width: { xs: '100%', sm: 'auto' }, gap: 1, flexShrink: 0 }}>
