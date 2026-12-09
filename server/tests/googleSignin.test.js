@@ -4,6 +4,7 @@ const express = require("express");
 jest.mock("../models/User");
 jest.mock("../models/RefreshToken");
 jest.mock("../services/googleIdentity", () => ({ verifyGoogleCredential: jest.fn() }));
+jest.mock("../services/invites", () => ({ befriendInviter: jest.fn().mockResolvedValue(true) }));
 jest.mock("../services/googleAccounts", () => {
 	class GoogleAccountConflict extends Error {}
 	class GoogleEmailAmbiguous extends Error {}
@@ -23,6 +24,7 @@ const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
 const { verifyGoogleCredential } = require("../services/googleIdentity");
 const { findOrLinkGoogleUser, GoogleAccountConflict, GoogleEmailAmbiguous, GoogleEmailUnverified, GoogleNoAccount } = require("../services/googleAccounts");
+const { befriendInviter } = require("../services/invites");
 const authRoutes = require("../routes/auth");
 const testLoginRoutes = require("../routes/testLogin");
 
@@ -228,6 +230,25 @@ describe("POST /api/auth/google: sign in vs sign up", () => {
 		expect(res.statusCode).toBe(200);
 		expect(res.body.isNewUser).toBe(true);
 		expect(findOrLinkGoogleUser).toHaveBeenCalledWith(PROFILE, { signup: { firstName: "Sam", lastName: "Lee", skillLevel: "C Level" } });
+	});
+
+	it("signing up through an invite link makes the new member the inviter's friend", async () => {
+		verifyGoogleCredential.mockResolvedValue(PROFILE);
+		const newMember = member({ email: "new@gmu.edu", onboardingComplete: false });
+		findOrLinkGoogleUser.mockResolvedValue({ user: newMember, isNewUser: true });
+
+		await call("post", "/api/auth/google")
+			.send({ credential: "id-token", mode: "signup", firstName: "Sam", lastName: "Lee", skillLevel: "C Level", inviteCode: "AbCd2345" })
+			.expect(200);
+		expect(befriendInviter).toHaveBeenCalledWith(expect.objectContaining({ email: "new@gmu.edu" }), "AbCd2345", undefined);
+	});
+
+	it("does not use an invite code when an existing member signs in", async () => {
+		verifyGoogleCredential.mockResolvedValue(PROFILE);
+		findOrLinkGoogleUser.mockResolvedValue({ user: member(), isNewUser: false });
+		befriendInviter.mockClear();
+		await call("post", "/api/auth/google").send({ credential: "id-token", inviteCode: "AbCd2345" }).expect(200);
+		expect(befriendInviter).not.toHaveBeenCalled();
 	});
 
 	it.each([
