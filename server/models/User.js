@@ -73,6 +73,8 @@ const userSchema = new mongoose.Schema({
 	// before this was tracked have no value and are treated as done (never asked again).
 	onboardingComplete: { type: Boolean },
 	friends: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+	// Personal invite link code (see services/invites.js); created on first use.
+	inviteCode: { type: String, unique: true, sparse: true },
 	friendRequests: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
 	sentFriendRequests: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
 	friendsListVisibility: {

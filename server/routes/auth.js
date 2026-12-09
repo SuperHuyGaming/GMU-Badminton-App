@@ -12,6 +12,7 @@ const { getSiteUrl } = require("../utils/siteUrl");
 const { generateAccessToken, userPayload, newSession, issuedBeforeCredentialChange } = require("../services/sessions");
 const { verifyGoogleCredential } = require("../services/googleIdentity");
 const { deleteAccount } = require("../services/accountDeletion");
+const { befriendInviter } = require("../services/invites");
 const { reserveAdminDeletion, releaseAdminDeletion } = require("../services/adminDeletion");
 const {
 	findOrLinkGoogleUser,
@@ -104,6 +105,7 @@ router.post("/register", authLimiter, validateRegistration, async (req, res, nex
 			emailVerified: false,
 		});
 		await user.save();
+		if (req.body.inviteCode) await befriendInviter(user, req.body.inviteCode, req.app.get("io"));
 
 		const accessToken = generateAccessToken(user);
 		const refreshToken = await RefreshToken.createToken(user);
@@ -216,6 +218,7 @@ router.post("/google", authLimiter, async (req, res, next) => {
 
 	try {
 		const { user, isNewUser, passwordCleared } = await findOrLinkGoogleUser(profile, { signup });
+		if (isNewUser && body.inviteCode) await befriendInviter(user, body.inviteCode, req.app.get("io"));
 		res.json({ ...(await newSession(user)), user: userPayload(user), isNewUser, passwordCleared: Boolean(passwordCleared) });
 	} catch (err) {
 		if (err instanceof GoogleNoAccount) {
