@@ -27,7 +27,27 @@ describe("Latest posts on Home", () => {
 		expect(screen.getByRole("link", { name: /Lost racket at court 3/ })).toHaveAttribute("href", "/post/p2");
 		expect(screen.getAllByText(/Anna Lee/).length).toBeGreaterThan(0);
 		expect(screen.getByRole("link", { name: /See all posts/ })).toHaveAttribute("href", "/community");
-		expect(apiFetch).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/feed\?tab=latest&limit=3/));
+		expect(apiFetch).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/feed\?tab=latest/));
+	});
+
+	it("links feed rows to their post, shows the author's photo, and skips pinned posts and match results", async () => {
+		apiFetch.mockResolvedValue({
+			ok: true,
+			json: async () => ({
+				feed: [
+					post("pin", { isPinned: true, title: "Old pinned rules", createdAt: "2026-11-01T00:00:00Z" }),
+					post("m1", { type: "match", title: "Match result" }),
+					post("row1", { type: "post", referenceId: "post-abc", title: "Doubles tonight?", authorProfilePic: "https://example.com/anna.jpg" }),
+					post("row2", { type: "post", referenceId: { _id: "post-def" }, title: "Shuttles for sale" }),
+				],
+			}),
+		});
+		const { container } = renderCard();
+		expect(await screen.findByRole("link", { name: /Doubles tonight/ })).toHaveAttribute("href", "/post/post-abc");
+		expect(screen.getByRole("link", { name: /Shuttles for sale/ })).toHaveAttribute("href", "/post/post-def");
+		expect(screen.queryByText("Old pinned rules")).not.toBeInTheDocument();
+		expect(screen.queryByText("Match result")).not.toBeInTheDocument();
+		expect(container.querySelector('img[src="https://example.com/anna.jpg"]')).not.toBeNull();
 	});
 
 	it("invites the first post when there are none", async () => {

@@ -18,6 +18,12 @@ const ago = (iso) => {
 	return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 };
 
+// Feed rows point at the post through referenceId (sometimes populated); posts added live carry _id.
+const postId = (item) => {
+	const ref = item.referenceId && typeof item.referenceId === "object" ? item.referenceId._id : item.referenceId;
+	return String(ref || item._id || "");
+};
+
 const headline = (p) => (p.title || "").trim() || (p.content || "").trim().split("\n")[0] || "Post";
 
 export default function LatestPosts() {
@@ -26,12 +32,16 @@ export default function LatestPosts() {
 
 	useEffect(() => {
 		let live = true;
-		apiFetch(`/api/feed?tab=latest&limit=${SHOW}`)
+		// Ask for a few extra: pinned posts and non-post rows (match results) are skipped.
+		apiFetch(`/api/feed?tab=latest&limit=${SHOW + 7}`)
 			.then((res) => (res?.ok ? res.json() : Promise.reject(new Error("load failed"))))
 			.then((body) => {
 				if (!live) return;
-				const feed = Array.isArray(body?.feed) ? body.feed.filter((p) => p && p._id) : [];
-				setPosts(feed.slice(0, SHOW));
+				const feed = Array.isArray(body?.feed) ? body.feed : [];
+				const newest = feed
+					.filter((p) => p && (!p.type || p.type === "post") && !p.isPinned && postId(p))
+					.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+				setPosts(newest.slice(0, SHOW));
 			})
 			.catch(() => live && setError(true));
 		return () => {
@@ -72,9 +82,9 @@ export default function LatestPosts() {
 			{posts?.length > 0 && (
 				<List disablePadding aria-labelledby="latest-posts">
 					{posts.map((p) => (
-						<ListItemButton key={p._id} component={RouterLink} to={`/post/${p._id}`} sx={{ minHeight: 56, borderRadius: 1, px: 1, alignItems: "flex-start" }}>
+						<ListItemButton key={postId(p)} component={RouterLink} to={`/post/${postId(p)}`} sx={{ minHeight: 56, borderRadius: 1, px: 1, alignItems: "flex-start" }}>
 							<ListItemAvatar sx={{ minWidth: 48, mt: 0.5 }}>
-								<Avatar src={p.authorPic || undefined} alt="">
+								<Avatar src={p.authorProfilePic || p.authorPic || undefined} alt="">
 									{p.authorName?.[0]}
 								</Avatar>
 							</ListItemAvatar>
