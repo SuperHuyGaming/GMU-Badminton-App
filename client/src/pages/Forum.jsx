@@ -25,6 +25,7 @@ import { compressImage } from "../utils/imageUtils";
 import { asDay, dayEnd } from "../utils/dateUtils";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { useMentionAutocomplete, renderContentWithMentions } from "../hooks/useMentionAutocomplete";
+import BackButton from "../components/layout/BackButton";
 
 // A tournament is still "upcoming" until the end of the day it ends (or starts, if it has no end date).
 const isTournamentUpcoming = (t, now = new Date()) => {
@@ -1038,6 +1039,7 @@ export default function Forum() {
 			>
 				{/* 1. FEED COLUMN: the app's side menu already holds the shortcuts, so the feed gets the room. */}
 				<Box sx={{ flex: 1, width: '100%', maxWidth: { xs: '100%', lg: 760, xl: 920 }, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+					{routePostId && <BackButton fallback="/community" sx={{ alignSelf: 'flex-start' }} />}
 					{/* INLINE COMPOSER & FEED FILTERS WITH MOBILE PULL-TO-REFRESH */}
 					<Box 
 						onTouchStart={handleTouchStart}

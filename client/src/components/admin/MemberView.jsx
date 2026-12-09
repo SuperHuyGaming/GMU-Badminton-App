@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link as RouterLink, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Alert, Avatar, Box, Button, Card, CardContent, Skeleton, Tab, Tabs, Typography } from "@mui/material";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import BackButton from "../layout/BackButton";
 import EmptyState from "../EmptyState";
 import { ChatList } from "./ChatLogsSection";
 import { MemberActivity } from "./CommentsSection";
@@ -119,9 +119,7 @@ export default function MemberView({ memberId }) {
 
 	return (
 		<>
-			<Button component={RouterLink} to={adminPath("users")} startIcon={<ArrowBackIcon />} color="inherit" sx={{ minHeight: 44, ml: -1, mb: 0.5 }}>
-				Users
-			</Button>
+			<BackButton fallback={adminPath("users")} label="Users" />
 			{error && <LoadError onRetry={error.startsWith("Could") ? () => setAttempt((n) => n + 1) : undefined}>{error}</LoadError>}
 			{!member && !error && <Skeleton variant="rounded" height={96} />}
 			{member && (

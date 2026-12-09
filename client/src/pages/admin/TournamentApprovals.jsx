@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
 import {
 	Box,
 	Button,
@@ -11,7 +10,6 @@ import {
 	Typography,
 } from "@mui/material";
 import AddOutlinedIcon from "@mui/icons-material/AddOutlined";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
 import RestartAltOutlinedIcon from "@mui/icons-material/RestartAltOutlined";
 import TravelExploreOutlinedIcon from "@mui/icons-material/TravelExploreOutlined";
@@ -552,16 +550,6 @@ export default function TournamentApprovals() {
 
 	return (
 		<Box>
-			<Button
-				component={RouterLink}
-				to="/admin"
-				startIcon={<ArrowBackIcon />}
-				color="inherit"
-				sx={{ display: { xs: "inline-flex", md: "none" }, minHeight: 44, ml: -1, mb: 0.5 }}
-			>
-				Admin
-			</Button>
-
 			<PageHeader
 				title="Tournament approvals"
 				subtitle="Check tournaments found online before publishing them to the site."

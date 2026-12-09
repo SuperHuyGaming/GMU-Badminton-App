@@ -100,6 +100,17 @@ describe('Navbar Component & Global Search UI', () => {
         expect(searchInput).toBeInTheDocument();
     });
 
+    it('shows a back arrow on screens under a main tab, and none on a main tab', () => {
+        const { unmount } = renderNavbar(mockUser, '/');
+        expect(screen.queryByRole('button', { name: 'Go back' })).not.toBeInTheDocument();
+        unmount();
+
+        renderNavbar(mockUser, '/admin/feedback');
+        fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+        // Opened straight from a link, so back goes up to the admin menu.
+        expect(mockNavigate).toHaveBeenCalledWith('/admin', { replace: true });
+    });
+
     it('fetches player search results after typing', async () => {
         const mockMatches = [
             { _id: 'player-1', name: 'Alice Smith', profilePic: '' },
