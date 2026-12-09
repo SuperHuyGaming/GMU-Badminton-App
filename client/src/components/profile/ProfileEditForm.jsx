@@ -20,6 +20,7 @@ import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import PasswordSettingsSection from "./PasswordSettingsSection";
 import DeleteAccountSection from "./DeleteAccountSection";
 import { SKILL_LEVELS } from "../../constants/skillLevels";
+import { SCHOOLS } from "../../constants/schools";
 
 const SECTIONS = [
 	{ id: "general", label: "General Info", Icon: PersonOutlineOutlinedIcon },
@@ -296,15 +297,9 @@ export default function ProfileEditForm({
 									variant="outlined"
 									slotProps={{ input: { sx: { borderRadius: 2 } } }}
 								>
-									<MenuItem value="George Mason University">George Mason University (GMU)</MenuItem>
-									<MenuItem value="Virginia Tech">Virginia Tech (VT)</MenuItem>
-									<MenuItem value="University of Virginia">University of Virginia (UVA)</MenuItem>
-									<MenuItem value="Virginia Commonwealth University">Virginia Commonwealth University (VCU)</MenuItem>
-									<MenuItem value="University of Maryland">University of Maryland (UMD)</MenuItem>
-									<MenuItem value="George Washington University">George Washington University (GWU)</MenuItem>
-									<MenuItem value="American University">American University</MenuItem>
-									<MenuItem value="Georgetown University">Georgetown University</MenuItem>
-									<MenuItem value="Other">Other</MenuItem>
+									{SCHOOLS.map((s) => (
+										<MenuItem key={s.value} value={s.value}>{s.label}</MenuItem>
+									))}
 								</TextField>
 							</Box>
 						</Box>
