@@ -509,16 +509,16 @@ const client = new ApifyClient({
 });
 
 const SEARCH_QUERIES = [
-    "upcoming badminton tournament virginia 2026",
+    "upcoming badminton tournament virginia 2027",
     "maryland open badminton registration",
     "dc badminton tournament open",
-    "duke badminton tournament open 2026",
-    "north carolina open badminton tournament 2026",
-    "mid atlantic collegiate team badminton championships 2026",
-    "collegiate badminton tournament open 2026 registration",
+    "duke badminton tournament open 2027",
+    "north carolina open badminton tournament 2027",
+    "mid atlantic collegiate team badminton championships 2027",
+    "collegiate badminton tournament open 2027 registration",
     "site:tournamentsoftware.com badminton virginia OR maryland OR washington OR 'north carolina' OR pennsylvania",
-    "site:outrally.com badminton tournament 2026",
-    "badminton tournament registration google form 2026 2027"
+    "site:outrally.com badminton tournament 2027",
+    "badminton tournament registration google form 2027"
 ];
 
 // Verified DMV and Mid-Atlantic badminton collegiate & club discovery seeds
