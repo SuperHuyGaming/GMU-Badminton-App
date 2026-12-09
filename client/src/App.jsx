@@ -22,6 +22,7 @@ const Tournaments = React.lazy(loadTournaments);
 const CommunityDirectory = React.lazy(loadCommunityDirectory);
 const SearchResults = React.lazy(() => import("./pages/SearchResults"));
 const Privacy = React.lazy(() => import("./pages/Privacy"));
+const Join = React.lazy(() => import("./pages/Join"));
 const ForgotPassword = React.lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = React.lazy(() => import("./pages/ResetPassword"));
 const VerifyEmail = React.lazy(() => import("./pages/VerifyEmail"));
@@ -195,6 +196,7 @@ const AnimatedRoutes = () => {
 						element={!user ? <Navigate to="/auth?mode=signup" state={location.state} replace /> : <Navigate to={getSafeReturnTo(location.state)} replace />}
 					/>
 					<Route path={FEEDBACK_PATH} element={<Feedback />} />
+					<Route path="/join/:code" element={<Join />} />
 					<Route
 						path="/privacy"
 						element={

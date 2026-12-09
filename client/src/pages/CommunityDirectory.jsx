@@ -35,6 +35,7 @@ import { isComposingKey } from '../utils/ime';
 import FriendActionButton from '../components/FriendActionButton';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/layout/PageHeader';
+import InviteFriendsButton from '../components/InviteFriendsButton';
 
 const DEFAULT_BIOS = new Set(["i'm ready to play!", 'ready to play!']);
 
@@ -742,6 +743,7 @@ export default function CommunityDirectory() {
             <PageHeader
                 title="Players"
                 subtitle="Find people to play with and add them as friends."
+                actions={<InviteFriendsButton />}
             >
                 <Stack spacing={1.5}>
                     <ClickAwayListener onClickAway={() => setIsFocused(false)}>
