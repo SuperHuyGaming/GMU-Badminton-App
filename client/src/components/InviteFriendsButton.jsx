@@ -61,7 +61,7 @@ export default function InviteFriendsButton({ buttonProps }) {
 						</Box>
 					)}
 					{link && (
-						<Stack spacing={2} alignItems="center">
+						<Stack spacing={2} sx={{ alignItems: "center" }}>
 							<Box sx={{ p: 1.5, bgcolor: "#fff", borderRadius: 2, lineHeight: 0 }}>
 								<QRCodeSVG value={link} size={200} level="M" role="img" aria-label="QR code for your invite link" />
 							</Box>

@@ -71,7 +71,7 @@ export default function LatestPosts() {
 			)}
 
 			{posts?.length === 0 && (
-				<Stack spacing={1} alignItems="flex-start">
+				<Stack spacing={1} sx={{ alignItems: "flex-start" }}>
 					<Typography color="text.secondary">No posts yet. Ask who wants to play, or share a tip.</Typography>
 					<Button component={RouterLink} to="/community" variant="outlined" sx={{ minHeight: 44 }}>
 						Write a post
