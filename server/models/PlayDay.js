@@ -5,7 +5,7 @@ const mongoose = require("mongoose");
 const playDaySchema = new mongoose.Schema({
 	user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 	day: { type: String, required: true }, // YYYY-MM-DD in America/New_York
-	status: { type: String, enum: ["going", "here"], required: true },
+	status: { type: String, enum: ["going", "here", "off"], required: true }, // "off": cancelled (kept so friends are alerted once a day)
 	eta: { type: String, maxlength: 20, default: "" }, // rough time, e.g. "~7 PM"
 	hereAt: { type: Date }, // when they said "Here now"
 	crowd: { type: String, enum: ["quiet", "normal", "packed"] },

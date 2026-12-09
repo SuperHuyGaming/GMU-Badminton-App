@@ -6,6 +6,7 @@ const jwt = require("jsonwebtoken");
 jest.mock("../models/PlayDay");
 jest.mock("../models/User");
 jest.mock("../models/Notification");
+jest.mock("../utils/pushNotifications", () => ({ sendPushToUser: jest.fn().mockResolvedValue({ success: true }) }));
 
 const PlayDay = require("../models/PlayDay");
 const User = require("../models/User");
@@ -55,15 +56,17 @@ beforeEach(() => {
 	});
 	PlayDay.updateOne.mockImplementation(async (filter, update, options = {}) => {
 		let row = rows.find((r) => matches(r, filter));
+		let created = false;
 		if (!row && options.upsert) {
 			row = { _id: `pd${nextId++}`, ...filter };
 			rows.push(row);
+			created = true;
 		}
 		if (row) {
 			Object.assign(row, update.$set || {});
 			for (const k of Object.keys(update.$unset || {})) delete row[k];
 		}
-		return { matchedCount: row ? 1 : 0, upsertedCount: options.upsert && row ? 1 : 0 };
+		return { matchedCount: row && !created ? 1 : 0, upsertedCount: created ? 1 : 0 };
 	});
 	PlayDay.deleteOne.mockImplementation(async (filter) => {
 		const before = rows.length;
@@ -151,4 +154,73 @@ describe("who's playing today", () => {
 		const res = await today().expect(200);
 		expect(res.body.going).toEqual([]);
 	});
+
+	it("keeps a cancelled plan off the lists", async () => {
+		await setMe(ME, { status: "going" });
+		await request(app).delete("/api/today/me").set("Authorization", token(ME)).expect(200);
+		const res = await today(FRIEND).expect(200);
+		expect(res.body.counts).toEqual({ going: 0, here: 0 });
+	});
 });
+
+describe("friend alert", () => {
+	it("tells each friend once when a member first says they're going today", async () => {
+		await setMe(ME, { status: "going", eta: "~7 PM" }).expect(200);
+		expect(notifications).toEqual([
+			expect.objectContaining({ targetUserId: FRIEND, actorId: ME, type: "FRIEND_PLAYING_TODAY", link: "/" }),
+		]);
+		expect(notifications[0].message).toMatch(/Huy Truong is going to the gym today/);
+		expect(mockIo.to).toHaveBeenCalledWith(FRIEND);
+		expect(require("../utils/pushNotifications").sendPushToUser).toHaveBeenCalledWith(FRIEND, expect.objectContaining({ url: "/" }));
+	});
+
+	it("sends nothing more when they change or cancel and come back the same day", async () => {
+		await setMe(ME, { status: "going" });
+		await setMe(ME, { status: "here" });
+		await request(app).delete("/api/today/me").set("Authorization", token(ME));
+		await setMe(ME, { status: "going" });
+		expect(notifications).toHaveLength(1);
+	});
+
+	it("says 'is at the gym' for Here now, and sends nothing to non-friends", async () => {
+		await setMe(STRANGER, { status: "here" });
+		expect(notifications).toHaveLength(0);
+		await setMe(FRIEND, { status: "here" });
+		expect(notifications).toEqual([expect.objectContaining({ targetUserId: ME, actorId: FRIEND })]);
+		expect(notifications[0].message).toMatch(/Anna Lee is at the gym now/);
+	});
+});
+
+describe("crowd level", () => {
+	const setCrowd = (id, level) => request(app).put("/api/today/crowd").set("Authorization", token(id)).send({ level });
+
+	it("lets someone who is here say how busy it is, and shows it with its age", async () => {
+		await setMe(FRIEND, { status: "here" });
+		await setCrowd(FRIEND, "packed").expect(200);
+		const res = await today().expect(200);
+		expect(res.body.crowd).toEqual({ level: "packed", minutesAgo: 0 });
+	});
+
+	it("refuses members who aren't here, and unknown levels", async () => {
+		await setCrowd(ME, "quiet").expect(403);
+		await setMe(ME, { status: "going" });
+		await setCrowd(ME, "quiet").expect(403);
+		await setMe(ME, { status: "here" });
+		await setCrowd(ME, "chaos").expect(400);
+	});
+
+	it("shows the newest report and drops reports older than 45 minutes", async () => {
+		await setMe(ME, { status: "here" });
+		await setMe(FRIEND, { status: "here" });
+		await setCrowd(ME, "quiet");
+		await setCrowd(FRIEND, "normal");
+		rows.find((r) => r.user === ME).crowdAt = new Date(Date.now() - 10 * 60 * 1000);
+		let res = await today().expect(200);
+		expect(res.body.crowd.level).toBe("normal");
+
+		for (const r of rows) r.crowdAt = new Date(Date.now() - 46 * 60 * 1000);
+		res = await today().expect(200);
+		expect(res.body.crowd).toBeNull();
+	});
+});
+
