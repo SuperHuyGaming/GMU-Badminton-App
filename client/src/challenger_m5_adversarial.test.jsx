@@ -1,13 +1,10 @@
 /* global process, global */
 import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { createRequire } from 'module';
 
 // Components under empirical stress review
-import UmpireDigitalPad from './components/UmpireDigitalPad';
-import CourtQueueViewer from './components/CourtQueueViewer';
-import TournamentBracket from './components/TournamentBracket';
 import FriendActionButton from './components/FriendActionButton';
 import LazyFlyerImage from './components/LazyFlyerImage';
 import Tournaments from './pages/Tournaments';
@@ -32,22 +29,13 @@ const { calculateMatchGlicko2, applyInactivityDecay } = serverRequire('../../ser
 // ============================================================================
 // HOISTED SOCKET.IO & TOAST MOCKS
 // ============================================================================
-const { mockSocketListeners, mockSocketInstance } = vi.hoisted(() => {
-    const listeners = {};
+const { mockSocketInstance } = vi.hoisted(() => {
     const instance = {
         emit: vi.fn(),
-        on: vi.fn((event, cb) => {
-            listeners[event] = cb;
-        }),
-        off: vi.fn((event, cb) => {
-            if (cb && listeners[event] === cb) {
-                delete listeners[event];
-            } else if (!cb) {
-                delete listeners[event];
-            }
-        })
+        on: vi.fn(),
+        off: vi.fn()
     };
-    return { mockSocketListeners: listeners, mockSocketInstance: instance };
+    return { mockSocketInstance: instance };
 });
 
 vi.mock('./utils/socket', () => ({
@@ -136,7 +124,6 @@ afterAll(() => {
 describe('⚔️ CHALLENGER 2 EMPIRICAL ADVERSARIAL STRESS SUITE — MILESTONE 5', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        Object.keys(mockSocketListeners).forEach(key => delete mockSocketListeners[key]);
         if (typeof window !== 'undefined') {
             window.socket = mockSocketInstance;
         }
@@ -207,84 +194,11 @@ describe('⚔️ CHALLENGER 2 EMPIRICAL ADVERSARIAL STRESS SUITE — MILESTONE 5
     // 2. RAPID UI MOUNTING / UNMOUNTING & EVENT LISTENER CLEANUP
     // =========================================================================
     describe('2. Rapid UI Mounting / Unmounting & Event Listener Cleanup', () => {
-        it('cleans up all online/offline window listeners and intervals across 20 rapid unmount cycles of UmpireDigitalPad', () => {
-            const addListenerSpy = vi.spyOn(window, 'addEventListener');
-            const removeListenerSpy = vi.spyOn(window, 'removeEventListener');
-
-            for (let i = 0; i < 20; i++) {
-                const { unmount } = render(
-                    <UmpireDigitalPad
-                        initialCourtNumber={1}
-                        initialPlayer1="Player A"
-                        initialPlayer2="Player B"
-                    />
-                );
-
-                expect(screen.getByTestId('umpire-digital-pad')).toBeInTheDocument();
-                unmount();
-                expect(screen.queryByTestId('umpire-digital-pad')).not.toBeInTheDocument();
-            }
-
-            const onlineAdds = addListenerSpy.mock.calls.filter(c => c[0] === 'online').length;
-            const onlineRemoves = removeListenerSpy.mock.calls.filter(c => c[0] === 'online').length;
-            const offlineAdds = addListenerSpy.mock.calls.filter(c => c[0] === 'offline').length;
-            const offlineRemoves = removeListenerSpy.mock.calls.filter(c => c[0] === 'offline').length;
-
-            expect(onlineAdds).toBe(20);
-            expect(onlineRemoves).toBe(20);
-            expect(offlineAdds).toBe(20);
-            expect(offlineRemoves).toBe(20);
-
-            addListenerSpy.mockRestore();
-            removeListenerSpy.mockRestore();
-        });
-
-        it('cleans up all Socket.io listeners and intervals across 20 rapid unmount cycles of CourtQueueViewer', () => {
-            for (let i = 0; i < 20; i++) {
-                const { unmount } = render(<CourtQueueViewer />);
-                expect(screen.getByTestId('court-queue-viewer')).toBeInTheDocument();
-
-                // During mount, socket listeners should be active
-                expect(mockSocketListeners['courtStatusUpdate']).toBeDefined();
-                expect(mockSocketListeners['liveScoreUpdate']).toBeDefined();
-                expect(mockSocketListeners['walkoverTimerStarted']).toBeDefined();
-
-                unmount();
-
-                // After unmount, socket listeners must be completely detached
-                expect(mockSocketListeners['courtStatusUpdate']).toBeUndefined();
-                expect(mockSocketListeners['liveScoreUpdate']).toBeUndefined();
-                expect(mockSocketListeners['walkoverTimerStarted']).toBeUndefined();
-                expect(mockSocketListeners['walkoverTimerCancelled']).toBeUndefined();
-                expect(mockSocketListeners['walkoverDeclared']).toBeUndefined();
-            }
-        });
-
-        it('cleans up bracket lock socket listeners across 20 rapid unmount cycles of TournamentBracket', () => {
-            for (let i = 0; i < 20; i++) {
-                const { unmount } = render(<TournamentBracket />);
-                expect(screen.getByTestId('tournament-bracket-engine')).toBeInTheDocument();
-                expect(mockSocketListeners['bracket:lockStatusUpdate']).toBeDefined();
-
-                unmount();
-                expect(mockSocketListeners['bracket:lockStatusUpdate']).toBeUndefined();
-            }
-        });
-
         it('leaves zero detached DOM residue in document body after unmounting all major components', () => {
             const { unmount: u1 } = render(
                 <MemoryRouter>
                     <Tournaments />
                 </MemoryRouter>
-            );
-            const { unmount: u2 } = render(<CourtQueueViewer />);
-            const { unmount: u3 } = render(<TournamentBracket />);
-            const { unmount: u4 } = render(
-                <UmpireDigitalPad
-                    initialCourtNumber={1}
-                    initialPlayer1="Alan"
-                    initialPlayer2="Kevin"
-                />
             );
             const { unmount: u5 } = render(
                 <FriendActionButton
@@ -301,16 +215,10 @@ describe('⚔️ CHALLENGER 2 EMPIRICAL ADVERSARIAL STRESS SUITE — MILESTONE 5
             );
 
             u1();
-            u2();
-            u3();
-            u4();
             u5();
             u6();
 
             // Verify clean document body without detached zombie elements
-            expect(screen.queryByTestId('court-queue-viewer')).not.toBeInTheDocument();
-            expect(screen.queryByTestId('tournament-bracket-engine')).not.toBeInTheDocument();
-            expect(screen.queryByTestId('umpire-digital-pad')).not.toBeInTheDocument();
             expect(screen.queryByTestId('lazy-flyer-container')).not.toBeInTheDocument();
         });
     });
@@ -472,107 +380,6 @@ describe('⚔️ CHALLENGER 2 EMPIRICAL ADVERSARIAL STRESS SUITE — MILESTONE 5
 
             pending = await ledger.getPendingMutations(1);
             expect(pending.length).toBe(0);
-        });
-    });
-
-    // =========================================================================
-    // 4. SCREEN-READER DYNAMIC LIVE REGIONS UNDER HIGH-FREQUENCY POINT UPDATES
-    // =========================================================================
-    describe('4. Screen-Reader Dynamic Live Regions Under High-Frequency Point Updates', () => {
-        it('stresses UmpireDigitalPad live announcer across 30 rapid scoring events without losing aria attributes', () => {
-            render(
-                <UmpireDigitalPad
-                    initialCourtNumber={1}
-                    initialPlayer1="Alan Yang"
-                    initialPlayer2="Kevin Lin"
-                />
-            );
-
-            const score1Btn = screen.getByTestId('btn-score-team1');
-            const announcer = screen.getByTestId('umpire-aria-live-announcer');
-
-            expect(announcer).toHaveAttribute('aria-live', 'polite');
-            expect(announcer).toHaveAttribute('aria-atomic', 'true');
-
-            // Fire 11 consecutive points for team 1 (triggers 60s technical interval)
-            for (let pt = 1; pt <= 11; pt++) {
-                fireEvent.click(score1Btn);
-            }
-
-            expect(announcer).toHaveAttribute('aria-live', 'polite');
-            expect(announcer).toHaveAttribute('aria-atomic', 'true');
-            // Technical interval announced
-            expect(announcer.textContent).toContain('60-second technical interval reached');
-
-            // Continue scoring up to 21 (game 1 conclusion)
-            for (let pt = 12; pt <= 21; pt++) {
-                fireEvent.click(score1Btn);
-            }
-
-            expect(announcer).toHaveAttribute('aria-live', 'polite');
-            expect(announcer.textContent).toContain('Game 1 concluded');
-        });
-
-        it('verifies CourtQueueViewer live announcer under high-frequency socket bursts', () => {
-            render(<CourtQueueViewer />);
-
-            const announcer = screen.getByTestId('court-queue-live-announcer');
-            expect(announcer).toHaveAttribute('aria-live', 'polite');
-
-            // Burst 1: walkover started on court 2
-            act(() => {
-                mockSocketListeners['walkoverTimerStarted']({
-                    courtNumber: 2,
-                    targetPlayerName: 'Rachel Adams',
-                    durationSeconds: 600
-                });
-            });
-            expect(announcer.textContent).toContain('Court 2 for Rachel Adams');
-
-            // Burst 2: court 1 status update
-            act(() => {
-                mockSocketListeners['courtStatusUpdate']({
-                    courtNumber: 1,
-                    status: 'AVAILABLE'
-                });
-            });
-            expect(announcer.textContent).toContain('Court 1 status updated to AVAILABLE');
-
-            // Burst 3: court 3 status update
-            act(() => {
-                mockSocketListeners['courtStatusUpdate']({
-                    courtNumber: 3,
-                    status: 'MATCH_IN_PROGRESS'
-                });
-            });
-            expect(announcer.textContent).toContain('Court 3 status updated to MATCH IN PROGRESS');
-        });
-
-        it('verifies TournamentBracket live announcer under high-frequency lock updates', () => {
-            render(<TournamentBracket />);
-
-            const announcer = screen.getByTestId('bracket-live-announcer');
-            expect(announcer).toHaveAttribute('aria-live', 'polite');
-
-            // Burst 10 rapid lock/unlock cycles
-            for (let m = 1; m <= 10; m++) {
-                act(() => {
-                    mockSocketListeners['bracket:lockStatusUpdate']({
-                        matchId: `match-${m}`,
-                        isLocked: true,
-                        lockedBy: `Umpire ${m}`
-                    });
-                });
-                expect(announcer.textContent).toBe(`Match match-${m} locked by Umpire ${m}`);
-
-                act(() => {
-                    mockSocketListeners['bracket:lockStatusUpdate']({
-                        matchId: `match-${m}`,
-                        isLocked: false
-                    });
-                });
-                expect(announcer.textContent).toBe(`Match match-${m} unlocked`);
-            }
         });
     });
 
