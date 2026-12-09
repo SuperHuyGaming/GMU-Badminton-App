@@ -59,7 +59,6 @@ export default function Profile() {
 		profilePic: "",
 		coverPic: "",
 		homeUniversity: "",
-		searchRadius: 50,
 		hideFromSearch: false,
 	});
 
@@ -115,7 +114,6 @@ export default function Profile() {
 					profilePic: profileQueryData.profilePic || "",
 					coverPic: profileQueryData.coverPic || "",
 					homeUniversity: profileQueryData.homeUniversity || "",
-					searchRadius: profileQueryData.searchRadius || 50,
 					hideFromSearch: profileQueryData.hideFromSearch || false,
 				});
 			}

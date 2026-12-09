@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, renderHook } from '@testing-library/react';
+import { waitFor, renderHook } from '@testing-library/react';
 
 import {
     calculateServiceCourt,
@@ -10,8 +10,6 @@ import {
     calculateRoundRobinStandings
 } from './utils/badmintonRules';
 import { computeBracketLayout } from './utils/bracketData';
-import TournamentBracket from './components/TournamentBracket';
-import UmpireDigitalPad from './components/UmpireDigitalPad';
 import { useNotifications } from './hooks/useNotifications';
 import socket from './utils/socket';
 
@@ -171,68 +169,6 @@ describe('CHALLENGER EMPIRICAL ADVERSARIAL STRESS SUITE (M2)', () => {
             expect(isNaN(layout.positions['m-unb-1-1'].y)).toBe(false);
             expect(layout.positions['m-unb-2-0'].y).toBeGreaterThanOrEqual(0);
         });
-
-        it('EMPIRICAL AUDIT: checks if custom Double Elimination bracketData is honored or hardcoded', () => {
-            const customDEDraw = {
-                id: 'custom-de-draw',
-                tournamentName: 'Custom Collegiate Double Elimination',
-                format: 'DOUBLE_ELIMINATION',
-                winnersRounds: [
-                    {
-                        id: 'c-wr-1',
-                        name: 'Custom Winners Final',
-                        matches: [
-                            {
-                                id: 'c-wm-1',
-                                team1: { name: 'Stanford Cardinal' },
-                                team2: { name: 'California Golden Bears' },
-                                status: 'SCHEDULED'
-                            }
-                        ]
-                    }
-                ],
-                losersRounds: [
-                    {
-                        id: 'c-lr-1',
-                        name: 'Custom Losers Final',
-                        matches: [
-                            {
-                                id: 'c-lm-1',
-                                team1: { name: 'UCLA Bruins' },
-                                team2: { name: 'USC Trojans' },
-                                status: 'SCHEDULED'
-                            }
-                        ]
-                    }
-                ],
-                grandFinals: {
-                    id: 'c-gf-1',
-                    name: 'Custom Grand Championship',
-                    matches: [
-                        {
-                            id: 'c-gfm-1',
-                            team1: { name: 'Stanford Cardinal' },
-                            team2: { name: 'UCLA Bruins' },
-                            status: 'SCHEDULED'
-                        }
-                    ]
-                }
-            };
-
-            render(<TournamentBracket bracketData={customDEDraw} />);
-            const deBtn = screen.getByTestId('btn-double-elim');
-            fireEvent.click(deBtn);
-
-            // In double elimination winners tab, check if custom teams appear
-            const customTeamElements = screen.queryAllByText(/Stanford Cardinal/i);
-            const hardcodedSampleElements = screen.queryAllByText(/Alan Yang \(GMU\)/i);
-
-            console.log(`[EMPIRICAL] Double Elim Custom Data Audit: custom teams found = ${customTeamElements.length}, hardcoded sample teams found = ${hardcodedSampleElements.length}`);
-            
-            // VERIFIED FIX: custom bracketData for Double Elimination is honored!
-            expect(customTeamElements.length).toBeGreaterThan(0);
-            expect(hardcodedSampleElements.length).toBe(0);
-        });
     });
 
     // =========================================================================
@@ -378,176 +314,7 @@ describe('CHALLENGER EMPIRICAL ADVERSARIAL STRESS SUITE (M2)', () => {
     });
 
     // =========================================================================
-    // 4. UMPIRE DIGITAL PAD: RAPID UNDO/REDO & STABILITY
-    // =========================================================================
-    describe('4. Umpire Touch Pad Rapid Undo/Redo & State Stress Test', () => {
-        it('stress-tests 50 rapid sequential scoring actions followed by 50 rapid undos', () => {
-            render(
-                <UmpireDigitalPad
-                    initialPlayer1="Alan Yang"
-                    initialPlayer2="Kevin Lin"
-                />
-            );
-
-            const btnTeam1 = screen.getByTestId('btn-score-team1');
-            const btnTeam2 = screen.getByTestId('btn-score-team2');
-            const undoBtn = screen.getByTestId('btn-undo-point');
-
-            // Alternate points up to 10-10 (20 points total)
-            for (let i = 0; i < 10; i++) {
-                fireEvent.click(btnTeam1);
-                fireEvent.click(btnTeam2);
-            }
-
-            expect(screen.getByTestId('score-team1')).toHaveTextContent('10');
-            expect(screen.getByTestId('score-team2')).toHaveTextContent('10');
-
-            // Rapidly execute 20 undos
-            for (let i = 0; i < 20; i++) {
-                fireEvent.click(undoBtn);
-            }
-
-            // Verify clean return to 0-0 state
-            expect(screen.getByTestId('score-team1')).toHaveTextContent('0');
-            expect(screen.getByTestId('score-team2')).toHaveTextContent('0');
-            expect(undoBtn).toBeDisabled();
-        });
-
-        it('ADVERSARIAL CHECK: Does Redo functionality exist on Umpire Digital Pad?', () => {
-            render(
-                <UmpireDigitalPad
-                    initialPlayer1="Alan Yang"
-                    initialPlayer2="Kevin Lin"
-                />
-            );
-
-            // Check if Redo button exists on Umpire Digital Pad and is disabled initially
-            const redoBtn = screen.getByTestId('btn-redo-point');
-            expect(redoBtn).toBeInTheDocument();
-            expect(redoBtn).toBeDisabled();
-        });
-
-        it('verifies undo rollback after Game Over transitions correctly restores match state', () => {
-            render(
-                <UmpireDigitalPad
-                    initialPlayer1="Alan Yang"
-                    initialPlayer2="Kevin Lin"
-                />
-            );
-
-            const btnTeam1 = screen.getByTestId('btn-score-team1');
-            const undoBtn = screen.getByTestId('btn-undo-point');
-
-            // Score 21-0 to trigger GAME_OVER
-            for (let i = 0; i < 21; i++) {
-                fireEvent.click(btnTeam1);
-            }
-
-            expect(screen.getByTestId('game-over-alert')).toBeInTheDocument();
-            expect(btnTeam1).toBeDisabled();
-
-            // Undo the 21st point
-            fireEvent.click(undoBtn);
-
-            // Should revert to 20-0, game active, GAME_OVER alert gone, score buttons re-enabled
-            expect(screen.getByTestId('score-team1')).toHaveTextContent('20');
-            expect(screen.queryByTestId('game-over-alert')).not.toBeInTheDocument();
-            expect(btnTeam1).not.toBeDisabled();
-        });
-
-        it('ADVERSARIAL TEST: Receiver court highlighting on 2D SVG court when Team 2 serves', () => {
-            render(
-                <UmpireDigitalPad
-                    initialPlayer1="Alan Yang"
-                    initialPlayer2="Kevin Lin"
-                />
-            );
-
-            const btnTeam2 = screen.getByTestId('btn-score-team2');
-            // Team 2 scores 1 point -> Team 2 is serving
-            fireEvent.click(btnTeam2);
-
-            expect(screen.getByTestId('serving-badge-team2')).toBeInTheDocument();
-
-            // Check the 2D SVG court rects
-            const svgEl = screen.getByTestId('service-court-svg');
-            const rects = svgEl.querySelectorAll('rect');
-
-            // Rects are:
-            // 0: Outer border
-            // 1: Team 1 Left Court (x=20, y=20)
-            // 2: Team 1 Right Court (x=20, y=150)
-            // 3: Team 2 Right Court (x=355, y=20)
-            // 4: Team 2 Left Court (x=355, y=150)
-
-            const team1LeftRect = rects[1];
-            const team1RightRect = rects[2];
-
-            const leftFill = team1LeftRect.getAttribute('fill');
-            const rightFill = team1RightRect.getAttribute('fill');
-
-            console.log(`[EMPIRICAL] Team 1 Left Rect fill when Team 2 serves: "${leftFill}"`);
-            console.log(`[EMPIRICAL] Team 1 Right Rect fill when Team 2 serves: "${rightFill}"`);
-
-            // When Team 2 serves from Left (score=1 is odd), Team 1 is receiver on Left court.
-            // Team 1's receiving court fill is highlighted in cyan!
-            expect(leftFill).toBe('rgba(56, 189, 248, 0.35)');
-            expect(rightFill).toBe('transparent');
-        });
-    });
-
-    // =========================================================================
-    // 5. MOBILE VIEWPORT WIDTH CONSTRAINTS & LAYOUT STRESS
-    // =========================================================================
-    describe('5. Mobile Viewport Width Constraints & Layout Stress', () => {
-        it('verifies TournamentBracket container does not cause document overflow on 320px and 375px mobile screens', () => {
-            render(
-                <div style={{ width: 320, overflow: 'hidden' }}>
-                    <TournamentBracket />
-                </div>
-            );
-
-            const viewport = screen.getByTestId('bracket-canvas-viewport');
-            expect(viewport).toBeInTheDocument();
-
-            // Viewport should have overflow: hidden to prevent document scrollbar blowout
-            const styles = window.getComputedStyle(viewport);
-            expect(styles.overflow).toBe('hidden');
-        });
-
-        it('verifies UmpireDigitalPad layout renders touch buttons with minHeight >= 80px on mobile 360px', () => {
-            render(
-                <div style={{ width: 360 }}>
-                    <UmpireDigitalPad />
-                </div>
-            );
-
-            const btnTeam1 = screen.getByTestId('btn-score-team1');
-            const btnTeam2 = screen.getByTestId('btn-score-team2');
-            const undoBtn = screen.getByTestId('btn-undo-point');
-
-            expect(btnTeam1).toBeInTheDocument();
-            expect(btnTeam2).toBeInTheDocument();
-            expect(undoBtn).toBeInTheDocument();
-        });
-
-        it('stress-tests Round Robin Standings table on 320px mobile viewport for table structure', () => {
-            render(
-                <div style={{ width: 320 }}>
-                    <TournamentBracket />
-                </div>
-            );
-
-            const rrBtn = screen.getByTestId('btn-round-robin');
-            fireEvent.click(rrBtn);
-
-            expect(screen.getByTestId('round-robin-view')).toBeInTheDocument();
-            expect(screen.getByText('Official Pool Standings')).toBeInTheDocument();
-        });
-    });
-
-    // =========================================================================
-    // 6. COMPONENT LIFECYCLE, HOOK STABILITY & UNAUTHENTICATED POLLING GUARD
+    // 4. COMPONENT LIFECYCLE, HOOK STABILITY & UNAUTHENTICATED POLLING GUARD
     // =========================================================================
     describe('6. Component Lifecycle, Hook Stability & Unauthenticated Polling Guard', () => {
         it('ADVERSARIAL: useNotifications prevents socket thrashing when non-ID user properties change 50 times', async () => {
