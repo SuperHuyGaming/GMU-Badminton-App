@@ -76,6 +76,26 @@ describe("Who's playing today card", () => {
 		expect(await screen.findByText(/You're here/)).toBeInTheDocument();
 	});
 
+	it("ignores an older reply that arrives after a newer one", async () => {
+		let releaseFirst;
+		const firstReply = new Promise((resolve) => { releaseFirst = resolve; });
+		const normal = apiFetch.getMockImplementation();
+		let gets = 0;
+		apiFetch.mockImplementation(async (url, opts = {}) => {
+			if (url === "/api/today" && !opts.method && ++gets === 2) return firstReply; // the slow one
+			return normal(url, opts);
+		});
+		renderCard();
+		await screen.findByText(/Nobody yet/);
+		document.dispatchEvent(new Event("visibilitychange")); // starts the slow refresh
+		fireEvent.click(screen.getByRole("button", { name: "Here now" }));
+		expect(await screen.findByText(/You're here/)).toBeInTheDocument();
+
+		releaseFirst(ok(day())); // the stale "nobody" reply finally lands
+		await new Promise((r) => setTimeout(r, 0));
+		expect(screen.getByText(/You're here/)).toBeInTheDocument();
+	});
+
 	it("says so when today's list can't be loaded", async () => {
 		apiFetch.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
 		renderCard();

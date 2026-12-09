@@ -7,13 +7,17 @@ const { authMiddleware } = require("../middleware/auth");
 
 const router = express.Router();
 
-const HERE_FOR_MS = 3 * 60 * 60 * 1000; // "Here now" lasts 3 hours, then counts as going
+const HERE_FOR_MS = 3 * 60 * 60 * 1000; // "Here now" lasts 3 hours; after that they've likely gone home
 
 // Today's date in Fairfax (YYYY-MM-DD), whatever time zone the server runs in.
 const fairfaxDay = (now = new Date()) =>
 	new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 
-const isHere = (row, now) => row.status === "here" && row.hereAt && now - new Date(row.hereAt) < HERE_FOR_MS;
+// What a plan means right now: "going", "here", or null once a "Here now" is over 3 hours old.
+const statusNow = (row, now) => {
+	if (row.status !== "here") return "going";
+	return row.hereAt && now - new Date(row.hereAt) < HERE_FOR_MS ? "here" : null;
+};
 
 const cleanEta = (eta) => (typeof eta === "string" ? eta.trim().slice(0, 20) : "");
 
@@ -31,14 +35,15 @@ router.get("/", authMiddleware, async (req, res, next) => {
 		const here = [];
 		for (const row of rows) {
 			const u = byId.get(String(row.user));
-			if (!u) continue; // deleted account
+			const status = statusNow(row, now);
+			if (!u || !status) continue; // deleted account, or left the gym
 			const entry = {
 				user: { _id: String(u._id), name: u.name, profilePic: u.profilePic || "", skillLevel: u.skillLevel },
 				eta: row.eta || "",
 				friend: friendIds.has(String(u._id)),
 				me: String(u._id) === meId,
 			};
-			(isHere(row, now) ? here : going).push(entry);
+			(status === "here" ? here : going).push(entry);
 		}
 		// You first, then friends, then everyone else by name.
 		const order = (a, b) => b.me - a.me || b.friend - a.friend || a.user.name.localeCompare(b.user.name);
@@ -46,12 +51,13 @@ router.get("/", authMiddleware, async (req, res, next) => {
 		here.sort(order);
 
 		const mine = rows.find((r) => String(r.user) === meId);
+		const myStatus = mine ? statusNow(mine, now) : null;
 		res.json({
 			day: fairfaxDay(now),
 			going,
 			here,
 			counts: { going: going.length, here: here.length },
-			me: mine ? { status: isHere(mine, now) ? "here" : "going", eta: mine.eta || "" } : null,
+			me: myStatus ? { status: myStatus, eta: mine.eta || "" } : null,
 		});
 	} catch (err) {
 		next(err);

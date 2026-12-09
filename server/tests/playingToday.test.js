@@ -109,14 +109,15 @@ describe("who's playing today", () => {
 		expect(res.body.going.map((p) => p.friend)).toEqual([false, true, false]);
 	});
 
-	it("shows Here now in its own list, and back as going after 3 hours", async () => {
-		await setMe(FRIEND, { status: "here" });
+	it("shows Here now in its own list, and drops people 3 hours later (they've likely gone home)", async () => {
+		await setMe(ME, { status: "here" });
 		let res = await today().expect(200);
 		expect(res.body.counts).toEqual({ going: 0, here: 1 });
 
 		rows[0].hereAt = new Date(Date.now() - 3 * 60 * 60 * 1000 - 1000);
 		res = await today().expect(200);
-		expect(res.body.counts).toEqual({ going: 1, here: 0 });
+		expect(res.body.counts).toEqual({ going: 0, here: 0 });
+		expect(res.body.me).toBeNull();
 	});
 
 	it("keeps one plan per member per day and lets them change it", async () => {

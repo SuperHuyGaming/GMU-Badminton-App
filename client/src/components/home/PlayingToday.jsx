@@ -1,6 +1,6 @@
 // client/src/components/home/PlayingToday.jsx
 // "Who's playing today": say you're going or already here, and see who else is.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { Alert, Avatar, Box, Button, Chip, List, ListItemAvatar, ListItemButton, ListItemText, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import HomeCard from "./HomeCard";
@@ -42,18 +42,22 @@ export default function PlayingToday() {
 	const [eta, setEta] = useState("");
 	const [busy, setBusy] = useState(false);
 
-	const load = useCallback(
-		() =>
-			apiFetch("/api/today")
-				.then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
-				.then((body) => {
-					if (!Array.isArray(body?.going) || !Array.isArray(body?.here)) throw new Error("bad reply");
-					setData(body);
-					setError("");
-				})
-				.catch(() => setError("Couldn't load who's playing today. Pull to refresh or try again soon.")),
-		[],
-	);
+	// Refreshes can overlap (timer, returning to the tab, after a tap): only the newest may update the card.
+	const latest = useRef(0);
+	const load = useCallback(() => {
+		const request = ++latest.current;
+		return apiFetch("/api/today")
+			.then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+			.then((body) => {
+				if (request !== latest.current) return;
+				if (!Array.isArray(body?.going) || !Array.isArray(body?.here)) throw new Error("bad reply");
+				setData(body);
+				setError("");
+			})
+			.catch(() => {
+				if (request === latest.current) setError("Couldn't load who's playing today. Pull to refresh or try again soon.");
+			});
+	}, []);
 
 	useEffect(() => {
 		load();
