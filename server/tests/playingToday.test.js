@@ -212,6 +212,18 @@ describe("crowd level", () => {
 		expect(res.body.crowd).toEqual({ level: "packed", minutesAgo: 0 });
 	});
 
+	it("drops a report once its reporter is no longer at the gym", async () => {
+		await setMe(FRIEND, { status: "here" });
+		await setCrowd(FRIEND, "packed");
+		await setMe(FRIEND, { status: "going" });
+		expect((await today().expect(200)).body.crowd).toBeNull();
+
+		await setMe(ME, { status: "here" });
+		await setCrowd(ME, "quiet");
+		rows.find((r) => r.user === ME).hereAt = new Date(Date.now() - 3 * 60 * 60 * 1000 - 1000); // Here now ran out
+		expect((await today().expect(200)).body.crowd).toBeNull();
+	});
+
 	it("refuses members who aren't here, and unknown levels", async () => {
 		await setCrowd(ME, "quiet").expect(403);
 		await setMe(ME, { status: "going" });

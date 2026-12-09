@@ -26,9 +26,9 @@ const statusNow = (row, now) => {
 
 const cleanEta = (eta) => (typeof eta === "string" ? eta.trim().slice(0, 20) : "");
 
-// The newest crowd report under 45 minutes old, or null.
+// The newest crowd report under 45 minutes old from someone still at the gym, or null.
 const latestCrowd = (rows, now) => {
-	const fresh = rows.filter((r) => r.crowd && r.crowdAt && now - new Date(r.crowdAt) < CROWD_FOR_MS);
+	const fresh = rows.filter((r) => r.crowd && r.crowdAt && now - new Date(r.crowdAt) < CROWD_FOR_MS && statusNow(r, now) === "here");
 	if (fresh.length === 0) return null;
 	const newest = fresh.reduce((a, b) => (new Date(b.crowdAt) > new Date(a.crowdAt) ? b : a));
 	return { level: newest.crowd, minutesAgo: Math.floor((now - new Date(newest.crowdAt)) / 60000) };
@@ -113,7 +113,8 @@ router.put("/me", authMiddleware, async (req, res, next) => {
 		if (status === "here") fields.hereAt = now;
 
 		// One plan per member per day: update it, or create it on the first tap.
-		const update = status === "here" ? { $set: fields } : { $set: fields, $unset: { hereAt: 1 } };
+		// Leaving "here" also drops their crowd report: they're no longer there to know.
+		const update = status === "here" ? { $set: fields } : { $set: fields, $unset: { hereAt: 1, crowd: 1, crowdAt: 1 } };
 		const result = await PlayDay.updateOne(key, update, { upsert: true });
 		res.json({ status, eta: fields.eta });
 		// Only the first plan of the day creates the row, so friends hear about it once.
