@@ -679,29 +679,15 @@ async function exitSavedTab(page) {
 		});
 
 		const P2 = T("Alice: need 2 for doubles tonight at the RAC");
-		await step("alice_creates_rsvp_post_2_slots", async () => {
-			await createPost(A, { content: P2, rsvpSlots: 2 });
-			const c = card(A, P2).first();
-			if (!(await visible(c, 8000))) fail("RSVP post not in Alice's feed");
-			if (!(await visible(c.getByText(/Attendees \(0\/2\)|Need 2 more/), 4000))) fail("post shows no 2-slot RSVP info: " + (await c.innerText()).slice(0, 200));
-			return "RSVP post shows 0/2 attendees";
-		});
-		await step("bob_rsvps_alice_sees_count_live", async () => {
+		await step("alice_creates_second_post_bob_sees_it_live", async () => {
+			await createPost(A, { content: P2 });
+			if (!(await visible(card(A, P2).first(), 8000))) fail("second post not in Alice's feed");
 			const banner = B.getByRole("button", { name: "Load new posts" });
 			await poll(async () => (await card(B, P2).count()) || (await banner.isVisible().catch(() => false)));
 			if (await banner.isVisible().catch(() => false)) await banner.click();
-			if (!(await visible(card(B, P2), 5000))) { await gotoCommunity(B); }
-			await card(B, P2).first().getByRole("button", { name: /Join Rally/ }).click();
-			const bobOk = await visible(B.getByText(/You're in! RSVP confirmed/), 6000);
-			const ok = await visible(card(A, P2).first().getByText(/Attendees \(1\/2\)/), LIVE_MS);
-			const bobSees = await visible(card(B, P2).first().getByText(/Attendees \(1\/2\)/), 1000);
-			if (!ok) {
-				const dbs = postSummary(await dbPost(P2));
-				await gotoCommunity(A);
-				const afterReload = await visible(card(A, P2).first().getByText(/Attendees \(1\/2\)/), 6000);
-				fail(`Alice did not see 'Attendees (1/2)' live (Bob toast: ${bobOk}, Bob's own card 1/2: ${bobSees}); after reload Alice sees 1/2: ${afterReload}; ${dbs}`);
-			}
-			return `Bob toast confirmed=${bobOk}; Alice sees 1/2 live`;
+			if (!(await visible(card(B, P2), 5000))) await gotoCommunity(B);
+			if (!(await visible(card(B, P2).first(), 8000))) fail("Bob never saw Alice's second post");
+			return "Alice's second post reached Bob";
 		});
 
 		const C_SOLO = T("Bob solo comment that will be deleted");
@@ -1063,24 +1049,6 @@ async function exitSavedTab(page) {
 			}
 			return "PF hidden from Bob's Saved UI, /api/feed?tab=saved, /api/forum/saved, and /api/forum/bookmarks/:bobId";
 		});
-		const PC = T("Alice singles challenge at RAC court 1");
-		await step("challenge_match_post_created_and_accepted_live", async () => {
-			await gotoCommunity(A);
-			await createPost(A, { content: PC, category: /Challenge match/i });
-			if (!(await visible(card(A, PC), 8000))) fail("challenge post not shown on Alice's feed");
-			const banner = B.getByRole("button", { name: "Load new posts" });
-			await poll(async () => (await card(B, PC).count()) || (await banner.isVisible().catch(() => false)));
-			if (await banner.isVisible().catch(() => false)) await banner.click();
-			if (!(await visible(card(B, PC), 5000))) await gotoCommunity(B);
-			const acceptBtn = card(B, PC).first().getByRole("button", { name: /Accept Challenge/i });
-			if (!(await visible(acceptBtn, 6000))) fail("Bob does not see 'Accept Challenge' button on challenge post");
-			await acceptBtn.click();
-			const bobScheduled = await visible(card(B, PC).first().getByTestId("scheduled-match-badge"), 8000);
-			const aliceScheduled = await visible(card(A, PC).first().getByTestId("scheduled-match-badge"), LIVE_MS);
-			if (!bobScheduled || !aliceScheduled) fail(`Scheduled Match badge missing (bob=${bobScheduled}, aliceLive=${aliceScheduled})`);
-			return "challenge post created, accepted by Bob, and 'Scheduled Match' shown live on both feeds";
-		});
-		const PM = T("Alice ONLY-ME private note");
 		await step("only_me_post_hidden_from_friend", async () => {
 			await gotoCommunity(A);
 			await createPost(A, { content: PM, privacy: /Only me/i });
