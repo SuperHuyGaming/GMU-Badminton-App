@@ -334,7 +334,6 @@ const AnimatedRoutes = () => {
 							</AdminRoute>
 						}
 					/>
-					<Route path="/marketplace" element={<Navigate to="/community" replace />} />
 					<Route path="/players" element={<Navigate to="/matchmaking" replace />} />
 					<Route
 						path="/matchmaking"

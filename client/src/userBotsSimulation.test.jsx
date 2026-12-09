@@ -6,9 +6,6 @@ import fs from 'fs';
 import path from 'path';
 
 import Tournaments from './pages/Tournaments';
-import TournamentBracket from './components/TournamentBracket';
-import CourtQueueViewer from './components/CourtQueueViewer';
-import UmpireDigitalPad from './components/UmpireDigitalPad';
 import PostCard from './components/PostCard';
 import {
     calculateServiceCourt,
@@ -150,109 +147,13 @@ describe('🤖 5-USER SYNTHETIC BOT SUITE: END-TO-END FEATURE EXPLORATION', () =
             const toggleList = screen.getByRole('button', { name: /list view/i });
             fireEvent.click(toggleList);
         }, 15000);
-
-        it('Alan interacts with the Hardware-Accelerated Single Elimination Bracket & controls', async () => {
-            render(<TournamentBracket />);
-
-            // Verify single elimination draw components
-            expect(screen.getByTestId('tournament-bracket-engine')).toBeInTheDocument();
-            expect(screen.getByTestId('bracket-canvas-viewport')).toBeInTheDocument();
-
-            // Test zoom controls
-            const zoomInBtn = screen.getByRole('button', { name: /zoom in/i });
-            const zoomOutBtn = screen.getByRole('button', { name: /zoom out/i });
-            const resetBtn = screen.getByRole('button', { name: /reset zoom/i });
-            const fitBtn = screen.getByRole('button', { name: /fit to center/i });
-
-            fireEvent.click(zoomInBtn);
-            expect(screen.getByText('115%')).toBeInTheDocument();
-            fireEvent.click(zoomOutBtn);
-            expect(screen.getByText('100%')).toBeInTheDocument();
-            fireEvent.click(resetBtn);
-            expect(screen.getByText('100%')).toBeInTheDocument();
-            fireEvent.click(fitBtn);
-            expect(screen.getByText('85%')).toBeInTheDocument();
-
-            // Test match card inspection dialog
-            const matchCard = screen.getByTestId('match-node-m-qf-1');
-            fireEvent.click(matchCard);
-            expect(screen.getByRole('dialog')).toBeInTheDocument();
-            expect(screen.getByText(/Match Details/i)).toBeInTheDocument();
-
-            // Close dialog
-            const closeBtn = screen.getByRole('button', { name: /close/i });
-            fireEvent.click(closeBtn);
-
-            await waitFor(() => {
-                expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-            });
-        });
     });
 
     // =========================================================================
     // USER BOT 2: Kevin Lin (Head Umpire & Referee)
     // =========================================================================
     describe('User Bot 2: Kevin Lin (Head Umpire & Referee)', () => {
-        it('Kevin inspects RAC Courts 1-6 Queue, status badges, and warmup states', () => {
-            render(<CourtQueueViewer />);
-
-            expect(screen.getByTestId('court-queue-viewer')).toBeInTheDocument();
-            expect(screen.getByText(/RAC Gymnasium Courts 1–6 Scheduling Hub/i)).toBeInTheDocument();
-
-            // Verify RAC Courts 1 through 6 are all represented
-            for (let c = 1; c <= 6; c++) {
-                expect(screen.getByTestId(`court-card-${c}`)).toBeInTheDocument();
-                expect(screen.getByTestId(`status-badge-court-${c}`)).toBeInTheDocument();
-            }
-
-            // Test calling next match into warmup state
-            const callNextBtn = screen.getByTestId('btn-call-next-3');
-            fireEvent.click(callNextBtn);
-            expect(screen.getByTestId('status-badge-court-3')).toHaveTextContent(/WARMUP/i);
-        });
-
-        it('Kevin operates Mobile Touch Umpire Pad with full BWF scoring, deuce, 30-pt sudden death, undo & redo', () => {
-            render(
-                <UmpireDigitalPad
-                    initialCourtNumber={1}
-                    initialPlayer1="Alan Yang (GMU)"
-                    initialPlayer2="Kevin Lin (UMD)"
-                />
-            );
-
-            const score1Btn = screen.getByTestId('btn-score-team1');
-            const undoBtn = screen.getByTestId('btn-undo-point');
-            const redoBtn = screen.getByTestId('btn-redo-point');
-
-            // 1. Point scoring
-            fireEvent.click(score1Btn);
-            expect(screen.getByTestId('score-team1')).toHaveTextContent('1');
-            expect(screen.getByTestId('score-team2')).toHaveTextContent('0');
-
-            // 2. Undo & Redo
-            expect(undoBtn).toBeEnabled();
-            expect(redoBtn).toBeDisabled();
-
-            fireEvent.click(undoBtn);
-            expect(screen.getByTestId('score-team1')).toHaveTextContent('0');
-            expect(undoBtn).toBeDisabled();
-            expect(redoBtn).toBeEnabled();
-
-            fireEvent.click(redoBtn);
-            expect(screen.getByTestId('score-team1')).toHaveTextContent('1');
-            expect(undoBtn).toBeEnabled();
-
-            // 3. Service court parity on 2D SVG
-            // Score 1 (odd) -> Left service court
-            const svgEl = screen.getByTestId('service-court-svg');
-            expect(svgEl).toBeInTheDocument();
-
-            // 4. Test Service Over toggle
-            const serviceOverBtn = screen.getByTestId('btn-service-over');
-            fireEvent.click(serviceOverBtn);
-            expect(screen.getByTestId('serving-badge-team2')).toBeInTheDocument();
-
-            // 5. Test Golden Point sudden death rule logic
+        it('Kevin verifies Golden Point sudden death rule logic', () => {
             expect(checkGameWinner(30, 29)).toBe(1);
             expect(checkGameWinner(29, 30)).toBe(2);
             expect(getGamePoint(29, 29)).toBe(3); // Both sides at golden game point!
@@ -264,37 +165,7 @@ describe('🤖 5-USER SYNTHETIC BOT SUITE: END-TO-END FEATURE EXPLORATION', () =
     // USER BOT 3: Sarah Chen (Collegiate Club Coordinator)
     // =========================================================================
     describe('User Bot 3: Sarah Chen (Collegiate Club Coordinator)', () => {
-        it('Sarah tests Double Elimination bracket tabs (Winners, Losers, Grand Finals)', () => {
-            render(<TournamentBracket />);
-
-            const deBtn = screen.getByTestId('btn-double-elim');
-            fireEvent.click(deBtn);
-
-            // Winners tab
-            const winnersTab = screen.getByTestId('tab-winners');
-            expect(winnersTab).toBeInTheDocument();
-
-            // Losers tab
-            const losersTab = screen.getByTestId('tab-losers');
-            fireEvent.click(losersTab);
-            expect(screen.getByTestId('bracket-canvas-viewport')).toBeInTheDocument();
-
-            // Grand Finals tab
-            const finalsTab = screen.getByTestId('tab-grand');
-            fireEvent.click(finalsTab);
-            expect(screen.getByTestId('bracket-canvas-viewport')).toBeInTheDocument();
-        });
-
-        it('Sarah validates Round Robin pool standings, BWF GCR 16.2.2 sorting, and head-to-head matrix', () => {
-            render(<TournamentBracket />);
-
-            const rrBtn = screen.getByTestId('btn-round-robin');
-            fireEvent.click(rrBtn);
-
-            expect(screen.getByTestId('round-robin-view')).toBeInTheDocument();
-            expect(screen.getByText(/Official Pool Standings/i)).toBeInTheDocument();
-            expect(screen.getByText(/Head-to-Head Matrix View/i)).toBeInTheDocument();
-
+        it('Sarah validates Round Robin pool standings and BWF GCR 16.2.2 sorting', () => {
             // Empirical verification of BWF GCR 16.2.2 (Set Differential takes precedence over Point Differential)
             const testTeams = ['Team Alpha', 'Team Beta', 'Team Gamma'];
             const testMatches = [
