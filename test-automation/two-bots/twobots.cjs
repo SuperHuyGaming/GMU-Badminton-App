@@ -1049,6 +1049,7 @@ async function exitSavedTab(page) {
 			}
 			return "PF hidden from Bob's Saved UI, /api/feed?tab=saved, /api/forum/saved, and /api/forum/bookmarks/:bobId";
 		});
+		const PM = T("Alice ONLY-ME private note");
 		await step("only_me_post_hidden_from_friend", async () => {
 			await gotoCommunity(A);
 			await createPost(A, { content: PM, privacy: /Only me/i });
