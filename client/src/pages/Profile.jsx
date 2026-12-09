@@ -21,6 +21,7 @@ import apiFetch from "../utils/api";
 import socket from "../utils/socket";
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from "../context/AuthContext";
+import BackButton from "../components/layout/BackButton";
 
 export default function Profile() {
 	const { user, setUser, setToastMessage } = useAuth();
@@ -449,6 +450,7 @@ export default function Profile() {
 				mt: { xs: 0, md: -2 },
 			}}
 		>
+			{!isOwnProfile && <BackButton />}
 			<ProfileHeader
 				profileData={profileData}
 				isOwnProfile={isOwnProfile}

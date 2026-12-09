@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Link as RouterLink, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { Alert, Box, Button, Card, CardActionArea, Skeleton, Tab, Tabs, Typography } from "@mui/material";
 import PageHeader from "../components/layout/PageHeader";
-import AdminShell, { AdminMenu } from "../components/admin/AdminShell";
+import { AdminMenu } from "../components/admin/AdminShell";
 import { adminPath, adminSections } from "../components/admin/adminSections";
 import usePageTitle from "../components/admin/usePageTitle";
 import useAdminSummary from "../components/admin/useAdminSummary";
@@ -124,7 +124,7 @@ export default function Admin() {
 	if (MOVED[id] && !recordId) return <Navigate to={MOVED[id]} replace />;
 	if (!id) {
 		return (
-			<AdminShell>
+			<>
 				<PageHeader title="Admin" />
 				<VisitorStats />
 				{failed && (
@@ -136,20 +136,20 @@ export default function Admin() {
 				<Box sx={{ display: { xs: "block", md: "none" }, mx: { xs: -2, sm: -3 }, mt: 1 }}>
 					<AdminMenu phone summary={summary} />
 				</Box>
-			</AdminShell>
+			</>
 		);
 	}
 
 	if (!section || (recordId && id !== "users")) return <NotFound />;
 	if (recordId) {
 		return (
-			<AdminShell current={id}>
+			<>
 				<MemberView key={recordId} memberId={recordId} />
-			</AdminShell>
+			</>
 		);
 	}
 	return (
-		<AdminShell current={id}>
+		<>
 			{id === "tournaments" ? (
 				<TournamentApprovals />
 			) : (
@@ -158,6 +158,6 @@ export default function Admin() {
 					{sectionBody(id, refresh)}
 				</>
 			)}
-		</AdminShell>
+		</>
 	);
 }

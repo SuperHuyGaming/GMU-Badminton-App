@@ -57,6 +57,7 @@ import {
 import { createAppTheme, layout } from "./theme";
 import SideNav from "./components/layout/SideNav";
 import SkipLink from "./components/layout/SkipLink";
+import ScrollToTop from "./components/layout/ScrollToTop";
 import {
 	ThemeProvider,
 	CssBaseline,
@@ -175,6 +176,7 @@ const AnimatedRoutes = () => {
 
 	return (
 		<>
+			<ScrollToTop />
 			<Suspense fallback={
 				<Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}>
 					<CircularProgress size={28} aria-label="Loading page" />

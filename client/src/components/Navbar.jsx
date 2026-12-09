@@ -2,6 +2,8 @@ import { useState, useContext, useEffect, useMemo, useRef } from 'react';
 import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import { AppBar, Toolbar, Typography, Button, Box, Divider, Avatar, Menu, MenuItem, IconButton, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Badge, useTheme, useMediaQuery, Autocomplete, TextField, InputAdornment, CircularProgress, ClickAwayListener, Tabs, Tab, Tooltip } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import { backFallback, useGoBack } from '../utils/goBack';
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlineOutlined';
@@ -369,6 +371,12 @@ export default function Navbar({ onBadgesChange } = {}) {
 
     const iconButtonSx = { color: "text.secondary", "&:hover": { color: "text.primary", bgcolor: "action.hover" } };
     const isMessagesRoute = location.pathname === "/messages" || location.pathname.startsWith("/messages/");
+    // On a phone, screens under a main tab swap the menu button for a back arrow that stays on screen.
+    // Your own profile is a main screen (side menu, avatar menu), so it keeps the menu button.
+    const myId = user?.id || user?._id;
+    const onOwnProfile = location.pathname === "/profile" || (myId && location.pathname === `/profile/${myId}`);
+    const showBack = Boolean(backFallback(location.pathname)) && !onOwnProfile;
+    const goBack = useGoBack();
 
     return (
         <>
@@ -385,11 +393,20 @@ export default function Navbar({ onBadgesChange } = {}) {
 						px: user ? { xs: 1.5, sm: 2 } : { xs: 2, sm: 2 },
 					}}
 				>
+					{showBack && (
+						<IconButton
+							onClick={goBack}
+							sx={{ ...iconButtonSx, display: { md: "none" }, minWidth: 44, minHeight: 44 }}
+							aria-label="Go back"
+						>
+							<ArrowBackIcon />
+						</IconButton>
+					)}
 					<IconButton
 						onClick={handleDrawerToggle}
 						sx={{
 							...iconButtonSx,
-							display: { md: "none" },
+							display: showBack ? "none" : { md: "none" },
 							minWidth: 44,
 							minHeight: 44,
 						}}
