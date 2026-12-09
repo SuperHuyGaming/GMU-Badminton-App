@@ -19,6 +19,7 @@ import KeyOutlinedIcon from "@mui/icons-material/KeyOutlined";
 import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import PasswordSettingsSection from "./PasswordSettingsSection";
 import DeleteAccountSection from "./DeleteAccountSection";
+import { SKILL_LEVELS } from "../../constants/skillLevels";
 
 const SECTIONS = [
 	{ id: "general", label: "General Info", Icon: PersonOutlineOutlinedIcon },
@@ -230,15 +231,11 @@ export default function ProfileEditForm({
 										onChange={handleChange}
 										slotProps={{ input: { sx: { borderRadius: 2 } } }}
 									>
-										<MenuItem value="D Level">
-											D Level (Beginner)
-										</MenuItem>
-										<MenuItem value="C Level">
-											C Level (Intermediate)
-										</MenuItem>
-										<MenuItem value="B Level">
-											B Level (Advanced)
-										</MenuItem>
+										{SKILL_LEVELS.map((level) => (
+											<MenuItem key={level.value} value={level.value}>
+												{level.value} ({level.title})
+											</MenuItem>
+										))}
 									</TextField>
 									<TextField
 										select

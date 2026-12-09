@@ -137,9 +137,12 @@ describe("PushNotificationPrompt Component", () => {
             expect(localStorage.getItem("hidePushPrompt")).toBe("true");
         });
 
+        // apiFetch returns a fetch Response, so the key has to be read from its JSON body.
+        const response = (body, ok = true) => ({ ok, status: ok ? 200 : 503, json: async () => body });
+
         it("subscribes user and sends subscription to backend when clicking 'Enable'", async () => {
-            apiFetch.mockResolvedValueOnce({ publicKey: "BK391ZkQ=" }); // VAPID key response
-            apiFetch.mockResolvedValueOnce({ message: "Subscribed successfully." }); // Subscription post
+            apiFetch.mockResolvedValueOnce(response({ publicKey: "BK391ZkQ" })); // VAPID key response
+            apiFetch.mockResolvedValueOnce(response({ message: "Subscribed successfully." })); // Subscription post
 
             render(<PushNotificationPrompt />);
             act(() => {
@@ -152,11 +155,30 @@ describe("PushNotificationPrompt Component", () => {
             });
 
             expect(window.Notification.requestPermission).toHaveBeenCalled();
+            const { pushManager } = await navigator.serviceWorker.ready;
+            expect(pushManager.subscribe).toHaveBeenCalledWith(
+                expect.objectContaining({ applicationServerKey: urlB64ToUint8Array("BK391ZkQ") })
+            );
             expect(apiFetch).toHaveBeenCalledWith(
                 "/api/push/subscribe",
                 expect.objectContaining({ method: "POST" })
             );
             expect(localStorage.getItem("hidePushPrompt")).toBe("true");
+        });
+
+        it("says so when the server has no notification key, and asks again later", async () => {
+            apiFetch.mockResolvedValueOnce(response({ message: "Push notifications are not configured." }, false));
+
+            render(<PushNotificationPrompt />);
+            act(() => {
+                vi.advanceTimersByTime(3100);
+            });
+            await act(async () => {
+                fireEvent.click(screen.getByTestId("push-enable-btn"));
+            });
+
+            expect(screen.getByText(/Notifications aren't available yet/)).toBeInTheDocument();
+            expect(localStorage.getItem("hidePushPrompt")).toBeNull();
         });
 
         it("handles user denying permission gracefully", async () => {
