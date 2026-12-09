@@ -53,13 +53,17 @@ beforeEach(() => {
 		rows.push(row);
 		return { ...row };
 	});
-	PlayDay.updateOne.mockImplementation(async (filter, update) => {
-		const row = rows.find((r) => matches(r, filter));
+	PlayDay.updateOne.mockImplementation(async (filter, update, options = {}) => {
+		let row = rows.find((r) => matches(r, filter));
+		if (!row && options.upsert) {
+			row = { _id: `pd${nextId++}`, ...filter };
+			rows.push(row);
+		}
 		if (row) {
 			Object.assign(row, update.$set || {});
 			for (const k of Object.keys(update.$unset || {})) delete row[k];
 		}
-		return { matchedCount: row ? 1 : 0 };
+		return { matchedCount: row ? 1 : 0, upsertedCount: options.upsert && row ? 1 : 0 };
 	});
 	PlayDay.deleteOne.mockImplementation(async (filter) => {
 		const before = rows.length;

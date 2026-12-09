@@ -25,8 +25,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 	try {
 		const now = new Date();
 		const meId = req.user.id;
-		const rows = await PlayDay.find({ day: fairfaxDay(now) });
-		const me = await User.findById(meId, "friends");
+		const [rows, me] = await Promise.all([PlayDay.find({ day: fairfaxDay(now) }), User.findById(meId, "friends")]);
 		const friendIds = new Set((me?.friends || []).map(String));
 		const people = await User.find({ _id: { $in: rows.map((r) => r.user) } }, "name profilePic skillLevel");
 		const byId = new Map(people.map((u) => [String(u._id), u]));
@@ -75,17 +74,9 @@ router.put("/me", authMiddleware, async (req, res, next) => {
 		const fields = { status, eta: cleanEta(req.body.eta) };
 		if (status === "here") fields.hereAt = now;
 
-		const existing = await PlayDay.findOne(key);
-		if (existing) {
-			await PlayDay.updateOne(key, status === "here" ? { $set: fields } : { $set: fields, $unset: { hereAt: 1 } });
-		} else {
-			try {
-				await PlayDay.create({ ...key, ...fields });
-			} catch (err) {
-				if (err?.code !== 11000) throw err;
-				await PlayDay.updateOne(key, { $set: fields }); // another tab created it first
-			}
-		}
+		// One plan per member per day: update it, or create it on the first tap.
+		const update = status === "here" ? { $set: fields } : { $set: fields, $unset: { hereAt: 1 } };
+		await PlayDay.updateOne(key, update, { upsert: true });
 		res.json({ status, eta: fields.eta });
 	} catch (err) {
 		next(err);
