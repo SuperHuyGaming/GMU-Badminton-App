@@ -386,8 +386,8 @@ describe('Public Tournaments Page Component', () => {
 
         // Dialog should open
         await waitFor(() => {
-            expect(screen.getByText('Clear Invalid Tournaments?')).toBeInTheDocument();
-            expect(screen.getByText(/purge invalid or stale tournament entries and clear queues/i)).toBeInTheDocument();
+            expect(screen.getByText('Reset tournament lists?')).toBeInTheDocument();
+            expect(screen.getByText(/It can't be undone/)).toBeInTheDocument();
             expect(screen.queryByText(/collegiate tournament schedule/i)).not.toBeInTheDocument();
         });
 
@@ -704,7 +704,7 @@ describe('Public Tournaments Page Component', () => {
         expect(document.activeElement).toBe(searchInput);
     });
 
-    it('strictly hides Clear & Reset button from regular users and shows only for admins', async () => {
+    it('strictly hides Clear & Reset section from regular users and renders it at the bottom below tournaments for admins', async () => {
         currentAuthUser = {
             _id: 'user-regular-1',
             name: 'Regular Player',
@@ -723,6 +723,7 @@ describe('Public Tournaments Page Component', () => {
 
         // Clear & Reset should not be visible for regular users
         expect(screen.queryByRole('button', { name: /clear & reset/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: /reset tournament lists/i })).not.toBeInTheDocument();
 
         // Switch to admin
         currentAuthUser = {
@@ -737,7 +738,26 @@ describe('Public Tournaments Page Component', () => {
             </MemoryRouter>
         );
 
-        expect(screen.getByRole('button', { name: /clear & reset/i })).toBeInTheDocument();
+        // Not in the page header beside Submit tournament
+        const header = screen.getByRole('banner');
+        expect(within(header).getByRole('button', { name: /submit tournament/i })).toBeInTheDocument();
+        expect(within(header).queryByRole('button', { name: /clear & reset/i })).not.toBeInTheDocument();
+
+        // In its own bottom section below the tournaments list
+        const resetSection = screen.getByRole('region', { name: /reset tournament lists/i });
+        expect(within(resetSection).getByRole('button', { name: /clear & reset/i })).toBeInTheDocument();
+        const lastCard = screen.getByTestId('tournament-card-t-2');
+        expect(lastCard.compareDocumentPosition(resetSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        // Also below the calendar view
+        fireEvent.click(screen.getByRole('button', { name: /calendar view/i }));
+        await waitFor(() => {
+            expect(screen.getByRole('button', { name: /next month/i })).toBeInTheDocument();
+        });
+        expect(
+            screen.getByRole('button', { name: /next month/i }).compareDocumentPosition(resetSection) &
+                Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
     });
 
     it('filters tournaments by division chip (Singles, Doubles, Mixed)', async () => {
