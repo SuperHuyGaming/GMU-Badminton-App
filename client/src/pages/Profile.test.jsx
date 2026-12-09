@@ -319,5 +319,9 @@ describe('Profile Friends tab navigation wiring', () => {
 		expect(selected.length).toBeGreaterThan(0);
 		selected.forEach((tab) => expect(tab).toHaveTextContent(/friends/i));
 		expect(await screen.findByRole('link', { name: 'Bob' })).toBeInTheDocument();
+
+		// Picking another tab really switches (the ?tab=friends link no longer pins Friends).
+		fireEvent.click(screen.getAllByRole('tab', { name: /posts/i })[0]);
+		await waitFor(() => screen.getAllByRole('tab', { selected: true }).forEach((tab) => expect(tab).toHaveTextContent(/posts/i)));
 	});
 });

@@ -259,8 +259,7 @@ const AnimatedRoutes = () => {
 						element={
 							user ? (
 								<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
-									{/* A fresh feed when the Saved posts shortcut changes ?tab= while already here. */}
-									<Forum key={new URLSearchParams(location.search).get("tab") === "saved" ? "saved" : "feed"} />
+									<Forum />
 								</motion.div>
 							) : (
 								<Navigate to="/auth" state={{ from: location }} replace />

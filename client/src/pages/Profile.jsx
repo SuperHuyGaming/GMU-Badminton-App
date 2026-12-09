@@ -35,11 +35,21 @@ export default function Profile() {
 	const isOwnProfile = Boolean(user && (!id || id === currentUserId));
 
 	// "?tab=friends" opens the Friends tab (the side menu's shortcut links here).
-	const [searchParams] = useSearchParams();
+	const [searchParams, setSearchParams] = useSearchParams();
 	const urlTab = searchParams.get("tab") === "friends" ? "friends" : "posts";
 	const [tabSelection, setTabSelection] = useState({ userId: targetUserId, tab: urlTab, urlTab });
 	const activeTab = tabSelection.userId === targetUserId && tabSelection.urlTab === urlTab ? tabSelection.tab : urlTab;
-	const setActiveTab = (tab) => setTabSelection({ userId: targetUserId, tab, urlTab });
+	const setActiveTab = (tab) => {
+		// Picking a tab drops "?tab=friends", so the Friends shortcut works (and highlights) again.
+		const clearing = searchParams.has("tab");
+		setTabSelection({ userId: targetUserId, tab, urlTab: clearing ? "posts" : urlTab });
+		if (clearing) {
+			setSearchParams((params) => {
+				params.delete("tab");
+				return params;
+			}, { replace: true });
+		}
+	};
 	const [friendStatus, setFriendStatus] = useState("none");
 
 	const [userPosts, setUserPosts] = useState([]);
