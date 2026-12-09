@@ -170,18 +170,16 @@ async function signUpUI(page, u) {
 	return ok;
 }
 async function onboardingUI(page, u) {
-	const welcome = page.getByText("Set up your profile");
+	// One-screen setup: skill level and school, then Save.
+	const welcome = page.getByText("Welcome! One quick thing");
 	if (!(await visible(welcome, 8000))) skip("onboarding wizard did not appear");
-	await page.getByRole("button", { name: "Next" }).click();
-	await page.getByRole("textbox", { name: "Short Bio" }).fill(`I am ${u.name}, a test bot.`);
-	await page.getByRole("button", { name: "Next" }).click();
-	await page.getByRole("textbox", { name: "Your Racket" }).fill("Yonex Bot 9000");
-	await page.getByRole("button", { name: "Next" }).click();
-	const finish = page.getByRole("button", { name: /Let's Go/ });
+	await page.getByRole("combobox", { name: "School" }).click();
+	await page.getByRole("option", { name: /George Mason University/ }).click();
+	const finish = page.getByRole("button", { name: "Save" });
 	const saved = page.waitForResponse((r) => r.url().includes("/api/profile") && r.request().method() === "PUT", { timeout: 15000 }).catch(() => null);
 	await finish.click();
 	const res = await saved;
-	if (!(await gone(finish, 10000))) fail(`wizard still open after Let's Go (PUT /api/profile -> ${res ? res.status() : "no request"})`);
+	if (!(await gone(finish, 10000))) fail(`wizard still open after Save (PUT /api/profile -> ${res ? res.status() : "no request"})`);
 	const flag = await poll(async () => page.evaluate(() => localStorage.getItem("onboardingComplete")), 5000);
 	if (flag !== "true") fail(`wizard closed but onboardingComplete flag not stored (PUT /api/profile -> ${res ? res.status() : "none"})`);
 	return `wizard finished; PUT /api/profile -> ${res ? res.status() : "none"}; onboardingComplete=${flag}`;
