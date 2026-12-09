@@ -7,6 +7,7 @@ import PageHeader from "../components/layout/PageHeader";
 import ClubUpdates from "../components/home/ClubUpdates";
 import NextTournaments from "../components/home/NextTournaments";
 import PlayingToday from "../components/home/PlayingToday";
+import LatestPosts from "../components/home/LatestPosts";
 import { CourtHours, CourtNow } from "../components/home/CourtSections";
 import { getGymSchedule } from "../utils/gymSchedule";
 import { useAuth } from "../context/AuthContext";
@@ -70,16 +71,17 @@ export default function Dashboard({ viewAs }) {
 				}
 			/>
 
-			<Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 360px" }, gridTemplateRows: { lg: "auto auto 1fr" }, gap: { xs: 2, sm: 3 }, alignItems: "start" }}>
+			<Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 360px" }, gridTemplateRows: { lg: "auto auto auto 1fr" }, gap: { xs: 2, sm: 3 }, alignItems: "start" }}>
 				{/* About the signed-in member's own plans, so not shown when an admin views as someone. */}
 				{!viewAs && <PlayingToday />}
 				<CourtNow schedule={schedule} now={now} />
 				{/* After court status on a phone; the right-hand column on a computer. */}
-				<Box sx={{ display: "grid", gap: "inherit", minWidth: 0, gridColumn: { lg: 2 }, gridRow: { lg: "1 / 4" } }}>
+				<Box sx={{ display: "grid", gap: "inherit", minWidth: 0, gridColumn: { lg: 2 }, gridRow: { lg: "1 / 5" } }}>
 					<ClubUpdates canPost={user.role === "admin"} />
 					<NextTournaments />
 				</Box>
 				<CourtHours schedule={schedule} now={now} />
+				<LatestPosts />
 			</Box>
 		</Box>
 	);
