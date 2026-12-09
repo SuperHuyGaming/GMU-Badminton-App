@@ -99,8 +99,10 @@ export default function Forum() {
 	const navigate = useNavigate();
 	const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
 	const urlSearch = searchParams.get("search") || searchParams.get("q") || "";
+	// "?tab=saved" opens Saved posts (the side menu's shortcut links here).
+	const urlTab = searchParams.get("tab") === "saved" ? "saved" : null;
 
-	const [tab, setTab] = useState("latest");
+	const [tab, setTab] = useState(urlTab || "latest");
 	const tabRef = useRef(tab);
 	useEffect(() => { tabRef.current = tab; }, [tab]);
 	const tabsCacheRef = useRef({});
@@ -571,7 +573,34 @@ export default function Forum() {
 		setNewPostsQueue([]);
 		setIsLoading(true);
 		setFeedRefreshKey(k => k + 1);
-	}, [tab]);
+		// Leaving Saved: drop "?tab=saved" so the side-menu shortcut works (and highlights) again.
+		if (newTab !== "saved" && searchParams.get("tab") === "saved") {
+			const next = new URLSearchParams(searchParams);
+			next.delete("tab");
+			const query = next.toString();
+			navigate({ pathname: location.pathname, search: query ? `?${query}` : "" }, { replace: true });
+		}
+	}, [tab, searchParams, navigate, location.pathname]);
+
+	// The Saved posts shortcut was followed while already on Community: open Saved.
+	const openSavedFromLink = useCallback(() => {
+		cursorRef.current = null;
+		tabsCacheRef.current = {};
+		setTab("saved");
+		setSelectedCategory("all");
+		setSelectedTag("");
+		setPage(1);
+		setFeed([]);
+		setNewPostsQueue([]);
+		setIsLoading(true);
+		setFeedRefreshKey(k => k + 1);
+	}, []);
+	const prevUrlTabRef = useRef(urlTab);
+	useEffect(() => {
+		if (prevUrlTabRef.current === urlTab) return;
+		prevUrlTabRef.current = urlTab;
+		if (urlTab === "saved" && tabRef.current !== "saved") openSavedFromLink();
+	}, [urlTab, openSavedFromLink]);
 
 	useEffect(() => {
 		let isCancelled = false;
