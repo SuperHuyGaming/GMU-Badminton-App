@@ -36,7 +36,7 @@ export default function Join() {
 				{inviter === undefined ? (
 					<CircularProgress aria-label="Loading invite" />
 				) : (
-					<Stack spacing={2} alignItems="center">
+					<Stack spacing={2} sx={{ alignItems: "center" }}>
 						{inviter && (
 							<Avatar src={inviter.profilePic || undefined} alt="" sx={{ width: 72, height: 72, fontSize: 32 }}>
 								{inviter.firstName?.[0]}

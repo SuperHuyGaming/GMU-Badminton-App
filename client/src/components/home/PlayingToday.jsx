@@ -48,7 +48,7 @@ function Crowd({ crowd, canReport, busy, onReport }) {
 	const current = crowd && CROWD.find((c) => c.level === crowd.level);
 	if (!current && !canReport) return null;
 	return (
-		<Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
+		<Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
 			<Typography variant="body2" color="text.secondary" component="div" sx={{ flex: 1, display: "flex", alignItems: "center", gap: 1 }}>
 				How busy:
 				{current ? (
@@ -149,7 +149,7 @@ export default function PlayingToday() {
 			{data && (
 				<Stack spacing={2}>
 					{me ? (
-						<Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
+						<Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
 							<Typography sx={{ flex: 1 }}>
 								{me.status === "here" ? "You're here. Have a good game!" : `You're going${me.eta ? ` ${me.eta}` : ""}.`}
 							</Typography>
