@@ -96,6 +96,30 @@ describe("Who's playing today card", () => {
 		expect(screen.getByText(/You're here/)).toBeInTheDocument();
 	});
 
+	it("shows how busy the gym is and how long ago someone said so", async () => {
+		server = day({ here: [person("a", "Anna Lee")], counts: { going: 0, here: 1 }, crowd: { level: "packed", minutesAgo: 12 } });
+		renderCard();
+		expect(await screen.findByText("Packed")).toBeInTheDocument();
+		expect(screen.getByText(/12 min ago/)).toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "Quiet" })).not.toBeInTheDocument(); // only people who are here can report
+	});
+
+	it("lets someone who is here say how busy it is", async () => {
+		server = day({ here: [person("me", "Huy Truong", { me: true })], counts: { going: 0, here: 1 }, me: { status: "here", eta: "" } });
+		const normal = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation(async (url, opts = {}) => {
+			if (url === "/api/today/crowd") {
+				server = { ...server, crowd: { level: JSON.parse(opts.body).level, minutesAgo: 0 } };
+				return ok({});
+			}
+			return normal(url, opts);
+		});
+		renderCard();
+		fireEvent.click(await screen.findByRole("button", { name: "Quiet" }));
+		expect(await screen.findByText(/just now/)).toBeInTheDocument();
+		expect(apiFetch).toHaveBeenCalledWith("/api/today/crowd", expect.objectContaining({ method: "PUT", body: JSON.stringify({ level: "quiet" }) }));
+	});
+
 	it("says so when today's list can't be loaded", async () => {
 		apiFetch.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
 		renderCard();

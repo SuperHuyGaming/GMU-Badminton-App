@@ -36,6 +36,51 @@ function People({ label, people }) {
 	);
 }
 
+const CROWD = [
+	{ level: "quiet", label: "Quiet", color: "success" },
+	{ level: "normal", label: "Normal", color: "info" },
+	{ level: "packed", label: "Packed", color: "warning" },
+];
+const ago = (minutes) => (minutes < 1 ? "just now" : `${minutes} min ago`);
+
+// How busy the gym is, from the latest report by someone who's there (reports fade after 45 minutes).
+function Crowd({ crowd, canReport, busy, onReport }) {
+	const current = crowd && CROWD.find((c) => c.level === crowd.level);
+	if (!current && !canReport) return null;
+	return (
+		<Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
+			<Typography variant="body2" color="text.secondary" component="div" sx={{ flex: 1, display: "flex", alignItems: "center", gap: 1 }}>
+				How busy:
+				{current ? (
+					<>
+						<Chip label={current.label} color={current.color} size="small" />
+						<span>{ago(crowd.minutesAgo)}</span>
+					</>
+				) : (
+					<span>no report yet</span>
+				)}
+			</Typography>
+			{canReport && (
+				<Stack direction="row" spacing={1} role="group" aria-label="Say how busy it is">
+					{CROWD.map((c) => (
+						<Button
+							key={c.level}
+							size="small"
+							variant={crowd?.level === c.level ? "contained" : "outlined"}
+							color={c.color}
+							disabled={busy}
+							onClick={() => onReport(c.level)}
+							sx={{ minHeight: 44, flex: { xs: 1, sm: "none" } }}
+						>
+							{c.label}
+						</Button>
+					))}
+				</Stack>
+			)}
+		</Stack>
+	);
+}
+
 export default function PlayingToday() {
 	const [data, setData] = useState(null);
 	const [error, setError] = useState("");
@@ -69,10 +114,10 @@ export default function PlayingToday() {
 		};
 	}, [load]);
 
-	const send = async (method, body) => {
+	const send = async (method, body, url = "/api/today/me") => {
 		setBusy(true);
 		try {
-			const res = await apiFetch("/api/today/me", { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+			const res = await apiFetch(url, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
 			if (!res.ok) throw new Error();
 			await load();
 		} catch {
@@ -136,6 +181,8 @@ export default function PlayingToday() {
 							</Button>
 						</Stack>
 					)}
+
+					<Crowd crowd={data.crowd} canReport={me?.status === "here"} busy={busy} onReport={(level) => send("PUT", { level }, "/api/today/crowd")} />
 
 					{nobody ? (
 						<Typography color="text.secondary">Nobody yet. Be the first to say you're going.</Typography>
