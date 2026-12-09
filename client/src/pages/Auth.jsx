@@ -11,6 +11,7 @@ import { useServerStatus } from "../context/ServerStatusContext";
 import apiFetch from "../utils/api";
 import loadGoogleIdentity from "../utils/loadGoogleIdentity";
 import { isComposingKey } from "../utils/ime";
+import { SKILL_LEVELS } from "../constants/skillLevels";
 
 const getSafeReturnTo = (state) => {
 	const from = state?.from;
@@ -470,11 +471,7 @@ export default function Auth() {
 							Skill level
 						</Typography>
 						<Grid container spacing={1.5}>
-							{[
-								{ level: 'D Level', title: 'Beginner', desc: 'Just starting out or playing casually.' },
-								{ level: 'C Level', title: 'Intermediate', desc: 'Plays regularly, knows basic positioning.' },
-								{ level: 'B Level', title: 'Advanced', desc: 'Competitive player, strong fundamentals.' }
-							].map((item) => (
+							{SKILL_LEVELS.map(({ value: level, title, desc }) => ({ level, title, desc })).map((item) => (
 								<Grid size={{'xs': 12}} key={item.level}>
 									<Card 
 										onClick={() => handleSkillSelect(item.level)}

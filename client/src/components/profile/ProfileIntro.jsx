@@ -1,7 +1,17 @@
 import { Paper, Typography, Box, IconButton } from "@mui/material";
 import SportsTennisOutlinedIcon from "@mui/icons-material/SportsTennisOutlined";
 import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
-// import RacketViewer from "./RacketViewer";
+
+const formatJoinDate = (createdAt) => {
+	if (!createdAt) return null;
+	const date = new Date(createdAt);
+	if (Number.isNaN(date.getTime())) return null;
+	return date.toLocaleDateString("en-US", {
+		month: "long",
+		year: "numeric",
+		timeZone: "UTC",
+	});
+};
 
 const PenIcon = () => (
 	<svg
@@ -33,6 +43,7 @@ export default function ProfileIntro({
 	onEditClick,
 	onFriendsClick,
 }) {
+	const joinedLabel = formatJoinDate(profileData?.createdAt);
 	return (
 		<Paper
 			elevation={2}
@@ -177,25 +188,21 @@ export default function ProfileIntro({
 				</Box>
 
 				{/* Joined Row */}
-				<Box
-					sx={{
-						display: "flex",
-						alignItems: "center",
-						gap: 1.5,
-						p: 1,
-						ml: -1,
-					}}
-				>
-					<CalendarMonthOutlinedIcon fontSize="small" sx={{ color: "text.secondary" }} aria-hidden="true" />
-					<Typography>Joined recently</Typography>
-				</Box>
+				{joinedLabel && (
+					<Box
+						sx={{
+							display: "flex",
+							alignItems: "center",
+							gap: 1.5,
+							p: 1,
+							ml: -1,
+						}}
+					>
+						<CalendarMonthOutlinedIcon fontSize="small" sx={{ color: "text.secondary" }} aria-hidden="true" />
+						<Typography>Joined {joinedLabel}</Typography>
+					</Box>
+				)}
 			</Box>
-
-			{/* 
-			<Box sx={{ mt: 3 }}>
-				<RacketViewer />
-			</Box>
-			*/}
 		</Paper>
 	);
 }

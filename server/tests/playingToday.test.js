@@ -146,6 +146,17 @@ describe("who's playing today", () => {
 		expect(res.body.counts.going).toBe(0);
 	});
 
+	it("leaves out members who chose to hide from search, except to themselves", async () => {
+		users[STRANGER].hideFromSearch = true;
+		try {
+			await setMe(STRANGER, { status: "going" });
+			expect((await today(ME).expect(200)).body.counts.going).toBe(0);
+			expect((await today(STRANGER).expect(200)).body.going.map((p) => p.user.name)).toEqual(["Sam Park"]);
+		} finally {
+			delete users[STRANGER].hideFromSearch;
+		}
+	});
+
 	it("skips people whose account was deleted", async () => {
 		rows.push({ _id: "gone", user: "660000000000000000000009", day: require("../routes/today").fairfaxDay(), status: "going" });
 		const res = await today().expect(200);

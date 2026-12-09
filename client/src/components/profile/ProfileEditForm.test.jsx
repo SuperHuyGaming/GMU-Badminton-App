@@ -14,7 +14,6 @@ const defaultFormData = {
 	preferredPlay: 'Doubles',
 	racket: 'Yonex Astrox',
 	homeUniversity: 'George Mason University',
-	searchRadius: 50,
 };
 
 const renderSettings = (authValue = { user: { id: 'u1', name: 'Maya Chen' } }) =>
@@ -183,5 +182,12 @@ describe('Settings - Password section in ProfileEditForm', () => {
 		expect(await screen.findByText('Password changed.')).toBeInTheDocument();
 		expect(localStorage.getItem('accessToken')).toBe('new-access');
 		expect(localStorage.getItem('refreshToken')).toBe('new-refresh');
+	});
+
+	it('renders Home University without Search Radius in Preferences', () => {
+		renderSettings();
+		fireEvent.click(screen.getByRole('button', { name: /Preferences/i }));
+		expect(screen.getByLabelText(/Home University/i)).toBeInTheDocument();
+		expect(screen.queryByLabelText(/Search Radius/i)).not.toBeInTheDocument();
 	});
 });

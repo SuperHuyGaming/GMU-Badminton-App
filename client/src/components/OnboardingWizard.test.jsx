@@ -42,7 +42,7 @@ describe('OnboardingWizard', () => {
         clickNext(); // -> Your Info
         clickNext(); // -> Play Style
         await waitFor(() => expect(screen.getByText('Your Play Style')).toBeInTheDocument());
-        expect(screen.getByText('C Level')).toBeInTheDocument();
+        expect(screen.getByText('C Level (Intermediate)')).toBeInTheDocument();
         clickNext(); // -> Ready
         await waitFor(() => expect(screen.getByText(/Skill: C Level/)).toBeInTheDocument());
 
@@ -69,5 +69,33 @@ describe('OnboardingWizard', () => {
         await waitFor(() => expect(profileBody()).not.toBeNull());
 
         expect(profileBody()).toEqual({ bio: 'Doubles after class', onboardingComplete: true });
+    });
+
+    // The server only accepts D, C and B Level; offering anything else made sign-up fail.
+    it('offers only the skill levels the server accepts, each explained', async () => {
+        renderWizard({ ...alice, skillLevel: undefined });
+        clickNext();
+        clickNext();
+        await screen.findByText('Your Play Style');
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: /Skill Level/ }));
+        const options = (await screen.findAllByRole('option')).map((o) => o.textContent);
+        expect(options).toEqual([
+            expect.stringMatching(/^D Level.*Beginner/),
+            expect.stringMatching(/^C Level.*Intermediate/),
+            expect.stringMatching(/^B Level.*Advanced/),
+        ]);
+    });
+
+    it('saves a beginner who picks D Level', async () => {
+        renderWizard({ ...alice, skillLevel: undefined });
+        clickNext();
+        clickNext();
+        await screen.findByText('Your Play Style');
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: /Skill Level/ }));
+        fireEvent.click(await screen.findByRole('option', { name: /^D Level/ }));
+        clickNext();
+        fireEvent.click(await screen.findByRole('button', { name: /Let's Go/ }));
+        await waitFor(() => expect(profileBody()).not.toBeNull());
+        expect(profileBody().skillLevel).toBe('D Level');
     });
 });
