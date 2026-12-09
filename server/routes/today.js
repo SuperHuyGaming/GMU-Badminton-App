@@ -27,7 +27,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 		const meId = req.user.id;
 		const [rows, me] = await Promise.all([PlayDay.find({ day: fairfaxDay(now) }), User.findById(meId, "friends")]);
 		const friendIds = new Set((me?.friends || []).map(String));
-		const people = await User.find({ _id: { $in: rows.map((r) => r.user) } }, "name profilePic skillLevel");
+		const people = await User.find({ _id: { $in: rows.map((r) => r.user) } }, "name profilePic skillLevel hideFromSearch");
 		const byId = new Map(people.map((u) => [String(u._id), u]));
 
 		const going = [];
@@ -36,6 +36,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 			const u = byId.get(String(row.user));
 			const status = statusNow(row, now);
 			if (!u || !status) continue; // deleted account, or left the gym
+			if (u.hideFromSearch && String(u._id) !== meId) continue; // chose not to be listed
 			const entry = {
 				user: { _id: String(u._id), name: u.name, profilePic: u.profilePic || "", skillLevel: u.skillLevel },
 				eta: row.eta || "",
