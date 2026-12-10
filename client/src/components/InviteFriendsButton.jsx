@@ -12,6 +12,7 @@ export default function InviteFriendsButton({ buttonProps }) {
 	const [link, setLink] = useState("");
 	const [error, setError] = useState("");
 	const [copied, setCopied] = useState(false);
+	const [confirmReset, setConfirmReset] = useState(false);
 
 	const openDialog = () => {
 		setOpen(true);
@@ -34,6 +35,7 @@ export default function InviteFriendsButton({ buttonProps }) {
 	const newLink = () => {
 		setError("");
 		setCopied(false);
+		setConfirmReset(false);
 		apiFetch("/api/invites/mine/reset", { method: "POST" })
 			.then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
 			.then((body) => setLink(inviteLink(body.code)))
@@ -71,17 +73,30 @@ export default function InviteFriendsButton({ buttonProps }) {
 								fullWidth
 								size="small"
 								onFocus={(e) => e.target.select()}
-								helperText={
-									<>
-										Shared it somewhere public?{" "}
-										<Button size="small" onClick={newLink} sx={{ p: 0, minWidth: 0, verticalAlign: "baseline", textTransform: "none" }}>
-											Get a new link
-										</Button>{" "}
-										and the old one stops working.
-									</>
-								}
-								slotProps={{ htmlInput: { readOnly: true, style: { fontSize: 16 } }, formHelperText: { component: "div" } }}
+								slotProps={{ htmlInput: { readOnly: true, style: { fontSize: 16 } } }}
 							/>
+							{confirmReset ? (
+								<Alert
+									severity="warning"
+									sx={{ width: "100%" }}
+									action={
+										<Stack direction="row" spacing={0.5}>
+											<Button color="inherit" size="small" onClick={() => setConfirmReset(false)} sx={{ minHeight: 44 }}>
+												Keep it
+											</Button>
+											<Button color="inherit" size="small" onClick={newLink} sx={{ minHeight: 44 }}>
+												Make new link
+											</Button>
+										</Stack>
+									}
+								>
+									Your old link will stop working.
+								</Alert>
+							) : (
+								<Button size="small" color="inherit" onClick={() => setConfirmReset(true)} sx={{ minHeight: 44, alignSelf: "flex-start", color: "text.secondary" }}>
+									Shared it somewhere public? Get a new link
+								</Button>
+							)}
 						</Stack>
 					)}
 				</DialogContent>

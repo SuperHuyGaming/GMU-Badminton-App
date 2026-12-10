@@ -24,12 +24,19 @@ describe("Invite friends", () => {
 		expect(await screen.findByText("Copied")).toBeInTheDocument();
 	});
 
-	it("makes a new link on request", async () => {
+	it("makes a new link only after you confirm the old one will stop working", async () => {
 		apiFetch.mockImplementation(async (url) => ({ ok: true, json: async () => ({ code: url.endsWith("/reset") ? "NewCode23" : "AbCd2345" }) }));
 		render(<InviteFriendsButton />);
 		fireEvent.click(screen.getByRole("button", { name: /Invite friends/ }));
 		await screen.findByDisplayValue(`${window.location.origin}/join/AbCd2345`);
-		fireEvent.click(screen.getByRole("button", { name: "Get a new link" }));
+
+		fireEvent.click(screen.getByRole("button", { name: /Get a new link/ }));
+		expect(screen.getByText("Your old link will stop working.")).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+		expect(apiFetch).not.toHaveBeenCalledWith("/api/invites/mine/reset", { method: "POST" });
+
+		fireEvent.click(screen.getByRole("button", { name: /Get a new link/ }));
+		fireEvent.click(screen.getByRole("button", { name: "Make new link" }));
 		expect(await screen.findByDisplayValue(`${window.location.origin}/join/NewCode23`)).toBeInTheDocument();
 		expect(apiFetch).toHaveBeenCalledWith("/api/invites/mine/reset", { method: "POST" });
 	});
