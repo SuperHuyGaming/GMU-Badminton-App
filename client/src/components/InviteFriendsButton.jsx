@@ -76,24 +76,19 @@ export default function InviteFriendsButton({ buttonProps }) {
 								slotProps={{ htmlInput: { readOnly: true, style: { fontSize: 16 } } }}
 							/>
 							{confirmReset ? (
-								<Alert
-									severity="warning"
-									sx={{ width: "100%" }}
-									action={
-										<Stack direction="row" spacing={0.5}>
-											<Button color="inherit" size="small" onClick={() => setConfirmReset(false)} sx={{ minHeight: 44 }}>
-												Keep it
-											</Button>
-											<Button color="inherit" size="small" onClick={newLink} sx={{ minHeight: 44 }}>
-												Make new link
-											</Button>
-										</Stack>
-									}
-								>
+								<Alert severity="warning" sx={{ width: "100%", "& .MuiAlert-message": { width: "100%" } }}>
 									Your old link will stop working.
+									<Stack direction="row" spacing={1} sx={{ mt: 1, justifyContent: "flex-end" }}>
+										<Button color="inherit" size="small" onClick={() => setConfirmReset(false)} sx={{ minHeight: 44, whiteSpace: "nowrap" }}>
+											Keep it
+										</Button>
+										<Button color="warning" variant="outlined" size="small" onClick={newLink} sx={{ minHeight: 44, whiteSpace: "nowrap" }}>
+											Make new link
+										</Button>
+									</Stack>
 								</Alert>
 							) : (
-								<Button size="small" color="inherit" onClick={() => setConfirmReset(true)} sx={{ minHeight: 44, alignSelf: "flex-start", color: "text.secondary" }}>
+								<Button size="small" color="inherit" onClick={() => setConfirmReset(true)} sx={{ minHeight: 44, color: "text.secondary", textAlign: "center" }}>
 									Shared it somewhere public? Get a new link
 								</Button>
 							)}
