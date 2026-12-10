@@ -14,6 +14,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import DownloadOutlinedIcon from "@mui/icons-material/DownloadOutlined";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import BackToClose from "./BackToClose";
 
 const LIGHTBOX_BACKDROP = "rgba(0, 0, 0, 0.9)";
 
@@ -101,6 +102,8 @@ export default function MediaLightbox({
 	};
 
 	return (
+		<>
+		<BackToClose active={Boolean(open)} onClose={onClose} name="photo" />
 		<Dialog
 			open={open}
 			onClose={onClose}
@@ -326,6 +329,7 @@ export default function MediaLightbox({
 				</Box>
 			)}
 		</Dialog>
+		</>
 	);
 }
 
