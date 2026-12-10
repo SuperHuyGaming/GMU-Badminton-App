@@ -79,7 +79,7 @@ The API boots and core features work without these; add only the ones you actual
 | Variable(s) | Used For | What Happens If Missing |
 | --- | --- | --- |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Image and video uploads (avatars, post media, feedback screenshots) in `server/config/cloudinary.js`, `server/routes/upload.js`, `server/routes/feedback.js`. | Falls back to mock credentials; real image uploads fail and video uploads return placeholder URLs. |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Web push notifications (`server/routes/push.js`, `server/utils/pushNotifications.js`). Also set `VITE_VAPID_PUBLIC_KEY` on the frontend. | Browser push notifications are disabled. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Web push notifications (`server/routes/push.js`, `server/utils/pushNotifications.js`). | Browser push notifications are disabled. |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Gemini AI Coach and tournament flyer/text parsing (`server/utils/aiCoach.js`, `server/utils/aiParser.js`). `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`. | AI Coach returns fallback tips and AI parsing is skipped. |
 | `GOOGLE_PERSPECTIVE_API_KEY` | Extra toxicity scoring on posts/comments (`server/utils/aiModeration.js`). | Falls back to the built-in local spam/sentiment filter. |
 | `APIFY_API_TOKEN` | Automated Instagram/web tournament scraping (`server/routes/scrape.js`, `server/utils/instagramScraper.js`, `server/utils/autonomousHunter.js`). | External scraping is skipped or uses fallback behavior. |
@@ -96,7 +96,7 @@ In Render Dashboard → **`GMU-Badminton-OpenPlaySchedule`** → **Environment**
 | Variable | Required? | What to Set | Notes |
 | --- | --- | --- | --- |
 | `VITE_API_URL` | **Required** | Full HTTPS URL of your Render API, e.g. `https://gmu-badminton-api.onrender.com` (no trailing slash). | `render.yaml` wires `property: host` (which omits `https://`). Because `Auth.jsx` and `ServerWarmup.jsx` pass `VITE_API_URL` straight to `fetch()`, make sure the live value includes `https://`. **Important:** Vite bakes `VITE_*` variables into the bundle at build time, so trigger a manual redeploy after changing them. |
-| `VITE_VAPID_PUBLIC_KEY` | Optional | Matches the backend's `VAPID_PUBLIC_KEY`. | Only needed if you enable browser push notifications. |
+| `VITE_VAPID_PUBLIC_KEY` | Not used | The site now reads the key from the API (`/api/push/vapid-public-key`). | Can be removed. |
 | `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST` | Optional | PostHog project key and host (`client/src/utils/analytics.js`). | Analytics stay completely off if unset. |
 | `VITE_TOURNAMENT_API_URL` | Optional | URL of the optional Java tournament microservice (`client/src/pages/Dashboard.jsx`). | Not deployed on Render; leave unset unless you host that service. |
 

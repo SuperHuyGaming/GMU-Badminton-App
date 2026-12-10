@@ -1,6 +1,5 @@
 import { Link as RouterLink } from "react-router-dom";
-import { Box, Button, Chip, List, ListItemButton, ListItemIcon, ListItemText, ListSubheader } from "@mui/material";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import { Box, Chip, List, ListItemButton, ListItemIcon, ListItemText, ListSubheader } from "@mui/material";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import { adminGroups, adminPath } from "./adminSections";
@@ -54,25 +53,5 @@ export function AdminMenu({ current, summary, phone = false }) {
 				</List>
 			))}
 		</Box>
-	);
-}
-
-// On a computer the admin menu is in the side menu (AdminSideMenu); a phone gets a way back to the list.
-export default function AdminShell({ current = "", children }) {
-	return (
-		<>
-			{current && current !== "tournaments" && (
-				<Button
-					component={RouterLink}
-					to="/admin"
-					startIcon={<ArrowBackIcon />}
-					color="inherit"
-					sx={{ display: { xs: "inline-flex", md: "none" }, minHeight: 44, ml: -1, mb: 0.5 }}
-				>
-					Admin
-				</Button>
-			)}
-			{children}
-		</>
 	);
 }

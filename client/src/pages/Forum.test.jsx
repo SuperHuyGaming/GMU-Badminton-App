@@ -1614,53 +1614,56 @@ describe('Forum Page Component (Community Hub)', () => {
             }
         });
 
-        it('displays online dot badge for online buddy and hides it for offline buddy', async () => {
-            const buddyA = { _id: 'buddy-a-111', name: 'Buddy Alpha', role: 'Advanced' };
-            const buddyB = { _id: 'buddy-b-222', name: 'Buddy Beta', role: 'Intermediate' };
-
+        it('does not offer Challenge match or Include RSVP match details in the composer while rendering existing posts with those fields', async () => {
             apiFetch.mockImplementation(async (url) => {
-                if (url.includes('/online-users')) {
+                if (url.includes('/api/feed') && !url.includes('trending-tags')) {
                     return {
                         ok: true,
-                        json: async () => ({ onlineUserIds: [buddyA._id] })
+                        json: async () => ({
+                            feed: [
+                                {
+                                    _id: 'legacy-challenge',
+                                    type: 'post',
+                                    title: 'Legacy Challenge Post',
+                                    content: 'Old challenge content',
+                                    category: 'challenge_match',
+                                    challengeMatch: { matchType: 'Friendly Scrimmage', gameFormat: 'Best of 3 to 21', matchStatus: 'open' },
+                                    authorId: 'u-other',
+                                    authorName: 'Alex'
+                                },
+                                {
+                                    _id: 'legacy-rsvp',
+                                    type: 'post',
+                                    title: 'Legacy RSVP Post',
+                                    content: 'Old rally content',
+                                    category: 'find_partner',
+                                    playerMatchmaking: { isEnabled: true, format: 'Doubles', slotsNeeded: 2, rsvpList: [] },
+                                    authorId: 'u-other',
+                                    authorName: 'Alex'
+                                }
+                            ],
+                            hasMore: false
+                        })
                     };
                 }
-                if (url.includes('/api/profile')) {
-                    return {
-                        ok: true,
-                        json: async () => ({ stats: { totalMatches: 10 } })
-                    };
-                }
-                if (url.includes('/matchmaking/discover')) {
-                    return {
-                        ok: true,
-                        json: async () => ({ recommended: [buddyA, buddyB] })
-                    };
-                }
-                return {
-                    ok: true,
-                    json: async () => ({ feed: [], hasMore: false, tags: [], tournaments: [] })
-                };
+                return { ok: true, json: async () => ({ tags: [], tournaments: [], onlineUserIds: [] }) };
             });
 
             renderWithProviders();
 
-            await waitFor(() => {
-                expect(screen.getByText('Buddy Alpha')).toBeInTheDocument();
-                expect(screen.getByText('Buddy Beta')).toBeInTheDocument();
-            });
+            expect(await screen.findByText('Legacy Challenge Post')).toBeInTheDocument();
+            expect(screen.getByText('Legacy RSVP Post')).toBeInTheDocument();
 
-            const badgeA = screen
-                .getByText('Buddy Alpha')
-                .closest('[data-testid="member-hover-card-trigger"]')
-                .querySelector('.MuiBadge-badge');
-            const badgeB = screen
-                .getByText('Buddy Beta')
-                .closest('[data-testid="member-hover-card-trigger"]')
-                .querySelector('.MuiBadge-badge');
+            fireEvent.click(screen.getByTestId('facebook-composer-card'));
+            const dialog = await screen.findByRole('dialog');
 
-            expect(badgeA).not.toHaveClass('MuiBadge-invisible');
-            expect(badgeB).toHaveClass('MuiBadge-invisible');
+            const categorySelect = within(dialog).getByRole('combobox', { name: /post category/i });
+            fireEvent.mouseDown(categorySelect);
+            const listbox = await screen.findByRole('listbox');
+            expect(within(listbox).queryByText(/challenge match/i)).not.toBeInTheDocument();
+
+            fireEvent.click(within(listbox).getByText('Find players'));
+            expect(within(dialog).queryByText(/include rsvp match details/i)).not.toBeInTheDocument();
         });
     });
 });

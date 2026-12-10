@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 // client/src/pages/Profile.jsx
 import { useState, useEffect, useRef } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { ProfileSkeleton } from "../components/Skeletons";
 import {
 	Typography,
@@ -21,6 +21,7 @@ import apiFetch from "../utils/api";
 import socket from "../utils/socket";
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from "../context/AuthContext";
+import BackButton from "../components/layout/BackButton";
 
 export default function Profile() {
 	const { user, setUser, setToastMessage } = useAuth();
@@ -34,9 +35,22 @@ export default function Profile() {
 	const targetUserId = id || currentUserId;
 	const isOwnProfile = Boolean(user && (!id || id === currentUserId));
 
-	const [tabSelection, setTabSelection] = useState({ userId: targetUserId, tab: "posts" });
-	const activeTab = tabSelection.userId === targetUserId ? tabSelection.tab : "posts";
-	const setActiveTab = (tab) => setTabSelection({ userId: targetUserId, tab });
+	// "?tab=friends" opens the Friends tab (the side menu's shortcut links here).
+	const [searchParams, setSearchParams] = useSearchParams();
+	const urlTab = searchParams.get("tab") === "friends" ? "friends" : "posts";
+	const [tabSelection, setTabSelection] = useState({ userId: targetUserId, tab: urlTab, urlTab });
+	const activeTab = tabSelection.userId === targetUserId && tabSelection.urlTab === urlTab ? tabSelection.tab : urlTab;
+	const setActiveTab = (tab) => {
+		// Picking a tab drops "?tab=friends", so the Friends shortcut works (and highlights) again.
+		const clearing = searchParams.has("tab");
+		setTabSelection({ userId: targetUserId, tab, urlTab: clearing ? "posts" : urlTab });
+		if (clearing) {
+			setSearchParams((params) => {
+				params.delete("tab");
+				return params;
+			}, { replace: true });
+		}
+	};
 	const [friendStatus, setFriendStatus] = useState("none");
 
 	const [userPosts, setUserPosts] = useState([]);
@@ -59,7 +73,6 @@ export default function Profile() {
 		profilePic: "",
 		coverPic: "",
 		homeUniversity: "",
-		searchRadius: 50,
 		hideFromSearch: false,
 	});
 
@@ -115,7 +128,6 @@ export default function Profile() {
 					profilePic: profileQueryData.profilePic || "",
 					coverPic: profileQueryData.coverPic || "",
 					homeUniversity: profileQueryData.homeUniversity || "",
-					searchRadius: profileQueryData.searchRadius || 50,
 					hideFromSearch: profileQueryData.hideFromSearch || false,
 				});
 			}
@@ -438,6 +450,7 @@ export default function Profile() {
 				mt: { xs: 0, md: -2 },
 			}}
 		>
+			{!isOwnProfile && <BackButton />}
 			<ProfileHeader
 				profileData={profileData}
 				isOwnProfile={isOwnProfile}

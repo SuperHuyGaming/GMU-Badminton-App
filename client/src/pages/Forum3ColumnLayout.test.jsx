@@ -104,30 +104,13 @@ describe('Forum 3-Column Facebook Layout & Ecosystem Tests', () => {
         // No real tournaments in this mock, so the widget shows its empty state (never placeholder events)
         expect(await screen.findByText('No upcoming tournaments')).toBeInTheDocument();
         expect(screen.queryByText('Mason Fall Open 2026')).not.toBeInTheDocument();
-        expect(screen.getByText('Badminton Buddies')).toBeInTheDocument();
+        // Badminton Buddies widget was removed from the community right rail
+        expect(screen.queryByText('Badminton Buddies')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('buddies-empty-state')).not.toBeInTheDocument();
+        expect(apiFetch).not.toHaveBeenCalledWith('/api/matchmaking/discover');
         // RAC court check-in widget must be gone from the community page
         expect(screen.queryByText(/RAC Court Occupancy/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/Check In to RAC Courts/i)).not.toBeInTheDocument();
-    });
-
-    it('shows a polite empty state (and no member dump) when the user has no play data', async () => {
-        apiFetch.mockImplementation(async (url) => {
-            if (url.includes('/api/feed')) return { ok: true, json: async () => mockFeedResponse };
-            if (url.includes('/api/profile')) return { ok: true, json: async () => ({ stats: { totalMatches: 0 } }) };
-            if (url.includes('/api/forum/members')) {
-                return { ok: true, json: async () => ({ users: [{ _id: 'u-dummy', name: 'Dummy Tester' }] }) };
-            }
-            return { ok: true, json: async () => ({}) };
-        });
-
-        renderForum();
-
-        expect(await screen.findByTestId('buddies-empty-state')).toHaveTextContent(
-            'Play a few matches to see players you could pair with.'
-        );
-        expect(screen.queryByText('Dummy Tester')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /^chat with/i })).not.toBeInTheDocument();
-        expect(apiFetch).not.toHaveBeenCalledWith('/api/matchmaking/discover');
     });
 
     it('navigates to /tournaments from the Upcoming Tournaments See All link', async () => {
@@ -137,43 +120,5 @@ describe('Forum 3-Column Facebook Layout & Ecosystem Tests', () => {
         fireEvent.click(within(rightRail).getByRole('button', { name: /see all/i }));
 
         expect(mockNavigate).toHaveBeenCalledWith('/tournaments');
-    });
-
-    it('dispatches openChatWithUser event when clicking Chat on a badminton buddy', async () => {
-        const chatEventSpy = vi.fn();
-        window.addEventListener('openChatWithUser', chatEventSpy);
-        apiFetch.mockImplementation(async (url) => {
-            if (url.includes('/api/feed')) return { ok: true, json: async () => mockFeedResponse };
-            if (url.includes('/api/profile')) return { ok: true, json: async () => ({ stats: { totalMatches: 12 } }) };
-            if (url.includes('/api/matchmaking/discover')) {
-                return {
-                    ok: true,
-                    json: async () => ({
-                        matches: [],
-                        recommended: [{ _id: 'u-alex', name: 'Alex Chen', skillLevel: 'Advanced' }]
-                    })
-                };
-            }
-            return { ok: true, json: async () => ({}) };
-        });
-
-        renderForum();
-
-        await waitFor(() => {
-            expect(screen.getByTestId('facebook-right-rail')).toBeInTheDocument();
-        });
-
-        const chatTuBtn = await screen.findByRole('button', { name: /chat with alex chen/i });
-        fireEvent.click(chatTuBtn);
-
-        expect(chatEventSpy).toHaveBeenCalledWith(
-            expect.objectContaining({
-                detail: expect.objectContaining({
-                    name: 'Alex Chen'
-                })
-            })
-        );
-
-        window.removeEventListener('openChatWithUser', chatEventSpy);
     });
 });

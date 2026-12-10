@@ -22,6 +22,7 @@ const Tournaments = React.lazy(loadTournaments);
 const CommunityDirectory = React.lazy(loadCommunityDirectory);
 const SearchResults = React.lazy(() => import("./pages/SearchResults"));
 const Privacy = React.lazy(() => import("./pages/Privacy"));
+const Join = React.lazy(() => import("./pages/Join"));
 const ForgotPassword = React.lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = React.lazy(() => import("./pages/ResetPassword"));
 const VerifyEmail = React.lazy(() => import("./pages/VerifyEmail"));
@@ -56,6 +57,7 @@ import {
 import { createAppTheme, layout } from "./theme";
 import SideNav from "./components/layout/SideNav";
 import SkipLink from "./components/layout/SkipLink";
+import ScrollToTop from "./components/layout/ScrollToTop";
 import {
 	ThemeProvider,
 	CssBaseline,
@@ -174,6 +176,7 @@ const AnimatedRoutes = () => {
 
 	return (
 		<>
+			<ScrollToTop />
 			<Suspense fallback={
 				<Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}>
 					<CircularProgress size={28} aria-label="Loading page" />
@@ -195,6 +198,7 @@ const AnimatedRoutes = () => {
 						element={!user ? <Navigate to="/auth?mode=signup" state={location.state} replace /> : <Navigate to={getSafeReturnTo(location.state)} replace />}
 					/>
 					<Route path={FEEDBACK_PATH} element={<Feedback />} />
+					<Route path="/join/:code" element={<Join />} />
 					<Route
 						path="/privacy"
 						element={
@@ -332,7 +336,6 @@ const AnimatedRoutes = () => {
 							</AdminRoute>
 						}
 					/>
-					<Route path="/marketplace" element={<Navigate to="/community" replace />} />
 					<Route path="/players" element={<Navigate to="/matchmaking" replace />} />
 					<Route
 						path="/matchmaking"

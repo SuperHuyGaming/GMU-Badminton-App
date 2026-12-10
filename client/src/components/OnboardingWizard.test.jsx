@@ -1,6 +1,6 @@
-// Onboarding must not overwrite what the user chose at sign-up (two-bot E2E: Alice picked
-// "C Level" at sign-up and onboarding silently reset her to "D Level").
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+// One-screen setup after sign-up: skill level and school, skippable. It must not overwrite what
+// the member chose at sign-up (two-bot E2E: Alice picked "C Level" and was once reset to "D Level").
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import OnboardingWizard from './OnboardingWizard';
 import { AuthContext } from '../context/AuthContext';
@@ -8,7 +8,7 @@ import apiFetch from '../utils/api';
 
 vi.mock('../utils/api', () => ({ default: vi.fn() }));
 
-const alice = { id: 'alice-1', _id: 'alice-1', name: 'Alice Bot', skillLevel: 'C Level' };
+const alice = { id: 'alice-1', _id: 'alice-1', name: 'Alice Bot', skillLevel: 'C Level', homeUniversity: 'George Mason University' };
 
 const renderWizard = (user = alice) => {
     const updateUser = vi.fn();
@@ -21,13 +21,17 @@ const renderWizard = (user = alice) => {
     return { updateUser, onComplete };
 };
 
-const clickNext = () => fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 const profileBody = () => {
     const call = apiFetch.mock.calls.find(([url, o]) => url === '/api/profile' && o?.method === 'PUT');
     return call ? JSON.parse(call[1].body) : null;
 };
 
-describe('OnboardingWizard', () => {
+const pick = async (label, option) => {
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: label }));
+    fireEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name: option }));
+};
+
+describe('OnboardingWizard (one screen)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         localStorage.clear();
@@ -37,37 +41,62 @@ describe('OnboardingWizard', () => {
         }));
     });
 
-    it('starts from the skill level chosen at sign-up and does not overwrite it', async () => {
+    it('is a single screen that starts from the sign-up choices and keeps them', async () => {
         const { onComplete } = renderWizard();
-        clickNext(); // -> Your Info
-        clickNext(); // -> Play Style
-        await waitFor(() => expect(screen.getByText('Your Play Style')).toBeInTheDocument());
-        expect(screen.getByText('C Level')).toBeInTheDocument();
-        clickNext(); // -> Ready
-        await waitFor(() => expect(screen.getByText(/Skill: C Level/)).toBeInTheDocument());
+        expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
+        expect(screen.getByRole('combobox', { name: /Skill level/ })).toHaveTextContent('C Level (Intermediate)');
 
-        fireEvent.click(screen.getByRole('button', { name: /Let's Go/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(onComplete).toHaveBeenCalled());
-
         const body = profileBody();
         expect(body.onboardingComplete).toBe(true);
-        // Untouched fields are not sent at all, so the server keeps "C Level".
         expect(body).not.toHaveProperty('skillLevel');
-        expect(body).not.toHaveProperty('name');
+        expect(body).not.toHaveProperty('homeUniversity');
     });
 
-    it('sends only the fields the user changed', async () => {
-        renderWizard();
-        clickNext(); // -> Your Info
-        const bio = await screen.findByRole('textbox', { name: 'Short Bio' });
-        fireEvent.change(bio, { target: { value: 'Doubles after class' } });
-        clickNext();
-        await screen.findByText('Your Play Style');
-        clickNext();
-        await screen.findByText(/Skill: C Level/);
-        fireEvent.click(screen.getByRole('button', { name: /Let's Go/ }));
-        await waitFor(() => expect(profileBody()).not.toBeNull());
+    // Sign-up replies don't include the school; the account's default is GMU.
+    it('shows GMU as the school when the sign-up reply has none, and does not resend it', async () => {
+        const { onComplete } = renderWizard({ ...alice, homeUniversity: undefined });
+        expect(screen.getByRole('combobox', { name: /School/ })).toHaveTextContent('George Mason University (GMU)');
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(onComplete).toHaveBeenCalled());
+        expect(profileBody()).toEqual({ onboardingComplete: true });
+    });
 
-        expect(profileBody()).toEqual({ bio: 'Doubles after class', onboardingComplete: true });
+    // The server only accepts D, C and B Level; offering anything else made sign-up fail.
+    it('offers only the skill levels the server accepts, each explained', async () => {
+        renderWizard({ ...alice, skillLevel: undefined });
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: /Skill level/ }));
+        const options = (await screen.findAllByRole('option')).map((o) => o.textContent);
+        expect(options).toEqual([
+            expect.stringMatching(/^D Level.*Beginner/),
+            expect.stringMatching(/^C Level.*Intermediate/),
+            expect.stringMatching(/^B Level.*Advanced/),
+        ]);
+    });
+
+    it('offers NOVA as a school and saves only what changed', async () => {
+        const { onComplete } = renderWizard();
+        await pick(/School/, /Northern Virginia Community College \(NOVA\)/);
+        await pick(/Skill level/, /B Level \(Advanced\)/);
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(onComplete).toHaveBeenCalled());
+        expect(profileBody()).toEqual({ homeUniversity: 'Northern Virginia Community College', skillLevel: 'B Level', onboardingComplete: true });
+    });
+
+    it('can be skipped without changing anything', async () => {
+        const { onComplete, updateUser } = renderWizard();
+        fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+        await waitFor(() => expect(onComplete).toHaveBeenCalled());
+        expect(profileBody()).toEqual({ onboardingComplete: true });
+        expect(updateUser).toHaveBeenCalledWith(expect.objectContaining({ onboardingComplete: true }));
+    });
+
+    it('says so and stays open when saving fails', async () => {
+        apiFetch.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
+        const { onComplete } = renderWizard();
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        expect(await screen.findByText(/Could not save/)).toBeInTheDocument();
+        expect(onComplete).not.toHaveBeenCalled();
     });
 });

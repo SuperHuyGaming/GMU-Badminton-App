@@ -19,6 +19,8 @@ import KeyOutlinedIcon from "@mui/icons-material/KeyOutlined";
 import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import PasswordSettingsSection from "./PasswordSettingsSection";
 import DeleteAccountSection from "./DeleteAccountSection";
+import { SKILL_LEVELS } from "../../constants/skillLevels";
+import { SCHOOLS } from "../../constants/schools";
 
 const SECTIONS = [
 	{ id: "general", label: "General Info", Icon: PersonOutlineOutlinedIcon },
@@ -230,15 +232,11 @@ export default function ProfileEditForm({
 										onChange={handleChange}
 										slotProps={{ input: { sx: { borderRadius: 2 } } }}
 									>
-										<MenuItem value="D Level">
-											D Level (Beginner)
-										</MenuItem>
-										<MenuItem value="C Level">
-											C Level (Intermediate)
-										</MenuItem>
-										<MenuItem value="B Level">
-											B Level (Advanced)
-										</MenuItem>
+										{SKILL_LEVELS.map((level) => (
+											<MenuItem key={level.value} value={level.value}>
+												{level.value} ({level.title})
+											</MenuItem>
+										))}
 									</TextField>
 									<TextField
 										select
@@ -279,7 +277,7 @@ export default function ProfileEditForm({
 								Preferences
 							</Typography>
 							<Typography variant="body1" color="text.primary" sx={{ mb: { xs: 3, md: 4 } }}>
-								Customize your tournament discovery radius and home university.
+								Choose your home university.
 							</Typography>
 							<Box
 								sx={{
@@ -299,31 +297,10 @@ export default function ProfileEditForm({
 									variant="outlined"
 									slotProps={{ input: { sx: { borderRadius: 2 } } }}
 								>
-									<MenuItem value="George Mason University">George Mason University (GMU)</MenuItem>
-									<MenuItem value="Virginia Tech">Virginia Tech (VT)</MenuItem>
-									<MenuItem value="University of Virginia">University of Virginia (UVA)</MenuItem>
-									<MenuItem value="Virginia Commonwealth University">Virginia Commonwealth University (VCU)</MenuItem>
-									<MenuItem value="University of Maryland">University of Maryland (UMD)</MenuItem>
-									<MenuItem value="George Washington University">George Washington University (GWU)</MenuItem>
-									<MenuItem value="American University">American University</MenuItem>
-									<MenuItem value="Georgetown University">Georgetown University</MenuItem>
-									<MenuItem value="Other">Other</MenuItem>
+									{SCHOOLS.map((s) => (
+										<MenuItem key={s.value} value={s.value}>{s.label}</MenuItem>
+									))}
 								</TextField>
-								<TextField
-									fullWidth
-									type="number"
-									label="Search Radius (Miles)"
-									name="searchRadius"
-									placeholder="50"
-									value={formData.searchRadius}
-									onChange={(e) => {
-										const val = e.target.value;
-										handleChange({ target: { name: "searchRadius", value: val === "" ? "" : Number(val) } });
-									}}
-									onFocus={(e) => e.target.select()}
-									variant="outlined"
-									slotProps={{ input: { sx: { borderRadius: 2 } }, htmlInput: { min: 1, max: 500 } }}
-								/>
 							</Box>
 						</Box>
 					)}

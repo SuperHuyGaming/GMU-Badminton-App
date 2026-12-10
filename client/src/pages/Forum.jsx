@@ -8,25 +8,24 @@ import {
 	Typography, Box, Paper, Chip, Dialog, DialogTitle,
 	DialogContent, DialogActions, TextField, useTheme, useMediaQuery,
 	Skeleton, CircularProgress, Avatar, Button, Select, MenuItem,
-	Checkbox, IconButton, Tooltip, Badge
+	Checkbox, IconButton, Tooltip
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import BookmarkBorderIcon from "@mui/icons-material/BookmarkBorder";
 import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import PeopleAltIcon from "@mui/icons-material/PeopleAlt";
 import CloseIcon from "@mui/icons-material/Close";
 import AddPhotoAlternateIcon from "@mui/icons-material/AddPhotoAlternate";
 import LocalOfferIcon from "@mui/icons-material/LocalOffer";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import PostCard from "../components/PostCard";
-import MemberHoverCard from "../components/MemberHoverCard";
 import AdminModerationModal from "../components/AdminModerationModal";
 import socket from "../utils/socket";
 import { compressImage } from "../utils/imageUtils";
 import { asDay, dayEnd } from "../utils/dateUtils";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { useMentionAutocomplete, renderContentWithMentions } from "../hooks/useMentionAutocomplete";
+import BackButton from "../components/layout/BackButton";
 
 // A tournament is still "upcoming" until the end of the day it ends (or starts, if it has no end date).
 const isTournamentUpcoming = (t, now = new Date()) => {
@@ -101,8 +100,10 @@ export default function Forum() {
 	const navigate = useNavigate();
 	const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
 	const urlSearch = searchParams.get("search") || searchParams.get("q") || "";
+	// "?tab=saved" opens Saved posts (the side menu's shortcut links here).
+	const urlTab = searchParams.get("tab") === "saved" ? "saved" : null;
 
-	const [tab, setTab] = useState("latest");
+	const [tab, setTab] = useState(urlTab || "latest");
 	const tabRef = useRef(tab);
 	useEffect(() => { tabRef.current = tab; }, [tab]);
 	const tabsCacheRef = useRef({});
@@ -158,36 +159,11 @@ export default function Forum() {
 			.catch(err => console.error("Failed to fetch trending tags:", err));
 		return () => { isMounted = false; };
 	}, []);
- // "foryou", "top", "latest"
-	// Buddy recommendations only exist once the user has real play data; otherwise we show an empty state.
-	const [buddyRecommendations, setBuddyRecommendations] = useState([]);
 	const [upcomingTournaments, setUpcomingTournaments] = useState([]);
 
 	useEffect(() => {
 		let isCancelled = false;
 		const fetchSidebarData = async () => {
-			try {
-				setBuddyRecommendations([]);
-				if (currentUser) {
-					const profileRes = await apiFetch("/api/profile");
-					const profile = profileRes && profileRes.ok ? await profileRes.json() : null;
-					const hasPlayData = (profile?.stats?.totalMatches || 0) > 0;
-					if (!isCancelled && hasPlayData) {
-						const recRes = await apiFetch("/api/matchmaking/discover");
-						if (!isCancelled && recRes && recRes.ok) {
-							const recData = await recRes.json();
-							const currentId = currentUser?._id || currentUser?.id;
-							const recommended = Array.isArray(recData?.recommended) ? recData.recommended : [];
-							setBuddyRecommendations(
-								recommended.filter(u => u?._id && u?.name && String(u._id) !== String(currentId))
-							);
-						}
-					}
-				}
-			} catch (err) {
-				console.warn("Failed to load buddy recommendations for sidebar:", err);
-			}
-
 			try {
 				const tournRes = await apiFetch("/api/tournaments?upcoming=true");
 				if (!isCancelled && tournRes && tournRes.ok) {
@@ -385,18 +361,6 @@ export default function Forum() {
 			court: "",
 			winner: "",
 		},
-		playerMatchmaking: {
-			format: "Doubles",
-			preferredCourt: "RAC Courts 1-3",
-			skillLevelRequired: "Any",
-			slotsNeeded: 1,
-			timeWindow: "",
-		},
-		challengeMatch: {
-			matchType: "Friendly Scrimmage",
-			gameFormat: "Best of 3 to 21",
-			stipulations: "",
-		},
 		qaDetails: {
 			subtopic: "General",
 		},
@@ -453,7 +417,6 @@ export default function Forum() {
 	const [uploadStage, setUploadStage] = useState('idle'); // 'idle' | 'compressing' | 'uploading' | 'submitting'
 	const fileInputRef = useRef(null);
 	const [showTitleInput, setShowTitleInput] = useState(false);
-	const [showMatchmakingDetails, setShowMatchmakingDetails] = useState(false);
 	const [showGearDetails, setShowGearDetails] = useState(false);
 	const [showTagsSelector, setShowTagsSelector] = useState(false);
 	// Validation: user can either provide content or title (or both) like Facebook
@@ -467,7 +430,6 @@ export default function Forum() {
 			fileInputRef.current.value = "";
 		}
 		setShowTitleInput(false);
-		setShowMatchmakingDetails(false);
 		setShowGearDetails(false);
 		setShowTagsSelector(false);
 		if (typeof window !== "undefined") {
@@ -498,7 +460,9 @@ export default function Forum() {
 				if (saved) {
 					const parsed = JSON.parse(saved);
 					if (parsed && (parsed.title || parsed.content)) {
-						setNewPost(prev => ({ ...prev, ...parsed }));
+						const safeDraft = { ...parsed };
+						if (safeDraft.category === "challenge_match") safeDraft.category = "general";
+						setNewPost(prev => ({ ...prev, ...safeDraft }));
 						toast("Draft restored from previous session");
 					}
 				}
@@ -610,7 +574,34 @@ export default function Forum() {
 		setNewPostsQueue([]);
 		setIsLoading(true);
 		setFeedRefreshKey(k => k + 1);
-	}, [tab]);
+		// Leaving Saved: drop "?tab=saved" so the side-menu shortcut works (and highlights) again.
+		if (newTab !== "saved" && searchParams.get("tab") === "saved") {
+			const next = new URLSearchParams(searchParams);
+			next.delete("tab");
+			const query = next.toString();
+			navigate({ pathname: location.pathname, search: query ? `?${query}` : "" }, { replace: true });
+		}
+	}, [tab, searchParams, navigate, location.pathname]);
+
+	// The Saved posts shortcut was followed while already on Community: open Saved.
+	const openSavedFromLink = useCallback(() => {
+		cursorRef.current = null;
+		tabsCacheRef.current = {};
+		setTab("saved");
+		setSelectedCategory("all");
+		setSelectedTag("");
+		setPage(1);
+		setFeed([]);
+		setNewPostsQueue([]);
+		setIsLoading(true);
+		setFeedRefreshKey(k => k + 1);
+	}, []);
+	const prevUrlTabRef = useRef(urlTab);
+	useEffect(() => {
+		if (prevUrlTabRef.current === urlTab) return;
+		prevUrlTabRef.current = urlTab;
+		if (urlTab === "saved" && tabRef.current !== "saved") openSavedFromLink();
+	}, [urlTab, openSavedFromLink]);
 
 	useEffect(() => {
 		let isCancelled = false;
@@ -914,7 +905,6 @@ export default function Forum() {
 				|| (newPost.content?.trim().split('\n')[0].slice(0, 80) || "Community Post");
 			const postContent = newPost.content?.trim() || postTitle;
 
-			const isFindPartner = newPost.category === 'find_partner' || newPost.category === 'meetup_rally';
 			const isGearExchange = newPost.category === 'gear_exchange' || newPost.category === 'gear_review';
 
 			const res = await apiFetch("/api/forum", {
@@ -923,10 +913,6 @@ export default function Forum() {
 					title: postTitle,
 					content: postContent,
 					category: newPost.category || 'general',
-					playerMatchmaking: (isFindPartner && showMatchmakingDetails) ? {
-						...newPost.playerMatchmaking,
-						isEnabled: true
-					} : undefined,
 					gearDetails: (isGearExchange && showGearDetails) ? {
 						...newPost.gearDetails,
 						price: Number(newPost.gearDetails?.price) || 0,
@@ -954,7 +940,6 @@ export default function Forum() {
 				fileInputRef.current.value = "";
 			}
 			setShowTitleInput(false);
-			setShowMatchmakingDetails(false);
 			setShowGearDetails(false);
 			setShowTagsSelector(false);
 			closeComposer();
@@ -986,8 +971,6 @@ export default function Forum() {
 			toast.error(error.message || "Failed to create post. Please try again.");
 		}
 	};
-
-	const displayBuddies = useMemo(() => buddyRecommendations.slice(0, 4), [buddyRecommendations]);
 
 	// Only real, not-yet-finished tournaments from the server; no placeholder data.
 	const displayTournaments = useMemo(() => {
@@ -1056,6 +1039,7 @@ export default function Forum() {
 			>
 				{/* 1. FEED COLUMN: the app's side menu already holds the shortcuts, so the feed gets the room. */}
 				<Box sx={{ flex: 1, width: '100%', maxWidth: { xs: '100%', lg: 760, xl: 920 }, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+					{routePostId && <BackButton fallback="/community" sx={{ alignSelf: 'flex-start' }} />}
 					{/* INLINE COMPOSER & FEED FILTERS WITH MOBILE PULL-TO-REFRESH */}
 					<Box 
 						onTouchStart={handleTouchStart}
@@ -1739,94 +1723,6 @@ export default function Forum() {
 							))}
 						</Box>
 					</Paper>
-
-					{/* Badminton Buddies / Quick Chat */}
-					<Paper
-						elevation={0}
-						sx={{
-							p: 2,
-							borderRadius: 3,
-							border: '1px solid',
-							borderColor: 'divider'
-						}}
-					>
-						<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-							<PeopleAltIcon color="primary" sx={{ fontSize: 20 }} />
-							<Typography variant="subtitle2" fontWeight="bold">
-								Badminton Buddies
-							</Typography>
-						</Box>
-
-						{displayBuddies.length === 0 ? (
-							<Typography
-								data-testid="buddies-empty-state"
-								variant="body2"
-								color="text.secondary"
-								sx={{ fontSize: '0.82rem', py: 1, textAlign: 'center' }}
-							>
-								Play a few matches to see players you could pair with.
-							</Typography>
-						) : (
-						<Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-							{displayBuddies.map(buddy => (
-								<Box
-									key={buddy._id}
-									sx={{
-										display: 'flex',
-										alignItems: 'center',
-										justifyContent: 'space-between',
-										p: 0.75,
-										borderRadius: 2,
-										transition: 'all 0.15s',
-										'&:hover': { bgcolor: 'action.hover' }
-									}}
-								>
-									<MemberHoverCard userId={buddy._id} user={buddy}>
-									<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
-										<Badge
-											color="success"
-											variant="dot"
-											invisible={!onlineUserIds.has(String(buddy._id))}
-											overlap="circular"
-											anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-										>
-											<Avatar src={buddy.profilePic} sx={{ width: 32, height: 32, fontSize: '0.8rem', bgcolor: 'primary.light' }}>
-												{buddy.name?.charAt(0)}
-											</Avatar>
-										</Badge>
-										<Box sx={{ minWidth: 0 }}>
-											<Typography variant="body2" fontWeight="600" noWrap sx={{ fontSize: '0.82rem' }}>
-												{buddy.name}
-											</Typography>
-											<Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', fontSize: '0.68rem' }}>
-												{buddy.role || buddy.skillLevel || 'Member'}
-											</Typography>
-										</Box>
-									</Box>
-									</MemberHoverCard>
-
-									<Button
-										size="small"
-										variant="outlined"
-										aria-label={`Chat with ${buddy.name}`}
-										onClick={() => window.dispatchEvent(new CustomEvent('openChatWithUser', { detail: buddy }))}
-										sx={{
-											borderRadius: 4,
-											fontSize: '0.7rem',
-											py: 0.2,
-											px: 1.25,
-											textTransform: 'none',
-											fontWeight: 'bold',
-											whiteSpace: 'nowrap'
-										}}
-									>
-										Chat
-									</Button>
-								</Box>
-							))}
-						</Box>
-						)}
-					</Paper>
 				</Box>
 			</Box>
 
@@ -1940,7 +1836,6 @@ export default function Forum() {
 										onChange={(e) => {
 											const cat = e.target.value;
 											setNewPost(p => ({ ...p, category: cat }));
-											if (cat === 'find_partner') setShowMatchmakingDetails(false);
 											if (cat === 'gear_exchange') setShowGearDetails(false);
 										}}
 										size="small"
@@ -1958,7 +1853,6 @@ export default function Forum() {
 										<MenuItem value="general">General discussion</MenuItem>
 										<MenuItem value="find_partner">Find players</MenuItem>
 										<MenuItem value="meetup_rally">Meetup / rally</MenuItem>
-										<MenuItem value="challenge_match">Challenge match</MenuItem>
 										<MenuItem value="match_result">Match result</MenuItem>
 										<MenuItem value="gear_exchange">Gear exchange</MenuItem>
 										<MenuItem value="gear_review">⭐ Gear Review</MenuItem>
@@ -2214,119 +2108,6 @@ export default function Forum() {
 								Mentions:
 							</Typography>
 							{renderContentWithMentions(newPost.content, { navigate })}
-						</Box>
-					)}
-
-					{/* Player-Decided Matchmaking Options (Clean, Collapsible) */}
-					{(newPost.category === 'find_partner' || newPost.category === 'meetup_rally') && (
-						<Box
-							sx={{
-								p: 1.5,
-								borderRadius: 2,
-								bgcolor: showMatchmakingDetails ? 'action.hover' : 'background.paper',
-								border: '1px solid',
-								borderColor: showMatchmakingDetails ? 'primary.main' : 'divider',
-								display: 'flex',
-								flexDirection: 'column',
-								gap: 1.5,
-								transition: 'all 0.2s ease-in-out'
-							}}
-						>
-							<Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-								<Typography variant="body2" sx={{ fontWeight: 'bold', color: 'primary.main' }}>
-									Include RSVP match details
-								</Typography>
-								<Button
-									size="small"
-									variant={showMatchmakingDetails ? "contained" : "outlined"}
-									onClick={() => setShowMatchmakingDetails(!showMatchmakingDetails)}
-									sx={{ borderRadius: 4, textTransform: 'none', fontSize: '0.75rem', py: 0.2, px: 1.5 }}
-								>
-									{showMatchmakingDetails ? "Remove Details" : "+ Add Details"}
-								</Button>
-							</Box>
-
-							{showMatchmakingDetails && (
-								<Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: 1, borderTop: '1px dashed', borderColor: 'divider' }}>
-									<Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.5 }}>
-										<Box sx={{ flex: 1 }}>
-											<Typography variant="caption" fontWeight="bold" sx={{ mb: 0.5, display: 'block' }}>Format</Typography>
-											<Select
-												size="small"
-												fullWidth
-												value={newPost.playerMatchmaking?.format || 'Doubles'}
-												onChange={(e) => setNewPost({
-													...newPost,
-													playerMatchmaking: { ...newPost.playerMatchmaking, format: e.target.value }
-												})}
-											>
-												<MenuItem value="Doubles">Doubles (2v2)</MenuItem>
-												<MenuItem value="Singles">Singles (1v1)</MenuItem>
-												<MenuItem value="Mixed Doubles">Mixed Doubles</MenuItem>
-												<MenuItem value="Casual Rally">Casual Rally / Drills</MenuItem>
-											</Select>
-										</Box>
-										<Box sx={{ flex: 1 }}>
-											<Typography variant="caption" fontWeight="bold" sx={{ mb: 0.5, display: 'block' }}>Skill Level</Typography>
-											<Select
-												size="small"
-												fullWidth
-												value={newPost.playerMatchmaking?.skillLevelRequired || 'Any'}
-												onChange={(e) => setNewPost({
-													...newPost,
-													playerMatchmaking: { ...newPost.playerMatchmaking, skillLevelRequired: e.target.value }
-												})}
-											>
-												<MenuItem value="Any">Any Skill Level</MenuItem>
-												<MenuItem value="Beginner">Beginner</MenuItem>
-												<MenuItem value="Intermediate">Intermediate</MenuItem>
-												<MenuItem value="Advanced">Advanced</MenuItem>
-												<MenuItem value="Open">Open / Competitive</MenuItem>
-											</Select>
-										</Box>
-										<Box sx={{ flex: 1 }}>
-											<Typography variant="caption" fontWeight="bold" sx={{ mb: 0.5, display: 'block' }}>Slots Needed</Typography>
-											<Select
-												size="small"
-												fullWidth
-												value={newPost.playerMatchmaking?.slotsNeeded || 1}
-												onChange={(e) => setNewPost({
-													...newPost,
-													playerMatchmaking: { ...newPost.playerMatchmaking, slotsNeeded: Number(e.target.value) }
-												})}
-											>
-												<MenuItem value={1}>1 Player</MenuItem>
-												<MenuItem value={2}>2 Players</MenuItem>
-												<MenuItem value={3}>3 Players</MenuItem>
-											</Select>
-										</Box>
-									</Box>
-									<Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.5 }}>
-										<TextField
-											label="Preferred Court / Location"
-											placeholder="e.g. RAC Courts 1-3"
-											size="small"
-											fullWidth
-											value={newPost.playerMatchmaking?.preferredCourt || ""}
-											onChange={(e) => setNewPost({
-												...newPost,
-												playerMatchmaking: { ...newPost.playerMatchmaking, preferredCourt: e.target.value }
-											})}
-										/>
-										<TextField
-											label="Time Window"
-											placeholder="e.g. Tonight 7:00 PM - 9:00 PM"
-											size="small"
-											fullWidth
-											value={newPost.playerMatchmaking?.timeWindow || ""}
-											onChange={(e) => setNewPost({
-												...newPost,
-												playerMatchmaking: { ...newPost.playerMatchmaking, timeWindow: e.target.value }
-											})}
-										/>
-									</Box>
-								</Box>
-							)}
 						</Box>
 					)}
 

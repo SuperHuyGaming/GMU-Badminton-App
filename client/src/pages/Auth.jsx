@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Link as RouterLink, useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { clearInviteCode, pendingInviteCode } from "../utils/invite";
 import {
 	Paper, Typography, TextField, Button, Box, Link,
 	Alert, Tabs, Tab, Stepper, Step, StepLabel, Grid, Card, CardContent,
@@ -11,6 +12,7 @@ import { useServerStatus } from "../context/ServerStatusContext";
 import apiFetch from "../utils/api";
 import loadGoogleIdentity from "../utils/loadGoogleIdentity";
 import { isComposingKey } from "../utils/ime";
+import { SKILL_LEVELS } from "../constants/skillLevels";
 
 const getSafeReturnTo = (state) => {
 	const from = state?.from;
@@ -355,9 +357,11 @@ export default function Auth() {
 					firstName: formData.firstName.trim(),
 					lastName: formData.lastName.trim(),
 					skillLevel: formData.skillLevel,
+					inviteCode: pendingInviteCode() || undefined,
 				}),
 			});
 			const data = await res.json();
+			if (data.isNewUser) clearInviteCode();
 			const welcomeMsg = data.isNewUser
 				? `Welcome to the courts, ${data.user.name}!`
 				: data.passwordCleared
@@ -402,7 +406,7 @@ export default function Auth() {
 				{
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(formData),
+					body: JSON.stringify(isLogin ? formData : { ...formData, inviteCode: pendingInviteCode() || undefined }),
 				},
 			);
 
@@ -410,6 +414,7 @@ export default function Auth() {
 			if (!response.ok)
 				throw new Error(data.message || "Something went wrong.");
 
+			if (!isLogin) clearInviteCode();
 			const welcomeMsg = isLogin ? `Welcome back, ${data.user.name}!` : `Welcome to the courts, ${data.user.name}!`;
 			login(data.user, data.accessToken, data.refreshToken, welcomeMsg);
 			navigate(getSafeReturnTo(location.state), { replace: true });
@@ -470,11 +475,7 @@ export default function Auth() {
 							Skill level
 						</Typography>
 						<Grid container spacing={1.5}>
-							{[
-								{ level: 'D Level', title: 'Beginner', desc: 'Just starting out or playing casually.' },
-								{ level: 'C Level', title: 'Intermediate', desc: 'Plays regularly, knows basic positioning.' },
-								{ level: 'B Level', title: 'Advanced', desc: 'Competitive player, strong fundamentals.' }
-							].map((item) => (
+							{SKILL_LEVELS.map(({ value: level, title, desc }) => ({ level, title, desc })).map((item) => (
 								<Grid size={{'xs': 12}} key={item.level}>
 									<Card 
 										onClick={() => handleSkillSelect(item.level)}

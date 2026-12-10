@@ -1125,7 +1125,7 @@ describe("TournamentApprovals Admin Page Component", () => {
 		expect(screen.getByText("Mason Open 2026")).toBeInTheDocument();
 	});
 
-	it("19. Responsive phone view renders <ul>/<li> rows for both tabs and phone Admin back link", async () => {
+	it("19. Responsive phone view renders <ul>/<li> rows for both tabs", async () => {
 		window.matchMedia = (query) => ({
 			matches: query.includes("max-width"),
 			media: query,
@@ -1162,8 +1162,8 @@ describe("TournamentApprovals Admin Page Component", () => {
 
 		renderComponent();
 
-		const backLink = screen.getByRole("link", { name: /Admin/i });
-		expect(backLink).toHaveAttribute("href", "/admin");
+		// The back arrow now lives in the sticky top bar (Navbar), not in the page.
+		expect(screen.queryByRole("link", { name: /^Admin$/i })).not.toBeInTheDocument();
 
 		await waitFor(() => {
 			expect(screen.getByText("Mason Open 2026")).toBeInTheDocument();

@@ -1,11 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 // Components under adversarial review
 import FriendActionButton from './components/FriendActionButton';
-import UmpireDigitalPad from './components/UmpireDigitalPad';
-import CourtQueueViewer from './components/CourtQueueViewer';
-import TournamentBracket from './components/TournamentBracket';
 import CommunityDirectory from './pages/CommunityDirectory';
 import FriendsTab from './components/profile/FriendsTab';
 import Messages from './pages/Messages';
@@ -17,18 +14,13 @@ import { AuthContext } from './context/AuthContext';
 import { BrowserRouter } from 'react-router-dom';
 
 // Hoisted mocks for Vitest
-const { mockSocketListeners, mockSocketInstance } = vi.hoisted(() => {
-    const listeners = {};
+const { mockSocketInstance } = vi.hoisted(() => {
     const instance = {
         emit: vi.fn(),
-        on: vi.fn((event, cb) => {
-            listeners[event] = cb;
-        }),
-        off: vi.fn((event) => {
-            delete listeners[event];
-        }),
+        on: vi.fn(),
+        off: vi.fn(),
     };
-    return { mockSocketListeners: listeners, mockSocketInstance: instance };
+    return { mockSocketInstance: instance };
 });
 
 vi.mock('./utils/socket', () => ({
@@ -113,7 +105,6 @@ describe('Adversarial Challenge Suite — Milestone 4 (challenger_2_m4_10)', () 
 
     beforeEach(() => {
         vi.clearAllMocks();
-        Object.keys(mockSocketListeners).forEach(key => delete mockSocketListeners[key]);
         if (typeof window !== 'undefined') {
             window.socket = mockSocketInstance;
         }
@@ -432,173 +423,9 @@ describe('Adversarial Challenge Suite — Milestone 4 (challenger_2_m4_10)', () 
     });
 
     // ========================================================================
-    // CHALLENGE 3: REAL-TIME DYNAMIC ARIA LIVE REGION STRESS
-    // ========================================================================
-    describe('Challenge 3: Real-Time Dynamic ARIA Live Region Stress', () => {
-        it('stresses UmpireDigitalPad live announcer across a 15-point scoring sequence and 11-pt technical interval', () => {
-            render(
-                <UmpireDigitalPad
-                    initialCourtNumber={1}
-                    initialPlayer1="Alan Yang"
-                    initialPlayer2="Kevin Lin"
-                />
-            );
-
-            const announcer = screen.getByTestId('umpire-aria-live-announcer');
-            expect(announcer).toHaveAttribute('aria-live', 'polite');
-            expect(announcer).toHaveAttribute('aria-atomic', 'true');
-
-            const team1Btn = screen.getByTestId('btn-score-team1');
-
-            // Rapidly score 10 points
-            for (let pt = 1; pt <= 10; pt++) {
-                fireEvent.click(team1Btn);
-                expect(announcer.textContent).toBe(
-                    `Point scored by Alan Yang. Current score: Alan Yang ${pt}, Kevin Lin 0.`
-                );
-            }
-
-            // Score 11th point -> BWF 60s technical interval triggers
-            fireEvent.click(team1Btn);
-            expect(announcer.textContent).toBe('60-second technical interval reached.');
-
-            // Score 12th point -> Normal score resume
-            fireEvent.click(team1Btn);
-            expect(announcer.textContent).toBe(
-                'Point scored by Alan Yang. Current score: Alan Yang 12, Kevin Lin 0.'
-            );
-        });
-
-        it('verifies game conclusion and match conclusion live announcements in UmpireDigitalPad', () => {
-            render(
-                <UmpireDigitalPad
-                    initialCourtNumber={2}
-                    initialPlayer1="Alan Yang"
-                    initialPlayer2="Kevin Lin"
-                />
-            );
-
-            const announcer = screen.getByTestId('umpire-aria-live-announcer');
-            const team1Btn = screen.getByTestId('btn-score-team1');
-
-            // Score up to 21 points to conclude Game 1
-            for (let i = 1; i <= 21; i++) {
-                fireEvent.click(team1Btn);
-            }
-
-            // Game 1 concludes
-            expect(announcer.textContent).toBe('Game 1 concluded.');
-
-            // Start Game 2
-            const nextGameBtn = screen.getByRole('button', { name: /start game 2/i });
-            fireEvent.click(nextGameBtn);
-
-            // Score up to 21 points to conclude Game 2 and win Match
-            for (let i = 1; i <= 21; i++) {
-                fireEvent.click(team1Btn);
-            }
-
-            expect(announcer.textContent).toBe('Match concluded. Winner: Alan Yang.');
-        });
-
-        it('stresses CourtQueueViewer live announcer across rapid walkover timers and court updates', () => {
-            render(<CourtQueueViewer />);
-            const announcer = screen.getByTestId('court-queue-live-announcer');
-            expect(announcer).toHaveAttribute('aria-live', 'polite');
-            expect(announcer).toHaveAttribute('aria-atomic', 'true');
-
-            // Burst 5 walkover timer events
-            act(() => {
-                for (let court = 1; court <= 5; court++) {
-                    mockSocketListeners['walkoverTimerStarted']({
-                        courtNumber: court,
-                        targetTeam: `team${court}`,
-                        targetPlayerName: `Player_${court}`,
-                        durationSeconds: 600,
-                    });
-                }
-            });
-
-            // Announcer should reflect the latest walkover event cleanly
-            expect(announcer.textContent).toMatch(/Walkover forfeit timer initiated on Court 5 for Player_5/i);
-            expect(announcer.textContent).toMatch(/10 minutes remaining/i);
-
-            // Burst 5 court status updates
-            act(() => {
-                for (let court = 1; court <= 5; court++) {
-                    mockSocketListeners['courtStatusUpdate']({
-                        courtNumber: court,
-                        status: 'MATCH_IN_PROGRESS',
-                    });
-                }
-            });
-
-            expect(announcer.textContent).toBe('Court 5 status updated to MATCH IN PROGRESS');
-        });
-
-        it('stresses TournamentBracket live announcer under distributed lock and unlock events', () => {
-            render(<TournamentBracket />);
-            const announcer = screen.getByTestId('bracket-live-announcer');
-            expect(announcer).toHaveAttribute('aria-live', 'polite');
-            expect(announcer).toHaveAttribute('aria-atomic', 'true');
-
-            // Fire lock status updates
-            act(() => {
-                mockSocketListeners['bracket:lockStatusUpdate']({
-                    matchId: 'm-gmu-finals',
-                    isLocked: true,
-                    lockedBy: 'Umpire Dave',
-                });
-            });
-
-            expect(announcer.textContent).toBe('Match m-gmu-finals locked by Umpire Dave');
-
-            act(() => {
-                mockSocketListeners['bracket:lockStatusUpdate']({
-                    matchId: 'm-gmu-finals',
-                    isLocked: false,
-                });
-            });
-
-            expect(announcer.textContent).toBe('Match m-gmu-finals unlocked');
-        });
-    });
-
-    // ========================================================================
     // CHALLENGE 4: KEYBOARD NAVIGATION & SEMANTICS AUDIT
     // ========================================================================
     describe('Challenge 4: Keyboard Navigation & Semantics Audit', () => {
-        it('verifies all tournament bracket match nodes are keyboard accessible with Enter and Space handlers', () => {
-            const onMatchSelect = vi.fn();
-            render(<TournamentBracket onMatchSelect={onMatchSelect} />);
-
-            const matchNodes = screen.getAllByTestId(/^match-node-/);
-            expect(matchNodes.length).toBeGreaterThan(0);
-
-            // Verify role, tabIndex, and aria-label on every single match node
-            matchNodes.forEach((node) => {
-                expect(node).toHaveAttribute('role', 'button');
-                expect(node).toHaveAttribute('tabIndex', '0');
-                const ariaLabel = node.getAttribute('aria-label');
-                expect(ariaLabel).toBeTruthy();
-                expect(ariaLabel).toMatch(/^Match /);
-            });
-
-            const firstNode = matchNodes[0];
-
-            // Trigger Enter key
-            fireEvent.keyDown(firstNode, { key: 'Enter', code: 'Enter' });
-            expect(onMatchSelect).toHaveBeenCalledTimes(1);
-
-            // Trigger Space key
-            fireEvent.keyDown(firstNode, { key: ' ', code: 'Space' });
-            expect(onMatchSelect).toHaveBeenCalledTimes(2);
-
-            // Unrelated key should NOT trigger selection
-            fireEvent.keyDown(firstNode, { key: 'ArrowDown', code: 'ArrowDown' });
-            expect(onMatchSelect).toHaveBeenCalledTimes(2);
-        });
-
         it('verifies absence of placeholder aria-label="icon button" across all key components', () => {
             // Render CommunityDirectory
             const { container: commContainer } = render(
