@@ -8,6 +8,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import apiFetch from "../../utils/api";
 import { approvePost, censorMessageRequest, dismissMessage, hidePostRequest } from "./adminActions";
 import { dateAndTime, people } from "./adminFormat";
+import BackToClose from "../BackToClose";
 
 const STEP = 25;
 const MOST = 100;
@@ -21,6 +22,7 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 	const [total, setTotal] = useState(0);
 	const [limit, setLimit] = useState(STEP);
 	const [openId, setOpenId] = useState("");
+	const closeOpen = () => setOpenId("");
 	const [error, setError] = useState("");
 	const [busyId, setBusyId] = useState("");
 	const [request, setRequest] = useState(null);
@@ -159,6 +161,7 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 					</Paper>
 				)}
 			</Box>
+			<BackToClose active={phone && Boolean(open)} onClose={closeOpen} name="review" />
 			{phone && open && (
 				<Dialog fullScreen open onClose={() => setOpenId("")} aria-labelledby="review-details-title" slotProps={{ paper: { sx: { borderRadius: 0 } } }}>
 					<Box sx={{ display: "flex", alignItems: "center", gap: 1, p: 1, pt: "calc(8px + env(safe-area-inset-top))", borderBottom: 1, borderColor: "divider" }}>

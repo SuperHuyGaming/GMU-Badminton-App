@@ -12,6 +12,7 @@ export default function InviteFriendsButton({ buttonProps }) {
 	const [link, setLink] = useState("");
 	const [error, setError] = useState("");
 	const [copied, setCopied] = useState(false);
+	const [confirmReset, setConfirmReset] = useState(false);
 
 	const openDialog = () => {
 		setOpen(true);
@@ -34,6 +35,7 @@ export default function InviteFriendsButton({ buttonProps }) {
 	const newLink = () => {
 		setError("");
 		setCopied(false);
+		setConfirmReset(false);
 		apiFetch("/api/invites/mine/reset", { method: "POST" })
 			.then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
 			.then((body) => setLink(inviteLink(body.code)))
@@ -71,17 +73,25 @@ export default function InviteFriendsButton({ buttonProps }) {
 								fullWidth
 								size="small"
 								onFocus={(e) => e.target.select()}
-								helperText={
-									<>
-										Shared it somewhere public?{" "}
-										<Button size="small" onClick={newLink} sx={{ p: 0, minWidth: 0, verticalAlign: "baseline", textTransform: "none" }}>
-											Get a new link
-										</Button>{" "}
-										and the old one stops working.
-									</>
-								}
-								slotProps={{ htmlInput: { readOnly: true, style: { fontSize: 16 } }, formHelperText: { component: "div" } }}
+								slotProps={{ htmlInput: { readOnly: true, style: { fontSize: 16 } } }}
 							/>
+							{confirmReset ? (
+								<Alert severity="warning" sx={{ width: "100%", "& .MuiAlert-message": { width: "100%" } }}>
+									Your old link will stop working.
+									<Stack direction="row" spacing={1} sx={{ mt: 1, justifyContent: "flex-end" }}>
+										<Button color="inherit" size="small" onClick={() => setConfirmReset(false)} sx={{ minHeight: 44, whiteSpace: "nowrap" }}>
+											Keep it
+										</Button>
+										<Button color="warning" variant="outlined" size="small" onClick={newLink} sx={{ minHeight: 44, whiteSpace: "nowrap" }}>
+											Make new link
+										</Button>
+									</Stack>
+								</Alert>
+							) : (
+								<Button size="small" color="inherit" onClick={() => setConfirmReset(true)} sx={{ minHeight: 44, color: "text.secondary", textAlign: "center" }}>
+									Shared it somewhere public? Get a new link
+								</Button>
+							)}
 						</Stack>
 					)}
 				</DialogContent>
