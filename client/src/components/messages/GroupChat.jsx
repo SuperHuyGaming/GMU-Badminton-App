@@ -1,7 +1,7 @@
 // client/src/components/messages/GroupChat.jsx
 // An open group chat: header with the group's name, the conversation with each sender's name,
 // small notes for group changes, "Seen by" under the latest message, and the composer.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Alert, AvatarGroup, Avatar, Box, Button, CircularProgress, IconButton, Menu, MenuItem, Snackbar, Typography } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -61,12 +61,33 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 	// "Seen by" sits under the last real message, above any later notes (renamed, removed...).
 	const lastRealIndex = chat.messages.findLastIndex((m) => m.kind !== "system");
 
-	// Keep the newest message in view (not when earlier messages are added above).
-	const newestId = chat.messages.at(-1)?._id;
+	// Follow new messages only while at the bottom (or when I sent it), so reading back isn't yanked down.
+	const atBottom = useRef(true);
+	const onListScroll = () => {
+		const list = listRef.current;
+		if (list) atBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 120;
+	};
+	const newest = chat.messages.at(-1);
+	const newestId = newest?._id;
+	const newestMine = Boolean(newest) && idOf(newest.sender) === selfId;
 	useEffect(() => {
 		const list = listRef.current;
-		if (list) list.scrollTop = list.scrollHeight;
-	}, [newestId]);
+		if (list && (atBottom.current || newestMine)) list.scrollTop = list.scrollHeight;
+	}, [newestId, newestMine]);
+
+	// Earlier messages added above keep the one being read in place.
+	const fromBottom = useRef(null);
+	const oldestId = chat.messages[0]?._id;
+	useLayoutEffect(() => {
+		const list = listRef.current;
+		if (list && fromBottom.current !== null) list.scrollTop = list.scrollHeight - fromBottom.current;
+		fromBottom.current = null;
+	}, [oldestId]);
+	const loadOlder = () => {
+		const list = listRef.current;
+		if (list) fromBottom.current = list.scrollHeight - list.scrollTop;
+		chat.loadOlder();
+	};
 
 	// Clear the box at once and put the text back if it didn't send, so Send works again on retry.
 	const send = async (text) => {
@@ -85,7 +106,20 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 				...(fullScreen && { position: "fixed", inset: 0, zIndex: (t) => t.zIndex.appBar + 1 }),
 			}}
 		>
-			<Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 1, py: 1, borderBottom: "1px solid", borderColor: "divider", flexShrink: 0 }}>
+			<Box
+				sx={{
+					display: "flex",
+					alignItems: "center",
+					gap: 1,
+					px: 1,
+					py: 1,
+					// Full screen on a phone: clear the status bar / notch.
+					...(fullScreen && { pt: "calc(8px + env(safe-area-inset-top, 0px))" }),
+					borderBottom: "1px solid",
+					borderColor: "divider",
+					flexShrink: 0,
+				}}
+			>
 				{!onMinimize && (
 					<IconButton aria-label="Back to chats" onClick={onBack} sx={{ width: 44, height: 44 }}>
 						<ArrowBackIcon />
@@ -106,7 +140,7 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 					</Typography>
 					{chat.group && (
 						<Typography variant="caption" color="text.secondary">
-							{`${members.length} people`}
+							{`${members.length} ${members.length === 1 ? "person" : "people"}`}
 						</Typography>
 					)}
 				</Box>
@@ -148,13 +182,24 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 				</Menu>
 			</Box>
 
-			<Box ref={listRef} role="log" aria-live="polite" aria-label={`Messages in ${title}`} sx={{ flex: 1, minHeight: 0, overflowY: "auto", px: 1.5, py: 1 }}>
+			<Box ref={listRef} onScroll={onListScroll} role="log" aria-live="polite" aria-label={`Messages in ${title}`} sx={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehaviorY: "contain", px: 1.5, py: 1 }}>
 				{chat.loading && (
 					<Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
 						<CircularProgress size={28} aria-label="Loading messages" />
 					</Box>
 				)}
-				{chat.error && !chat.group && <Alert severity="warning">{chat.error}</Alert>}
+				{chat.error && !chat.group && (
+					<Alert
+						severity="warning"
+						action={
+							<Button color="inherit" size="small" onClick={chat.retry} sx={{ minHeight: 44 }}>
+								Try again
+							</Button>
+						}
+					>
+						{chat.error}
+					</Alert>
+				)}
 				{/* The start of the conversation: who's in it, so a new group isn't a blank screen. */}
 				{chat.group && !chat.loading && !chat.hasMore && (
 					<Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 0.5, pt: compact ? 2 : 4, pb: 2 }}>
@@ -182,7 +227,7 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 				)}
 				{chat.hasMore && (
 					<Box sx={{ display: "flex", justifyContent: "center", py: 1 }}>
-						<Button size="small" onClick={chat.loadOlder} disabled={chat.loadingOlder} sx={{ minHeight: 44 }}>
+						<Button size="small" onClick={loadOlder} disabled={chat.loadingOlder} sx={{ minHeight: 44 }}>
 							{chat.loadingOlder ? "Loading…" : "Load earlier messages"}
 						</Button>
 					</Box>
@@ -221,7 +266,7 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 								onInspect={isMe ? undefined : () => setReportTarget({ kind: "message", groupId, messageId: m._id })}
 							/>
 							{i === lastRealIndex && seen.length > 0 && (
-								<Typography variant="caption" color="text.secondary" component="p" sx={{ textAlign: "right", mt: 0.5 }}>
+								<Typography variant="caption" color="text.secondary" component="p" aria-live="off" sx={{ textAlign: "right", mt: 0.5 }}>
 									{`Seen by ${listNames(seen.map(firstName))}`}
 								</Typography>
 							)}
@@ -242,7 +287,8 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 				onQuickLike={() => chat.send("👍")}
 				onSelectImage={chat.sendPhoto}
 				isUploadingImage={chat.uploadingPhoto}
-				disabled={!chat.group || chat.sending}
+				// Stays usable while a message is on its way, so the phone keyboard stays up.
+				disabled={!chat.group}
 			/>
 
 			{(chat.group || settingsOpen || leaving || location.state?.backToClose === "group-settings") && (

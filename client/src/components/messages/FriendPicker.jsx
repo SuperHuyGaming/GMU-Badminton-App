@@ -1,6 +1,6 @@
 // client/src/components/messages/FriendPicker.jsx
 // Reusable friend picker with search, removable chips for picked friends, and a group-size limit.
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
 	Avatar,
 	Box,
@@ -25,6 +25,7 @@ const idOf = (x) => String(x?._id ?? x ?? "");
 export default function FriendPicker({ friends = [], selected = [], onChange, max = 29, excludeIds = [], disabled = false }) {
 	const [query, setQuery] = useState("");
 	const idPrefix = useId();
+	const searchInputRef = useRef(null);
 
 	const excludedSet = new Set(excludeIds.map(String));
 	const selectedIds = selected.map(String);
@@ -50,9 +51,15 @@ export default function FriendPicker({ friends = [], selected = [], onChange, ma
 		}
 	};
 
+	const removeChip = (id, event) => {
+		toggle(id);
+		if (!event?.detail) searchInputRef.current?.focus();
+	};
+
 	return (
 		<Box>
 			<TextField
+				inputRef={searchInputRef}
 				placeholder="Search friends"
 				value={query}
 				onChange={(e) => setQuery(e.target.value)}
@@ -87,14 +94,27 @@ export default function FriendPicker({ friends = [], selected = [], onChange, ma
 										{name[0]}
 									</Avatar>
 								}
-								onDelete={disabled ? undefined : () => toggle(id)}
+								onDelete={disabled ? undefined : (e) => removeChip(id, e)}
 								deleteIcon={
 									<IconButton
 										component="button"
 										type="button"
 										size="small"
 										aria-label={`Remove ${name}`}
-										sx={{ p: 0.25, mr: 0.25 }}
+										sx={{
+											p: 0.25,
+											mr: 0.25,
+											position: "relative",
+											"&::after": {
+												content: '""',
+												position: "absolute",
+												top: "50%",
+												left: "50%",
+												transform: "translate(-50%, -50%)",
+												width: 44,
+												height: 44,
+											},
+										}}
 									>
 										<CloseIcon fontSize="small" />
 									</IconButton>
@@ -131,7 +151,16 @@ export default function FriendPicker({ friends = [], selected = [], onChange, ma
 							const rowDisabled = disabled || (!isPicked && limitReached);
 							return (
 								<ListItem key={id} disablePadding>
-									<ListItemButton onClick={() => toggle(id)} disabled={rowDisabled} sx={{ minHeight: 56, px: 1 }}>
+									<ListItemButton
+										component="button"
+										type="button"
+										role="checkbox"
+										aria-checked={isPicked}
+										aria-labelledby={labelId}
+										onClick={() => toggle(id)}
+										disabled={rowDisabled}
+										sx={{ minHeight: 56, px: 1 }}
+									>
 										<ListItemAvatar sx={{ minWidth: 48 }}>
 											<Avatar alt="" src={getOptimizedAvatar(f.profilePic || "", 64) || undefined} sx={{ width: 36, height: 36 }}>
 												{name[0]}
@@ -143,7 +172,9 @@ export default function FriendPicker({ friends = [], selected = [], onChange, ma
 											checked={isPicked}
 											disabled={rowDisabled}
 											tabIndex={-1}
-											slotProps={{ input: { "aria-labelledby": labelId } }}
+											aria-hidden="true"
+											disableRipple
+											sx={{ pointerEvents: "none" }}
 										/>
 									</ListItemButton>
 								</ListItem>

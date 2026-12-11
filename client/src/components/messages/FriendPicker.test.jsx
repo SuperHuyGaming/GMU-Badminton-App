@@ -97,4 +97,31 @@ describe("FriendPicker", () => {
 		expect(screen.queryByText("Groups can have up to 30 people.")).not.toBeInTheDocument();
 		expect(screen.getByRole("checkbox", { name: "Cara Diaz" })).toBeEnabled();
 	});
+
+	it("exposes each row as a single checkbox reporting aria-checked true/false", () => {
+		render(<StatefulPicker />);
+
+		expect(screen.getAllByRole("checkbox")).toHaveLength(friends.length);
+		expect(screen.queryByRole("button", { name: "Anna Lee" })).not.toBeInTheDocument();
+
+		const anna = screen.getByRole("checkbox", { name: "Anna Lee" });
+		expect(anna).toHaveAttribute("aria-checked", "false");
+
+		fireEvent.click(anna);
+		expect(anna).toHaveAttribute("aria-checked", "true");
+
+		fireEvent.click(anna);
+		expect(anna).toHaveAttribute("aria-checked", "false");
+	});
+
+	it("moves focus to the search box after removing a chip", () => {
+		render(<StatefulPicker initialSelected={["a", "c"]} />);
+
+		const removeAnna = screen.getByRole("button", { name: "Remove Anna Lee" });
+		removeAnna.focus();
+		expect(removeAnna).toHaveFocus();
+
+		fireEvent.click(removeAnna);
+		expect(screen.getByRole("textbox", { name: "Search friends" })).toHaveFocus();
+	});
 });

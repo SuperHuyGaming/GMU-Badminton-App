@@ -33,7 +33,66 @@ const renderInbox = () =>
 		</MemoryRouter>,
 	);
 
+// A full-screen report sheet with a viewer that opens on top of it (admin review queue on a phone).
+function Sheets() {
+	const [sheet, setSheet] = useState(false);
+	const [viewer, setViewer] = useState(false);
+	useBackToClose(sheet, () => setSheet(false), "review");
+	return (
+		<>
+			{!sheet && <button onClick={() => setSheet(true)}>Open sheet</button>}
+			{sheet && <p>Sheet</p>}
+			{sheet && !viewer && <button onClick={() => setViewer(true)}>Open viewer</button>}
+			{sheet && viewer && <Viewer onClose={() => setViewer(false)} />}
+		</>
+	);
+}
+function Viewer({ onClose }) {
+	const close = useBackToClose(true, onClose, "viewer");
+	return (
+		<>
+			<p>Viewer</p>
+			<button onClick={close}>Close viewer</button>
+		</>
+	);
+}
+const renderSheets = () =>
+	render(
+		<MemoryRouter initialEntries={["/admin"]}>
+			<Routes>
+				<Route path="/admin" element={<Sheets />} />
+			</Routes>
+			<BrowserBack />
+		</MemoryRouter>,
+	);
+
 describe("useBackToClose", () => {
+	it("keeps the sheet open when a second view opens on top of it, and Back closes one at a time", () => {
+		renderSheets();
+		fireEvent.click(screen.getByText("Open sheet"));
+		fireEvent.click(screen.getByText("Open viewer"));
+		expect(screen.getByText("Viewer")).toBeInTheDocument();
+		expect(screen.getByText("Sheet")).toBeInTheDocument();
+
+		fireEvent.click(screen.getByText("Browser back"));
+		expect(screen.queryByText("Viewer")).not.toBeInTheDocument();
+		expect(screen.getByText("Sheet")).toBeInTheDocument();
+
+		fireEvent.click(screen.getByText("Browser back"));
+		expect(screen.queryByText("Sheet")).not.toBeInTheDocument();
+	});
+
+	it("closing the top view with its own button leaves the sheet open, and Back then closes the sheet", () => {
+		renderSheets();
+		fireEvent.click(screen.getByText("Open sheet"));
+		fireEvent.click(screen.getByText("Open viewer"));
+		fireEvent.click(screen.getByText("Close viewer"));
+		expect(screen.getByText("Sheet")).toBeInTheDocument();
+
+		fireEvent.click(screen.getByText("Browser back"));
+		expect(screen.queryByText("Sheet")).not.toBeInTheDocument();
+	});
+
 	it("closes the full-screen view when you go back, and stays on the page", () => {
 		renderInbox();
 		fireEvent.click(screen.getByText("Open report"));

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Skeleton, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import ConfirmDialog from "./ConfirmDialog";
-import BackToClose from "../BackToClose";
+import useBackToClose from "../../hooks/useBackToClose";
 import apiFetch from "../../utils/api";
 import { censorGroupMessageRequest } from "./adminActions";
 import { dateAndTime } from "./adminFormat";
@@ -63,6 +63,8 @@ function Line({ message, marked, onCensor }) {
 
 // `group` is { _id, name }. `markedId` is a reported message to highlight.
 export default function GroupChatViewer({ group, markedId = "", onClose, onChanged }) {
+	// One history entry for both steps (reason, then messages); closing goes back, so no stale entry is left.
+	const close = useBackToClose(true, onClose, "group-viewer");
 	const phone = useMediaQuery(useTheme().breakpoints.down("md"));
 	const [reason, setReason] = useState("");
 	const [pass, setPass] = useState("");
@@ -137,15 +139,12 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 	);
 	const name = group.name || "this group";
 
-	// Both steps share one history entry ("group-viewer"): with two names, the step change looked like
-	// the admin had pressed Back and closed the group the moment it opened.
 	if (!pass) {
 		return (
 			<>
-				<BackToClose active onClose={onClose} name="group-viewer" />
 				<Dialog
 					open
-					onClose={busy ? undefined : onClose}
+					onClose={busy ? undefined : close}
 					fullWidth
 					maxWidth="xs"
 					aria-labelledby="group-reason-title"
@@ -172,7 +171,7 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 							/>
 						</DialogContent>
 						<DialogActions>
-							<Button color="inherit" onClick={onClose} disabled={busy} sx={button}>Cancel</Button>
+							<Button color="inherit" onClick={close} disabled={busy} sx={button}>Cancel</Button>
 							<Button type="submit" variant="contained" disabled={busy || reason.trim().length < REASON_MIN} sx={button}>
 								{busy ? "Opening…" : "Open group"}
 							</Button>
@@ -185,14 +184,13 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 
 	return (
 		<>
-			<BackToClose active onClose={onClose} name="group-viewer" />
-			<Dialog open onClose={onClose} fullWidth maxWidth="sm" fullScreen={phone} aria-labelledby="group-viewer-title" slotProps={phone ? { paper: { sx: { borderRadius: 0 } } } : undefined}>
+			<Dialog open onClose={close} fullWidth maxWidth="sm" fullScreen={phone} aria-labelledby="group-viewer-title" slotProps={phone ? { paper: { sx: { borderRadius: 0 } } } : undefined}>
 				<Box sx={{ display: "flex", alignItems: "center", gap: 1, pl: 2, pr: 1, py: 1, pt: phone ? "calc(8px + env(safe-area-inset-top))" : 1, borderBottom: 1, borderColor: "divider" }}>
 					<Box sx={{ flex: 1, minWidth: 0 }}>
 						<Typography id="group-viewer-title" variant="h6" component="h2" noWrap>{group.name || "Unnamed group"}</Typography>
 						<Typography variant="caption" color="text.secondary">View only. Nothing is marked as read.</Typography>
 					</Box>
-					<IconButton aria-label="Close group" onClick={onClose} sx={{ width: 44, height: 44 }}>
+					<IconButton aria-label="Close group" onClick={close} sx={{ width: 44, height: 44 }}>
 						<CloseIcon />
 					</IconButton>
 				</Box>

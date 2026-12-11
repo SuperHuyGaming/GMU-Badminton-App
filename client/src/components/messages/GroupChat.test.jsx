@@ -301,6 +301,37 @@ describe("group chat screen", () => {
 		});
 	});
 
+	it("keeps the message box usable while a message is on its way (the phone keyboard stays up)", async () => {
+		const normal = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation((url, opts = {}) =>
+			url.startsWith("/api/groups/g1/messages") && opts.method === "POST" ? new Promise(() => {}) : normal(url, opts),
+		);
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		const box = screen.getByRole("textbox", { name: "Type a message" });
+		fireEvent.change(box, { target: { value: "On my way" } });
+		fireEvent.keyDown(box, { key: "Enter" });
+		await waitFor(() => expect(box).toHaveValue(""));
+		expect(box).not.toBeDisabled();
+	});
+
+	it("offers Try again when the group couldn't load, and loads it", async () => {
+		const normal = apiFetch.getMockImplementation();
+		let down = true;
+		apiFetch.mockImplementation(async (url, opts) => (down && url === "/api/groups/g1" ? { ok: false, status: 500, json: async () => ({ message: "Couldn't open this group." }) } : normal(url, opts)));
+		renderChat();
+		const retry = await screen.findByRole("button", { name: "Try again" });
+		down = false;
+		fireEvent.click(retry);
+		expect(await screen.findByText("Courts at 7?")).toBeInTheDocument();
+	});
+
+	it("says 1 person, not 1 people", async () => {
+		server.group = { ...server.group, members: [{ user: me }] };
+		renderChat();
+		expect(await screen.findByText("1 person")).toBeInTheDocument();
+	});
+
 	it("goes back with the back button", async () => {
 		const onBack = vi.fn();
 		renderChat({ onBack });
