@@ -14,6 +14,19 @@ const groupMessageSchema = new mongoose.Schema({
 	flagReason: { type: String, default: "" },
 	toxicityScore: { type: Number, default: 0 },
 	isDeletedByAdmin: { type: Boolean, default: false },
+	// Members who reported this message, once each. Kept after an admin dismisses the flag, so the
+	// same member can't push it back into the queue.
+	reports: {
+		type: [
+			{
+				by: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+				reason: { type: String, default: "", maxlength: 300 },
+				at: { type: Date, default: Date.now },
+				_id: false,
+			},
+		],
+		default: [],
+	},
 });
 
 groupMessageSchema.index({ group: 1, timestamp: -1 });

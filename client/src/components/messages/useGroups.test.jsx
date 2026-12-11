@@ -38,6 +38,13 @@ describe("my groups for the inbox", () => {
 		expect(apiFetch).toHaveBeenCalledTimes(1);
 	});
 
+	it("fetches the list again when an admin censors a message, so the preview drops it", async () => {
+		const { result } = renderHook(() => useGroups("me"));
+		await waitFor(() => expect(result.current.groups).toHaveLength(2));
+		act(() => socket._fire("groupMessageRemoved", { group: "old", _id: "m1" }));
+		await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2));
+	});
+
 	it("doesn't count my own messages, and clears the count when I read", async () => {
 		const { result } = renderHook(() => useGroups("me"));
 		await waitFor(() => expect(result.current.groups).toHaveLength(2));

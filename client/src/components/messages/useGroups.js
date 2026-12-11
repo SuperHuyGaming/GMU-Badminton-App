@@ -49,10 +49,13 @@ export default function useGroups(selfId) {
 		socket.on("groupMessage", onMessage);
 		socket.on("groupRead", onRead);
 		socket.on("groupUpdated", reload);
+		// A censored message may be the preview line, so fetch the list again.
+		socket.on("groupMessageRemoved", reload);
 		return () => {
 			socket.off("groupMessage", onMessage);
 			socket.off("groupRead", onRead);
 			socket.off("groupUpdated", reload);
+			socket.off("groupMessageRemoved", reload);
 		};
 	}, [reload, selfId]);
 

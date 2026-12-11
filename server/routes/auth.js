@@ -461,7 +461,7 @@ router.delete("/account", authMiddleware, authLimiter, async (req, res, next) =>
 		}
 
 		try {
-			await deleteAccount(user._id);
+			await deleteAccount(user._id, { io: req.app.get("io") || req.io });
 		} catch (err) {
 			if (isAdmin) await releaseAdminDeletion(user._id).catch(() => {});
 			throw err;

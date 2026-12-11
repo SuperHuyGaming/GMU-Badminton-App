@@ -45,7 +45,7 @@ const traceRemovals = (id) => [
 	[{ "playerMatchmaking.rsvpList.userId": id }, { $pull: { "playerMatchmaking.rsvpList": { userId: id } } }],
 ];
 
-async function deleteAccount(userId) {
+async function deleteAccount(userId, { io } = {}) {
 	const id = String(userId);
 
 	try {
@@ -94,7 +94,7 @@ async function deleteAccount(userId) {
 		const account = await User.findOne({ _id: id }, "email googleId name");
 		// Out of every group chat: their messages stay (shown as from an unavailable user), the next
 		// member takes over as admin, and a group left empty is deleted.
-		await leaveAllGroups(id, account?.name);
+		await leaveAllGroups(id, account?.name, io);
 
 		// Just before the account goes, so there is never a moment when neither exists.
 		if (account) await rememberDeletedAccount(account);

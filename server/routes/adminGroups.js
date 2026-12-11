@@ -10,6 +10,7 @@ const ChatAccess = require("../models/ChatAccess");
 const User = require("../models/User");
 const { memberNames } = require("../utils/memberNames");
 const { readPage } = require("../utils/listQuery");
+const { deleteIfAbandoned } = require("../services/groupMembership");
 
 const router = express.Router();
 
@@ -52,27 +53,48 @@ router.get("/flagged", guard(async (req, res) => {
 	});
 }));
 
-// Groups members reported, most reports first. No text.
+// Groups members reported, most reports first, with each reporter and their reason. No chat text.
 router.get("/reported", guard(async (req, res) => {
 	const { page, limit, skip } = readPage(req.query);
 	const filter = { "reports.0": { $exists: true } };
 	const [found, total] = await Promise.all([
 		GroupChat.aggregate([
 			{ $match: filter },
-			{ $project: { name: 1, memberCount: { $size: "$members" }, reportCount: { $size: "$reports" }, lastReportAt: { $max: "$reports.at" } } },
+			{ $project: { name: 1, reports: 1, memberCount: { $size: "$members" }, reportCount: { $size: "$reports" }, lastReportAt: { $max: "$reports.at" } } },
 			{ $sort: { reportCount: -1, lastReportAt: -1, _id: 1 } },
 			{ $skip: skip },
 			{ $limit: limit },
 		]),
 		GroupChat.countDocuments(filter),
 	]);
-	res.json({ items: found.map((g) => ({ ...g, _id: String(g._id), name: g.name || "Unnamed group" })), total, page, limit });
+	const person = await memberNames(found.flatMap((g) => g.reports.map((r) => r.by)));
+	res.json({
+		items: found.map((g) => ({
+			...g,
+			_id: String(g._id),
+			name: g.name || "Unnamed group",
+			reports: g.reports.map((r) => ({ by: person(r.by), reason: r.reason, at: r.at })),
+		})),
+		total,
+		page,
+		limit,
+	});
+}));
+
+// The admin looked and found nothing to act on: the group leaves the queue.
+router.put("/:id/reports/dismiss", guard(async (req, res) => {
+	if (!isId(req.params.id)) return res.status(400).json({ message: "Invalid group ID format." });
+	const done = await GroupChat.updateOne({ _id: req.params.id }, { $set: { reports: [] } });
+	if (done.matchedCount === 0) return res.status(404).json({ message: "Group not found" });
+	await deleteIfAbandoned(req.params.id);
+	res.json({ message: "Reports dismissed." });
 }));
 
 router.put("/messages/:id/dismiss", guard(async (req, res) => {
 	if (!isId(req.params.id)) return res.status(400).json({ message: "Invalid message ID format." });
-	const done = await GroupMessage.updateOne({ _id: req.params.id }, { $set: { isFlagged: false, flagReason: "" } });
-	if (done.matchedCount === 0) return res.status(404).json({ message: "Message not found" });
+	const msg = await GroupMessage.findOneAndUpdate({ _id: req.params.id }, { $set: { isFlagged: false, flagReason: "" } }).select("group").lean();
+	if (!msg) return res.status(404).json({ message: "Message not found" });
+	await deleteIfAbandoned(msg.group);
 	res.json({ message: "Report dismissed." });
 }));
 
@@ -83,6 +105,7 @@ router.delete("/messages/:id", guard(async (req, res) => {
 	if (!msg) return res.status(404).json({ message: "Message not found" });
 	const group = await GroupChat.findById(msg.group).select("members.user").lean();
 	for (const m of group?.members || []) req.io?.to(String(m.user)).emit("groupMessageRemoved", { group: String(msg.group), _id: String(msg._id) });
+	await deleteIfAbandoned(msg.group);
 	res.json({ message: "Message censored by admin" });
 }));
 

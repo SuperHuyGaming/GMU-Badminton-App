@@ -12,6 +12,8 @@ const { authMiddleware } = require("../middleware/auth");
 const { analyzeContent } = require("../utils/aiModeration");
 const { sendPushToUser } = require("../utils/pushNotifications");
 
+const { PERSON, groupView, messageView } = require("../services/groupViews");
+
 const router = express.Router();
 
 // Same pace limit as one-to-one messages.
@@ -22,24 +24,20 @@ const messageLimiter = rateLimit({
 	message: { message: "Too many messages sent, please slow down." },
 });
 
+// Reports: enough for real use, not enough to flood the admin queue.
+const reportLimiter = rateLimit({
+	windowMs: 15 * 60 * 1000,
+	max: 20,
+	skip: (req) => req.method === "OPTIONS",
+	message: { message: "Too many reports, please try again later." },
+});
+
 const MAX_MEMBERS = 30;
 const MIN_MEMBERS = 3; // you plus at least two friends
-const PERSON = "_id name profilePic";
 
 const cleanName = (name) => (typeof name === "string" ? name.trim().slice(0, 50) : "");
 
 // What a member gets back about a group.
-function groupView(group) {
-	const g = group.toObject ? group.toObject() : group;
-	return {
-		_id: String(g._id),
-		name: g.name,
-		admin: String(g.admin),
-		lastActivityAt: g.lastActivityAt,
-		// A member whose account is gone populates as null; leave them out rather than break the group.
-		members: g.members.filter((m) => m.user).map((m) => ({ user: m.user, joinedAt: m.joinedAt })),
-	};
-}
 
 router.post("/", authMiddleware, async (req, res, next) => {
 	try {
@@ -80,15 +78,6 @@ const visibleTo = (groupId, member) => ({
 	isDeletedByAdmin: { $ne: true },
 });
 
-const messageView = (m) => ({
-	_id: String(m._id),
-	group: String(m.group),
-	sender: m.sender || null,
-	kind: m.kind,
-	content: m.content,
-	photoUrl: m.photoUrl || "",
-	timestamp: m.timestamp,
-});
 
 const PUSH_GAP_MS = 5 * 60 * 1000;
 
@@ -237,7 +226,7 @@ router.post("/:groupId/messages", authMiddleware, messageLimiter, async (req, re
 const cleanReason = (reason) => (typeof reason === "string" ? xss(reason.trim()).slice(0, 300) : "");
 
 // A member reports one message: it goes to the admin queue (routes/adminGroups.js).
-router.post("/:groupId/messages/:messageId/report", authMiddleware, async (req, res, next) => {
+router.post("/:groupId/messages/:messageId/report", authMiddleware, reportLimiter, async (req, res, next) => {
 	try {
 		const found = await loadMembership(req, res);
 		if (!found) return;
@@ -246,7 +235,15 @@ router.post("/:groupId/messages/:messageId/report", authMiddleware, async (req, 
 		if (!msg) return res.status(404).json({ message: "Message not found." });
 		if (msg.kind === "system" || String(msg.sender) === req.user.id) return res.status(400).json({ message: "You can't report that message." });
 		const reason = cleanReason(req.body?.reason);
-		await GroupMessage.updateOne({ _id: msg._id }, { $set: { isFlagged: true, flagReason: `Reported by a member${reason ? `: ${reason}` : ""}` } });
+		// Once per member: a repeat changes nothing, so no one can keep re-flagging a dismissed message.
+		// An existing reason (for example the automatic "toxic") is kept; reports carry their own reasons.
+		await GroupMessage.updateOne(
+			{ _id: msg._id, "reports.by": { $ne: req.user.id } },
+			{
+				$push: { reports: { by: req.user.id, reason, at: new Date() } },
+				$set: { isFlagged: true, ...(!msg.flagReason && { flagReason: "Reported by a member" }) },
+			},
+		);
 		res.json({ message: "Thanks. An admin will look at it." });
 	} catch (err) {
 		next(err);
@@ -254,7 +251,7 @@ router.post("/:groupId/messages/:messageId/report", authMiddleware, async (req, 
 });
 
 // A member reports the whole group. Each member counts once.
-router.post("/:groupId/report", authMiddleware, async (req, res, next) => {
+router.post("/:groupId/report", authMiddleware, reportLimiter, async (req, res, next) => {
 	try {
 		const found = await loadMembership(req, res);
 		if (!found) return;

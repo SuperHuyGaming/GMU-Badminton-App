@@ -70,7 +70,8 @@ describe("members reporting", () => {
 		expect(res.status).toBe(200);
 		const saved = await GroupMessage.findById(m._id);
 		expect(saved.isFlagged).toBe(true);
-		expect(saved.flagReason).toMatch(/Spam/);
+		expect(saved.flagReason).toBe("Reported by a member");
+		expect(saved.reports[0]).toMatchObject({ reason: "Spam" });
 	});
 
 	it("doesn't let outsiders or the sender report, or reach messages from before they joined", async () => {
@@ -80,6 +81,24 @@ describe("members reporting", () => {
 		expect((await api().post(`/api/groups/${g._id}/messages/${m._id}/report`).set(as("anna")).send({})).status).toBe(400);
 		const other = await createGroup("huy", ["anna", "ben"], "Other");
 		expect((await api().post(`/api/groups/${other._id}/messages/${m._id}/report`).set(as("ben")).send({})).status).toBe(404);
+	});
+
+	it("counts each member once, so a dismissed message can't be pushed back, and keeps the automatic reason", async () => {
+		const g = await createGroup();
+		const m = await send("anna", g._id, "you are nasty");
+		await api().post(`/api/groups/${g._id}/messages/${m._id}/report`).set(as("ben")).send({ reason: "Rude" });
+		let saved = await GroupMessage.findById(m._id);
+		expect(saved.flagReason).toBe("toxic");
+		expect(saved.reports).toHaveLength(1);
+
+		await api().put(`/api/admin/groups/messages/${m._id}/dismiss`).set(as("boss"));
+		await api().post(`/api/groups/${g._id}/messages/${m._id}/report`).set(as("ben")).send({ reason: "Again" });
+		saved = await GroupMessage.findById(m._id);
+		expect(saved.isFlagged).toBe(false);
+		expect(saved.reports).toHaveLength(1);
+
+		await api().post(`/api/groups/${g._id}/messages/${m._id}/report`).set(as("huy")).send({});
+		expect((await GroupMessage.findById(m._id)).isFlagged).toBe(true);
 	});
 
 	it("lets a member report the whole group once", async () => {
@@ -103,14 +122,21 @@ describe("admin queue", () => {
 		expect(res.body.items[0]).toMatchObject({ group: { _id: g._id, name: "Crew" }, sender: { _id: id("anna"), name: "Anna Lee" }, flagReason: "toxic" });
 		expect(res.body.items[0].content).toBeUndefined();
 		const summary = await api().get("/api/admin/summary").set(as("boss"));
-		expect(summary.body.reportedMessages).toBe(1);
+		expect(summary.body).toMatchObject({ reportedMessages: 0, groupReports: 1 });
 	});
 
-	it("lists reported groups", async () => {
+	it("lists reported groups with who reported and why, and lets an admin dismiss them", async () => {
 		const g = await createGroup();
 		await api().post(`/api/groups/${g._id}/report`).set(as("ben")).send({ reason: "Harassing me" });
 		const res = await api().get("/api/admin/groups/reported").set(as("boss"));
 		expect(res.body.items).toEqual([expect.objectContaining({ _id: g._id, name: "Crew", memberCount: 3, reportCount: 1 })]);
+		expect(res.body.items[0].reports).toEqual([expect.objectContaining({ by: { _id: id("ben"), name: "Ben Cho" }, reason: "Harassing me" })]);
+		const summary = await api().get("/api/admin/summary").set(as("boss"));
+		expect(summary.body.groupReports).toBe(1);
+
+		expect((await api().put(`/api/admin/groups/${g._id}/reports/dismiss`).set(as("boss"))).status).toBe(200);
+		expect((await api().get("/api/admin/groups/reported").set(as("boss"))).body.items).toEqual([]);
+		expect(await GroupChat.findById(g._id)).not.toBeNull();
 	});
 
 	it("dismisses a flag, or censors the message for everyone", async () => {
@@ -149,6 +175,14 @@ describe("admin reading a group", () => {
 		expect((await api().get(`/api/admin/groups/open/${opened.body.id}`).set(as("boss"))).status).toBe(403);
 	});
 
+	it("a pass for a group can't read a private chat between two of its members", async () => {
+		const g = await createGroup();
+		const Message = require("../models/Message");
+		await Message.create({ sender: id("huy"), receiver: id("anna"), content: "private" });
+		const opened = await api().post("/api/admin/groups/open").set(as("boss")).send({ groupId: g._id, reason: "Reported for harassment" });
+		expect((await api().get(`/api/admin/chats/open/${opened.body.id}`).set(as("boss"))).status).toBe(403);
+	});
+
 	it("a pass for a one-to-one chat can't read a group", async () => {
 		const g = await createGroup();
 		const pass = await ChatAccess.create({ admin: id("boss"), adminName: "Club Admin", people: [id("huy"), id("anna")], reason: "1:1 check", expiresAt: new Date(Date.now() + 60000) });
@@ -161,7 +195,12 @@ describe("deleting an account", () => {
 	it("leaves every group, keeps their messages as from an unavailable user, and hands admin over", async () => {
 		const g = await createGroup("huy");
 		await send("huy", g._id, "Welcome!");
-		await deleteAccount(id("huy"));
+		await deleteAccount(id("huy"), { io: mockIo });
+
+		// The others' screens update live: new member list and admin, and the "left" note.
+		const sent = mockIo.emit.mock.calls.map(([event, payload]) => [event, payload]);
+		expect(sent).toContainEqual(["groupUpdated", expect.objectContaining({ _id: g._id, admin: id("anna") })]);
+		expect(sent).toContainEqual(["groupMessage", expect.objectContaining({ group: g._id, kind: "system", content: "Huy Truong left the group" })]);
 
 		const saved = await GroupChat.findById(g._id);
 		expect(saved.members.map((m) => String(m.user)).sort()).toEqual([id("anna"), id("ben")].sort());
@@ -179,5 +218,20 @@ describe("deleting an account", () => {
 		for (const who of ["huy", "anna", "ben"]) await deleteAccount(id(who));
 		expect(await GroupChat.findById(g._id)).toBeNull();
 		expect(await GroupMessage.countDocuments({ group: g._id })).toBe(0);
+	});
+
+	it("keeps an emptied group while admins still have reports on it, and deletes it once they're cleared", async () => {
+		const g = await createGroup();
+		const m = await send("anna", g._id, "you are nasty");
+		for (const who of ["huy", "anna", "ben"]) await deleteAccount(id(who));
+		expect(await GroupChat.findById(g._id)).not.toBeNull();
+		expect((await api().get("/api/admin/groups/flagged").set(as("boss"))).body.items).toHaveLength(1);
+
+		const opened = await api().post("/api/admin/groups/open").set(as("boss")).send({ groupId: g._id, reason: "Reported for harassment" });
+		expect(opened.status).toBe(201);
+		expect((await api().get(`/api/admin/groups/open/${opened.body.id}`).set(as("boss"))).body.messages[0]).toMatchObject({ content: "you are nasty", sender: { name: "Deleted user" } });
+
+		await api().delete(`/api/admin/groups/messages/${m._id}`).set(as("boss"));
+		expect(await GroupChat.findById(g._id)).toBeNull();
 	});
 });
