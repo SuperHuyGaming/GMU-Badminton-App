@@ -116,9 +116,13 @@ describe("group chat screen", () => {
 	});
 
 	it("says so when the group can't be opened", async () => {
-		apiFetch.mockResolvedValue({ ok: false, status: 403, json: async () => ({ message: "You're not in this group." }) });
+		// The real apiFetch throws on a failed request, with the status on the error.
+		apiFetch.mockRejectedValue(Object.assign(new Error("You're not in this group."), { status: 403 }));
 		renderChat();
 		expect(await screen.findByText("You're not in this group.")).toBeInTheDocument();
+		// Trying again can't help, and there's nothing to type into.
+		expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 	});
 
 	it("lets you send again after a message fails", async () => {
@@ -180,7 +184,8 @@ describe("group chat screen", () => {
 		act(() => socket._fire("groupRemoved", { group: "g1" }));
 		expect(await screen.findByText("You're no longer in this group.")).toBeInTheDocument();
 		expect(screen.queryByText("Courts at 7?")).not.toBeInTheDocument();
-		expect(screen.getByRole("textbox")).toBeDisabled();
+		expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 	});
 
 	it("stays closed if the first load lands after I was removed, and opens again when I'm added back", async () => {

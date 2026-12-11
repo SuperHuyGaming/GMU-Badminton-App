@@ -213,11 +213,13 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 				)}
 				{chat.error && !chat.group && (
 					<Alert
-						severity="warning"
+						severity={chat.gone ? "info" : "warning"}
 						action={
-							<Button color="inherit" size="small" onClick={chat.retry} sx={{ minHeight: 44 }}>
-								Try again
-							</Button>
+							chat.gone ? null : (
+								<Button color="inherit" size="small" onClick={chat.retry} sx={{ minHeight: 44 }}>
+									Try again
+								</Button>
+							)
 						}
 					>
 						{chat.error}
@@ -310,16 +312,18 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 					{chat.error}
 				</Alert>
 			)}
-			<Composer
-				value={draft}
-				onChange={(e) => setDraft(e.target.value)}
-				onSend={send}
-				onQuickLike={() => chat.send("👍")}
-				onSelectImage={chat.sendPhoto}
-				isUploadingImage={chat.uploadingPhoto}
-				// Stays usable while a message is on its way, so the phone keyboard stays up.
-				disabled={!chat.group}
-			/>
+			{!chat.gone && (
+				<Composer
+					value={draft}
+					onChange={(e) => setDraft(e.target.value)}
+					onSend={send}
+					onQuickLike={() => chat.send("👍")}
+					onSelectImage={chat.sendPhoto}
+					isUploadingImage={chat.uploadingPhoto}
+					// Stays usable while a message is on its way, so the phone keyboard stays up.
+					disabled={!chat.group}
+				/>
+			)}
 
 			{(chat.group || settingsOpen || leaving || settingsInHistory) && (
 				<GroupSettings

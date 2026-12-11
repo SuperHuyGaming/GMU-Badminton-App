@@ -16,8 +16,9 @@ export default function Join() {
 	useEffect(() => {
 		let live = true;
 		apiFetch(`/api/invites/${encodeURIComponent(code)}`)
-			.then(async (res) => (res.ok ? await res.json() : res.status === 404 ? null : false))
-			.catch(() => false)
+			.then((res) => res.json())
+			// apiFetch throws on a failed request, with the status on the error.
+			.catch((err) => (err?.status === 404 ? null : false))
 			.then((body) => {
 				if (!live) return;
 				const valid = body?.firstName !== undefined;
