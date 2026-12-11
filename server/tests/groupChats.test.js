@@ -9,6 +9,7 @@ jest.mock("../utils/aiModeration", () => ({
 	analyzeContent: jest.fn(async (text) => (/nasty/.test(text) ? { isFlagged: true, reason: "toxic", score: 0.9 } : { isFlagged: false, reason: "", score: 0 })),
 }));
 
+const { analyzeContent } = require("../utils/aiModeration");
 const User = require("../models/User");
 const GroupChat = require("../models/GroupChat");
 const GroupMessage = require("../models/GroupMessage");
@@ -157,12 +158,30 @@ describe("talking in a group", () => {
 		expect((await send("anna", group._id, "x".repeat(2001))).status).toBe(400);
 	});
 
-	it("flags harmful messages and keeps them out of everyone else's live feed", async () => {
+	it("flags harmful messages for admins but still delivers them, like one-to-one chats", async () => {
 		const res = await send("anna", group._id, "you are nasty");
 		expect(res.status).toBe(201);
 		const saved = await GroupMessage.findById(res.body._id);
 		expect(saved.isFlagged).toBe(true);
-		expect(mockIo.to).not.toHaveBeenCalledWith(id("ben"));
+		expect((await read("ben", group._id)).body.messages.map((m) => m.content)).toEqual(["you are nasty"]);
+	});
+
+	it("still sends when the moderation check is down", async () => {
+		analyzeContent.mockRejectedValueOnce(new Error("moderation offline"));
+		const res = await send("anna", group._id, "Courts at 7?");
+		expect(res.status).toBe(201);
+	});
+
+	it("keeps working for everyone after a member's account is deleted", async () => {
+		await send("anna", group._id, "bye all");
+		await User.deleteOne({ _id: people.anna._id });
+		const list = await api().get("/api/groups").set(as("huy"));
+		expect(list.status).toBe(200);
+		expect(list.body[0].members.map((m) => m.user._id).sort()).toEqual([id("huy"), id("ben")].sort());
+		expect(list.body[0].lastMessage).toMatchObject({ content: "bye all", sender: null });
+		const one = await api().get(`/api/groups/${group._id}`).set(as("ben"));
+		expect(one.status).toBe(200);
+		expect((await read("ben", group._id)).body.messages[0].sender).toBeNull();
 	});
 
 	it("moves the group to the top of everyone's list", async () => {

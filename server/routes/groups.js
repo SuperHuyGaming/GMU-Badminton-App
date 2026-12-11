@@ -35,7 +35,8 @@ function groupView(group) {
 		name: g.name,
 		admin: String(g.admin),
 		lastActivityAt: g.lastActivityAt,
-		members: g.members.map((m) => ({ user: m.user, joinedAt: m.joinedAt })),
+		// A member whose account is gone populates as null; leave them out rather than break the group.
+		members: g.members.filter((m) => m.user).map((m) => ({ user: m.user, joinedAt: m.joinedAt })),
 	};
 }
 
@@ -70,11 +71,11 @@ router.post("/", authMiddleware, async (req, res, next) => {
 	}
 });
 
-// What a member may see: messages since they joined, minus other people's flagged ones.
+// What a member may see: messages since they joined, minus any an admin removed.
+// Flagged messages still show, as in one-to-one chats; they go to the admin queue and skip push.
 const visibleTo = (groupId, member) => ({
 	group: groupId,
 	timestamp: { $gte: member.joinedAt },
-	$or: [{ isFlagged: false }, { sender: member.user }],
 	isDeletedByAdmin: { $ne: true },
 });
 
@@ -117,7 +118,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 		const groups = await GroupChat.find({ "members.user": req.user.id }).sort({ lastActivityAt: -1 }).populate("members.user", PERSON);
 		const views = await Promise.all(
 			groups.map(async (group) => {
-				const member = group.members.find((m) => String(m.user._id) === req.user.id);
+				const member = group.members.find((m) => m.user && String(m.user._id) === req.user.id);
 				const mine = { ...member.toObject(), user: member.user._id };
 				const visible = visibleTo(group._id, mine);
 				const [last, unread] = await Promise.all([
@@ -178,7 +179,8 @@ router.post("/:groupId/messages", authMiddleware, messageLimiter, async (req, re
 		const { group } = found;
 
 		const clean = xss(content.trim());
-		const check = await analyzeContent(clean);
+		// A moderation outage must not stop people talking; the message just goes unchecked.
+		const check = await analyzeContent(clean).catch(() => null);
 		const now = new Date();
 		const msg = await GroupMessage.create({
 			group: group._id,
@@ -196,9 +198,7 @@ router.post("/:groupId/messages", authMiddleware, messageLimiter, async (req, re
 		);
 		await msg.populate("sender", PERSON);
 		const view = messageView(msg);
-		// A flagged message waits for an admin: only the sender sees it.
-		const audience = msg.isFlagged ? [req.user.id] : group.members.map((m) => m.user);
-		tell(req.app.get("io"), audience, "groupMessage", view);
+		tell(req.app.get("io"), group.members.map((m) => m.user), "groupMessage", view);
 		res.status(201).json(view);
 	} catch (err) {
 		next(err);
