@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { useState } from "react";
+import { StrictMode, useState } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, Link, useLocation, useNavigate } from "react-router-dom";
 import useBackToClose from "./useBackToClose";
@@ -80,6 +80,45 @@ describe("useBackToClose", () => {
 
 		fireEvent.click(screen.getByText("Browser back"));
 		expect(screen.queryByText("Sheet")).not.toBeInTheDocument();
+	});
+
+	it("adds one entry per view in StrictMode too (dev runs effects twice), so one Back closes one view", () => {
+		render(
+			<StrictMode>
+				<MemoryRouter initialEntries={["/admin"]}>
+					<Routes>
+						<Route path="/admin" element={<Sheets />} />
+					</Routes>
+					<BrowserBack />
+				</MemoryRouter>
+			</StrictMode>,
+		);
+		fireEvent.click(screen.getByText("Open sheet"));
+		fireEvent.click(screen.getByText("Open viewer"));
+		fireEvent.click(screen.getByText("Browser back"));
+		expect(screen.queryByText("Viewer")).not.toBeInTheDocument();
+		fireEvent.click(screen.getByText("Browser back"));
+		expect(screen.queryByText("Sheet")).not.toBeInTheDocument();
+	});
+
+	it("opens again after closing with its own button, and Back still closes it", () => {
+		render(
+			<StrictMode>
+				<MemoryRouter initialEntries={["/admin", "/admin/feedback"]} initialIndex={1}>
+					<Routes>
+						<Route path="/admin" element={<Link to="/admin/feedback">Feedback</Link>} />
+						<Route path="/admin/feedback" element={<Inbox />} />
+					</Routes>
+					<BrowserBack />
+				</MemoryRouter>
+			</StrictMode>,
+		);
+		fireEvent.click(screen.getByText("Open report"));
+		fireEvent.click(screen.getByText("Close"));
+		fireEvent.click(screen.getByText("Open report"));
+		fireEvent.click(screen.getByText("Browser back"));
+		expect(screen.queryByText("Report details")).not.toBeInTheDocument();
+		expect(screen.getByTestId("where")).toHaveTextContent("/admin/feedback");
 	});
 
 	it("closing the top view with its own button leaves the sheet open, and Back then closes the sheet", () => {

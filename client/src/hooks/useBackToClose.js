@@ -12,6 +12,8 @@ export default function useBackToClose(active, onClose, key = "detail") {
 	// Views still open underneath a view on top of them (a viewer opened from a full-screen sheet).
 	const present = onTop || (location.state?.backToCloseBelow || []).includes(key);
 	const pushed = useRef(false);
+	// The entry we last pushed from: dev StrictMode runs the effect twice before the push lands.
+	const pushedFrom = useRef(null);
 	const closeRef = useRef(onClose);
 
 	useEffect(() => {
@@ -21,11 +23,14 @@ export default function useBackToClose(active, onClose, key = "detail") {
 	useEffect(() => {
 		if (active && present) {
 			pushed.current = true;
+			pushedFrom.current = null;
 		} else if (active && pushed.current) {
 			// Our entry is gone while the view is still open: the person went back.
 			pushed.current = false;
 			closeRef.current?.();
 		} else if (active) {
+			if (pushedFrom.current === location.key) return;
+			pushedFrom.current = location.key;
 			const { pathname, search, hash } = location;
 			const below = location.state?.backToCloseBelow || [];
 			const under = location.state?.backToClose ? [...below, location.state.backToClose] : below;
