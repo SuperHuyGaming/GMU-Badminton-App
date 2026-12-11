@@ -1,0 +1,221 @@
+// server/routes/groups.js
+// Group chats: friends start a group and talk together. Only current members can see a group,
+// and each member sees only messages sent since they joined.
+const express = require("express");
+const mongoose = require("mongoose");
+const xss = require("xss");
+const rateLimit = require("express-rate-limit");
+const GroupChat = require("../models/GroupChat");
+const GroupMessage = require("../models/GroupMessage");
+const User = require("../models/User");
+const { authMiddleware } = require("../middleware/auth");
+const { analyzeContent } = require("../utils/aiModeration");
+
+const router = express.Router();
+
+// Same pace limit as one-to-one messages.
+const messageLimiter = rateLimit({
+	windowMs: 15 * 60 * 1000,
+	max: 100,
+	skip: (req) => req.method === "OPTIONS",
+	message: { message: "Too many messages sent, please slow down." },
+});
+
+const MAX_MEMBERS = 30;
+const MIN_MEMBERS = 3; // you plus at least two friends
+const PERSON = "_id name profilePic";
+
+const cleanName = (name) => (typeof name === "string" ? name.trim().slice(0, 50) : "");
+
+// What a member gets back about a group.
+function groupView(group) {
+	const g = group.toObject ? group.toObject() : group;
+	return {
+		_id: String(g._id),
+		name: g.name,
+		admin: String(g.admin),
+		lastActivityAt: g.lastActivityAt,
+		members: g.members.map((m) => ({ user: m.user, joinedAt: m.joinedAt })),
+	};
+}
+
+router.post("/", authMiddleware, async (req, res, next) => {
+	try {
+		const me = req.user.id;
+		const ids = Array.isArray(req.body.memberIds) ? [...new Set(req.body.memberIds.map(String))].filter((x) => x !== me) : [];
+		if (ids.some((x) => !mongoose.isValidObjectId(x))) return res.status(400).json({ message: "Some of those people aren't valid." });
+		if (ids.length + 1 < MIN_MEMBERS) return res.status(400).json({ message: "Pick at least two friends for a group." });
+		if (ids.length + 1 > MAX_MEMBERS) return res.status(400).json({ message: `A group can have up to ${MAX_MEMBERS} people.` });
+
+		const creator = await User.findById(me, "friends");
+		if (!creator) return res.status(404).json({ message: "Account not found." });
+		const friends = new Set((creator.friends || []).map(String));
+		if (ids.some((x) => !friends.has(x))) return res.status(403).json({ message: "You can only add your friends." });
+
+		const now = new Date();
+		const group = await GroupChat.create({
+			name: cleanName(req.body.name),
+			admin: me,
+			members: [me, ...ids].map((user) => ({ user, joinedAt: now, lastReadAt: now })),
+			createdAt: now,
+			lastActivityAt: now,
+		});
+		await group.populate("members.user", PERSON);
+		const view = groupView(group);
+		const io = req.app.get("io");
+		for (const m of view.members) io?.to(String(m.user._id)).emit("groupUpdated", view);
+		res.status(201).json(view);
+	} catch (err) {
+		next(err);
+	}
+});
+
+// What a member may see: messages since they joined, minus other people's flagged ones.
+const visibleTo = (groupId, member) => ({
+	group: groupId,
+	timestamp: { $gte: member.joinedAt },
+	$or: [{ isFlagged: false }, { sender: member.user }],
+	isDeletedByAdmin: { $ne: true },
+});
+
+const messageView = (m) => ({
+	_id: String(m._id),
+	group: String(m.group),
+	sender: m.sender || null,
+	kind: m.kind,
+	content: m.content,
+	photoUrl: m.photoUrl || "",
+	timestamp: m.timestamp,
+});
+
+const tell = (io, userIds, event, payload) => {
+	for (const u of userIds) io?.to(String(u)).emit(event, payload);
+};
+
+// Loads the group and checks the caller is in it. Sends the error reply and returns null if not.
+async function loadMembership(req, res) {
+	const { groupId } = req.params;
+	if (!mongoose.isValidObjectId(groupId)) {
+		res.status(400).json({ message: "That group link isn't valid." });
+		return null;
+	}
+	const group = await GroupChat.findById(groupId);
+	if (!group) {
+		res.status(404).json({ message: "This group no longer exists." });
+		return null;
+	}
+	const member = group.members.find((m) => String(m.user) === req.user.id);
+	if (!member) {
+		res.status(403).json({ message: "You're not in this group." });
+		return null;
+	}
+	return { group, member };
+}
+
+router.get("/", authMiddleware, async (req, res, next) => {
+	try {
+		const groups = await GroupChat.find({ "members.user": req.user.id }).sort({ lastActivityAt: -1 }).populate("members.user", PERSON);
+		const views = await Promise.all(
+			groups.map(async (group) => {
+				const member = group.members.find((m) => String(m.user._id) === req.user.id);
+				const mine = { ...member.toObject(), user: member.user._id };
+				const visible = visibleTo(group._id, mine);
+				const [last, unread] = await Promise.all([
+					GroupMessage.findOne(visible).sort({ timestamp: -1 }).populate("sender", PERSON),
+					GroupMessage.countDocuments({ ...visible, timestamp: { $gte: mine.joinedAt, $gt: mine.lastReadAt }, sender: { $ne: mine.user } }),
+				]);
+				return { ...groupView(group), lastMessage: last ? messageView(last) : null, unread, muted: Boolean(mine.muted) };
+			}),
+		);
+		res.json(views);
+	} catch (err) {
+		next(err);
+	}
+});
+
+router.get("/:groupId", authMiddleware, async (req, res, next) => {
+	try {
+		const found = await loadMembership(req, res);
+		if (!found) return;
+		await found.group.populate("members.user", PERSON);
+		res.json({ ...groupView(found.group), muted: Boolean(found.member.muted) });
+	} catch (err) {
+		next(err);
+	}
+});
+
+router.get("/:groupId/messages", authMiddleware, async (req, res, next) => {
+	try {
+		const found = await loadMembership(req, res);
+		if (!found) return;
+		const { group, member } = found;
+		const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 100);
+		const filter = visibleTo(group._id, member);
+		if (req.query.before) {
+			if (!mongoose.isValidObjectId(req.query.before)) return res.status(400).json({ message: "Bad page marker." });
+			const pivot = await GroupMessage.findOne({ _id: req.query.before, group: group._id }, "timestamp");
+			if (pivot) filter.$and = [{ $or: [{ timestamp: { $lt: pivot.timestamp } }, { timestamp: pivot.timestamp, _id: { $lt: pivot._id } }] }];
+		}
+		const page = await GroupMessage.find(filter).sort({ timestamp: -1, _id: -1 }).limit(limit + 1).populate("sender", PERSON);
+		const hasMore = page.length > limit;
+		res.json({
+			messages: page.slice(0, limit).reverse().map(messageView),
+			hasMore,
+			readBy: group.members.map((m) => ({ user: String(m.user), lastReadAt: m.lastReadAt })),
+		});
+	} catch (err) {
+		next(err);
+	}
+});
+
+router.post("/:groupId/messages", authMiddleware, messageLimiter, async (req, res, next) => {
+	try {
+		const { content } = req.body;
+		if (typeof content !== "string" || !content.trim()) return res.status(400).json({ message: "Message can't be empty." });
+		if (content.trim().length > 2000) return res.status(400).json({ message: "Messages can be up to 2,000 characters." });
+		const found = await loadMembership(req, res);
+		if (!found) return;
+		const { group } = found;
+
+		const clean = xss(content.trim());
+		const check = await analyzeContent(clean);
+		const now = new Date();
+		const msg = await GroupMessage.create({
+			group: group._id,
+			sender: req.user.id,
+			kind: "text",
+			content: clean,
+			timestamp: now,
+			isFlagged: Boolean(check?.isFlagged),
+			flagReason: check?.reason || "",
+			toxicityScore: check?.score || 0,
+		});
+		await GroupChat.updateOne(
+			{ _id: group._id, "members.user": req.user.id },
+			{ $set: { lastActivityAt: now, "members.$.lastReadAt": now } },
+		);
+		await msg.populate("sender", PERSON);
+		const view = messageView(msg);
+		// A flagged message waits for an admin: only the sender sees it.
+		const audience = msg.isFlagged ? [req.user.id] : group.members.map((m) => m.user);
+		tell(req.app.get("io"), audience, "groupMessage", view);
+		res.status(201).json(view);
+	} catch (err) {
+		next(err);
+	}
+});
+
+router.put("/:groupId/read", authMiddleware, async (req, res, next) => {
+	try {
+		const found = await loadMembership(req, res);
+		if (!found) return;
+		const now = new Date();
+		await GroupChat.updateOne({ _id: found.group._id, "members.user": req.user.id }, { $set: { "members.$.lastReadAt": now } });
+		tell(req.app.get("io"), found.group.members.map((m) => m.user), "groupRead", { group: String(found.group._id), user: req.user.id, lastReadAt: now });
+		res.json({ lastReadAt: now });
+	} catch (err) {
+		next(err);
+	}
+});
+
+module.exports = router;
