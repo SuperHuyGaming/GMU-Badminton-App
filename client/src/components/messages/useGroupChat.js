@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
 
-const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+// The image upload route takes up to 5 MB (server/routes/upload.js).
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
 const errorText = async (res, fallback) => {
 	const body = await res.json().catch(() => ({}));
@@ -140,7 +141,7 @@ export default function useGroupChat(groupId, selfId) {
 				return false;
 			};
 			if (!file.type?.startsWith("image/")) return fail("Please pick an image file (PNG, JPG, WebP or GIF).");
-			if (file.size > PHOTO_MAX_BYTES) return fail("That photo is over 10 MB. Please pick a smaller one.");
+			if (file.size > PHOTO_MAX_BYTES) return fail("That photo is over 5 MB. Please pick a smaller one.");
 			setUploadingPhoto(true);
 			try {
 				const form = new FormData();

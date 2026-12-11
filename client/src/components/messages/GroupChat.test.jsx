@@ -236,8 +236,8 @@ describe("group chat screen", () => {
 			await screen.findByText("Courts at 7?");
 			pick(container, image());
 			expect(await screen.findByText("Upload failed.")).toBeInTheDocument();
-			pick(container, image("big.jpg", "image/jpeg", 11 * 1024 * 1024));
-			expect(await screen.findByText(/over 10 MB/)).toBeInTheDocument();
+			pick(container, image("big.jpg", "image/jpeg", 6 * 1024 * 1024));
+			expect(await screen.findByText(/over 5 MB/)).toBeInTheDocument();
 			pick(container, image("notes.pdf", "application/pdf"));
 			expect(await screen.findByText(/pick an image file/)).toBeInTheDocument();
 			const box = screen.getByRole("textbox");
