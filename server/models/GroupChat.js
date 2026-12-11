@@ -20,7 +20,21 @@ const groupChatSchema = new mongoose.Schema({
 	admin: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 	createdAt: { type: Date, default: Date.now },
 	lastActivityAt: { type: Date, default: Date.now },
+	// Members who reported the whole group to admins (one entry per member).
+	reports: {
+		type: [
+			{
+				by: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+				reason: { type: String, default: "", maxlength: 300 },
+				at: { type: Date, default: Date.now },
+				_id: false,
+			},
+		],
+		default: [],
+	},
 });
+
+groupChatSchema.index({ "reports.0": 1 });
 
 groupChatSchema.index({ "members.user": 1, lastActivityAt: -1 });
 

@@ -79,13 +79,20 @@ export default function useGroupChat(groupId, selfId) {
 			if (String(group?._id) !== String(groupId)) return;
 			setState((s) => (s.groupId === groupId ? { ...s, group: { ...s.group, ...group } } : s));
 		};
+		// An admin censored a message: it disappears for everyone.
+		const onRemoved = ({ group, _id } = {}) => {
+			if (String(group) !== String(groupId)) return;
+			setState((s) => (s.groupId === groupId ? { ...s, messages: s.messages.filter((m) => m._id !== _id) } : s));
+		};
 		socket.on("groupMessage", onMessage);
 		socket.on("groupRead", onRead);
 		socket.on("groupUpdated", onUpdated);
+		socket.on("groupMessageRemoved", onRemoved);
 		return () => {
 			socket.off("groupMessage", onMessage);
 			socket.off("groupRead", onRead);
 			socket.off("groupUpdated", onUpdated);
+			socket.off("groupMessageRemoved", onRemoved);
 		};
 	}, [groupId, markRead]);
 

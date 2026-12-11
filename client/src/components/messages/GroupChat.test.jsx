@@ -166,6 +166,13 @@ describe("group chat screen", () => {
 		expect(screen.getByText("Just in")).toBeInTheDocument();
 	});
 
+	it("drops a message live when an admin censors it", async () => {
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		act(() => socket._fire("groupMessageRemoved", { group: "g1", _id: "m1" }));
+		await waitFor(() => expect(screen.queryByText("Courts at 7?")).not.toBeInTheDocument());
+	});
+
 	it("goes back with the back button", async () => {
 		const onBack = vi.fn();
 		renderChat({ onBack });

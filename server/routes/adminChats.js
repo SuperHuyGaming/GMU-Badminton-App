@@ -130,7 +130,8 @@ router.post("/open", guard(async (req, res) => {
 
 router.get("/open/:id", guard(async (req, res) => {
 	if (!isId(req.params.id)) return res.status(400).json({ message: "Invalid ID format." });
-	const pass = await ChatAccess.findOne({ _id: req.params.id, admin: req.user.id, expiresAt: { $gt: new Date() } }).lean();
+	// group: null, so a pass to read a group can never open a private chat between two of its members.
+	const pass = await ChatAccess.findOne({ _id: req.params.id, admin: req.user.id, group: null, expiresAt: { $gt: new Date() } }).lean();
 	if (!pass) return res.status(403).json({ message: "Your time to read this chat ran out. Open it again." });
 
 	// The newest messages, or those `before`, `after` or `around` a given one.

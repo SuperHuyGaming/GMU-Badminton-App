@@ -128,7 +128,7 @@ describe("reading an opened chat", () => {
 		ChatAccess.findOne.mockReturnValue(chain(null));
 		const res = await admin.get(reading());
 		expect(res.status).toBe(403);
-		expect(ChatAccess.findOne).toHaveBeenCalledWith({ _id: passId, admin: adminId, expiresAt: { $gt: expect.any(Date) } });
+		expect(ChatAccess.findOne).toHaveBeenCalledWith({ _id: passId, admin: adminId, group: null, expiresAt: { $gt: expect.any(Date) } });
 		expect(Message.find).not.toHaveBeenCalled();
 		expect((await admin.get("/api/admin/chats/open/junk")).status).toBe(400);
 	});

@@ -5,6 +5,8 @@ const User = require("../models/User");
 const Post = require("../models/Post");
 const Reply = require("../models/Reply");
 const Message = require("../models/Message");
+const GroupMessage = require("../models/GroupMessage");
+const GroupChat = require("../models/GroupChat");
 const SiteVisit = require("../models/SiteVisit");
 const Feedback = require("../models/Feedback");
 const ProposedTournament = require("../models/ProposedTournament");
@@ -28,6 +30,7 @@ router.use(authMiddleware);
 router.use(adminMiddleware);
 
 router.use("/chats", require("./adminChats"));
+router.use("/groups", require("./adminGroups"));
 router.use(require("./adminMembers"));
 
 // ==========================================
@@ -121,7 +124,12 @@ router.get("/summary", async (req, res) => {
 			Feedback.countDocuments({ status: "pending", type: { $in: ["feedback", "feature"] } }),
 			Feedback.countDocuments({ status: "pending", type: "bug" }),
 		]);
-		res.json({ tournaments, moderation, reportedMessages, feedback, errors });
+		// Group chats have their own queue (routes/adminGroups.js): flagged messages plus reported groups.
+		const [flaggedGroupMessages, reportedGroups] = await Promise.all([
+			GroupMessage.countDocuments({ isFlagged: true }),
+			GroupChat.countDocuments({ "reports.0": { $exists: true } }),
+		]);
+		res.json({ tournaments, moderation, reportedMessages, groupReports: flaggedGroupMessages + reportedGroups, feedback, errors });
 	} catch (err) {
 		console.error("[admin] summary failed:", err?.message || err);
 		res.status(500).json({ message: "Server error fetching the admin summary" });
@@ -177,7 +185,7 @@ router.delete("/users/:id", async (req, res) => {
 			return res.status(400).json({ message: "Cannot delete an admin account. Remove their admin role first." });
 		}
 
-		await deleteAccount(target._id);
+		await deleteAccount(target._id, { io: req.app.get("io") || req.io });
 		req.io?.in(String(target._id)).disconnectSockets(true);
 		res.json({ message: "User and their content permanently deleted." });
 	} catch (err) {
