@@ -23,6 +23,9 @@ export default function useGroupChat(groupId, selfId) {
 	const [loadingOlder, setLoadingOlder] = useState(false);
 	const [state, setState] = useState({ groupId, group: null, messages: [], readBy: [], hasMore: false, error: "", loading: true });
 	const [sending, setSending] = useState(false);
+	// Set when I'm taken out of this group, so a load already on its way can't reopen it.
+	const removedFrom = useRef(null);
+	const [reloadKey, setReloadKey] = useState(0);
 	// A different group means a fresh start, without an extra render pass through an effect.
 	const view = state.groupId === groupId ? state : { groupId, group: null, messages: [], readBy: [], hasMore: false, error: "", loading: true };
 
@@ -39,7 +42,7 @@ export default function useGroupChat(groupId, selfId) {
 				if (!messagesRes.ok) throw new Error(await errorText(messagesRes, "Couldn't load messages."));
 				const group = await groupRes.json();
 				const page = await messagesRes.json();
-				if (cancelled) return;
+				if (cancelled || removedFrom.current === groupId) return;
 				// Keep any live message that arrived while this was loading.
 				setState((s) => ({
 					groupId,
@@ -52,13 +55,13 @@ export default function useGroupChat(groupId, selfId) {
 				}));
 				markRead();
 			} catch (err) {
-				if (!cancelled) setState((s) => ({ ...s, groupId, loading: false, error: err.message || "Couldn't open this group." }));
+				if (!cancelled && removedFrom.current !== groupId) setState((s) => ({ ...s, groupId, loading: false, error: err.message || "Couldn't open this group." }));
 			}
 		})();
 		return () => {
 			cancelled = true;
 		};
-	}, [groupId, markRead]);
+	}, [groupId, markRead, reloadKey]);
 
 	useEffect(() => {
 		const onMessage = (message) => {
@@ -77,6 +80,16 @@ export default function useGroupChat(groupId, selfId) {
 		};
 		const onUpdated = (group) => {
 			if (String(group?._id) !== String(groupId)) return;
+			if (removedFrom.current === groupId) {
+				// Added back: open the group again, with only what I may see from my new join.
+				const back = (group.members || []).some((m) => String(m.user?._id ?? m.user) === String(selfIdRef.current));
+				if (back) {
+					removedFrom.current = null;
+					setState((s) => ({ ...s, groupId, loading: true, error: "" }));
+					setReloadKey((k) => k + 1);
+				}
+				return;
+			}
 			setState((s) => (s.groupId === groupId ? { ...s, group: { ...s.group, ...group } } : s));
 		};
 		// An admin censored a message: it disappears for everyone.
@@ -84,15 +97,23 @@ export default function useGroupChat(groupId, selfId) {
 			if (String(group) !== String(groupId)) return;
 			setState((s) => (s.groupId === groupId ? { ...s, messages: s.messages.filter((m) => m._id !== _id) } : s));
 		};
+		// I left or was removed: the chat closes up and nothing more arrives.
+		const onLeft = ({ group } = {}) => {
+			if (String(group) !== String(groupId)) return;
+			removedFrom.current = groupId;
+			setState((s) => (s.groupId === groupId ? { ...s, group: null, messages: [], readBy: [], hasMore: false, error: "You're no longer in this group." } : s));
+		};
 		socket.on("groupMessage", onMessage);
 		socket.on("groupRead", onRead);
 		socket.on("groupUpdated", onUpdated);
 		socket.on("groupMessageRemoved", onRemoved);
+		socket.on("groupRemoved", onLeft);
 		return () => {
 			socket.off("groupMessage", onMessage);
 			socket.off("groupRead", onRead);
 			socket.off("groupUpdated", onUpdated);
 			socket.off("groupMessageRemoved", onRemoved);
+			socket.off("groupRemoved", onLeft);
 		};
 	}, [groupId, markRead]);
 

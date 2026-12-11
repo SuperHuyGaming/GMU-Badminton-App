@@ -173,6 +173,31 @@ describe("group chat screen", () => {
 		await waitFor(() => expect(screen.queryByText("Courts at 7?")).not.toBeInTheDocument());
 	});
 
+	it("closes up when I'm removed from the group", async () => {
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		act(() => socket._fire("groupRemoved", { group: "g1" }));
+		expect(await screen.findByText("You're no longer in this group.")).toBeInTheDocument();
+		expect(screen.queryByText("Courts at 7?")).not.toBeInTheDocument();
+		expect(screen.getByRole("textbox")).toBeDisabled();
+	});
+
+	it("stays closed if the first load lands after I was removed, and opens again when I'm added back", async () => {
+		let answerGroup;
+		const normal = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation(async (url, opts) => (url === "/api/groups/g1" && !answerGroup ? new Promise((r) => (answerGroup = r)) : normal(url, opts)));
+		renderChat();
+		await waitFor(() => expect(answerGroup).toBeDefined());
+		act(() => socket._fire("groupRemoved", { group: "g1" }));
+		await act(async () => answerGroup(ok(server.group)));
+		expect(await screen.findByText("You're no longer in this group.")).toBeInTheDocument();
+		expect(screen.queryByText("Courts at 7?")).not.toBeInTheDocument();
+
+		act(() => socket._fire("groupUpdated", { ...server.group, members: [{ user: me }, { user: anna }] }));
+		expect(await screen.findByText("Courts at 7?")).toBeInTheDocument();
+		expect(screen.queryByText("You're no longer in this group.")).not.toBeInTheDocument();
+	});
+
 	it("goes back with the back button", async () => {
 		const onBack = vi.fn();
 		renderChat({ onBack });

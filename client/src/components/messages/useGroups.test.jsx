@@ -45,6 +45,31 @@ describe("my groups for the inbox", () => {
 		await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2));
 	});
 
+	it("drops a group from the list at once when I leave or am removed", async () => {
+		const { result } = renderHook(() => useGroups("me"));
+		await waitFor(() => expect(result.current.groups).toHaveLength(2));
+		act(() => socket._fire("groupRemoved", { group: "old" }));
+		expect(result.current.groups.map((x) => x._id)).toEqual(["older"]);
+	});
+
+	it("doesn't bring a group back when an older list reply lands after I was removed", async () => {
+		const { result } = renderHook(() => useGroups("me"));
+		await waitFor(() => expect(result.current.groups).toHaveLength(2));
+		let answer;
+		apiFetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+		act(() => socket._fire("groupUpdated", { _id: "old" }));
+		act(() => socket._fire("groupRemoved", { group: "old" }));
+		await act(async () => answer(ok([g("old", "2026-12-10T08:00:00Z"), g("older", "2026-12-10T07:00:00Z")])));
+		expect(result.current.groups.map((x) => x._id)).toEqual(["older"]);
+	});
+
+	it("doesn't count a note about my own change as unread", async () => {
+		const { result } = renderHook(() => useGroups("me"));
+		await waitFor(() => expect(result.current.groups).toHaveLength(2));
+		act(() => socket._fire("groupMessage", { _id: "n1", group: "old", sender: null, actor: "me", kind: "system", content: "Huy renamed", timestamp: "2026-12-10T09:00:00Z" }));
+		expect(result.current.groups.find((x) => x._id === "old").unread).toBe(0);
+	});
+
 	it("doesn't count my own messages, and clears the count when I read", async () => {
 		const { result } = renderHook(() => useGroups("me"));
 		await waitFor(() => expect(result.current.groups).toHaveLength(2));

@@ -6,6 +6,8 @@ const { encrypt, decrypt } = require("../utils/encryption");
 const groupMessageSchema = new mongoose.Schema({
 	group: { type: mongoose.Schema.Types.ObjectId, ref: "GroupChat", required: true },
 	sender: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+	// On a system note: who did the thing ("Huy renamed the group"). It isn't unread for them.
+	actor: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
 	kind: { type: String, enum: ["text", "photo", "system"], default: "text" },
 	content: { type: String, default: "" },
 	photoUrl: { type: String, default: "" },

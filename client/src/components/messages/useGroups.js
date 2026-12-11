@@ -32,13 +32,12 @@ export default function useGroups(selfId) {
 			const gid = String(message?.group || "");
 			patch((groups) => {
 				if (!groups.some((g) => idOf(g) === gid)) return groups;
-				const mine = idOf(message.sender) === String(selfId);
+				// Sending counts as reading; a note about something I did ("Huy renamed the group") isn't new to me.
+				const sentByMe = idOf(message.sender) === String(selfId);
+				const myNote = String(message.actor || "") === String(selfId);
+				const unreadAfter = (g) => (sentByMe ? 0 : myNote ? g.unread || 0 : (g.unread || 0) + 1);
 				return groups
-					.map((g) =>
-						idOf(g) === gid
-							? { ...g, lastMessage: message, lastActivityAt: message.timestamp, unread: mine ? 0 : (g.unread || 0) + 1 }
-							: g,
-					)
+					.map((g) => (idOf(g) === gid ? { ...g, lastMessage: message, lastActivityAt: message.timestamp, unread: unreadAfter(g) } : g))
 					.sort(byActivity);
 			});
 		};
@@ -46,16 +45,24 @@ export default function useGroups(selfId) {
 			if (String(user) !== String(selfId)) return; // other people's reads only matter inside the chat
 			patch((groups) => groups.map((g) => (idOf(g) === String(group) ? { ...g, unread: 0 } : g)));
 		};
+		// I left or was removed: the group goes from my list at once.
+		const onLeft = ({ group } = {}) => {
+			// A list request already on its way may still include the group: its reply must not bring it back.
+			latestRequest.current += 1;
+			patch((groups) => groups.filter((g) => idOf(g) !== String(group)));
+		};
 		socket.on("groupMessage", onMessage);
 		socket.on("groupRead", onRead);
 		socket.on("groupUpdated", reload);
 		// A censored message may be the preview line, so fetch the list again.
 		socket.on("groupMessageRemoved", reload);
+		socket.on("groupRemoved", onLeft);
 		return () => {
 			socket.off("groupMessage", onMessage);
 			socket.off("groupRead", onRead);
 			socket.off("groupUpdated", reload);
 			socket.off("groupMessageRemoved", reload);
+			socket.off("groupRemoved", onLeft);
 		};
 	}, [reload, selfId]);
 
