@@ -18,6 +18,7 @@ const messageView = (m) => ({
 	_id: String(m._id),
 	group: String(m.group),
 	sender: m.sender || null,
+	...(m.actor && { actor: String(m.actor) }),
 	kind: m.kind,
 	content: m.content,
 	photoUrl: m.photoUrl || "",

@@ -67,6 +67,16 @@ describe("rename", () => {
 		expect(sentTo("ben", "groupUpdated").at(-1)).toMatchObject({ name: "Friday crew" });
 	});
 
+	it("doesn't count my own change as unread for me, and keeps the name exactly as typed", async () => {
+		const g = await createGroup();
+		await api().put(`/api/groups/${g._id}/name`).set(as("huy")).send({ name: "A<B & co" });
+		const unread = async (who) => (await api().get("/api/groups").set(as(who))).body[0].unread;
+		expect(await unread("huy")).toBe(0);
+		expect(await unread("anna")).toBe(1);
+		expect((await GroupChat.findById(g._id)).name).toBe("A<B & co");
+		expect(await notes("anna", g._id)).toEqual(["Huy Truong named the group A<B & co"]);
+	});
+
 	it("is admin-only", async () => {
 		const g = await createGroup();
 		expect((await api().put(`/api/groups/${g._id}/name`).set(as("anna")).send({ name: "Mine" })).status).toBe(403);
@@ -124,6 +134,15 @@ describe("remove and leave", () => {
 		expect(sentTo("ben", "groupMessage")).toEqual([]);
 		expect((await api().get(`/api/groups/${g._id}/messages`).set(as("ben"))).status).toBe(403);
 		expect((await api().get("/api/groups").set(as("ben"))).body).toEqual([]);
+	});
+
+	it("won't remove anyone once the one removing is no longer admin (a hand-over at the same moment wins)", async () => {
+		const g = await createGroup();
+		const { removeFromGroup } = require("../services/groupMembership");
+		await GroupChat.updateOne({ _id: g._id }, { admin: id("anna") });
+		expect(await removeFromGroup(g._id, id("ben"), "Huy Truong removed Ben Cho", mockIo, { onlyIf: { admin: id("huy") } })).toBeNull();
+		expect((await GroupChat.findById(g._id)).members).toHaveLength(3);
+		expect(sentTo("ben", "groupRemoved")).toEqual([]);
 	});
 
 	it("doesn't let the admin remove themselves (that's leaving) or someone not in the group", async () => {

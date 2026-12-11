@@ -140,7 +140,7 @@ router.get("/", authMiddleware, async (req, res, next) => {
 				const visible = visibleTo(group._id, mine);
 				const [last, unread] = await Promise.all([
 					GroupMessage.findOne(visible).sort({ timestamp: -1 }).populate("sender", PERSON),
-					GroupMessage.countDocuments({ ...visible, timestamp: { $gte: mine.joinedAt, $gt: mine.lastReadAt }, sender: { $ne: mine.user } }),
+					GroupMessage.countDocuments({ ...visible, timestamp: { $gte: mine.joinedAt, $gt: mine.lastReadAt }, sender: { $ne: mine.user }, actor: { $ne: mine.user } }),
 				]);
 				return { ...groupView(group), lastMessage: last ? messageView(last) : null, unread, muted: Boolean(mine.muted) };
 			}),
@@ -274,7 +274,9 @@ const isAdmin = (group, req) => String(group.admin) === req.user.id;
 const nameOf = async (userId) => (await User.findById(userId, "name").lean())?.name?.trim() || "A member";
 const listNames = (names) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
-// Sends the group as it is now to everyone in it, and returns that view.
+const gone = (res) => res.status(404).json({ message: "This group no longer exists." });
+
+// Sends the group as it is now to everyone in it, and returns that view (null if it's gone).
 async function shareGroup(groupId, io) {
 	const group = await GroupChat.findById(groupId).populate("members.user", PERSON);
 	if (!group) return null;
@@ -288,12 +290,15 @@ router.put("/:groupId/name", authMiddleware, async (req, res, next) => {
 		const found = await loadMembership(req, res);
 		if (!found) return;
 		if (!isAdmin(found.group, req)) return res.status(403).json({ message: "Only the group admin can rename the group." });
-		const name = cleanName(xss(typeof req.body?.name === "string" ? req.body.name : ""));
-		await GroupChat.updateOne({ _id: found.group._id }, { $set: { name } });
+		const name = cleanName(req.body?.name);
+		// Only while still the admin, so a hand-over at the same moment wins.
+		const done = await GroupChat.updateOne({ _id: found.group._id, admin: req.user.id }, { $set: { name } });
+		if (done.matchedCount === 0) return res.status(409).json({ message: "The group changed. Please try again." });
 		const io = req.app.get("io");
 		const shared = await shareGroup(found.group._id, io);
+		if (!shared) return gone(res);
 		const me = await nameOf(req.user.id);
-		await addNote(shared.group, name ? `${me} named the group ${name}` : `${me} removed the group name`, io);
+		await addNote(shared.group, name ? `${me} named the group ${name}` : `${me} removed the group name`, io, new Date(), req.user.id);
 		res.json(shared.view);
 	} catch (err) {
 		next(err);
@@ -318,18 +323,23 @@ router.post("/:groupId/members", authMiddleware, async (req, res, next) => {
 		const added = await GroupChat.updateOne(
 			{
 				_id: found.group._id,
-				"members.user": { $nin: ids },
+				"members.user": { $all: [new mongoose.Types.ObjectId(req.user.id)], $nin: ids },
 				$expr: { $lte: [{ $size: "$members" }, MAX_MEMBERS - ids.length] },
 			},
 			{ $push: { members: { $each: ids.map((user) => ({ user, joinedAt: now, lastReadAt: now })) } } },
 		);
-		if (added.modifiedCount === 0) return res.status(400).json({ message: `A group can have up to ${MAX_MEMBERS} people.` });
+		if (added.modifiedCount === 0) {
+			const still = await GroupChat.exists({ _id: found.group._id, "members.user": req.user.id });
+			if (!still) return res.status(403).json({ message: "You're not in this group." });
+			return res.status(400).json({ message: `A group can have up to ${MAX_MEMBERS} people.` });
+		}
 
 		const io = req.app.get("io");
 		const shared = await shareGroup(found.group._id, io);
+		if (!shared) return gone(res);
 		const names = shared.group.members.filter((m) => m.user && ids.includes(String(m.user._id))).map((m) => m.user.name);
 		// A moment after they joined, so the new people see this note too.
-		await addNote(shared.group, `${me?.name || "A member"} added ${listNames(names)}`, io, new Date(now.getTime() + 1));
+		await addNote(shared.group, `${me?.name || "A member"} added ${listNames(names)}`, io, new Date(now.getTime() + 1), req.user.id);
 		res.json(shared.view);
 	} catch (err) {
 		next(err);
@@ -345,8 +355,9 @@ router.delete("/:groupId/members/:userId", authMiddleware, async (req, res, next
 		if (userId === req.user.id) return res.status(400).json({ message: "To leave the group, use Leave." });
 		if (!found.group.members.some((m) => String(m.user) === userId)) return res.status(404).json({ message: "That person isn't in this group." });
 		const [me, them] = await Promise.all([nameOf(req.user.id), nameOf(userId)]);
-		const after = await removeFromGroup(found.group._id, userId, `${me} removed ${them}`, req.app.get("io"));
-		res.json(after ? groupView(after) : null);
+		const after = await removeFromGroup(found.group._id, userId, `${me} removed ${them}`, req.app.get("io"), { onlyIf: { admin: req.user.id }, actor: req.user.id });
+		if (!after) return res.status(409).json({ message: "The group changed. Please try again." });
+		res.json(groupView(after));
 	} catch (err) {
 		next(err);
 	}
@@ -376,7 +387,8 @@ router.put("/:groupId/admin", authMiddleware, async (req, res, next) => {
 		if (done.modifiedCount === 0) return res.status(409).json({ message: "The group changed. Please try again." });
 		const io = req.app.get("io");
 		const shared = await shareGroup(found.group._id, io);
-		await addNote(shared.group, `${await nameOf(userId)} is now the admin`, io);
+		if (!shared) return gone(res);
+		await addNote(shared.group, `${await nameOf(userId)} is now the admin`, io, new Date(), req.user.id);
 		res.json(shared.view);
 	} catch (err) {
 		next(err);
