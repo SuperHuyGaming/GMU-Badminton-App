@@ -242,7 +242,8 @@ const Messages = () => {
 	const [inboxFilter, setInboxFilter] = useState("all");
 	const [inboxState, setInboxState] = useState(() => buildInitialInboxState(selfId));
 	const [inboxRefreshNonce, setInboxRefreshNonce] = useState(0);
-	const [friendsState, setFriendsState] = useState({ userId: selfId, list: [], loaded: false });
+	const [friendsState, setFriendsState] = useState({ userId: selfId, list: [], loaded: false, error: "" });
+	const [friendsRetry, setFriendsRetry] = useState(0);
 
 	const [activeChat, setActiveChat] = useState(() => {
 		if (routeTargetId && selfId) {
@@ -296,6 +297,11 @@ const Messages = () => {
 		[friendsState.userId, friendsState.list, selfId]
 	);
 	const friendsLoaded = friendsState.userId === selfId ? friendsState.loaded : false;
+	const friendsError = friendsState.userId === selfId ? friendsState.error || "" : "";
+	const retryFriends = useCallback(() => {
+		setFriendsState((s) => ({ ...s, error: "" }));
+		setFriendsRetry((n) => n + 1);
+	}, []);
 
 	// Resolve effective active chat:
 	// On mobile, URL ?userId= is the source of truth so returning to /messages never shows a stale chat.
@@ -524,23 +530,27 @@ const Messages = () => {
 		let cancelled = false;
 
 		apiFetch(`/api/friends/${selfId}`)
-			.then((res) => (res && res.ok !== false ? res.json() : null))
+			.then((res) => (res && res.ok !== false ? res.json() : Promise.reject(new Error(`friends ${res?.status}`))))
 			.then((friendsData) => {
-				if (cancelled || !friendsData) return;
+				if (cancelled) return;
 				setFriendsState({
 					userId: selfId,
-					list: Array.isArray(friendsData.friends) ? friendsData.friends : [],
+					list: Array.isArray(friendsData?.friends) ? friendsData.friends : [],
 					loaded: true,
+					error: "",
 				});
 			})
 			.catch((err) => {
-				if (!cancelled) console.error("Error loading friends:", err);
+				if (cancelled) return;
+				console.error("Error loading friends:", err);
+				// The New group form says so and offers Try again, instead of "you have no friends".
+				setFriendsState((s) => ({ ...s, userId: selfId, error: "Couldn't load your friends." }));
 			});
 
 		return () => {
 			cancelled = true;
 		};
-	}, [selfId]);
+	}, [selfId, friendsRetry]);
 
 	// Single socket subscription for Messages (exact 1 privateMessage listener even under StrictMode).
 	useEffect(() => {
@@ -2004,7 +2014,15 @@ const Messages = () => {
 				</>
 			)}
 
-			<NewGroupDialog open={newGroupOpen} friends={friends} onClose={() => setNewGroupOpen(false)} onCreated={handleGroupCreated} />
+			<NewGroupDialog
+				open={newGroupOpen}
+				friends={friends}
+				friendsLoaded={friendsLoaded}
+				friendsError={friendsError}
+				onRetryFriends={retryFriends}
+				onClose={() => setNewGroupOpen(false)}
+				onCreated={handleGroupCreated}
+			/>
 
 			{/* Inspect / Long-press Message Action Sheet */}
 			<Drawer

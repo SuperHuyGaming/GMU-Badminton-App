@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 vi.mock("../../utils/api", () => ({ default: vi.fn() }));
@@ -324,6 +324,31 @@ describe("group chat screen", () => {
 		down = false;
 		fireEvent.click(retry);
 		expect(await screen.findByText("Courts at 7?")).toBeInTheDocument();
+	});
+
+	it("opens group settings when you tap the group's name, as in Messenger", async () => {
+		renderChat();
+		fireEvent.click(await screen.findByRole("button", { name: "Tuesday doubles, group settings" }));
+		expect(await screen.findByRole("dialog", { name: /Group settings|Tuesday doubles/ })).toBeInTheDocument();
+	});
+
+	it("puts a time line between messages sent on different days", async () => {
+		server.messages = [msg("m1", anna, "Courts at 7?", "2026-12-08T10:00:00Z"), msg("m2", anna, "Still on?", "2026-12-10T10:00:00Z")];
+		renderChat();
+		await screen.findByText("Still on?");
+		const log = screen.getByRole("log");
+		// One line before the first message, one for the new day; Anna's name shows again after it.
+		expect(within(log).getAllByText(/\d:\d\d [AP]M/)).toHaveLength(2);
+		expect(within(log).getAllByText("Anna")).toHaveLength(2);
+	});
+
+	it("hands focus back to the options button after Report group is cancelled", async () => {
+		renderChat();
+		const options = await screen.findByRole("button", { name: "Group options" });
+		fireEvent.click(options);
+		fireEvent.click(screen.getByRole("menuitem", { name: "Report group" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+		await waitFor(() => expect(options).toHaveFocus());
 	});
 
 	it("says 1 person, not 1 people", async () => {

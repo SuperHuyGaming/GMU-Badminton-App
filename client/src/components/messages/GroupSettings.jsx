@@ -59,7 +59,7 @@ export default function GroupSettings({
 	friends: friendsProp,
 }) {
 	const theme = useTheme();
-	const phone = useMediaQuery(theme.breakpoints.down("sm"));
+	const phone = useMediaQuery(theme.breakpoints.down("md"));
 
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
@@ -83,6 +83,7 @@ export default function GroupSettings({
 
 	const [removeTarget, setRemoveTarget] = useState(null);
 	const [leaveOpen, setLeaveOpen] = useState(false);
+	const [adminTarget, setAdminTarget] = useState(null);
 
 	const isOpen = Boolean(open && group);
 	const groupId = group ? idOf(group) : "";
@@ -140,30 +141,16 @@ export default function GroupSettings({
 		setAddOpen(false);
 		setRemoveTarget(null);
 		setLeaveOpen(false);
+		setAdminTarget(null);
 		setError("");
 		setNameEdit({ groupId: "", value: null });
 		onClose?.();
 	};
 
-	// Phone back swipe closes the topmost inner dialog first, then the settings screen.
+	// Each pop-up below has its own history entry, so the phone's Back closes the top one first;
+	// this one only runs once they're all closed.
 	const handleBack = () => {
 		if (busy) return;
-		if (leaveOpen) {
-			closeLeaveDialog();
-			return;
-		}
-		if (removeTarget) {
-			closeRemoveDialog();
-			return;
-		}
-		if (addOpen) {
-			closeAddDialog();
-			return;
-		}
-		if (menuAnchor) {
-			closeMenu();
-			return;
-		}
 		handleClose();
 	};
 
@@ -254,7 +241,7 @@ export default function GroupSettings({
 	};
 
 	const makeAdmin = async (person) => {
-		closeMenu();
+		setAdminTarget(null);
 		const targetId = idOf(person);
 		if (!groupId || !targetId || busy) return;
 		setBusy(true);
@@ -319,6 +306,10 @@ export default function GroupSettings({
 	return (
 		<>
 			<BackToClose active={isOpen} onClose={handleBack} name="group-settings" />
+			<BackToClose active={addOpen} onClose={closeAddDialog} name="group-add" />
+			<BackToClose active={Boolean(removeTarget)} onClose={closeRemoveDialog} name="group-remove" />
+			<BackToClose active={leaveOpen} onClose={closeLeaveDialog} name="group-leave" />
+			<BackToClose active={Boolean(adminTarget)} onClose={() => !busy && setAdminTarget(null)} name="group-admin" />
 			<Dialog open={isOpen} onClose={handleClose} fullScreen={phone} fullWidth maxWidth="xs" aria-labelledby="group-settings-title">
 				<DialogTitle
 					id="group-settings-title"
@@ -422,12 +413,17 @@ export default function GroupSettings({
 								size="small"
 								startIcon={<PersonAddAlt1OutlinedIcon />}
 								onClick={openAddDialog}
-								disabled={busy}
+								disabled={busy || slotsLeft === 0}
 								sx={{ minHeight: 44 }}
 							>
 								Add people
 							</Button>
 						</Box>
+						{slotsLeft === 0 && (
+							<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+								{`This group is full (${MAX_MEMBERS} people).`}
+							</Typography>
+						)}
 
 						<List disablePadding aria-label="Group members">
 							{members.map((m) => {
@@ -511,7 +507,11 @@ export default function GroupSettings({
 				transformOrigin={{ vertical: "top", horizontal: "right" }}
 			>
 				<MenuItem
-					onClick={() => makeAdmin(menuMember)}
+					onClick={() => {
+						const target = menuMember;
+						closeMenu();
+						setAdminTarget(target);
+					}}
 					disabled={busy}
 					sx={{ minHeight: 44 }}
 				>
@@ -599,6 +599,22 @@ export default function GroupSettings({
 					</Button>
 					<Button onClick={confirmRemove} disabled={busy} color="error" variant="contained" sx={{ minHeight: 44 }}>
 						Remove
+					</Button>
+				</DialogActions>
+			</Dialog>
+
+			{/* Make admin confirmation: there is only one admin, so this hands it over. */}
+			<Dialog open={Boolean(adminTarget)} onClose={() => !busy && setAdminTarget(null)} fullWidth maxWidth="xs" aria-labelledby="make-admin-title">
+				<DialogTitle id="make-admin-title">Make admin?</DialogTitle>
+				<DialogContent>
+					<DialogContentText>{`${adminTarget?.name || "They"} will become the group admin, and you won't be the admin any more.`}</DialogContentText>
+				</DialogContent>
+				<DialogActions>
+					<Button onClick={() => setAdminTarget(null)} disabled={busy} color="inherit" sx={{ minHeight: 44 }}>
+						Cancel
+					</Button>
+					<Button onClick={() => makeAdmin(adminTarget)} disabled={busy} variant="contained" sx={{ minHeight: 44 }}>
+						Make admin
 					</Button>
 				</DialogActions>
 			</Dialog>

@@ -144,7 +144,7 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 								>
 									<Typography variant="subtitle2" component="span" noWrap sx={{ display: "block" }}>{row.title}</Typography>
 									<Typography variant="body2" component="span" noWrap sx={{ display: "block", color: "error.main" }}>{row.reason}</Typography>
-									<Typography variant="caption" component="span" sx={{ display: "block", color: "text.secondary" }}>{dateAndTime(item.timestamp)}</Typography>
+									<Typography variant="caption" component="span" sx={{ display: "block", color: "text.secondary" }}>{dateAndTime(item.timestamp || item.lastReportAt)}</Typography>
 								</ButtonBase>
 							</Box>
 						);

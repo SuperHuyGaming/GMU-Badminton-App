@@ -6,6 +6,7 @@ vi.mock("../../utils/api", () => ({ default: vi.fn() }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
 import apiFetch from "../../utils/api";
+import { dateAndTime } from "./adminFormat";
 import { FlaggedGroupMessages, ReportedGroups } from "./ReviewQueue";
 
 const ok = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
@@ -68,14 +69,67 @@ describe("admin: reported group messages", () => {
 		await new Promise((r) => setTimeout(r, 100));
 		expect(screen.getByText("you are nasty")).toBeInTheDocument();
 	});
+
+	it("scrolls the reported message into view and labels it with a Reported chip", async () => {
+		const scrollIntoView = vi.fn();
+		Element.prototype.scrollIntoView = scrollIntoView;
+		renderIn(<FlaggedGroupMessages />);
+		fireEvent.click(await screen.findByRole("button", { name: "Read the group" }));
+		fireEvent.change(screen.getByLabelText("Why do you need to read it?"), { target: { value: "Reported for harassment" } });
+		fireEvent.click(screen.getByRole("button", { name: "Open group" }));
+
+		const reportedMsg = await screen.findByText("you are nasty");
+		const markedRow = reportedMsg.closest("li");
+		expect(markedRow).toHaveAttribute("data-marked", "true");
+		expect(within(markedRow).getByText("Reported")).toBeInTheDocument();
+		expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+	});
+
+	it("keeps the scroll position after censoring a message", async () => {
+		renderIn(<FlaggedGroupMessages />);
+		fireEvent.click(await screen.findByRole("button", { name: "Read the group" }));
+		fireEvent.change(screen.getByLabelText("Why do you need to read it?"), { target: { value: "Reported for harassment" } });
+		fireEvent.click(screen.getByRole("button", { name: "Open group" }));
+
+		await screen.findByText("you are nasty");
+		const list = screen.getByRole("list", { name: "Messages" });
+		const scroller = list.parentElement;
+		Object.defineProperty(scroller, "scrollHeight", { value: 1000, configurable: true });
+		scroller.scrollTop = 120;
+
+		const reportedRow = screen.getByText("you are nasty").closest("li");
+		fireEvent.click(within(reportedRow).getByRole("button", { name: /Censor message from Anna Lee/ }));
+		fireEvent.click(await screen.findByRole("button", { name: "Censor" }));
+
+		expect(await screen.findByText("Censored")).toBeInTheDocument();
+		expect(scroller.scrollTop).toBe(120);
+	});
 });
 
 describe("admin: reported groups", () => {
-	it("shows who reported and why, and dismisses the reports", async () => {
+	it("shows who reported, when, and why, and dismisses the reports", async () => {
 		renderIn(<ReportedGroups />);
-		expect(await screen.findByText(/Ben Cho: Harassing me/)).toBeInTheDocument();
+		const list = await screen.findByRole("list", { name: "Reported groups" });
+		expect(within(list).getByText(dateAndTime(reported.lastReportAt))).toBeInTheDocument();
+		expect(screen.getByText(/Ben Cho: Harassing me/)).toBeInTheDocument();
 		expect(screen.queryByRole("button", { name: "Censor message" })).not.toBeInTheDocument();
 		fireEvent.click(screen.getByRole("button", { name: "Dismiss reports" }));
 		await waitFor(() => expect(calls).toContainEqual(["/api/admin/groups/g1/reports/dismiss", "PUT", undefined]));
+	});
+
+	it("shows an empty message when a reported group has no messages yet", async () => {
+		apiFetch.mockImplementation(async (url, opts = {}) => {
+			calls.push([url, opts.method || "GET", opts.body]);
+			if (url.startsWith("/api/admin/groups/reported")) return ok({ items: [reported], total: 1 });
+			if (url === "/api/admin/groups/open") return ok({ id: "pass1" }, 201);
+			if (url.startsWith("/api/admin/groups/open/pass1")) return ok({ group: { _id: "g1", name: "Crew" }, messages: [], hasMore: false });
+			return ok({ message: "ok" });
+		});
+		renderIn(<ReportedGroups />);
+		fireEvent.click(await screen.findByRole("button", { name: "Read the group" }));
+		fireEvent.change(screen.getByLabelText("Why do you need to read it?"), { target: { value: "Checking reported group" } });
+		fireEvent.click(screen.getByRole("button", { name: "Open group" }));
+
+		expect(await screen.findByText("No messages in this group yet.")).toBeInTheDocument();
 	});
 });

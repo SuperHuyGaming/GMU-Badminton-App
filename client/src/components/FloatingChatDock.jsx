@@ -23,7 +23,7 @@ export default function FloatingChatDock() {
     const navigate = useNavigate();
 
     const theme = useTheme();
-    const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+    const isMobile = useMediaQuery(theme.breakpoints.down('md'));
 
     const [dock, dispatch] = useReducer(dockReducer, initialDockState);
     const [messagesByChat, setMessagesByChat] = useState({});

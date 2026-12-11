@@ -10,6 +10,7 @@ import {
 	DialogContent,
 	DialogTitle,
 	IconButton,
+	Skeleton,
 	TextField,
 	Typography,
 	useMediaQuery,
@@ -23,16 +24,32 @@ import apiFetch from "../../utils/api";
 
 const MAX_OTHERS = 29;
 
-export default function NewGroupDialog({ open, friends = [], onClose, onCreated }) {
+export default function NewGroupDialog({ open, friends = [], friendsLoaded = true, friendsError = "", onRetryFriends, onClose, onCreated }) {
 	const theme = useTheme();
-	const phone = useMediaQuery(theme.breakpoints.down("sm"));
+	const phone = useMediaQuery(theme.breakpoints.down("md"));
 	const [name, setName] = useState("");
 	const [picked, setPicked] = useState([]);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
+	const [prevOpen, setPrevOpen] = useState(open);
+	const [session, setSession] = useState(0);
+
+	if (open !== prevOpen) {
+		setPrevOpen(open);
+		if (!open) {
+			setName("");
+			setPicked([]);
+			setError("");
+			setSession((s) => s + 1);
+		}
+	}
 
 	const handleClose = () => {
 		if (busy) return;
+		setName("");
+		setPicked([]);
+		setError("");
+		setSession((s) => s + 1);
 		onClose?.();
 	};
 
@@ -93,14 +110,33 @@ export default function NewGroupDialog({ open, friends = [], onClose, onCreated 
 						slotProps={{ htmlInput: { maxLength: 50, style: { fontSize: 16 } } }}
 						sx={{ mb: 2 }}
 					/>
-					{friends.length < 2 ? (
+					{friendsError ? (
+						<Alert
+							severity="error"
+							action={
+								onRetryFriends ? (
+									<Button color="inherit" size="small" onClick={onRetryFriends} sx={{ minHeight: 44 }}>
+										Try again
+									</Button>
+								) : undefined
+							}
+						>
+							{typeof friendsError === "string" ? friendsError : "Couldn't load your friends."}
+						</Alert>
+					) : !friendsLoaded ? (
+						<Box role="status" aria-label="Loading friends" sx={{ py: 1 }}>
+							{[0, 1, 2].map((i) => (
+								<Skeleton key={i} variant="rounded" height={44} sx={{ mb: 1 }} />
+							))}
+						</Box>
+					) : friends.length < 2 ? (
 						<Typography color="text.secondary">A group needs at least two friends. Add friends from Players first.</Typography>
 					) : (
 						<>
 							<Typography variant="overline" color="text.secondary" component="h3" sx={{ display: "block", mb: 1 }}>
 								{`Friends · ${picked.length} picked`}
 							</Typography>
-							<FriendPicker friends={friends} selected={picked} onChange={setPicked} max={MAX_OTHERS} disabled={busy} />
+							<FriendPicker key={session} friends={friends} selected={picked} onChange={setPicked} max={MAX_OTHERS} disabled={busy} />
 						</>
 					)}
 					{error && (

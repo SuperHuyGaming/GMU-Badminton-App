@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useNavigate } from "react-router-dom";
 
 vi.mock("../../utils/api", () => ({ default: vi.fn() }));
 
@@ -181,12 +181,23 @@ describe("GroupSettings", () => {
 
 			fireEvent.click(screen.getByRole("button", { name: "Options for Ben Cho" }));
 			fireEvent.click(screen.getByRole("menuitem", { name: "Make admin" }));
+			// Handing over the only admin role asks first.
+			expect(apiFetch).not.toHaveBeenCalled();
+			expect(await screen.findByText(/Ben Cho will become the group admin/)).toBeInTheDocument();
+			fireEvent.click(screen.getByRole("button", { name: "Make admin" }));
 
 			await waitFor(() => expect(onChanged).toHaveBeenCalledWith(updated));
 			expect(apiFetch).toHaveBeenCalledWith("/api/groups/g1/admin", {
 				method: "PUT",
 				body: JSON.stringify({ userId: "b" }),
 			});
+		});
+
+		it("says the group is full and won't open Add people at 30 members", () => {
+			const members = Array.from({ length: 30 }, (_, i) => ({ user: { _id: i === 0 ? "a" : `m${i}`, name: `Member ${i}`, profilePic: "" }, joinedAt: "2026-12-01T10:00:00Z" }));
+			renderSettings({ selfId: "a", group: makeGroup({ members }) });
+			expect(screen.getByText("This group is full (30 people).")).toBeInTheDocument();
+			expect(screen.getByRole("button", { name: "Add people" })).toBeDisabled();
 		});
 
 		it("names the earliest-joined other member in the leave confirmation", () => {
@@ -214,5 +225,32 @@ describe("GroupSettings", () => {
 			const alert = await screen.findByRole("alert");
 			expect(alert).toHaveTextContent("The group changed. Please try again.");
 		});
+	});
+});
+
+// Stands in for the phone's back swipe.
+function BrowserBack() {
+	const navigate = useNavigate();
+	return <button onClick={() => navigate(-1)}>Browser back</button>;
+}
+
+describe("GroupSettings and the phone's Back", () => {
+	it("closes the Leave pop-up first, and the next Back closes settings", async () => {
+		const onClose = vi.fn();
+		render(
+			<MemoryRouter initialEntries={["/messages"]}>
+				<GroupSettings open onClose={onClose} group={makeGroup()} selfId="b" muted={false} onChanged={vi.fn()} onLeft={vi.fn()} />
+				<BrowserBack />
+			</MemoryRouter>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Leave group" }));
+		expect(await screen.findByRole("dialog", { name: "Leave group?" })).toBeInTheDocument();
+
+		fireEvent.click(screen.getByText("Browser back"));
+		await waitFor(() => expect(screen.queryByRole("dialog", { name: "Leave group?" })).not.toBeInTheDocument());
+		expect(onClose).not.toHaveBeenCalled();
+
+		fireEvent.click(screen.getByText("Browser back"));
+		await waitFor(() => expect(onClose).toHaveBeenCalled());
 	});
 });

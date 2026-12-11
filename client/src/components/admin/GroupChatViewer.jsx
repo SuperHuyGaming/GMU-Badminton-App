@@ -3,7 +3,7 @@
 // reason goes in the access log, and the pass lasts 30 minutes. Photos show, so a reported photo
 // can be judged. Looking changes nothing for the members.
 import { useEffect, useRef, useState } from "react";
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Skeleton, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Skeleton, TextField, Typography, useMediaQuery, useTheme } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import ConfirmDialog from "./ConfirmDialog";
 import useBackToClose from "../../hooks/useBackToClose";
@@ -23,11 +23,11 @@ async function refused(res) {
 	return err;
 }
 
-function Line({ message, marked, onCensor }) {
+function Line({ message, marked, start, onCensor }) {
 	const sender = message.sender?.name || "Deleted user";
 	if (message.kind === "system") {
 		return (
-			<Box component="li" sx={{ textAlign: "center", mb: 1.5 }}>
+			<Box component="li" data-marked={start || undefined} sx={{ textAlign: "center", mb: 1.5 }}>
 				<Typography variant="caption" color="text.secondary">
 					{message.content}, {dateAndTime(message.timestamp)}
 				</Typography>
@@ -36,10 +36,13 @@ function Line({ message, marked, onCensor }) {
 	}
 	const removed = message.isDeletedByAdmin;
 	return (
-		<Box component="li" sx={{ mb: 1.5 }}>
-			<Typography variant="caption" color="text.secondary">
-				{sender}, {dateAndTime(message.timestamp)}
-			</Typography>
+		<Box component="li" data-marked={start || undefined} sx={{ mb: 1.5 }}>
+			<Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+				<Typography variant="caption" color="text.secondary">
+					{sender}, {dateAndTime(message.timestamp)}
+				</Typography>
+				{marked && <Chip label="Reported" size="small" color="error" variant="outlined" sx={{ height: 20 }} />}
+			</Box>
 			<Box sx={{ maxWidth: "85%", px: 1.5, py: 1, borderRadius: 2, bgcolor: "background.default", border: 1, borderColor: marked ? "error.main" : "divider" }}>
 				{message.kind === "photo" && !removed ? (
 					<Box component="img" src={message.photoUrl} alt={`Photo from ${sender}`} sx={{ display: "block", maxWidth: "100%", maxHeight: 320, borderRadius: 1 }} />
@@ -50,7 +53,7 @@ function Line({ message, marked, onCensor }) {
 				)}
 			</Box>
 			<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-				{message.isFlagged && <Typography variant="caption" sx={{ color: "error.main" }}>{message.flagReason || "Reported"}</Typography>}
+				{message.isFlagged && message.flagReason && <Typography variant="caption" sx={{ color: "error.main" }}>{message.flagReason}</Typography>}
 				{!removed && (
 					<Button size="small" color="inherit" aria-label={`Censor message from ${sender}, ${dateAndTime(message.timestamp)}`} onClick={onCensor} sx={{ color: "text.secondary", minHeight: { xs: 44, md: 24 } }}>
 						Censor
@@ -74,15 +77,18 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 	const [error, setError] = useState("");
 	const [request, setRequest] = useState(null);
 	const scroller = useRef(null);
-	const keepFromEnd = useRef(null);
+	const place = useRef("end");
 	const reasonBox = useRef(null);
 
 	useEffect(() => {
 		const box = scroller.current;
 		if (!box || !messages) return;
-		if (keepFromEnd.current !== null) box.scrollTop = box.scrollHeight - keepFromEnd.current;
-		else box.scrollTop = box.scrollHeight;
-		keepFromEnd.current = null;
+		const at = place.current;
+		const marked = at === "marked" && box.querySelector("[data-marked]");
+		if (marked) marked.scrollIntoView?.({ block: "center" });
+		else if (typeof at === "object" && at !== null) box.scrollTop = box.scrollHeight - at.fromEnd;
+		else if (at !== "stay") box.scrollTop = box.scrollHeight;
+		place.current = "stay";
 	}, [messages]);
 
 	const load = async (id, before = "") => {
@@ -93,7 +99,8 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 			if (!res.ok) throw await refused(res);
 			const body = await res.json();
 			const box = scroller.current;
-			if (before && box) keepFromEnd.current = box.scrollHeight - box.scrollTop;
+			if (before && box) place.current = { fromEnd: box.scrollHeight - box.scrollTop };
+			else place.current = markedId ? "marked" : "end";
 			setMessages((prev) => (before ? [...body.messages, ...prev] : body.messages));
 			setHasMore(Boolean(body.hasMore));
 		} catch (err) {
@@ -127,6 +134,7 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 	const censor = (message) =>
 		setRequest(
 			censorGroupMessageRequest(message, () => {
+				place.current = "stay";
 				setMessages((prev) => prev.map((m) => (m._id === message._id ? { ...m, content: "Censored", photoUrl: "", isDeletedByAdmin: true, isFlagged: false } : m)));
 				onChanged?.(message._id);
 			}),
@@ -206,9 +214,15 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 							{busy ? "Loading…" : "Show older messages"}
 						</Button>
 					)}
-					<Box component="ol" aria-label="Messages" sx={{ listStyle: "none", m: 0, p: 0 }}>
-						{messages?.map((m) => <Line key={m._id} message={m} marked={m._id === markedId || m.isFlagged} onCensor={() => censor(m)} />)}
-					</Box>
+					{messages?.length === 0 ? (
+						<Typography variant="body2" color="text.secondary" sx={{ textAlign: "center", py: 4 }}>
+							No messages in this group yet.
+						</Typography>
+					) : (
+						<Box component="ol" aria-label="Messages" sx={{ listStyle: "none", m: 0, p: 0 }}>
+							{messages?.map((m) => <Line key={m._id} message={m} marked={m._id === markedId || m.isFlagged} start={m._id === markedId} onCensor={() => censor(m)} />)}
+						</Box>
+					)}
 				</Box>
 				<ConfirmDialog request={request} onClose={() => setRequest(null)} />
 			</Dialog>
