@@ -85,6 +85,30 @@ describe("admin: reported group messages", () => {
 		expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
 	});
 
+	it("opens around the reported message (however many came after it) and can show newer ones", async () => {
+		const normal = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation(async (url, opts) => {
+			if (url === "/api/admin/groups/open/pass1?around=m1") {
+				calls.push([url]);
+				return ok({ group: { _id: "g1", name: "Crew" }, messages: [{ _id: "m1", kind: "text", content: "you are nasty", sender: { _id: "a", name: "Anna Lee" }, timestamp: "2026-12-10T10:00:00Z", isFlagged: true }], hasMore: false, hasNewer: true });
+			}
+			if (url === "/api/admin/groups/open/pass1?after=m1") {
+				return ok({ group: { _id: "g1", name: "Crew" }, messages: [{ _id: "m3", kind: "text", content: "much later", sender: { _id: "b", name: "Ben Cho" }, timestamp: "2026-12-10T12:00:00Z" }], hasNewer: false });
+			}
+			return normal(url, opts);
+		});
+		Element.prototype.scrollIntoView = vi.fn();
+		renderIn(<FlaggedGroupMessages />);
+		fireEvent.click(await screen.findByRole("button", { name: "Read the group" }));
+		fireEvent.change(screen.getByLabelText("Why do you need to read it?"), { target: { value: "Reported for harassment" } });
+		fireEvent.click(screen.getByRole("button", { name: "Open group" }));
+
+		expect(await screen.findByText("you are nasty")).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Show newer messages" }));
+		expect(await screen.findByText("much later")).toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "Show newer messages" })).not.toBeInTheDocument();
+	});
+
 	it("keeps the scroll position after censoring a message", async () => {
 		renderIn(<FlaggedGroupMessages />);
 		fireEvent.click(await screen.findByRole("button", { name: "Read the group" }));

@@ -10,12 +10,14 @@ jest.mock("../models/Message");
 jest.mock("../models/Feedback");
 jest.mock("../models/ProposedTournament");
 jest.mock("../models/ChatAccess");
+jest.mock("../models/GroupChat");
 jest.mock("../utils/aiModeration", () => ({ analyzeContent: jest.fn() }));
 jest.mock("../utils/feedCache", () => ({ invalidateFeed: jest.fn() }));
 
 const User = require("../models/User");
 const Message = require("../models/Message");
 const ChatAccess = require("../models/ChatAccess");
+const GroupChat = require("../models/GroupChat");
 const { JWT_SECRET } = require("../config/jwtSecret");
 
 const adminId = "660000000000000000000001";
@@ -202,8 +204,38 @@ describe("lists", () => {
 		ChatAccess.find.mockReturnValue(q);
 		ChatAccess.countDocuments.mockResolvedValue(1);
 		const res = await admin.get("/api/admin/chats/access-log");
-		expect(res.body.items[0]).toMatchObject({ adminName: "Ada Admin", reason: "why", people: [{ name: "Ann" }, { name: "Deleted user" }] });
+		expect(res.body.items[0]).toMatchObject({ adminName: "Ada Admin", reason: "why", group: null, people: [{ name: "Ann" }, { name: "Deleted user" }] });
 		expect(q.sort).toHaveBeenCalledWith({ openedAt: -1, _id: -1 });
+		expect(GroupChat.find).not.toHaveBeenCalled();
+	});
+
+	it("names group chats in the access log in one query, including unnamed and deleted groups", async () => {
+		const g1 = "660000000000000000000091";
+		const g2 = "660000000000000000000092";
+		const g3 = "660000000000000000000093";
+		ChatAccess.find.mockReturnValue(chain([
+			{ _id: "a1", adminName: "Ada Admin", people: [ann, bob], group: null, reason: "1:1 check", openedAt: "2026-12-08" },
+			{ _id: "a2", adminName: "Ada Admin", people: [ann], group: g1, reason: "group report", openedAt: "2026-12-07" },
+			{ _id: "a3", adminName: "Ada Admin", people: [], group: g2, reason: "empty group", openedAt: "2026-12-06" },
+			{ _id: "a4", adminName: "Ada Admin", people: [], group: g3, reason: "gone group", openedAt: "2026-12-05" },
+			{ _id: "a5", adminName: "Ada Admin", people: [ann], group: g1, reason: "follow up", openedAt: "2026-12-04" },
+		]));
+		ChatAccess.countDocuments.mockResolvedValue(5);
+		GroupChat.find.mockReturnValue(chain([
+			{ _id: g1, name: "Smash crew" },
+			{ _id: g2, name: "   " },
+		]));
+		const res = await admin.get("/api/admin/chats/access-log");
+		expect(res.status).toBe(200);
+		expect(res.body.items.map((item) => item.group)).toEqual([
+			null,
+			{ _id: g1, name: "Smash crew" },
+			{ _id: g2, name: "Unnamed group" },
+			{ _id: g3, name: "Deleted group" },
+			{ _id: g1, name: "Smash crew" },
+		]);
+		expect(GroupChat.find).toHaveBeenCalledTimes(1);
+		expect(GroupChat.find).toHaveBeenCalledWith({ _id: { $in: [g1, g2, g3] } });
 	});
 });
 

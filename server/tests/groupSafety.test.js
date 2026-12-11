@@ -149,6 +149,18 @@ describe("admin queue", () => {
 		expect(await GroupChat.findById(g._id)).not.toBeNull();
 	});
 
+	it("doesn't let the same member push a dismissed group back into the queue, but a new member can report it", async () => {
+		const g = await createGroup();
+		await api().post(`/api/groups/${g._id}/report`).set(as("ben")).send({ reason: "Spam" });
+		await api().put(`/api/admin/groups/${g._id}/reports/dismiss`).set(as("boss"));
+		expect((await api().post(`/api/groups/${g._id}/report`).set(as("ben")).send({ reason: "Spam again" })).status).toBe(200);
+		expect((await api().get("/api/admin/groups/reported").set(as("boss"))).body.items).toEqual([]);
+
+		await api().post(`/api/groups/${g._id}/report`).set(as("anna")).send({ reason: "Rude" });
+		const queue = (await api().get("/api/admin/groups/reported").set(as("boss"))).body.items;
+		expect(queue.map((i) => i.reportCount)).toEqual([1]);
+	});
+
 	it("dismisses a flag, or censors the message for everyone", async () => {
 		const g = await createGroup();
 		const a = await send("anna", g._id, "you are nasty");
@@ -183,6 +195,25 @@ describe("admin reading a group", () => {
 
 		await ChatAccess.updateOne({ _id: opened.body.id }, { expiresAt: new Date(Date.now() - 1000) });
 		expect((await api().get(`/api/admin/groups/open/${opened.body.id}`).set(as("boss"))).status).toBe(403);
+	});
+
+	it("opens around the reported message even when it's older than the newest page", async () => {
+		const g = await createGroup();
+		const reported = await send("anna", g._id, "The reported one");
+		const later = [];
+		for (let i = 0; i < 60; i += 1) later.push({ group: g._id, sender: id("ben"), kind: "text", content: `later ${i}`, timestamp: new Date(Date.now() + (i + 1) * 1000) });
+		await GroupMessage.insertMany(later);
+		const opened = await api().post("/api/admin/groups/open").set(as("boss")).send({ groupId: g._id, reason: "Checking a report" });
+
+		const around = await api().get(`/api/admin/groups/open/${opened.body.id}?around=${reported._id}`).set(as("boss"));
+		expect(around.status).toBe(200);
+		expect(around.body.messages.map((m) => m.content)).toContain("The reported one");
+		expect(around.body.hasNewer).toBe(true);
+
+		const last = around.body.messages.at(-1)._id;
+		const newer = await api().get(`/api/admin/groups/open/${opened.body.id}?after=${last}`).set(as("boss"));
+		expect(newer.body.messages[0].content).not.toBe(around.body.messages.at(-1).content);
+		expect((await api().get(`/api/admin/groups/open/${opened.body.id}?around=${new mongoose.Types.ObjectId()}`).set(as("boss"))).status).toBe(400);
 	});
 
 	it("shows a reported photo to the admin, but not once it's censored", async () => {
@@ -231,6 +262,22 @@ describe("deleting an account", () => {
 		expect(contents[0]).toBe("Welcome!");
 		expect(view.body.messages[0].sender).toBeNull();
 		expect(contents).toContain("Huy Truong left the group");
+	});
+
+	it("never hands admin to someone who left at the same moment", async () => {
+		const { removeFromGroup } = require("../services/groupMembership");
+		const g = await createGroup("huy"); // Anna joined first after Huy, so she'd be next
+		const real = GroupChat.findOneAndUpdate.bind(GroupChat);
+		const spy = jest.spyOn(GroupChat, "findOneAndUpdate").mockImplementationOnce(async (...args) => {
+			const after = await real(...args); // Huy's pull, with Anna still in the snapshot
+			await GroupChat.updateOne({ _id: g._id }, { $pull: { members: { user: id("anna") } } }); // Anna leaves meanwhile
+			return after;
+		});
+		await removeFromGroup(g._id, id("huy"), "Huy Truong left the group", mockIo);
+		spy.mockRestore();
+		const saved = await GroupChat.findById(g._id);
+		expect(saved.members.map((m) => String(m.user))).toEqual([id("ben")]);
+		expect(String(saved.admin)).toBe(id("ben"));
 	});
 
 	it("deletes a group nobody is left in", async () => {

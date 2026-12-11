@@ -32,6 +32,9 @@ const groupChatSchema = new mongoose.Schema({
 		],
 		default: [],
 	},
+	// Members whose group reports an admin dismissed: they can't put the group back in the queue
+	// (the same rule as message reports, which keep their reporters after a dismiss).
+	dismissedReporters: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }], default: [] },
 });
 
 groupChatSchema.index({ "reports.0": 1 });

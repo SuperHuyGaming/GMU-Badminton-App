@@ -23,9 +23,15 @@ const chatColumns = [
 	{ key: "last", label: "Last message", width: 220, render: (c) => dateAndTime(c.lastAt) },
 ];
 
+const chatRead = (row) => {
+	if (row.group) return `Group: ${row.group.name || "Unnamed group"}`;
+	if (!row.people?.length) return "Unknown chat";
+	return pairWithEmails(row);
+};
+
 const logColumns = [
 	{ key: "admin", label: "Who looked", primary: true, width: 180, render: (e) => e.adminName },
-	{ key: "people", label: "Chat between", render: pairWithEmails },
+	{ key: "people", label: "Chat", render: chatRead },
 	{ key: "reason", label: "Reason", render: (e) => e.reason },
 	{ key: "when", label: "When", width: 200, render: (e) => dateAndTime(e.openedAt) },
 ];

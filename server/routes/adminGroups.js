@@ -93,8 +93,12 @@ router.get("/reported", guard(async (req, res) => {
 // The admin looked and found nothing to act on: the group leaves the queue.
 router.put("/:id/reports/dismiss", guard(async (req, res) => {
 	if (!isId(req.params.id)) return res.status(400).json({ message: "Invalid group ID format." });
-	const done = await GroupChat.updateOne({ _id: req.params.id }, { $set: { reports: [] } });
-	if (done.matchedCount === 0) return res.status(404).json({ message: "Group not found" });
+	const group = await GroupChat.findById(req.params.id).select("reports.by").lean();
+	if (!group) return res.status(404).json({ message: "Group not found" });
+	await GroupChat.updateOne(
+		{ _id: group._id },
+		{ $set: { reports: [] }, $addToSet: { dismissedReporters: { $each: group.reports.map((r) => r.by) } } },
+	);
 	await deleteIfAbandoned(req.params.id);
 	res.json({ message: "Reports dismissed." });
 }));
@@ -107,7 +111,8 @@ router.put("/messages/:id/dismiss", guard(async (req, res) => {
 	res.json({ message: "Report dismissed." });
 }));
 
-// Censor: members no longer see the message; it stays in the database for the record.
+// Censor: members no longer see the message (it stays in the database). If everyone has left the
+// group and this was the last thing to review, the emptied group is cleaned up, as after a dismiss.
 router.delete("/messages/:id", guard(async (req, res) => {
 	if (!isId(req.params.id)) return res.status(400).json({ message: "Invalid message ID format." });
 	const msg = await GroupMessage.findOneAndUpdate({ _id: req.params.id }, { $set: { isDeletedByAdmin: true, isFlagged: false } }, { new: true }).lean();
@@ -145,22 +150,34 @@ router.get("/open/:id", guard(async (req, res) => {
 	const pass = await ChatAccess.findOne({ _id: req.params.id, admin: req.user.id, group: { $ne: null }, expiresAt: { $gt: new Date() } }).lean();
 	if (!pass) return res.status(403).json({ message: "Your time to read this group ran out. Open it again." });
 
-	const filter = { group: pass.group };
-	if (req.query.before !== undefined) {
-		const start = isId(req.query.before) ? await GroupMessage.findOne({ _id: req.query.before, group: pass.group }).select("timestamp").lean() : null;
+	// The newest messages, or those `before`, `after` or `around` a given one (as for one-to-one chats),
+	// so a reported message opens in view however many messages came after it.
+	const mode = ["before", "after", "around"].find((name) => req.query[name] !== undefined);
+	let start = null;
+	if (mode) {
+		const from = req.query[mode];
+		start = isId(from) ? await GroupMessage.findOne({ _id: from, group: pass.group }).select("timestamp").lean() : null;
 		if (!start) return res.status(400).json({ message: "That message isn't in this group." });
-		filter.$or = [{ timestamp: { $lt: start.timestamp } }, { timestamp: start.timestamp, _id: { $lt: start._id } }];
 	}
-	const page = await GroupMessage.find(filter)
-		.select("sender kind content photoUrl timestamp isFlagged flagReason isDeletedByAdmin")
-		.sort({ timestamp: -1, _id: -1 })
-		.limit(MESSAGES_PER_PAGE + 1);
-	const shown = page.slice(0, MESSAGES_PER_PAGE).reverse().map((m) => m.toObject());
+	const size = mode === "around" ? MESSAGES_PER_PAGE / 2 : MESSAGES_PER_PAGE;
+	const read = (op, idOp, order) => {
+		const past = start && { $or: [{ timestamp: { [op]: start.timestamp } }, { timestamp: start.timestamp, _id: { [idOp]: start._id } }] };
+		return GroupMessage.find(past ? { $and: [{ group: pass.group }, past] } : { group: pass.group })
+			.select("sender kind content photoUrl timestamp isFlagged flagReason isDeletedByAdmin")
+			.sort({ timestamp: order, _id: order })
+			.limit(size + 1)
+			.lean();
+	};
+	// "Around" includes the message itself.
+	const older = mode === "after" ? [] : await read("$lt", mode === "around" ? "$lte" : "$lt", -1);
+	const newer = mode === "after" || mode === "around" ? await read("$gt", "$gt", 1) : [];
+	const shown = [...older.slice(0, size).reverse(), ...newer.slice(0, size)];
 	const [person, group] = await Promise.all([memberNames(shown.map((m) => m.sender).filter(Boolean)), groupNames([pass.group])]);
 	res.json({
 		group: group(pass.group),
 		messages: shown.map((m) => ({ ...m, sender: m.sender ? person(m.sender) : null, content: m.isDeletedByAdmin ? "Censored" : m.content, photoUrl: m.isDeletedByAdmin ? "" : m.photoUrl || "" })),
-		hasMore: page.length > MESSAGES_PER_PAGE,
+		hasMore: older.length > size,
+		hasNewer: newer.length > size,
 		expiresAt: pass.expiresAt,
 	});
 }));

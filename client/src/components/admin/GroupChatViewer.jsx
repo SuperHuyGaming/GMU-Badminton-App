@@ -73,6 +73,7 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 	const [pass, setPass] = useState("");
 	const [messages, setMessages] = useState(null);
 	const [hasMore, setHasMore] = useState(false);
+	const [hasNewer, setHasNewer] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [request, setRequest] = useState(null);
@@ -91,19 +92,29 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 		place.current = "stay";
 	}, [messages]);
 
-	const load = async (id, before = "") => {
+	// `cursor` is {} for the newest messages, or { around }, { before } or { after } a message's id.
+	const load = async (id, cursor = {}) => {
+		const { before, after, around } = cursor;
+		const query = before ? `?before=${before}` : after ? `?after=${after}` : around ? `?around=${around}` : "";
 		setBusy(true);
 		setError("");
 		try {
-			const res = await apiFetch(`/api/admin/groups/open/${id}${before ? `?before=${before}` : ""}`);
+			const res = await apiFetch(`/api/admin/groups/open/${id}${query}`);
 			if (!res.ok) throw await refused(res);
 			const body = await res.json();
 			const box = scroller.current;
 			if (before && box) place.current = { fromEnd: box.scrollHeight - box.scrollTop };
-			else place.current = markedId ? "marked" : "end";
-			setMessages((prev) => (before ? [...body.messages, ...prev] : body.messages));
-			setHasMore(Boolean(body.hasMore));
+			else if (after) place.current = "stay";
+			else place.current = around ? "marked" : "end";
+			setMessages((prev) => (before ? [...body.messages, ...prev] : after ? [...prev, ...body.messages] : body.messages));
+			if (!after) setHasMore(Boolean(body.hasMore));
+			if (!before) setHasNewer(Boolean(body.hasNewer));
 		} catch (err) {
+			// The reported message is gone: show the newest instead.
+			if (around && err?.status === 400) {
+				await load(id);
+				return;
+			}
 			if (err?.status === 403) {
 				setPass("");
 				setMessages(null);
@@ -123,7 +134,8 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 			if (!res.ok) throw await refused(res);
 			const { id } = await res.json();
 			setPass(id);
-			await load(id);
+			// Open at the reported message, however many messages came after it.
+			await load(id, markedId ? { around: markedId } : {});
 		} catch (err) {
 			setError(why(err, "Could not open this group. Please try again."));
 		} finally {
@@ -210,7 +222,7 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 						</Box>
 					)}
 					{hasMore && (
-						<Button fullWidth disabled={busy} onClick={() => load(pass, messages[0]._id)} sx={{ ...button, mb: 2 }}>
+						<Button fullWidth disabled={busy} onClick={() => load(pass, { before: messages[0]._id })} sx={{ ...button, mb: 2 }}>
 							{busy ? "Loading…" : "Show older messages"}
 						</Button>
 					)}
@@ -222,6 +234,11 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 						<Box component="ol" aria-label="Messages" sx={{ listStyle: "none", m: 0, p: 0 }}>
 							{messages?.map((m) => <Line key={m._id} message={m} marked={m._id === markedId || m.isFlagged} start={m._id === markedId} onCensor={() => censor(m)} />)}
 						</Box>
+					)}
+					{hasNewer && (
+						<Button fullWidth disabled={busy} onClick={() => load(pass, { after: messages.at(-1)._id })} sx={button}>
+							{busy ? "Loading…" : "Show newer messages"}
+						</Button>
 					)}
 				</Box>
 				<ConfirmDialog request={request} onClose={() => setRequest(null)} />
