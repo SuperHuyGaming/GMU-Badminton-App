@@ -102,7 +102,8 @@ ChatRow.propTypes = {
  * The "Chats" list under the top-bar message icon. Picking someone opens a small docked chat
  * window for that one person; the page underneath stays where it is.
  */
-export default function ChatsDropdown({ id, anchorEl, open, onClose, currentUserId }) {
+// `groups`: the top bar's already-loaded list; without it the dropdown loads its own while open.
+export default function ChatsDropdown({ id, anchorEl, open, onClose, currentUserId, groups: groupsProp }) {
     const navigate = useNavigate();
     const [conversations, setConversations] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -133,8 +134,8 @@ export default function ChatsDropdown({ id, anchorEl, open, onClose, currentUser
         }
     }, [selfId]);
 
-    // Only while the list is open: the top bar keeps it mounted on every page.
-    const { groups } = useGroups(selfId, { enabled: Boolean(open) });
+    const own = useGroups(selfId, { enabled: Boolean(open) && !groupsProp });
+    const groups = groupsProp || own.groups;
 
     // Fresh list every time it opens.
     useEffect(() => {

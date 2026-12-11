@@ -91,7 +91,7 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 						<ArrowBackIcon />
 					</IconButton>
 				)}
-				<AvatarGroup max={3} sx={{ "& .MuiAvatar-root": { width: 32, height: 32, fontSize: 14 } }}>
+				<AvatarGroup max={compact ? 2 : 3} sx={{ "& .MuiAvatar-root": { width: 32, height: 32, fontSize: 14 } }}>
 					{members
 						.filter((m) => idOf(m.user) !== selfId)
 						.map((m) => (

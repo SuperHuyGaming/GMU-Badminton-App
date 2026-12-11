@@ -158,7 +158,8 @@ export default function FloatingChatDock() {
             dispatch({ type: 'incoming', partner: bubble, preview: first ? `${first}: ${text}` : text });
         };
         const handleGroupRemoved = ({ group } = {}) => {
-            if (group) dispatch({ type: 'close', id: groupWindowId(group) });
+            // An open window stays and says "You're no longer in this group"; a minimized bubble just goes.
+            if (group) dispatch({ type: 'dismissBubble', id: groupWindowId(group) });
         };
         socket.on('groupMessage', handleGroupMessage);
         socket.on('groupRemoved', handleGroupRemoved);

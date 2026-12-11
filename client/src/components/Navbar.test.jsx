@@ -1,5 +1,5 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Navbar from './Navbar';
@@ -11,6 +11,10 @@ import FeedbackContext from '../context/FeedbackContext';
 import { ColorModeContext } from '../App';
 
 // Mock apiFetch
+// Group chats in the top bar: none unless a test sets some.
+let mockGroups = [];
+vi.mock('./messages/useGroups', () => ({ default: () => ({ groups: mockGroups, loaded: true, reload: () => {} }) }));
+
 vi.mock('../utils/api', () => ({
     default: vi.fn(),
 }));
@@ -481,6 +485,23 @@ describe('Navbar Component & Global Search UI', () => {
         for (const name of ['Home', 'Community', 'Players', 'Tournaments', 'Messages']) {
             expect(screen.getByRole('link', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
         }
+    });
+
+    describe('Messages badge', () => {
+        afterEach(() => {
+            mockGroups = [];
+        });
+
+        it('counts unread group messages too, but not from muted groups', () => {
+            mockNotificationState = { ...mockNotificationState, unreadMessages: 1 };
+            mockGroups = [
+                { _id: 'g1', name: 'Crew', unread: 2, muted: false },
+                { _id: 'g2', name: 'Quiet', unread: 5, muted: true },
+            ];
+            renderNavbar();
+            const messages = screen.getByLabelText(/view messages/i);
+            expect(within(messages).getByText('3')).toBeInTheDocument();
+        });
     });
 
     describe('Milestone M3: Notification Bell, Dropdown UX & Filtering', () => {

@@ -105,12 +105,23 @@ describe("group chats in the chat dock", () => {
 		expect(await screen.findByTestId("floating-chat-window")).toBeInTheDocument();
 	});
 
-	it("closes the window when I'm removed from the group", async () => {
+	it("keeps an open window and says so when I'm removed from the group", async () => {
 		renderDock();
 		openGroup();
-		await screen.findByTestId("floating-chat-window");
+		const win = await screen.findByTestId("floating-chat-window");
 		fire("groupRemoved", { group: "g1" });
-		await waitFor(() => expect(windowsOpen()).toHaveLength(0));
+		expect(await within(win).findByText(/no longer in this group/)).toBeInTheDocument();
+		expect(windowsOpen()).toHaveLength(1);
+	});
+
+	it("drops a minimized group when I'm removed from it", async () => {
+		renderDock();
+		openGroup();
+		const win = await screen.findByTestId("floating-chat-window");
+		fireEvent.click(within(win).getByRole("button", { name: "Minimize chat" }));
+		expect(screen.getByTestId("floating-chat-bubble-group:g1")).toBeInTheDocument();
+		fire("groupRemoved", { group: "g1" });
+		await waitFor(() => expect(screen.queryByTestId("floating-chat-bubble-group:g1")).not.toBeInTheDocument());
 	});
 
 	it("closes with the x", async () => {

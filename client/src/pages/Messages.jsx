@@ -1956,7 +1956,7 @@ const Messages = () => {
 				<>
 					<PageHeader
 						title="Messages"
-						subtitle="Direct conversations with club members."
+						subtitle="Chats with club members and your groups."
 						sx={{ mb: 2 }}
 					/>
 
