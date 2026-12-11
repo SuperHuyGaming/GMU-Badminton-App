@@ -54,6 +54,14 @@ describe("SideNav / NavList", () => {
 		expect(screen.queryByRole("link", { name: "Admin panel" })).not.toBeInTheDocument();
 	});
 
+	it("names Messages plainly with no unread chats, and says how many when there are", () => {
+		const { unmount } = renderNav({ id: "u1", role: "member" }, "/", { badges: { "/messages": 0 } });
+		expect(screen.getByRole("link", { name: "Messages" })).toBeInTheDocument();
+		unmount();
+		renderNav({ id: "u1", role: "member" }, "/", { badges: { "/messages": 3 } });
+		expect(screen.getByRole("link", { name: "Messages, 3 unread" })).toBeInTheDocument();
+	});
+
 	it("does not include Leaderboard in the side menu or navItems", () => {
 		renderNav({ id: "u1", role: "admin" });
 		expect(screen.queryByRole("link", { name: /leaderboard/i })).not.toBeInTheDocument();

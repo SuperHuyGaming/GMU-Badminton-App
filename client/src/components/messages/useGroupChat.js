@@ -13,6 +13,10 @@ const errorText = async (res, fallback) => {
 	return body?.message || fallback;
 };
 
+// apiFetch throws on a failed request, with the status on the error. 403/404 mean I'm not in
+// the group (or it's gone), so trying again can't help.
+const isGone = (err) => err?.status === 403 || err?.status === 404;
+
 const addOnce = (list, message) => (list.some((m) => m._id === message._id) ? list : [...list, message]);
 const byTime = (a, b) => new Date(a.timestamp) - new Date(b.timestamp);
 // Join two lists of messages without repeats, oldest first.
@@ -24,7 +28,7 @@ export default function useGroupChat(groupId, selfId) {
 		selfIdRef.current = selfId;
 	}, [selfId]);
 	const [loadingOlder, setLoadingOlder] = useState(false);
-	const [state, setState] = useState({ groupId, group: null, messages: [], readBy: [], hasMore: false, error: "", loading: true });
+	const [state, setState] = useState({ groupId, group: null, messages: [], readBy: [], hasMore: false, error: "", gone: false, loading: true });
 	const [sending, setSending] = useState(false);
 	// A photo uploads on its own, so typing stays possible meanwhile.
 	const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -32,7 +36,7 @@ export default function useGroupChat(groupId, selfId) {
 	const removedFrom = useRef(null);
 	const [reloadKey, setReloadKey] = useState(0);
 	// A different group means a fresh start, without an extra render pass through an effect.
-	const view = state.groupId === groupId ? state : { groupId, group: null, messages: [], readBy: [], hasMore: false, error: "", loading: true };
+	const view = state.groupId === groupId ? state : { groupId, group: null, messages: [], readBy: [], hasMore: false, error: "", gone: false, loading: true };
 
 	const markRead = useCallback(() => {
 		apiFetch(`/api/groups/${groupId}/read`, { method: "PUT" }).catch(() => {});
@@ -56,11 +60,12 @@ export default function useGroupChat(groupId, selfId) {
 					readBy: page.readBy || [],
 					hasMore: Boolean(page.hasMore),
 					error: "",
+					gone: false,
 					loading: false,
 				}));
 				markRead();
 			} catch (err) {
-				if (!cancelled && removedFrom.current !== groupId) setState((s) => ({ ...s, groupId, loading: false, error: err.message || "Couldn't open this group." }));
+				if (!cancelled && removedFrom.current !== groupId) setState((s) => ({ ...s, groupId, loading: false, gone: isGone(err), error: err.message || "Couldn't open this group." }));
 			}
 		})();
 		return () => {
@@ -106,7 +111,7 @@ export default function useGroupChat(groupId, selfId) {
 		const onLeft = ({ group } = {}) => {
 			if (String(group) !== String(groupId)) return;
 			removedFrom.current = groupId;
-			setState((s) => (s.groupId === groupId ? { ...s, group: null, messages: [], readBy: [], hasMore: false, error: "You're no longer in this group." } : s));
+			setState((s) => (s.groupId === groupId ? { ...s, group: null, messages: [], readBy: [], hasMore: false, gone: true, error: "You're no longer in this group." } : s));
 		};
 		socket.on("groupMessage", onMessage);
 		socket.on("groupRead", onRead);
