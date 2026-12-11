@@ -1,0 +1,60 @@
+// client/src/components/messages/useGroups.js
+// The groups I'm in, for the inbox. Loaded once, then kept up to date from live events in place:
+// a new message moves its group to the top and counts as unread (unless it's mine), and my own
+// read clears the count. Only a change to the group itself (created, renamed, members) reloads.
+import { useCallback, useEffect, useRef, useState } from "react";
+import apiFetch from "../../utils/api";
+import socket from "../../utils/socket";
+
+const byActivity = (a, b) => new Date(b.lastActivityAt || 0) - new Date(a.lastActivityAt || 0);
+const idOf = (x) => String(x?._id ?? x ?? "");
+
+export default function useGroups(selfId) {
+	const [state, setState] = useState({ selfId, groups: [], loaded: false });
+	const latestRequest = useRef(0);
+
+	const reload = useCallback(() => {
+		if (!selfId) return;
+		// Only the newest request may write, so a slow older reply never overwrites a newer one.
+		const request = ++latestRequest.current;
+		apiFetch("/api/groups")
+			.then((res) => (res.ok ? res.json() : null))
+			.then((groups) => {
+				if (request === latestRequest.current && Array.isArray(groups)) setState({ selfId, groups, loaded: true });
+			})
+			.catch(() => {});
+	}, [selfId]);
+
+	useEffect(() => {
+		reload();
+		const patch = (fn) => setState((s) => (s.selfId === selfId ? { ...s, groups: fn(s.groups) } : s));
+		const onMessage = (message) => {
+			const gid = String(message?.group || "");
+			patch((groups) => {
+				if (!groups.some((g) => idOf(g) === gid)) return groups;
+				const mine = idOf(message.sender) === String(selfId);
+				return groups
+					.map((g) =>
+						idOf(g) === gid
+							? { ...g, lastMessage: message, lastActivityAt: message.timestamp, unread: mine ? 0 : (g.unread || 0) + 1 }
+							: g,
+					)
+					.sort(byActivity);
+			});
+		};
+		const onRead = ({ group, user } = {}) => {
+			if (String(user) !== String(selfId)) return; // other people's reads only matter inside the chat
+			patch((groups) => groups.map((g) => (idOf(g) === String(group) ? { ...g, unread: 0 } : g)));
+		};
+		socket.on("groupMessage", onMessage);
+		socket.on("groupRead", onRead);
+		socket.on("groupUpdated", reload);
+		return () => {
+			socket.off("groupMessage", onMessage);
+			socket.off("groupRead", onRead);
+			socket.off("groupUpdated", reload);
+		};
+	}, [reload, selfId]);
+
+	return state.selfId === selfId ? { groups: state.groups, loaded: state.loaded, reload } : { groups: [], loaded: false, reload };
+}

@@ -1,0 +1,155 @@
+// client/src/components/messages/GroupChat.jsx
+// An open group chat: header with the group's name, the conversation with each sender's name,
+// small notes for group changes, "Seen by" under the latest message, and the composer.
+import { useEffect, useRef, useState } from "react";
+import { Alert, AvatarGroup, Avatar, Box, Button, CircularProgress, IconButton, Typography } from "@mui/material";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import useGroupChat from "./useGroupChat";
+import MessageBubble from "./MessageBubble";
+import Composer from "./Composer";
+import { groupTitle } from "./inbox";
+import { getOptimizedAvatar } from "../../utils/image";
+
+const idOf = (x) => String(x?._id ?? x ?? "");
+const firstName = (person) => (person?.name || "").trim().split(/\s+/)[0] || "Someone";
+const listNames = (names) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/** Everyone but you and the sender whose last read is at or after the latest message. */
+function seenBy(messages, readBy, members, selfId) {
+	const latest = [...messages].reverse().find((m) => m.kind !== "system");
+	if (!latest) return [];
+	const at = new Date(latest.timestamp).getTime();
+	const senderId = idOf(latest.sender);
+	const people = new Map(members.map((m) => [idOf(m.user), m.user]));
+	return readBy
+		.filter((r) => r.user !== selfId && r.user !== senderId && new Date(r.lastReadAt).getTime() >= at && people.has(r.user))
+		.map((r) => people.get(r.user));
+}
+
+export default function GroupChat({ groupId, selfId, onBack, onOpenPhoto, fullScreen = false }) {
+	const chat = useGroupChat(groupId, selfId);
+	const [draft, setDraft] = useState("");
+	const listRef = useRef(null);
+	const members = chat.group?.members || [];
+	const title = chat.group ? groupTitle(chat.group, selfId) : "Group chat";
+	const seen = seenBy(chat.messages, chat.readBy, members, selfId);
+
+	// Keep the newest message in view (not when earlier messages are added above).
+	const newestId = chat.messages.at(-1)?._id;
+	useEffect(() => {
+		const list = listRef.current;
+		if (list) list.scrollTop = list.scrollHeight;
+	}, [newestId]);
+
+	// Clear the box at once and put the text back if it didn't send, so Send works again on retry.
+	const send = async (text) => {
+		setDraft("");
+		if (!(await chat.send(text))) setDraft(text);
+	};
+
+	return (
+		<Box
+			sx={{
+				display: "flex",
+				flexDirection: "column",
+				height: "100%",
+				minHeight: 0,
+				bgcolor: "background.paper",
+				...(fullScreen && { position: "fixed", inset: 0, zIndex: (t) => t.zIndex.appBar + 1 }),
+			}}
+		>
+			<Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 1, py: 1, borderBottom: "1px solid", borderColor: "divider", flexShrink: 0 }}>
+				<IconButton aria-label="Back to chats" onClick={onBack} sx={{ width: 44, height: 44 }}>
+					<ArrowBackIcon />
+				</IconButton>
+				<AvatarGroup max={3} sx={{ "& .MuiAvatar-root": { width: 32, height: 32, fontSize: 14 } }}>
+					{members
+						.filter((m) => idOf(m.user) !== selfId)
+						.map((m) => (
+							<Avatar key={idOf(m.user)} alt="" src={getOptimizedAvatar(m.user?.profilePic || "", 64) || undefined}>
+								{firstName(m.user)[0]}
+							</Avatar>
+						))}
+				</AvatarGroup>
+				<Box sx={{ minWidth: 0, flex: 1 }}>
+					<Typography component="h2" variant="subtitle1" noWrap sx={{ fontWeight: 700 }}>
+						{title}
+					</Typography>
+					{chat.group && (
+						<Typography variant="caption" color="text.secondary">
+							{`${members.length} people`}
+						</Typography>
+					)}
+				</Box>
+			</Box>
+
+			<Box ref={listRef} role="log" aria-live="polite" aria-label={`Messages in ${title}`} sx={{ flex: 1, minHeight: 0, overflowY: "auto", px: 1.5, py: 1 }}>
+				{chat.loading && (
+					<Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
+						<CircularProgress size={28} aria-label="Loading messages" />
+					</Box>
+				)}
+				{chat.error && !chat.group && <Alert severity="warning">{chat.error}</Alert>}
+				{chat.hasMore && (
+					<Box sx={{ display: "flex", justifyContent: "center", py: 1 }}>
+						<Button size="small" onClick={chat.loadOlder} disabled={chat.loadingOlder} sx={{ minHeight: 44 }}>
+							{chat.loadingOlder ? "Loading…" : "Load earlier messages"}
+						</Button>
+					</Box>
+				)}
+				{chat.messages.map((m, i) => {
+					if (m.kind === "system") {
+						return (
+							<Typography key={m._id} variant="caption" color="text.secondary" component="p" sx={{ textAlign: "center", my: 1 }}>
+								{m.content}
+							</Typography>
+						);
+					}
+					const prev = chat.messages[i - 1];
+					const next = chat.messages[i + 1];
+					const isMe = idOf(m.sender) === selfId;
+					const sameAsPrev = prev && prev.kind !== "system" && idOf(prev.sender) === idOf(m.sender);
+					const sameAsNext = next && next.kind !== "system" && idOf(next.sender) === idOf(m.sender);
+					return (
+						<Box key={m._id}>
+							{!isMe && !sameAsPrev && (
+								<Typography variant="caption" color="text.secondary" component="p" sx={{ ml: 6, mt: 1 }}>
+									{m.sender ? firstName(m.sender) : "Unavailable user"}
+								</Typography>
+							)}
+							<MessageBubble
+								message={m}
+								isMe={isMe}
+								isPrevSame={Boolean(sameAsPrev)}
+								isNextSame={Boolean(sameAsNext)}
+								showDateSeparator={false}
+								isLastRead={false}
+								showSentLabel={false}
+								partner={m.sender || { name: "Unavailable user" }}
+								onOpenPhoto={onOpenPhoto}
+							/>
+						</Box>
+					);
+				})}
+				{seen.length > 0 && (
+					<Typography variant="caption" color="text.secondary" component="p" sx={{ textAlign: "right", mt: 0.5 }}>
+						{`Seen by ${listNames(seen.map(firstName))}`}
+					</Typography>
+				)}
+			</Box>
+
+			{chat.error && chat.group && (
+				<Alert severity="warning" sx={{ mx: 1, mb: 1 }}>
+					{chat.error}
+				</Alert>
+			)}
+			<Composer
+				value={draft}
+				onChange={(e) => setDraft(e.target.value)}
+				onSend={send}
+				onQuickLike={() => chat.send("👍")}
+				disabled={!chat.group || chat.sending}
+			/>
+		</Box>
+	);
+}
