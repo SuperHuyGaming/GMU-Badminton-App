@@ -234,6 +234,40 @@ router.post("/:groupId/messages", authMiddleware, messageLimiter, async (req, re
 	}
 });
 
+const cleanReason = (reason) => (typeof reason === "string" ? xss(reason.trim()).slice(0, 300) : "");
+
+// A member reports one message: it goes to the admin queue (routes/adminGroups.js).
+router.post("/:groupId/messages/:messageId/report", authMiddleware, async (req, res, next) => {
+	try {
+		const found = await loadMembership(req, res);
+		if (!found) return;
+		if (!mongoose.isValidObjectId(req.params.messageId)) return res.status(400).json({ message: "That message link isn't valid." });
+		const msg = await GroupMessage.findOne({ _id: req.params.messageId, ...visibleTo(found.group._id, found.member) });
+		if (!msg) return res.status(404).json({ message: "Message not found." });
+		if (msg.kind === "system" || String(msg.sender) === req.user.id) return res.status(400).json({ message: "You can't report that message." });
+		const reason = cleanReason(req.body?.reason);
+		await GroupMessage.updateOne({ _id: msg._id }, { $set: { isFlagged: true, flagReason: `Reported by a member${reason ? `: ${reason}` : ""}` } });
+		res.json({ message: "Thanks. An admin will look at it." });
+	} catch (err) {
+		next(err);
+	}
+});
+
+// A member reports the whole group. Each member counts once.
+router.post("/:groupId/report", authMiddleware, async (req, res, next) => {
+	try {
+		const found = await loadMembership(req, res);
+		if (!found) return;
+		await GroupChat.updateOne(
+			{ _id: found.group._id, "reports.by": { $ne: req.user.id } },
+			{ $push: { reports: { by: req.user.id, reason: cleanReason(req.body?.reason), at: new Date() } } },
+		);
+		res.json({ message: "Thanks. An admin will look at this group." });
+	} catch (err) {
+		next(err);
+	}
+});
+
 router.put("/:groupId/mute", authMiddleware, async (req, res, next) => {
 	try {
 		if (typeof req.body.muted !== "boolean") return res.status(400).json({ message: "Say true or false for muted." });

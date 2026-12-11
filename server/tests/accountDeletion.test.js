@@ -17,6 +17,8 @@ jest.mock("../models/EquipmentListing");
 jest.mock("../models/CoachChat");
 jest.mock("../models/Court");
 jest.mock("../services/deletedAccounts", () => ({ rememberDeletedAccount: jest.fn().mockResolvedValue() }));
+// Leaving group chats is covered against a real database in groupSafety.test.js.
+jest.mock("../services/groupMembership", () => ({ leaveAllGroups: jest.fn().mockResolvedValue(0) }));
 jest.mock("../services/mailer", () => ({ sendEmail: jest.fn() }));
 jest.mock("../utils/aiModeration", () => ({ analyzeContent: jest.fn().mockResolvedValue({ isFlagged: false }) }));
 

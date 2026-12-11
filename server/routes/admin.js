@@ -5,6 +5,7 @@ const User = require("../models/User");
 const Post = require("../models/Post");
 const Reply = require("../models/Reply");
 const Message = require("../models/Message");
+const GroupMessage = require("../models/GroupMessage");
 const SiteVisit = require("../models/SiteVisit");
 const Feedback = require("../models/Feedback");
 const ProposedTournament = require("../models/ProposedTournament");
@@ -28,6 +29,7 @@ router.use(authMiddleware);
 router.use(adminMiddleware);
 
 router.use("/chats", require("./adminChats"));
+router.use("/groups", require("./adminGroups"));
 router.use(require("./adminMembers"));
 
 // ==========================================
@@ -121,7 +123,9 @@ router.get("/summary", async (req, res) => {
 			Feedback.countDocuments({ status: "pending", type: { $in: ["feedback", "feature"] } }),
 			Feedback.countDocuments({ status: "pending", type: "bug" }),
 		]);
-		res.json({ tournaments, moderation, reportedMessages, feedback, errors });
+		// Group chat messages wait in the same "reported messages" queue as one-to-one ones.
+		const reportedGroupMessages = await GroupMessage.countDocuments({ isFlagged: true });
+		res.json({ tournaments, moderation, reportedMessages: reportedMessages + reportedGroupMessages, feedback, errors });
 	} catch (err) {
 		console.error("[admin] summary failed:", err?.message || err);
 		res.status(500).json({ message: "Server error fetching the admin summary" });

@@ -7,6 +7,8 @@ const chatAccessSchema = new mongoose.Schema({
 	// Kept as written, so the log still names an admin whose account is later deleted.
 	adminName: { type: String, required: true },
 	people: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }], required: true },
+	// Set when the chat is a group: the pass then opens only that group. People are its members then.
+	group: { type: mongoose.Schema.Types.ObjectId, ref: "GroupChat", default: null },
 	reason: { type: String, required: true, maxlength: 300 },
 	openedAt: { type: Date, default: Date.now },
 	expiresAt: { type: Date, required: true },
