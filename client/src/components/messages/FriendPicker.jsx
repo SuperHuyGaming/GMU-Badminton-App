@@ -45,13 +45,15 @@ export default function FriendPicker({ friends = [], selected = [], onChange, ma
 			onChange?.(selectedIds.filter((x) => x !== id));
 		} else if (!limitReached) {
 			onChange?.([...selectedIds, id]);
+			// Picked from a search: clear it, ready for the next name.
+			setQuery("");
 		}
 	};
 
 	return (
 		<Box>
 			<TextField
-				label="Search friends"
+				placeholder="Search friends"
 				value={query}
 				onChange={(e) => setQuery(e.target.value)}
 				fullWidth
@@ -59,7 +61,7 @@ export default function FriendPicker({ friends = [], selected = [], onChange, ma
 				autoComplete="off"
 				disabled={disabled}
 				slotProps={{
-					htmlInput: { style: { fontSize: 16 } },
+					htmlInput: { "aria-label": "Search friends", style: { fontSize: 16 } },
 					input: {
 						startAdornment: (
 							<InputAdornment position="start">
@@ -109,44 +111,47 @@ export default function FriendPicker({ friends = [], selected = [], onChange, ma
 				</Typography>
 			)}
 
-			{available.length === 0 ? (
-				<Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-					{friends.length > 0 ? "All of your friends are already in this group." : "No friends available to pick."}
-				</Typography>
-			) : filtered.length === 0 ? (
-				<Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-					{`No friends match \u201C${trimmedQuery}\u201D.`}
-				</Typography>
-			) : (
-				<List dense disablePadding aria-label="Friends">
-					{filtered.map((f) => {
-						const id = idOf(f);
-						const name = f.name || "Unknown";
-						const labelId = `${idPrefix}-${id}`;
-						const isPicked = selectedSet.has(id);
-						const rowDisabled = disabled || (!isPicked && limitReached);
-						return (
-							<ListItem key={id} disablePadding>
-								<ListItemButton onClick={() => toggle(id)} disabled={rowDisabled} sx={{ minHeight: 56, px: 1 }}>
-									<ListItemAvatar sx={{ minWidth: 48 }}>
-										<Avatar alt="" src={getOptimizedAvatar(f.profilePic || "", 64) || undefined} sx={{ width: 36, height: 36 }}>
-											{name[0]}
-										</Avatar>
-									</ListItemAvatar>
-									<ListItemText id={labelId} primary={name} />
-									<Checkbox
-										edge="end"
-										checked={isPicked}
-										disabled={rowDisabled}
-										tabIndex={-1}
-										slotProps={{ input: { "aria-labelledby": labelId } }}
-									/>
-								</ListItemButton>
-							</ListItem>
-						);
-					})}
-				</List>
-			)}
+			{/* A steady height, so the dialog doesn't jump while the search narrows the list. */}
+			<Box sx={{ minHeight: { sm: 232 } }}>
+				{available.length === 0 ? (
+					<Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+						{friends.length > 0 ? "All of your friends are already in this group." : "No friends available to pick."}
+					</Typography>
+				) : filtered.length === 0 ? (
+					<Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+						{`No friends match \u201C${trimmedQuery}\u201D.`}
+					</Typography>
+				) : (
+					<List dense disablePadding aria-label="Friends">
+						{filtered.map((f) => {
+							const id = idOf(f);
+							const name = f.name || "Unknown";
+							const labelId = `${idPrefix}-${id}`;
+							const isPicked = selectedSet.has(id);
+							const rowDisabled = disabled || (!isPicked && limitReached);
+							return (
+								<ListItem key={id} disablePadding>
+									<ListItemButton onClick={() => toggle(id)} disabled={rowDisabled} sx={{ minHeight: 56, px: 1 }}>
+										<ListItemAvatar sx={{ minWidth: 48 }}>
+											<Avatar alt="" src={getOptimizedAvatar(f.profilePic || "", 64) || undefined} sx={{ width: 36, height: 36 }}>
+												{name[0]}
+											</Avatar>
+										</ListItemAvatar>
+										<ListItemText id={labelId} primary={name} />
+										<Checkbox
+											edge="end"
+											checked={isPicked}
+											disabled={rowDisabled}
+											tabIndex={-1}
+											slotProps={{ input: { "aria-labelledby": labelId } }}
+										/>
+									</ListItemButton>
+								</ListItem>
+							);
+						})}
+					</List>
+				)}
+			</Box>
 		</Box>
 	);
 }

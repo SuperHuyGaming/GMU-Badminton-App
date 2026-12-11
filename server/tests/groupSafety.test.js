@@ -125,6 +125,16 @@ describe("admin queue", () => {
 		expect(summary.body).toMatchObject({ reportedMessages: 0, groupReports: 1 });
 	});
 
+	it("shows who reported a group message and why, still without the message text", async () => {
+		const g = await createGroup();
+		const m = await send("anna", g._id, "see you at 7");
+		await api().post(`/api/groups/${g._id}/messages/${m._id}/report`).set(as("ben")).send({ reason: "Spam" });
+		const res = await api().get("/api/admin/groups/flagged").set(as("boss"));
+		expect(res.body.items[0]).toMatchObject({ flagReason: "Reported by a member" });
+		expect(res.body.items[0].reports).toEqual([expect.objectContaining({ by: { _id: id("ben"), name: "Ben Cho" }, reason: "Spam" })]);
+		expect(JSON.stringify(res.body)).not.toContain("see you at 7");
+	});
+
 	it("lists reported groups with who reported and why, and lets an admin dismiss them", async () => {
 		const g = await createGroup();
 		await api().post(`/api/groups/${g._id}/report`).set(as("ben")).send({ reason: "Harassing me" });

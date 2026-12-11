@@ -319,6 +319,18 @@ function ReadGroup({ group, markedId = "", onCensored, label = "Read the group" 
 	);
 }
 
+// Who reported, in their own words (never the chat text).
+const ReportList = ({ reports = [] }) =>
+	reports.length > 0 && (
+		<Box component="ul" sx={{ pl: 2.5, my: 1 }}>
+			{reports.map((r, i) => (
+				<Typography component="li" variant="body2" key={i}>
+					{`${r.by?.name || "Deleted user"}: ${r.reason || "No reason given"} (${dateAndTime(r.at)})`}
+				</Typography>
+			))}
+		</Box>
+	);
+
 const groupLine = (msg) => `${msg.sender?.name ?? "Deleted user"} in ${msg.group?.name || "a group"}`;
 
 export const FlaggedGroupMessages = () => (
@@ -332,6 +344,7 @@ export const FlaggedGroupMessages = () => (
 			<>
 				<Heading who={groupLine(msg)} when={msg.timestamp} />
 				{msg.flagReason && <Typography variant="body2" sx={{ color: "error.main" }}>{msg.flagReason}</Typography>}
+				<ReportList reports={msg.reports} />
 				<ReadGroup key={msg._id} group={msg.group} markedId={msg._id} onCensored={remove} />
 			</>
 		)}
@@ -353,13 +366,7 @@ export const ReportedGroups = () => (
 		renderItem={(g) => (
 			<>
 				<Heading who={g.name} when={g.lastReportAt} />
-				<Box component="ul" sx={{ pl: 2.5, my: 1 }}>
-					{(g.reports || []).map((r, i) => (
-						<Typography component="li" variant="body2" key={i}>
-							{`${r.by?.name || "Deleted user"}: ${r.reason || "No reason given"} (${dateAndTime(r.at)})`}
-						</Typography>
-					))}
-				</Box>
+				<ReportList reports={g.reports} />
 				<ReadGroup key={g._id} group={g} />
 			</>
 		)}

@@ -73,6 +73,7 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 	const [request, setRequest] = useState(null);
 	const scroller = useRef(null);
 	const keepFromEnd = useRef(null);
+	const reasonBox = useRef(null);
 
 	useEffect(() => {
 		const box = scroller.current;
@@ -136,11 +137,21 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 	);
 	const name = group.name || "this group";
 
+	// Both steps share one history entry ("group-viewer"): with two names, the step change looked like
+	// the admin had pressed Back and closed the group the moment it opened.
 	if (!pass) {
 		return (
 			<>
-				<BackToClose active onClose={onClose} name="group-reason" />
-				<Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="xs" aria-labelledby="group-reason-title">
+				<BackToClose active onClose={onClose} name="group-viewer" />
+				<Dialog
+					open
+					onClose={busy ? undefined : onClose}
+					fullWidth
+					maxWidth="xs"
+					aria-labelledby="group-reason-title"
+					// Ready to type the reason once the dialog has opened.
+					slotProps={{ transition: { onEntered: () => reasonBox.current?.focus() } }}
+				>
 					<form onSubmit={open}>
 						<DialogTitle id="group-reason-title" sx={{ overflowWrap: "anywhere" }}>Read {name}?</DialogTitle>
 						<DialogContent>
@@ -152,6 +163,7 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 								fullWidth
 								multiline
 								minRows={2}
+								inputRef={reasonBox}
 								label="Why do you need to read it?"
 								value={reason}
 								onChange={(e) => setReason(e.target.value)}

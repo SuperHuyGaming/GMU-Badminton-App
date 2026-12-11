@@ -41,6 +41,9 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 	const [reportTarget, setReportTarget] = useState(null);
 	const [notice, setNotice] = useState("");
 	const [leaving, setLeaving] = useState(false);
+	// The group as it was when settings opened: leaving (or being removed) clears chat.group before the
+	// settings screen has closed, and it must stay on screen until it has removed its history entry.
+	const [settingsGroup, setSettingsGroup] = useState(null);
 	const location = useLocation();
 
 	// After leaving, go back to the chats only once the settings screen has removed its own history
@@ -55,6 +58,8 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 	const members = chat.group?.members || [];
 	const title = chat.group ? groupTitle(chat.group, selfId) : "Group chat";
 	const seen = seenBy(chat.messages, chat.readBy, members, selfId);
+	// "Seen by" sits under the last real message, above any later notes (renamed, removed...).
+	const lastRealIndex = chat.messages.findLastIndex((m) => m.kind !== "system");
 
 	// Keep the newest message in view (not when earlier messages are added above).
 	const newestId = chat.messages.at(-1)?._id;
@@ -124,6 +129,7 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 					<MenuItem
 						onClick={() => {
 							setMenuAnchor(null);
+							setSettingsGroup(chat.group);
 							setSettingsOpen(true);
 						}}
 						sx={{ minHeight: 44 }}
@@ -149,6 +155,31 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 					</Box>
 				)}
 				{chat.error && !chat.group && <Alert severity="warning">{chat.error}</Alert>}
+				{/* The start of the conversation: who's in it, so a new group isn't a blank screen. */}
+				{chat.group && !chat.loading && !chat.hasMore && (
+					<Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 0.5, pt: compact ? 2 : 4, pb: 2 }}>
+						<AvatarGroup max={4} sx={{ "& .MuiAvatar-root": { width: 48, height: 48, fontSize: 20 } }}>
+							{members
+								.filter((m) => idOf(m.user) !== selfId)
+								.map((m) => (
+									<Avatar key={idOf(m.user)} alt="" src={getOptimizedAvatar(m.user?.profilePic || "", 96) || undefined}>
+										{m.user?.name?.[0]}
+									</Avatar>
+								))}
+						</AvatarGroup>
+						<Typography variant="subtitle1" component="p" sx={{ fontWeight: 700, mt: 1 }}>
+							{title}
+						</Typography>
+						<Typography variant="body2" color="text.secondary">
+							{`${members.length} ${members.length === 1 ? "person" : "people"} in this group`}
+						</Typography>
+						{chat.messages.every((m) => m.kind === "system") && (
+							<Typography variant="body2" color="text.secondary">
+								Say hi to get things going.
+							</Typography>
+						)}
+					</Box>
+				)}
 				{chat.hasMore && (
 					<Box sx={{ display: "flex", justifyContent: "center", py: 1 }}>
 						<Button size="small" onClick={chat.loadOlder} disabled={chat.loadingOlder} sx={{ minHeight: 44 }}>
@@ -189,14 +220,14 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 								// Long-press (or right-click) someone else's message to report it.
 								onInspect={isMe ? undefined : () => setReportTarget({ kind: "message", groupId, messageId: m._id })}
 							/>
+							{i === lastRealIndex && seen.length > 0 && (
+								<Typography variant="caption" color="text.secondary" component="p" sx={{ textAlign: "right", mt: 0.5 }}>
+									{`Seen by ${listNames(seen.map(firstName))}`}
+								</Typography>
+							)}
 						</Box>
 					);
 				})}
-				{seen.length > 0 && (
-					<Typography variant="caption" color="text.secondary" component="p" sx={{ textAlign: "right", mt: 0.5 }}>
-						{`Seen by ${listNames(seen.map(firstName))}`}
-					</Typography>
-				)}
 			</Box>
 
 			{chat.error && chat.group && (
@@ -214,13 +245,13 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 				disabled={!chat.group || chat.sending}
 			/>
 
-			{chat.group && (
+			{(chat.group || settingsOpen || leaving || location.state?.backToClose === "group-settings") && (
 				<GroupSettings
 					open={settingsOpen}
 					onClose={() => setSettingsOpen(false)}
-					group={chat.group}
+					group={chat.group || settingsGroup}
 					selfId={selfId}
-					muted={Boolean(chat.group.muted)}
+					muted={Boolean((chat.group || settingsGroup)?.muted)}
 					onChanged={() => {}}
 					onLeft={() => {
 						setSettingsOpen(false);

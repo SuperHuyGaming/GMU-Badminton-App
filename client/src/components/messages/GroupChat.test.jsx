@@ -283,6 +283,22 @@ describe("group chat screen", () => {
 			fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
 			await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
 		});
+
+		it("still goes back when the 'you were removed' event arrives before the leave reply", async () => {
+			const onBack = vi.fn();
+			const normal = apiFetch.getMockImplementation();
+			apiFetch.mockImplementation(async (url, opts) => {
+				if (url !== "/api/groups/g1/leave") return normal(url, opts);
+				act(() => socket._fire("groupRemoved", { group: "g1" }));
+				return ok({ message: "You left the group." });
+			});
+			renderChat({ onBack });
+			fireEvent.click(await screen.findByRole("button", { name: "Group options" }));
+			fireEvent.click(screen.getByRole("menuitem", { name: "Group settings" }));
+			fireEvent.click(await screen.findByRole("button", { name: "Leave group" }));
+			fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
+			await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+		});
 	});
 
 	it("goes back with the back button", async () => {

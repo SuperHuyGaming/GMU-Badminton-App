@@ -64,6 +64,9 @@ describe("admin: reported group messages", () => {
 		expect(await screen.findByText("you are nasty")).toBeInTheDocument();
 		expect(screen.getByRole("img", { name: "Photo from Anna Lee" })).toHaveAttribute("src", photo);
 		expect(JSON.parse(calls.find(([u]) => u === "/api/admin/groups/open")[2])).toEqual({ groupId: "g1", reason: "Reported for harassment" });
+		// It stays open (moving from the reason step to the messages is not a Back press).
+		await new Promise((r) => setTimeout(r, 100));
+		expect(screen.getByText("you are nasty")).toBeInTheDocument();
 	});
 });
 

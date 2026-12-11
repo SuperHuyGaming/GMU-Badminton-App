@@ -41,12 +41,21 @@ const groupNames = async (ids) => {
 router.get("/flagged", guard(async (req, res) => {
 	const { page, limit, skip } = readPage(req.query);
 	const [found, total] = await Promise.all([
-		GroupMessage.find({ isFlagged: true }).select("group sender timestamp flagReason").sort({ timestamp: -1, _id: -1 }).skip(skip).limit(limit).lean(),
+		GroupMessage.find({ isFlagged: true }).select("group sender timestamp flagReason reports").sort({ timestamp: -1, _id: -1 }).skip(skip).limit(limit).lean(),
 		GroupMessage.countDocuments({ isFlagged: true }),
 	]);
-	const [person, group] = await Promise.all([memberNames(found.map((m) => m.sender).filter(Boolean)), groupNames(found.map((m) => m.group))]);
+	// Reporters and their own words are shown, like reported groups; the message text is not.
+	const reporters = found.flatMap((m) => (m.reports || []).map((r) => r.by));
+	const [person, group] = await Promise.all([memberNames([...found.map((m) => m.sender).filter(Boolean), ...reporters]), groupNames(found.map((m) => m.group))]);
 	res.json({
-		items: found.map((m) => ({ _id: String(m._id), group: group(m.group), sender: m.sender ? person(m.sender) : null, timestamp: m.timestamp, flagReason: m.flagReason })),
+		items: found.map((m) => ({
+			_id: String(m._id),
+			group: group(m.group),
+			sender: m.sender ? person(m.sender) : null,
+			timestamp: m.timestamp,
+			flagReason: m.flagReason,
+			reports: (m.reports || []).map((r) => ({ by: person(r.by), reason: r.reason, at: r.at })),
+		})),
 		total,
 		page,
 		limit,
