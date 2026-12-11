@@ -47,6 +47,7 @@ beforeEach(() => {
 		if (url === "/api/groups/g1") return ok(server.group);
 		if (url.startsWith("/api/groups/g1/messages") && opts.method === "POST") {
 			const body = JSON.parse(opts.body);
+			if (body.photoUrl) return { ok: true, status: 201, json: async () => ({ ...msg("m9", me, "", "2026-12-10T11:00:00Z", "photo"), photoUrl: body.photoUrl }) };
 			return { ok: true, status: 201, json: async () => msg("m9", me, body.content, "2026-12-10T11:00:00Z") };
 		}
 		if (url.startsWith("/api/groups/g1/messages")) return ok({ messages: server.messages, hasMore: false, readBy: server.readBy });
@@ -196,6 +197,55 @@ describe("group chat screen", () => {
 		act(() => socket._fire("groupUpdated", { ...server.group, members: [{ user: me }, { user: anna }] }));
 		expect(await screen.findByText("Courts at 7?")).toBeInTheDocument();
 		expect(screen.queryByText("You're no longer in this group.")).not.toBeInTheDocument();
+	});
+
+	describe("photos", () => {
+		const PHOTO = "https://res.cloudinary.com/demo/image/upload/v1/court.jpg";
+		const pick = (container, file) => fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [file] } });
+		const image = (name = "court.jpg", type = "image/jpeg", size = 1000) => {
+			const f = new File(["x"], name, { type });
+			Object.defineProperty(f, "size", { value: size });
+			return f;
+		};
+
+		it("uploads a photo and sends it to the group", async () => {
+			const normal = apiFetch.getMockImplementation();
+			apiFetch.mockImplementation(async (url, opts) => (url === "/api/upload/image" ? ok({ imageUrl: PHOTO }) : normal(url, opts)));
+			const { container } = renderChat();
+			await screen.findByText("Courts at 7?");
+			pick(container, image());
+			expect(await screen.findByRole("img", { name: "Shared attachment" })).toHaveAttribute("src", expect.stringContaining("court.jpg"));
+			const upload = apiFetch.mock.calls.find(([u]) => u === "/api/upload/image");
+			expect(upload[1].body.get("type")).toBe("postAttachment");
+			const sent = apiFetch.mock.calls.find(([u, o]) => u === "/api/groups/g1/messages" && o?.method === "POST");
+			expect(JSON.parse(sent[1].body)).toEqual({ photoUrl: PHOTO });
+		});
+
+		it("shows a photo someone sends live, and opens it in the photo viewer", async () => {
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			act(() => socket._fire("groupMessage", { ...msg("p1", anna, "", "2026-12-10T10:05:00Z", "photo"), photoUrl: PHOTO }));
+			fireEvent.click(await screen.findByRole("img", { name: "Shared attachment" }));
+			expect(await screen.findByRole("dialog")).toBeInTheDocument();
+		});
+
+		it("says clearly when a photo can't be sent, and the chat keeps working", async () => {
+			const normal = apiFetch.getMockImplementation();
+			apiFetch.mockImplementation(async (url, opts) => (url === "/api/upload/image" ? { ok: false, status: 500, json: async () => ({ message: "Upload failed." }) } : normal(url, opts)));
+			const { container } = renderChat();
+			await screen.findByText("Courts at 7?");
+			pick(container, image());
+			expect(await screen.findByText("Upload failed.")).toBeInTheDocument();
+			pick(container, image("big.jpg", "image/jpeg", 11 * 1024 * 1024));
+			expect(await screen.findByText(/over 10 MB/)).toBeInTheDocument();
+			pick(container, image("notes.pdf", "application/pdf"));
+			expect(await screen.findByText(/pick an image file/)).toBeInTheDocument();
+			const box = screen.getByRole("textbox");
+			expect(box).not.toBeDisabled();
+			fireEvent.change(box, { target: { value: "still here" } });
+			fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+			expect(await screen.findByText("still here")).toBeInTheDocument();
+		});
 	});
 
 	it("goes back with the back button", async () => {

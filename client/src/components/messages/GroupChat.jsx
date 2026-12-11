@@ -149,6 +149,7 @@ export default function GroupChat({ groupId, selfId, onBack, fullScreen = false 
 				onSend={send}
 				onQuickLike={() => chat.send("👍")}
 				onSelectImage={chat.sendPhoto}
+				isUploadingImage={chat.uploadingPhoto}
 				disabled={!chat.group || chat.sending}
 			/>
 		</Box>

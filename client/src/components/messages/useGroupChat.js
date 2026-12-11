@@ -25,6 +25,8 @@ export default function useGroupChat(groupId, selfId) {
 	const [loadingOlder, setLoadingOlder] = useState(false);
 	const [state, setState] = useState({ groupId, group: null, messages: [], readBy: [], hasMore: false, error: "", loading: true });
 	const [sending, setSending] = useState(false);
+	// A photo uploads on its own, so typing stays possible meanwhile.
+	const [uploadingPhoto, setUploadingPhoto] = useState(false);
 	// Set when I'm taken out of this group, so a load already on its way can't reopen it.
 	const removedFrom = useRef(null);
 	const [reloadKey, setReloadKey] = useState(0);
@@ -139,7 +141,7 @@ export default function useGroupChat(groupId, selfId) {
 			};
 			if (!file.type?.startsWith("image/")) return fail("Please pick an image file (PNG, JPG, WebP or GIF).");
 			if (file.size > PHOTO_MAX_BYTES) return fail("That photo is over 10 MB. Please pick a smaller one.");
-			setSending(true);
+			setUploadingPhoto(true);
 			try {
 				const form = new FormData();
 				form.append("image", file);
@@ -153,7 +155,7 @@ export default function useGroupChat(groupId, selfId) {
 			} catch (err) {
 				return fail(err.message || "The photo didn't upload. Please try again.");
 			} finally {
-				setSending(false);
+				setUploadingPhoto(false);
 			}
 		},
 		[post],
@@ -193,5 +195,5 @@ export default function useGroupChat(groupId, selfId) {
 		}
 	}, [groupId, view.messages, view.hasMore, loadingOlder]);
 
-	return { ...view, sending, send, sendPhoto, loadOlder, loadingOlder };
+	return { ...view, sending, send, sendPhoto, uploadingPhoto, loadOlder, loadingOlder };
 }
