@@ -186,24 +186,42 @@ router.get("/:groupId/messages", authMiddleware, async (req, res, next) => {
 	}
 });
 
+// A photo must be an image our upload route put in our own Cloudinary account (routes/upload.js),
+// so a group can't be used to hot-link anything else.
+const isOurPhoto = (url) => {
+	if (typeof url !== "string" || url.length > 500) return false;
+	let parsed;
+	try {
+		parsed = new URL(url);
+	} catch {
+		return false;
+	}
+	const cloud = process.env.CLOUDINARY_CLOUD_NAME || "mock_cloud";
+	return parsed.protocol === "https:" && parsed.hostname === "res.cloudinary.com" && parsed.pathname.startsWith(`/${cloud}/image/upload/`) && !parsed.search && !parsed.hash;
+};
+
 router.post("/:groupId/messages", authMiddleware, messageLimiter, async (req, res, next) => {
 	try {
-		const { content } = req.body;
-		if (typeof content !== "string" || !content.trim()) return res.status(400).json({ message: "Message can't be empty." });
-		if (content.trim().length > 2000) return res.status(400).json({ message: "Messages can be up to 2,000 characters." });
+		const { content, photoUrl } = req.body;
+		const isPhoto = photoUrl !== undefined;
+		if (isPhoto && !isOurPhoto(photoUrl)) return res.status(400).json({ message: "That photo couldn't be sent. Please upload it again." });
+		if (!isPhoto && (typeof content !== "string" || !content.trim())) return res.status(400).json({ message: "Message can't be empty." });
+		if (!isPhoto && content.trim().length > 2000) return res.status(400).json({ message: "Messages can be up to 2,000 characters." });
 		const found = await loadMembership(req, res);
 		if (!found) return;
 		const { group } = found;
 
-		const clean = xss(content.trim());
+		const clean = isPhoto ? "" : xss(content.trim());
 		// A moderation outage must not stop people talking; the message just goes unchecked.
-		const check = await analyzeContent(clean).catch(() => null);
+		// Photos have no text to check; they can still be reported.
+		const check = isPhoto ? null : await analyzeContent(clean).catch(() => null);
 		const now = new Date();
 		const msg = await GroupMessage.create({
 			group: group._id,
 			sender: req.user.id,
-			kind: "text",
+			kind: isPhoto ? "photo" : "text",
 			content: clean,
+			photoUrl: isPhoto ? photoUrl : "",
 			timestamp: now,
 			isFlagged: Boolean(check?.isFlagged),
 			flagReason: check?.reason || "",

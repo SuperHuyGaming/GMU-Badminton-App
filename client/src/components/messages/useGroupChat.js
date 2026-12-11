@@ -5,6 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
 
+// The image upload route takes up to 5 MB (server/routes/upload.js).
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
 const errorText = async (res, fallback) => {
 	const body = await res.json().catch(() => ({}));
 	return body?.message || fallback;
@@ -23,6 +26,8 @@ export default function useGroupChat(groupId, selfId) {
 	const [loadingOlder, setLoadingOlder] = useState(false);
 	const [state, setState] = useState({ groupId, group: null, messages: [], readBy: [], hasMore: false, error: "", loading: true });
 	const [sending, setSending] = useState(false);
+	// A photo uploads on its own, so typing stays possible meanwhile.
+	const [uploadingPhoto, setUploadingPhoto] = useState(false);
 	// Set when I'm taken out of this group, so a load already on its way can't reopen it.
 	const removedFrom = useRef(null);
 	const [reloadKey, setReloadKey] = useState(0);
@@ -117,16 +122,53 @@ export default function useGroupChat(groupId, selfId) {
 		};
 	}, [groupId, markRead]);
 
+	const post = useCallback(
+		async (body) => {
+			const res = await apiFetch(`/api/groups/${groupId}/messages`, { method: "POST", body: JSON.stringify(body) });
+			if (!res.ok) throw new Error(await errorText(res, "That didn't send. Please try again."));
+			const saved = await res.json();
+			setState((s) => (s.groupId === groupId ? { ...s, messages: addOnce(s.messages, saved), error: "" } : s));
+		},
+		[groupId],
+	);
+
+	// Same rules and upload route as photos in one-to-one chats (useConversation.js).
+	const sendPhoto = useCallback(
+		async (file) => {
+			if (!file) return false;
+			const fail = (message) => {
+				setState((s) => ({ ...s, error: message }));
+				return false;
+			};
+			if (!file.type?.startsWith("image/")) return fail("Please pick an image file (PNG, JPG, WebP or GIF).");
+			if (file.size > PHOTO_MAX_BYTES) return fail("That photo is over 5 MB. Please pick a smaller one.");
+			setUploadingPhoto(true);
+			try {
+				const form = new FormData();
+				form.append("image", file);
+				form.append("type", "postAttachment");
+				const up = await apiFetch("/api/upload/image", { method: "POST", body: form });
+				if (!up.ok) throw new Error(await errorText(up, "The photo didn't upload. Please try again."));
+				const { imageUrl } = await up.json();
+				if (!imageUrl) throw new Error("The photo didn't upload. Please try again.");
+				await post({ photoUrl: imageUrl });
+				return true;
+			} catch (err) {
+				return fail(err.message || "The photo didn't upload. Please try again.");
+			} finally {
+				setUploadingPhoto(false);
+			}
+		},
+		[post],
+	);
+
 	const send = useCallback(
 		async (text) => {
 			const content = text.trim();
 			if (!content) return false;
 			setSending(true);
 			try {
-				const res = await apiFetch(`/api/groups/${groupId}/messages`, { method: "POST", body: JSON.stringify({ content }) });
-				if (!res.ok) throw new Error(await errorText(res, "That didn't send. Please try again."));
-				const saved = await res.json();
-				setState((s) => (s.groupId === groupId ? { ...s, messages: addOnce(s.messages, saved), error: "" } : s));
+				await post({ content });
 				return true;
 			} catch (err) {
 				setState((s) => ({ ...s, error: err.message || "That didn't send. Please try again." }));
@@ -135,7 +177,7 @@ export default function useGroupChat(groupId, selfId) {
 				setSending(false);
 			}
 		},
-		[groupId],
+		[post],
 	);
 
 	const loadOlder = useCallback(async () => {
@@ -154,5 +196,5 @@ export default function useGroupChat(groupId, selfId) {
 		}
 	}, [groupId, view.messages, view.hasMore, loadingOlder]);
 
-	return { ...view, sending, send, loadOlder, loadingOlder };
+	return { ...view, sending, send, sendPhoto, uploadingPhoto, loadOlder, loadingOlder };
 }

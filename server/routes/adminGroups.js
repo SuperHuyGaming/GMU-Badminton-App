@@ -143,14 +143,14 @@ router.get("/open/:id", guard(async (req, res) => {
 		filter.$or = [{ timestamp: { $lt: start.timestamp } }, { timestamp: start.timestamp, _id: { $lt: start._id } }];
 	}
 	const page = await GroupMessage.find(filter)
-		.select("sender kind content timestamp isFlagged flagReason isDeletedByAdmin")
+		.select("sender kind content photoUrl timestamp isFlagged flagReason isDeletedByAdmin")
 		.sort({ timestamp: -1, _id: -1 })
 		.limit(MESSAGES_PER_PAGE + 1);
 	const shown = page.slice(0, MESSAGES_PER_PAGE).reverse().map((m) => m.toObject());
 	const [person, group] = await Promise.all([memberNames(shown.map((m) => m.sender).filter(Boolean)), groupNames([pass.group])]);
 	res.json({
 		group: group(pass.group),
-		messages: shown.map((m) => ({ ...m, sender: m.sender ? person(m.sender) : null, content: m.isDeletedByAdmin ? "Censored" : m.content })),
+		messages: shown.map((m) => ({ ...m, sender: m.sender ? person(m.sender) : null, content: m.isDeletedByAdmin ? "Censored" : m.content, photoUrl: m.isDeletedByAdmin ? "" : m.photoUrl || "" })),
 		hasMore: page.length > MESSAGES_PER_PAGE,
 		expiresAt: pass.expiresAt,
 	});

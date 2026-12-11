@@ -175,6 +175,17 @@ describe("admin reading a group", () => {
 		expect((await api().get(`/api/admin/groups/open/${opened.body.id}`).set(as("boss"))).status).toBe(403);
 	});
 
+	it("shows a reported photo to the admin, but not once it's censored", async () => {
+		const g = await createGroup();
+		const photo = `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME || "mock_cloud"}/image/upload/v1/x.jpg`;
+		const m = (await api().post(`/api/groups/${g._id}/messages`).set(as("anna")).send({ photoUrl: photo })).body;
+		const opened = await api().post("/api/admin/groups/open").set(as("boss")).send({ groupId: g._id, reason: "Reported photo" });
+		const readIt = async () => (await api().get(`/api/admin/groups/open/${opened.body.id}`).set(as("boss"))).body.messages.find((x) => x._id === m._id);
+		expect(await readIt()).toMatchObject({ kind: "photo", photoUrl: photo });
+		await api().delete(`/api/admin/groups/messages/${m._id}`).set(as("boss"));
+		expect(await readIt()).toMatchObject({ content: "Censored", photoUrl: "" });
+	});
+
 	it("a pass for a group can't read a private chat between two of its members", async () => {
 		const g = await createGroup();
 		const Message = require("../models/Message");
