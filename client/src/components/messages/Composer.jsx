@@ -100,38 +100,43 @@ export default function Composer({
 				boxSizing: "border-box",
 			}}
 		>
-			<IconButton
-				type="button"
-				aria-label="Attach photo or image"
-				disabled={isUploadingImage || disabled}
-				onClick={() => fileInputRef.current?.click()}
-				sx={{
-					color: "primary.main",
-					width: 44,
-					height: 44,
-					minWidth: 44,
-					minHeight: 44,
-					flexShrink: 0,
-					"&:active": { bgcolor: "action.hover" },
-					"@media (hover: hover)": {
-						"&:hover": { bgcolor: "action.hover" },
-					},
-				}}
-			>
-				{isUploadingImage ? (
-					<CircularProgress size={20} color="primary" aria-label="Uploading photo" />
-				) : (
-					<ImageOutlinedIcon fontSize="small" />
-				)}
-			</IconButton>
+			{/* No photo handler (group chats until photos land) means no photo button. */}
+			{onSelectImage ? (
+				<>
+					<IconButton
+						type="button"
+						aria-label="Attach photo or image"
+						disabled={isUploadingImage || disabled}
+						onClick={() => fileInputRef.current?.click()}
+						sx={{
+							color: "primary.main",
+							width: 44,
+							height: 44,
+							minWidth: 44,
+							minHeight: 44,
+							flexShrink: 0,
+							"&:active": { bgcolor: "action.hover" },
+							"@media (hover: hover)": {
+								"&:hover": { bgcolor: "action.hover" },
+							},
+						}}
+					>
+						{isUploadingImage ? (
+							<CircularProgress size={20} color="primary" aria-label="Uploading photo" />
+						) : (
+							<ImageOutlinedIcon fontSize="small" />
+						)}
+					</IconButton>
 
-			<input
-				type="file"
-				ref={fileInputRef}
-				accept="image/*"
-				style={{ display: "none" }}
-				onChange={handleFileChange}
-			/>
+					<input
+						type="file"
+						ref={fileInputRef}
+						accept="image/*"
+						style={{ display: "none" }}
+						onChange={handleFileChange}
+					/>
+				</>
+			) : null}
 
 			<Box
 				sx={{

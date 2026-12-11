@@ -1,0 +1,129 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+vi.mock("../../utils/api", () => ({ default: vi.fn() }));
+vi.mock("../../utils/socket", () => {
+	const handlers = {};
+	return {
+		default: {
+			on: vi.fn((event, fn) => {
+				handlers[event] = fn;
+			}),
+			off: vi.fn((event) => {
+				delete handlers[event];
+			}),
+			emit: vi.fn(),
+			_fire: (event, payload) => handlers[event]?.(payload),
+		},
+	};
+});
+
+import apiFetch from "../../utils/api";
+import socket from "../../utils/socket";
+import GroupChat from "./GroupChat";
+
+const ME = "me";
+const person = (id, name) => ({ _id: id, name, profilePic: "" });
+const me = person(ME, "Huy Truong");
+const anna = person("a", "Anna Lee");
+const ben = person("b", "Ben Cho");
+const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+const msg = (id, sender, content, at, kind = "text") => ({ _id: id, group: "g1", sender, kind, content, photoUrl: "", timestamp: at });
+
+let server;
+beforeEach(() => {
+	vi.clearAllMocks();
+	server = {
+		group: { _id: "g1", name: "Tuesday doubles", admin: ME, members: [{ user: me }, { user: anna }, { user: ben }], muted: false },
+		messages: [msg("m1", anna, "Courts at 7?", "2026-12-10T10:00:00Z")],
+		readBy: [
+			{ user: ME, lastReadAt: "2026-12-10T09:00:00Z" },
+			{ user: "a", lastReadAt: "2026-12-10T10:00:00Z" },
+			{ user: "b", lastReadAt: "2026-12-10T09:00:00Z" },
+		],
+	};
+	apiFetch.mockImplementation(async (url, opts = {}) => {
+		if (url === "/api/groups/g1") return ok(server.group);
+		if (url.startsWith("/api/groups/g1/messages") && opts.method === "POST") {
+			const body = JSON.parse(opts.body);
+			return { ok: true, status: 201, json: async () => msg("m9", me, body.content, "2026-12-10T11:00:00Z") };
+		}
+		if (url.startsWith("/api/groups/g1/messages")) return ok({ messages: server.messages, hasMore: false, readBy: server.readBy });
+		if (url === "/api/groups/g1/read") return ok({ lastReadAt: "2026-12-10T10:30:00Z" });
+		return { ok: false, status: 404, json: async () => ({}) };
+	});
+});
+
+const renderChat = (props = {}) =>
+	render(
+		<MemoryRouter>
+			<GroupChat groupId="g1" selfId={ME} onBack={vi.fn()} {...props} />
+		</MemoryRouter>,
+	);
+
+describe("group chat screen", () => {
+	it("shows the group's name, who's in it and the conversation with sender names", async () => {
+		renderChat();
+		expect(await screen.findByRole("heading", { name: "Tuesday doubles" })).toBeInTheDocument();
+		expect(screen.getByText("3 people")).toBeInTheDocument();
+		expect(await screen.findByText("Courts at 7?")).toBeInTheDocument();
+		expect(screen.getByText("Anna")).toBeInTheDocument();
+	});
+
+	it("marks the group read when opened", async () => {
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/groups/g1/read", { method: "PUT" }));
+	});
+
+	it("sends a message and shows it", async () => {
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		fireEvent.change(screen.getByRole("textbox", { name: "Type a message" }), { target: { value: "I'm in" } });
+		fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+		expect(await screen.findByText("I'm in")).toBeInTheDocument();
+		const post = apiFetch.mock.calls.find(([u, o]) => u === "/api/groups/g1/messages" && o?.method === "POST");
+		expect(JSON.parse(post[1].body)).toEqual({ content: "I'm in" });
+	});
+
+	it("shows new messages live, once each", async () => {
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		const live = msg("m2", ben, "Same", "2026-12-10T10:05:00Z");
+		act(() => {
+			socket._fire("groupMessage", live);
+			socket._fire("groupMessage", live);
+			socket._fire("groupMessage", { ...live, _id: "x", group: "other", content: "Not this group" });
+		});
+		expect(await screen.findAllByText("Same")).toHaveLength(1);
+		expect(screen.queryByText("Not this group")).not.toBeInTheDocument();
+	});
+
+	it("says who has seen the latest message, and updates live", async () => {
+		server.messages = [msg("m1", me, "Courts at 7?", "2026-12-10T10:00:00Z")];
+		renderChat();
+		expect(await screen.findByText("Seen by Anna")).toBeInTheDocument();
+		act(() => socket._fire("groupRead", { group: "g1", user: "b", lastReadAt: "2026-12-10T10:10:00Z" }));
+		expect(await screen.findByText("Seen by Anna and Ben")).toBeInTheDocument();
+	});
+
+	it("shows small notes for group changes", async () => {
+		server.messages = [msg("s1", null, "Huy created the group", "2026-12-10T08:00:00Z", "system")];
+		renderChat();
+		expect(await screen.findByText("Huy created the group")).toBeInTheDocument();
+	});
+
+	it("says so when the group can't be opened", async () => {
+		apiFetch.mockResolvedValue({ ok: false, status: 403, json: async () => ({ message: "You're not in this group." }) });
+		renderChat();
+		expect(await screen.findByText("You're not in this group.")).toBeInTheDocument();
+	});
+
+	it("goes back with the back button", async () => {
+		const onBack = vi.fn();
+		renderChat({ onBack });
+		fireEvent.click(await screen.findByRole("button", { name: "Back to chats" }));
+		expect(onBack).toHaveBeenCalled();
+	});
+});

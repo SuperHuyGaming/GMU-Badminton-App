@@ -16,6 +16,8 @@ import {
 import SearchIcon from "@mui/icons-material/Search";
 import CloseIcon from "@mui/icons-material/Close";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import GroupAddOutlinedIcon from "@mui/icons-material/GroupAddOutlined";
+import GroupRow from "./GroupRow";
 import { getOptimizedAvatar } from "../../utils/image";
 import { idOf } from "../../utils/chatState";
 import { layout } from "../../theme";
@@ -335,7 +337,13 @@ export default function MobileInbox({
 	friendsLoaded,
 	onSelectConversation,
 	savedScrollTopRef,
+	inboxItems = null,
+	onOpenGroup,
+	onNewGroup,
 }) {
+	// Without inboxItems (older callers and tests) the list is just the one-to-one chats.
+	const items = inboxItems || displayedRecentChats.map((chat) => ({ kind: "direct", key: `direct:${idOf(chat.friend)}`, source: chat }));
+	const groupItems = items.filter((i) => i.kind === "group");
 	const theme = useTheme();
 	const scrollRef = useRef(null);
 	const searchInputRef = useRef(null);
@@ -371,13 +379,13 @@ export default function MobileInbox({
 	const pillBg = theme.palette.mode === "dark" ? theme.palette.grey[800] : theme.palette.grey[100];
 	const showSkeleton = !hasInboxCache && isLoadingInbox && !inboxLoaded;
 	const showFatalError = !hasInboxCache && Boolean(inboxError) && !isLoadingInbox;
-	const showEmptyInbox = inboxLoaded && recentChats.length === 0 && !trimmedSearch;
+	const showEmptyInbox = inboxLoaded && recentChats.length === 0 && groupItems.length === 0 && !trimmedSearch;
 	const showUnreadEmpty =
 		inboxLoaded &&
 		!trimmedSearch &&
-		recentChats.length > 0 &&
+		(recentChats.length > 0 || groupItems.length > 0) &&
 		inboxFilter === "unread" &&
-		displayedRecentChats.length === 0;
+		items.length === 0;
 
 	return (
 		<Box
@@ -507,6 +515,15 @@ export default function MobileInbox({
 					>
 						<EditOutlinedIcon fontSize="small" />
 					</IconButton>
+					{onNewGroup ? (
+						<IconButton
+							aria-label="New group"
+							onClick={onNewGroup}
+							sx={{ width: 44, height: 44, minWidth: 44, minHeight: 44, bgcolor: pillBg, color: "text.primary", flexShrink: 0 }}
+						>
+							<GroupAddOutlinedIcon fontSize="small" />
+						</IconButton>
+					) : null}
 				</Box>
 
 				{/* Search pill */}
@@ -690,6 +707,13 @@ export default function MobileInbox({
 				{/* Search results mode */}
 				{trimmedSearch ? (
 					<Box sx={{ width: "100%" }}>
+						{groupItems.length > 0 ? (
+							<Box role="list" aria-label="Matching groups">
+								{groupItems.map((item) => (
+									<GroupRow key={item.key} item={item} onSelect={onOpenGroup} />
+								))}
+							</Box>
+						) : null}
 						{displayedRecentChats.length > 0 ? (
 							<Box role="list" aria-label="Matching conversations">
 								{displayedRecentChats.map((chat) => {
@@ -778,9 +802,11 @@ export default function MobileInbox({
 									You are all caught up.
 								</Typography>
 							</Box>
-						) : displayedRecentChats.length > 0 ? (
+						) : items.length > 0 ? (
 							<Box role="list" aria-label="Conversations">
-								{displayedRecentChats.map((chat) => {
+								{items.map((item) => {
+									if (item.kind === "group") return <GroupRow key={item.key} item={item} onSelect={onOpenGroup} />;
+									const chat = item.source;
 									const partnerId = idOf(chat.friend);
 									return (
 										<MobileInboxRow
