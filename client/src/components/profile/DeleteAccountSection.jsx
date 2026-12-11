@@ -109,7 +109,7 @@ export default function DeleteAccountSection() {
 			<Typography variant="h6" fontWeight="bold" gutterBottom>
 				Delete account
 			</Typography>
-			<Typography variant="body2" color="text.primary" paragraph>
+			<Typography variant="body2" color="text.primary" sx={{ mb: 2 }}>
 				Permanently delete your account and everything you made here. This cannot be undone.
 			</Typography>
 			<Button type="button" variant="outlined" color="error" onClick={() => setOpen(true)} sx={{ borderRadius: 2, fontWeight: "bold", minHeight: 44 }}>
