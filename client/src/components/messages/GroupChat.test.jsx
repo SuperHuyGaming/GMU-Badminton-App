@@ -248,6 +248,43 @@ describe("group chat screen", () => {
 		});
 	});
 
+	describe("settings and reports", () => {
+		it("opens group settings from the menu", async () => {
+			renderChat();
+			fireEvent.click(await screen.findByRole("button", { name: "Group options" }));
+			fireEvent.click(screen.getByRole("menuitem", { name: "Group settings" }));
+			expect(await screen.findByRole("dialog", { name: "Group settings" })).toBeInTheDocument();
+		});
+
+		it("reports the group from the menu", async () => {
+			const normal = apiFetch.getMockImplementation();
+			apiFetch.mockImplementation(async (url, opts) => (url === "/api/groups/g1/report" ? ok({ message: "Thanks. An admin will look at this group." }) : normal(url, opts)));
+			renderChat();
+			fireEvent.click(await screen.findByRole("button", { name: "Group options" }));
+			fireEvent.click(screen.getByRole("menuitem", { name: "Report group" }));
+			fireEvent.click(await screen.findByRole("button", { name: "Report" }));
+			expect(await screen.findByText("Thanks. An admin will look at this group.")).toBeInTheDocument();
+		});
+
+		it("reports someone else's message with a right-click (long-press on phones)", async () => {
+			renderChat();
+			fireEvent.contextMenu(await screen.findByText("Courts at 7?"));
+			expect(await screen.findByRole("heading", { name: "Report this message?" })).toBeInTheDocument();
+		});
+
+		it("goes back to the chats after leaving the group", async () => {
+			const onBack = vi.fn();
+			const normal = apiFetch.getMockImplementation();
+			apiFetch.mockImplementation(async (url, opts) => (url === "/api/groups/g1/leave" ? ok({ message: "You left the group." }) : normal(url, opts)));
+			renderChat({ onBack });
+			fireEvent.click(await screen.findByRole("button", { name: "Group options" }));
+			fireEvent.click(screen.getByRole("menuitem", { name: "Group settings" }));
+			fireEvent.click(await screen.findByRole("button", { name: "Leave group" }));
+			fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
+			await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+		});
+	});
+
 	it("goes back with the back button", async () => {
 		const onBack = vi.fn();
 		renderChat({ onBack });

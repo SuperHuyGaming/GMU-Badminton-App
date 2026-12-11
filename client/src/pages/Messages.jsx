@@ -237,6 +237,7 @@ const Messages = () => {
 	const groupId = urlSearchParams.get("group") || "";
 	const { groups, reload: reloadGroups } = useGroups(selfId);
 	const [newGroupOpen, setNewGroupOpen] = useState(false);
+	const [groupToOpen, setGroupToOpen] = useState("");
 
 	const [inboxFilter, setInboxFilter] = useState("all");
 	const [inboxState, setInboxState] = useState(() => buildInitialInboxState(selfId));
@@ -776,10 +777,18 @@ const Messages = () => {
 		(group) => {
 			setNewGroupOpen(false);
 			reloadGroups();
-			if (group?._id) navigate(`/messages?group=${group._id}`, { state: { fromInbox: true } });
+			// Opened once the dialog has removed its own history entry (its phone back-swipe step);
+			// opening it sooner would be undone by that step back.
+			if (group?._id) setGroupToOpen(String(group._id));
 		},
-		[navigate, reloadGroups],
+		[reloadGroups],
 	);
+	useEffect(() => {
+		if (!groupToOpen || newGroupOpen || location.state?.backToClose === "new-group") return;
+		// eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot hand-off after the dialog's history step
+		setGroupToOpen("");
+		navigate(`/messages?group=${groupToOpen}`, { state: { fromInbox: true } });
+	}, [groupToOpen, newGroupOpen, location.state, navigate]);
 
 	const extraSearchResults = useMemo(() => {
 		if (!deferredSearchQuery.trim()) return [];

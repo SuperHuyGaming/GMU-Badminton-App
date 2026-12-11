@@ -7,6 +7,8 @@ import socket from '../utils/socket';
 import { CHAT_READ_EVENT, idOf, mergeMessage, notifyChatRead } from '../utils/chatState';
 import FloatingChatPopup from './FloatingChatPopup';
 import FloatingChatBubble from './FloatingChatBubble';
+import FloatingGroupWindow from './chat/FloatingGroupWindow';
+import { groupWindowId } from './chat/chatEvents';
 import { aboveBottomNav } from '../theme';
 import { dockReducer, initialDockState } from './chat/dockReducer';
 import { getPartner, previewText } from './chat/chatFormat';
@@ -85,7 +87,7 @@ export default function FloatingChatDock() {
     // Load a window's messages the first time it opens.
     useEffect(() => {
         dock.windows.forEach(w => {
-            if (!w.isNewMessage && w._id && !messagesByChat[w._id] && !loadingByChat[w._id]) {
+            if (!w.isNewMessage && !w.isGroup && w._id && !messagesByChat[w._id] && !loadingByChat[w._id]) {
                 fetchMessages(w._id);
             }
         });
@@ -106,9 +108,25 @@ export default function FloatingChatDock() {
         });
     }, [selfId, navigate]);
 
-    // 'openChatWithUser' (top-bar Chats list, hover cards, directory) and 'openNewMessage' (pencil).
+    const openGroup = useCallback((target) => {
+        const groupId = String(target?.groupId || idOf(target) || '');
+        if (!groupId) return;
+        // Phones: the group opens full screen on the Messages page.
+        if (isMobileRef.current) {
+            navigate(`/messages?group=${encodeURIComponent(groupId)}`);
+            return;
+        }
+        dispatch({
+            type: 'open',
+            user: { _id: groupWindowId(groupId), name: target.name || 'Group chat', isGroup: true, groupId },
+            now: Date.now(),
+        });
+    }, [navigate]);
+
+    // 'openChatWithUser' (top-bar Chats list, hover cards, directory), 'openGroupChat' and 'openNewMessage' (pencil).
     useEffect(() => {
         const handleOpenChat = (e) => { if (e?.detail) openChatWithUser(e.detail); };
+        const handleOpenGroup = (e) => { if (e?.detail) openGroup(e.detail); };
         const handleNewMessage = () => {
             if (isMobileRef.current) {
                 navigate('/messages');
@@ -117,12 +135,38 @@ export default function FloatingChatDock() {
             dispatch({ type: 'openComposer', now: Date.now() });
         };
         window.addEventListener('openChatWithUser', handleOpenChat);
+        window.addEventListener('openGroupChat', handleOpenGroup);
         window.addEventListener('openNewMessage', handleNewMessage);
         return () => {
             window.removeEventListener('openChatWithUser', handleOpenChat);
+            window.removeEventListener('openGroupChat', handleOpenGroup);
             window.removeEventListener('openNewMessage', handleNewMessage);
         };
-    }, [openChatWithUser, navigate]);
+    }, [openChatWithUser, openGroup, navigate]);
+
+    // Groups in the dock: a minimized group's bubble counts new messages, and leaving or being
+    // removed closes its window. (An open window shows messages itself, through GroupChat.)
+    useEffect(() => {
+        if (!selfId) return undefined;
+        const handleGroupMessage = (msg) => {
+            const id = groupWindowId(msg?.group);
+            const bubble = dockRef.current.bubbles.find((b) => String(b._id) === id);
+            const fromMe = String(idOf(msg?.sender) || '') === selfId || String(msg?.actor || '') === selfId;
+            if (!bubble || fromMe) return;
+            const first = (msg.sender?.name || '').trim().split(/\s+/)[0];
+            const text = msg.kind === 'photo' ? 'Photo' : msg.content;
+            dispatch({ type: 'incoming', partner: bubble, preview: first ? `${first}: ${text}` : text });
+        };
+        const handleGroupRemoved = ({ group } = {}) => {
+            if (group) dispatch({ type: 'close', id: groupWindowId(group) });
+        };
+        socket.on('groupMessage', handleGroupMessage);
+        socket.on('groupRemoved', handleGroupRemoved);
+        return () => {
+            socket.off('groupMessage', handleGroupMessage);
+            socket.off('groupRemoved', handleGroupRemoved);
+        };
+    }, [selfId]);
 
     // People to pick from in the New message window.
     const composerOpen = dock.windows.some(w => w.isNewMessage);
@@ -296,8 +340,10 @@ export default function FloatingChatDock() {
 
     const handleBubbleClick = useCallback((bubbleId) => {
         const bubble = dockRef.current.bubbles.find(b => String(b._id) === String(bubbleId));
-        if (bubble) openChatWithUser(bubble);
-    }, [openChatWithUser]);
+        if (!bubble) return;
+        if (bubble.isGroup) openGroup(bubble);
+        else openChatWithUser(bubble);
+    }, [openChatWithUser, openGroup]);
 
     const handleBubbleDismiss = useCallback((bubbleId) => {
         dispatch({ type: 'dismissBubble', id: bubbleId });
@@ -321,7 +367,16 @@ export default function FloatingChatDock() {
 
     return (
         <>
-            {isMobile ? null : dock.windows.map((chat, idx) => (
+            {isMobile ? null : dock.windows.map((chat, idx) => chat.isGroup ? (
+                <FloatingGroupWindow
+                    key={chat._id}
+                    chat={chat}
+                    index={idx}
+                    selfId={selfId}
+                    onMinimize={handleMinimizeChat}
+                    onClose={handleCloseChat}
+                />
+            ) : (
                 <FloatingChatPopup
                     key={chat._id}
                     chat={chat}

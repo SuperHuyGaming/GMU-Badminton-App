@@ -52,4 +52,40 @@ describe("New group dialog", () => {
 		renderDialog({ friends: friends.slice(0, 1) });
 		expect(screen.getByText(/at least two friends/)).toBeInTheDocument();
 	});
+
+	it("filters friends by search and lets you remove picks with chips", () => {
+		renderDialog();
+		const search = screen.getByRole("textbox", { name: "Search friends" });
+		fireEvent.change(search, { target: { value: "cara" } });
+		expect(screen.getByRole("checkbox", { name: "Cara Diaz" })).toBeInTheDocument();
+		expect(screen.queryByRole("checkbox", { name: "Anna Lee" })).not.toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole("checkbox", { name: "Cara Diaz" }));
+		fireEvent.change(search, { target: { value: "" } });
+		fireEvent.click(screen.getByRole("checkbox", { name: "Anna Lee" }));
+
+		const create = screen.getByRole("button", { name: "Create group" });
+		expect(create).toBeEnabled();
+
+		fireEvent.click(screen.getByRole("button", { name: "Remove Cara Diaz" }));
+		expect(create).toBeDisabled();
+		expect(screen.getByRole("checkbox", { name: "Cara Diaz" })).not.toBeChecked();
+	});
+
+	it("stops picking at 29 friends and shows the 30-person limit message", () => {
+		const manyFriends = Array.from({ length: 30 }, (_, i) => ({
+			_id: `f${i + 1}`,
+			name: `Player ${i + 1}`,
+			profilePic: "",
+		}));
+		renderDialog({ friends: manyFriends });
+
+		for (let i = 1; i <= 29; i += 1) {
+			fireEvent.click(screen.getByRole("checkbox", { name: `Player ${i}` }));
+		}
+
+		expect(screen.getByText("Groups can have up to 30 people.")).toBeInTheDocument();
+		expect(screen.getByRole("checkbox", { name: "Player 30" })).toBeDisabled();
+		expect(screen.getByRole("checkbox", { name: "Player 1" })).toBeEnabled();
+	});
 });

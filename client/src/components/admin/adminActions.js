@@ -24,6 +24,9 @@ export const approvePost = (id) => send(`/api/admin/flagged/${id}/approve`, "PUT
 export const notSpam = (id) => send(`/api/admin/comments/${id}/not-spam`, "PUT", "Could not clear this mark.");
 export const dismissMessage = (id) => send(`/api/admin/messages/${id}/dismiss`, "PUT", "Could not dismiss this report.");
 export const censorMessage = (id) => send(`/api/admin/messages/${id}`, "DELETE", "Could not censor this message.");
+export const dismissGroupMessage = (id) => send(`/api/admin/groups/messages/${id}/dismiss`, "PUT", "Could not dismiss this report.");
+export const censorGroupMessage = (id) => send(`/api/admin/groups/messages/${id}`, "DELETE", "Could not censor this message.");
+export const dismissGroupReports = (id) => send(`/api/admin/groups/${id}/reports/dismiss`, "PUT", "Could not dismiss these reports.");
 export const deleteFeedback = (id) => send(`/api/feedback/admin/${id}`, "DELETE", "Could not delete this report.");
 
 export const hidePostRequest = (post, after) => ({
@@ -45,6 +48,17 @@ export const censorMessageRequest = (message, after) => ({
 	busyLabel: "Censoring…",
 	run: async () => {
 		await censorMessage(message._id);
+		after();
+	},
+});
+
+export const censorGroupMessageRequest = (message, after) => ({
+	title: "Censor this message?",
+	body: "Everyone in the group will stop seeing it. This can't be undone.",
+	confirmLabel: "Censor",
+	busyLabel: "Censoring…",
+	run: async () => {
+		await censorGroupMessage(message._id);
 		after();
 	},
 });

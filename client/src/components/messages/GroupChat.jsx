@@ -2,8 +2,14 @@
 // An open group chat: header with the group's name, the conversation with each sender's name,
 // small notes for group changes, "Seen by" under the latest message, and the composer.
 import { useEffect, useRef, useState } from "react";
-import { Alert, AvatarGroup, Avatar, Box, Button, CircularProgress, IconButton, Typography } from "@mui/material";
+import { useLocation } from "react-router-dom";
+import { Alert, AvatarGroup, Avatar, Box, Button, CircularProgress, IconButton, Menu, MenuItem, Snackbar, Typography } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
+import CloseIcon from "@mui/icons-material/Close";
+import RemoveIcon from "@mui/icons-material/Remove";
+import GroupSettings from "./GroupSettings";
+import GroupReportDialog from "./GroupReportDialog";
 import useGroupChat from "./useGroupChat";
 import MessageBubble from "./MessageBubble";
 import Composer from "./Composer";
@@ -26,9 +32,25 @@ function seenBy(messages, readBy, members, selfId) {
 		.map((r) => people.get(r.user));
 }
 
-export default function GroupChat({ groupId, selfId, onBack, fullScreen = false }) {
+// `onMinimize` (the desktop chat dock) shows minimize and close buttons instead of Back.
+export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScreen = false, compact = false }) {
 	const chat = useGroupChat(groupId, selfId);
 	const [draft, setDraft] = useState("");
+	const [menuAnchor, setMenuAnchor] = useState(null);
+	const [settingsOpen, setSettingsOpen] = useState(false);
+	const [reportTarget, setReportTarget] = useState(null);
+	const [notice, setNotice] = useState("");
+	const [leaving, setLeaving] = useState(false);
+	const location = useLocation();
+
+	// After leaving, go back to the chats only once the settings screen has removed its own history
+	// entry (its phone back-swipe step); going sooner would be undone by that step back.
+	const wentBack = useRef(false);
+	useEffect(() => {
+		if (!leaving || settingsOpen || wentBack.current || location.state?.backToClose === "group-settings") return;
+		wentBack.current = true;
+		onBack();
+	}, [leaving, settingsOpen, location.state, onBack]);
 	const listRef = useRef(null);
 	const members = chat.group?.members || [];
 	const title = chat.group ? groupTitle(chat.group, selfId) : "Group chat";
@@ -59,9 +81,11 @@ export default function GroupChat({ groupId, selfId, onBack, fullScreen = false 
 			}}
 		>
 			<Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 1, py: 1, borderBottom: "1px solid", borderColor: "divider", flexShrink: 0 }}>
-				<IconButton aria-label="Back to chats" onClick={onBack} sx={{ width: 44, height: 44 }}>
-					<ArrowBackIcon />
-				</IconButton>
+				{!onMinimize && (
+					<IconButton aria-label="Back to chats" onClick={onBack} sx={{ width: 44, height: 44 }}>
+						<ArrowBackIcon />
+					</IconButton>
+				)}
 				<AvatarGroup max={3} sx={{ "& .MuiAvatar-root": { width: 32, height: 32, fontSize: 14 } }}>
 					{members
 						.filter((m) => idOf(m.user) !== selfId)
@@ -81,6 +105,41 @@ export default function GroupChat({ groupId, selfId, onBack, fullScreen = false 
 						</Typography>
 					)}
 				</Box>
+				{chat.group && (
+					<IconButton aria-label="Group options" aria-haspopup="menu" onClick={(e) => setMenuAnchor(e.currentTarget)} sx={{ width: compact ? 36 : 44, height: compact ? 36 : 44 }}>
+						<MoreVertIcon />
+					</IconButton>
+				)}
+				{onMinimize && (
+					<>
+						<IconButton aria-label="Minimize chat" onClick={onMinimize} sx={{ width: 36, height: 36 }}>
+							<RemoveIcon fontSize="small" />
+						</IconButton>
+						<IconButton aria-label="Close chat" onClick={onBack} sx={{ width: 36, height: 36 }}>
+							<CloseIcon fontSize="small" />
+						</IconButton>
+					</>
+				)}
+				<Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={() => setMenuAnchor(null)}>
+					<MenuItem
+						onClick={() => {
+							setMenuAnchor(null);
+							setSettingsOpen(true);
+						}}
+						sx={{ minHeight: 44 }}
+					>
+						Group settings
+					</MenuItem>
+					<MenuItem
+						onClick={() => {
+							setMenuAnchor(null);
+							setReportTarget({ kind: "group", groupId });
+						}}
+						sx={{ minHeight: 44 }}
+					>
+						Report group
+					</MenuItem>
+				</Menu>
 			</Box>
 
 			<Box ref={listRef} role="log" aria-live="polite" aria-label={`Messages in ${title}`} sx={{ flex: 1, minHeight: 0, overflowY: "auto", px: 1.5, py: 1 }}>
@@ -127,6 +186,8 @@ export default function GroupChat({ groupId, selfId, onBack, fullScreen = false 
 								isLastRead={false}
 								showSentLabel={false}
 								partner={m.sender || { name: "Unavailable user" }}
+								// Long-press (or right-click) someone else's message to report it.
+								onInspect={isMe ? undefined : () => setReportTarget({ kind: "message", groupId, messageId: m._id })}
 							/>
 						</Box>
 					);
@@ -152,6 +213,30 @@ export default function GroupChat({ groupId, selfId, onBack, fullScreen = false 
 				isUploadingImage={chat.uploadingPhoto}
 				disabled={!chat.group || chat.sending}
 			/>
+
+			{chat.group && (
+				<GroupSettings
+					open={settingsOpen}
+					onClose={() => setSettingsOpen(false)}
+					group={chat.group}
+					selfId={selfId}
+					muted={Boolean(chat.group.muted)}
+					onChanged={() => {}}
+					onLeft={() => {
+						setSettingsOpen(false);
+						setLeaving(true);
+					}}
+				/>
+			)}
+			<GroupReportDialog
+				target={reportTarget}
+				onClose={() => setReportTarget(null)}
+				onDone={(message) => {
+					setReportTarget(null);
+					setNotice(message);
+				}}
+			/>
+			<Snackbar open={Boolean(notice)} autoHideDuration={4000} onClose={() => setNotice("")} message={notice} />
 		</Box>
 	);
 }
