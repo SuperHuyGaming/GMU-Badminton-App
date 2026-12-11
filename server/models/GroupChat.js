@@ -8,6 +8,8 @@ const memberSchema = new mongoose.Schema(
 		joinedAt: { type: Date, default: Date.now },
 		lastReadAt: { type: Date, default: Date.now },
 		muted: { type: Boolean, default: false },
+		// When this member last got a phone notification from the group (at most one per 5 minutes).
+		lastPushAt: { type: Date, default: null },
 	},
 	{ _id: false },
 );
