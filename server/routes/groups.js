@@ -13,6 +13,7 @@ const { analyzeContent } = require("../utils/aiModeration");
 const { sendPushToUser } = require("../utils/pushNotifications");
 
 const { PERSON, groupView, messageView } = require("../services/groupViews");
+const { removeFromGroup, addNote } = require("../services/groupMembership");
 
 const router = express.Router();
 
@@ -260,6 +261,123 @@ router.post("/:groupId/report", authMiddleware, reportLimiter, async (req, res, 
 			{ $push: { reports: { by: req.user.id, reason: cleanReason(req.body?.reason), at: new Date() } } },
 		);
 		res.json({ message: "Thanks. An admin will look at this group." });
+	} catch (err) {
+		next(err);
+	}
+});
+
+// ==========================================
+// SETTINGS: rename, add, remove, make admin, leave (#370)
+// ==========================================
+
+const isAdmin = (group, req) => String(group.admin) === req.user.id;
+const nameOf = async (userId) => (await User.findById(userId, "name").lean())?.name?.trim() || "A member";
+const listNames = (names) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+// Sends the group as it is now to everyone in it, and returns that view.
+async function shareGroup(groupId, io) {
+	const group = await GroupChat.findById(groupId).populate("members.user", PERSON);
+	if (!group) return null;
+	const view = groupView(group);
+	tell(io, group.members.map((m) => m.user?._id || m.user), "groupUpdated", view);
+	return { group, view };
+}
+
+router.put("/:groupId/name", authMiddleware, async (req, res, next) => {
+	try {
+		const found = await loadMembership(req, res);
+		if (!found) return;
+		if (!isAdmin(found.group, req)) return res.status(403).json({ message: "Only the group admin can rename the group." });
+		const name = cleanName(xss(typeof req.body?.name === "string" ? req.body.name : ""));
+		await GroupChat.updateOne({ _id: found.group._id }, { $set: { name } });
+		const io = req.app.get("io");
+		const shared = await shareGroup(found.group._id, io);
+		const me = await nameOf(req.user.id);
+		await addNote(shared.group, name ? `${me} named the group ${name}` : `${me} removed the group name`, io);
+		res.json(shared.view);
+	} catch (err) {
+		next(err);
+	}
+});
+
+// Any member adds their own current friends. The 30-person limit is checked in the same update
+// that adds them, so two people adding at once can't pass it together.
+router.post("/:groupId/members", authMiddleware, async (req, res, next) => {
+	try {
+		const found = await loadMembership(req, res);
+		if (!found) return;
+		const ids = Array.isArray(req.body?.memberIds) ? [...new Set(req.body.memberIds.map(String))] : [];
+		if (ids.length === 0 || ids.some((x) => !mongoose.isValidObjectId(x))) return res.status(400).json({ message: "Pick friends to add." });
+		const inGroup = new Set(found.group.members.map((m) => String(m.user)));
+		if (ids.some((x) => inGroup.has(x))) return res.status(400).json({ message: "Some of those people are already in the group." });
+		const me = await User.findById(req.user.id, "name friends").lean();
+		const friends = new Set((me?.friends || []).map(String));
+		if (ids.some((x) => !friends.has(x))) return res.status(403).json({ message: "You can only add your friends." });
+
+		const now = new Date();
+		const added = await GroupChat.updateOne(
+			{
+				_id: found.group._id,
+				"members.user": { $nin: ids },
+				$expr: { $lte: [{ $size: "$members" }, MAX_MEMBERS - ids.length] },
+			},
+			{ $push: { members: { $each: ids.map((user) => ({ user, joinedAt: now, lastReadAt: now })) } } },
+		);
+		if (added.modifiedCount === 0) return res.status(400).json({ message: `A group can have up to ${MAX_MEMBERS} people.` });
+
+		const io = req.app.get("io");
+		const shared = await shareGroup(found.group._id, io);
+		const names = shared.group.members.filter((m) => m.user && ids.includes(String(m.user._id))).map((m) => m.user.name);
+		// A moment after they joined, so the new people see this note too.
+		await addNote(shared.group, `${me?.name || "A member"} added ${listNames(names)}`, io, new Date(now.getTime() + 1));
+		res.json(shared.view);
+	} catch (err) {
+		next(err);
+	}
+});
+
+router.delete("/:groupId/members/:userId", authMiddleware, async (req, res, next) => {
+	try {
+		const found = await loadMembership(req, res);
+		if (!found) return;
+		if (!isAdmin(found.group, req)) return res.status(403).json({ message: "Only the group admin can remove people." });
+		const { userId } = req.params;
+		if (userId === req.user.id) return res.status(400).json({ message: "To leave the group, use Leave." });
+		if (!found.group.members.some((m) => String(m.user) === userId)) return res.status(404).json({ message: "That person isn't in this group." });
+		const [me, them] = await Promise.all([nameOf(req.user.id), nameOf(userId)]);
+		const after = await removeFromGroup(found.group._id, userId, `${me} removed ${them}`, req.app.get("io"));
+		res.json(after ? groupView(after) : null);
+	} catch (err) {
+		next(err);
+	}
+});
+
+router.post("/:groupId/leave", authMiddleware, async (req, res, next) => {
+	try {
+		const found = await loadMembership(req, res);
+		if (!found) return;
+		await removeFromGroup(found.group._id, req.user.id, `${await nameOf(req.user.id)} left the group`, req.app.get("io"));
+		res.json({ message: "You left the group." });
+	} catch (err) {
+		next(err);
+	}
+});
+
+router.put("/:groupId/admin", authMiddleware, async (req, res, next) => {
+	try {
+		const found = await loadMembership(req, res);
+		if (!found) return;
+		if (!isAdmin(found.group, req)) return res.status(403).json({ message: "Only the group admin can choose a new admin." });
+		const userId = String(req.body?.userId || "");
+		if (!found.group.members.some((m) => String(m.user) === userId)) return res.status(404).json({ message: "That person isn't in this group." });
+		if (userId === req.user.id) return res.json(groupView(await found.group.populate("members.user", PERSON)));
+		// Only while the caller is still admin, so two hand-overs at once can't both apply.
+		const done = await GroupChat.updateOne({ _id: found.group._id, admin: req.user.id, "members.user": userId }, { $set: { admin: userId } });
+		if (done.modifiedCount === 0) return res.status(409).json({ message: "The group changed. Please try again." });
+		const io = req.app.get("io");
+		const shared = await shareGroup(found.group._id, io);
+		await addNote(shared.group, `${await nameOf(userId)} is now the admin`, io);
+		res.json(shared.view);
 	} catch (err) {
 		next(err);
 	}

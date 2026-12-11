@@ -46,16 +46,20 @@ export default function useGroups(selfId) {
 			if (String(user) !== String(selfId)) return; // other people's reads only matter inside the chat
 			patch((groups) => groups.map((g) => (idOf(g) === String(group) ? { ...g, unread: 0 } : g)));
 		};
+		// I left or was removed: the group goes from my list at once.
+		const onLeft = ({ group } = {}) => patch((groups) => groups.filter((g) => idOf(g) !== String(group)));
 		socket.on("groupMessage", onMessage);
 		socket.on("groupRead", onRead);
 		socket.on("groupUpdated", reload);
 		// A censored message may be the preview line, so fetch the list again.
 		socket.on("groupMessageRemoved", reload);
+		socket.on("groupRemoved", onLeft);
 		return () => {
 			socket.off("groupMessage", onMessage);
 			socket.off("groupRead", onRead);
 			socket.off("groupUpdated", reload);
 			socket.off("groupMessageRemoved", reload);
+			socket.off("groupRemoved", onLeft);
 		};
 	}, [reload, selfId]);
 

@@ -45,6 +45,13 @@ describe("my groups for the inbox", () => {
 		await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2));
 	});
 
+	it("drops a group from the list at once when I leave or am removed", async () => {
+		const { result } = renderHook(() => useGroups("me"));
+		await waitFor(() => expect(result.current.groups).toHaveLength(2));
+		act(() => socket._fire("groupRemoved", { group: "old" }));
+		expect(result.current.groups.map((x) => x._id)).toEqual(["older"]);
+	});
+
 	it("doesn't count my own messages, and clears the count when I read", async () => {
 		const { result } = renderHook(() => useGroups("me"));
 		await waitFor(() => expect(result.current.groups).toHaveLength(2));

@@ -173,6 +173,15 @@ describe("group chat screen", () => {
 		await waitFor(() => expect(screen.queryByText("Courts at 7?")).not.toBeInTheDocument());
 	});
 
+	it("closes up when I'm removed from the group", async () => {
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		act(() => socket._fire("groupRemoved", { group: "g1" }));
+		expect(await screen.findByText("You're no longer in this group.")).toBeInTheDocument();
+		expect(screen.queryByText("Courts at 7?")).not.toBeInTheDocument();
+		expect(screen.getByRole("textbox")).toBeDisabled();
+	});
+
 	it("goes back with the back button", async () => {
 		const onBack = vi.fn();
 		renderChat({ onBack });

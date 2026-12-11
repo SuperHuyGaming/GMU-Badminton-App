@@ -11,6 +11,14 @@ const tell = (io, userIds, event, payload) => {
 	for (const u of userIds) io?.to(String(u)).emit(event, payload);
 };
 
+/** A small note in the chat ("Anna left the group"), sent live to the members. */
+async function addNote(group, content, io, at = new Date()) {
+	const msg = await GroupMessage.create({ group: group._id, kind: "system", content, timestamp: at });
+	await GroupChat.updateOne({ _id: group._id }, { $max: { lastActivityAt: at } });
+	tell(io, group.members.map((m) => m.user?._id || m.user), "groupMessage", messageView(msg));
+	return msg;
+}
+
 /** True while admins still have something to review in the group. */
 async function hasOpenReports(group) {
 	if (group.reports?.length) return true;
@@ -38,6 +46,8 @@ async function removeFromGroup(groupId, userId, note, io) {
 	// One atomic pull, so two removals at once can't both "succeed" on the same member.
 	const after = await GroupChat.findOneAndUpdate({ _id: groupId, "members.user": id }, { $pull: { members: { user: id } } }, { new: true });
 	if (!after) return null;
+	// Their own screens drop the group at once; nothing else is sent to them from now on.
+	tell(io, [id], "groupRemoved", { group: String(after._id) });
 
 	if (after.members.length === 0) {
 		await deleteIfAbandoned(after._id);
@@ -55,9 +65,10 @@ async function removeFromGroup(groupId, userId, note, io) {
 	if (!saved) return null;
 	const memberIds = saved.members.map((m) => m.user?._id || m.user);
 	tell(io, memberIds, "groupUpdated", groupView(saved));
-	if (note) {
-		const msg = await GroupMessage.create({ group: saved._id, kind: "system", content: note, timestamp: now });
-		tell(io, memberIds, "groupMessage", messageView(msg));
+	if (note) await addNote(saved, note, io, now);
+	if (update.admin) {
+		const next = saved.members.find((m) => String(m.user?._id || m.user) === String(update.admin));
+		await addNote(saved, `${next?.user?.name || "A member"} is now the admin`, io, new Date(now.getTime() + 1));
 	}
 	return saved;
 }
@@ -69,4 +80,4 @@ async function leaveAllGroups(userId, name, io) {
 	return groups.length;
 }
 
-module.exports = { removeFromGroup, leaveAllGroups, deleteIfAbandoned };
+module.exports = { removeFromGroup, leaveAllGroups, deleteIfAbandoned, addNote, tell };

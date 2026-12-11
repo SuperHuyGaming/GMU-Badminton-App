@@ -84,15 +84,22 @@ export default function useGroupChat(groupId, selfId) {
 			if (String(group) !== String(groupId)) return;
 			setState((s) => (s.groupId === groupId ? { ...s, messages: s.messages.filter((m) => m._id !== _id) } : s));
 		};
+		// I left or was removed: the chat closes up and nothing more arrives.
+		const onLeft = ({ group } = {}) => {
+			if (String(group) !== String(groupId)) return;
+			setState((s) => (s.groupId === groupId ? { ...s, group: null, messages: [], readBy: [], hasMore: false, error: "You're no longer in this group." } : s));
+		};
 		socket.on("groupMessage", onMessage);
 		socket.on("groupRead", onRead);
 		socket.on("groupUpdated", onUpdated);
 		socket.on("groupMessageRemoved", onRemoved);
+		socket.on("groupRemoved", onLeft);
 		return () => {
 			socket.off("groupMessage", onMessage);
 			socket.off("groupRead", onRead);
 			socket.off("groupUpdated", onUpdated);
 			socket.off("groupMessageRemoved", onRemoved);
+			socket.off("groupRemoved", onLeft);
 		};
 	}, [groupId, markRead]);
 
