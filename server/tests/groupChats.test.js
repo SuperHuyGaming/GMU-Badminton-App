@@ -204,6 +204,50 @@ describe("talking in a group", () => {
 	});
 });
 
+describe("photos (#371)", () => {
+	let group;
+	const photo = "https://res.cloudinary.com/test_cloud/image/upload/v1/gmu_badminton_dev/attachments/court.jpg";
+	const sendPhoto = (who, photoUrl) => api().post(`/api/groups/${group._id}/messages`).set(as(who)).send({ photoUrl });
+	const before = process.env.CLOUDINARY_CLOUD_NAME;
+	beforeAll(() => {
+		process.env.CLOUDINARY_CLOUD_NAME = "test_cloud";
+	});
+	afterAll(() => {
+		if (before === undefined) delete process.env.CLOUDINARY_CLOUD_NAME;
+		else process.env.CLOUDINARY_CLOUD_NAME = before;
+	});
+	beforeEach(async () => {
+		group = (await createGroup("huy", ["anna", "ben"], "Crew")).body;
+		mockIo.emit.mockClear();
+		sendPushToUser.mockClear();
+	});
+
+	it("sends a photo to every member live, and the phone note says Photo", async () => {
+		const res = await sendPhoto("anna", photo);
+		expect(res.status).toBe(201);
+		expect(res.body).toMatchObject({ kind: "photo", photoUrl: photo, content: "", sender: { _id: id("anna") } });
+		expect(mockIo.emit).toHaveBeenCalledWith("groupMessage", expect.objectContaining({ kind: "photo", photoUrl: photo }));
+		expect((await read("ben", group._id)).body.messages.at(-1)).toMatchObject({ kind: "photo", photoUrl: photo });
+		await new Promise((r) => setTimeout(r, 300));
+		expect(sendPushToUser).toHaveBeenCalledWith(id("ben"), expect.objectContaining({ body: "Anna: Photo" }));
+	});
+
+	it("only takes photos uploaded to our own image store", async () => {
+		for (const bad of [
+			"https://evil.example.com/a.jpg",
+			"http://res.cloudinary.com/test_cloud/image/upload/a.jpg",
+			"https://res.cloudinary.com/other_cloud/image/upload/a.jpg",
+			"https://res.cloudinary.com/test_cloud/video/upload/a.mp4",
+			"https://res.cloudinary.com.evil.com/test_cloud/image/upload/a.jpg",
+			"javascript:alert(1)",
+			123,
+		]) {
+			expect((await sendPhoto("anna", bad)).status).toBe(400);
+		}
+		expect((await read("ben", group._id)).body.messages.filter((m) => m.kind === "photo")).toEqual([]);
+	});
+});
+
 describe("opening one group", () => {
 	it("gives members the group's details and keeps others out", async () => {
 		const group = (await createGroup("huy", ["anna", "ben"], "Crew")).body;

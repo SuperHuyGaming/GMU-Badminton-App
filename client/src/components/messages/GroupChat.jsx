@@ -26,7 +26,7 @@ function seenBy(messages, readBy, members, selfId) {
 		.map((r) => people.get(r.user));
 }
 
-export default function GroupChat({ groupId, selfId, onBack, onOpenPhoto, fullScreen = false }) {
+export default function GroupChat({ groupId, selfId, onBack, fullScreen = false }) {
 	const chat = useGroupChat(groupId, selfId);
 	const [draft, setDraft] = useState("");
 	const listRef = useRef(null);
@@ -118,7 +118,8 @@ export default function GroupChat({ groupId, selfId, onBack, onOpenPhoto, fullSc
 								</Typography>
 							)}
 							<MessageBubble
-								message={m}
+								// A photo shows through the same bubble and viewer as in one-to-one chats.
+								message={m.kind === "photo" ? { ...m, content: m.photoUrl } : m}
 								isMe={isMe}
 								isPrevSame={Boolean(sameAsPrev)}
 								isNextSame={Boolean(sameAsNext)}
@@ -126,7 +127,6 @@ export default function GroupChat({ groupId, selfId, onBack, onOpenPhoto, fullSc
 								isLastRead={false}
 								showSentLabel={false}
 								partner={m.sender || { name: "Unavailable user" }}
-								onOpenPhoto={onOpenPhoto}
 							/>
 						</Box>
 					);
@@ -148,6 +148,7 @@ export default function GroupChat({ groupId, selfId, onBack, onOpenPhoto, fullSc
 				onChange={(e) => setDraft(e.target.value)}
 				onSend={send}
 				onQuickLike={() => chat.send("👍")}
+				onSelectImage={chat.sendPhoto}
 				disabled={!chat.group || chat.sending}
 			/>
 		</Box>

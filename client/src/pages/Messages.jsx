@@ -1882,7 +1882,7 @@ const Messages = () => {
 		<Box sx={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
 			{isMobile ? (
 				groupId ? (
-					<GroupChat key={groupId} groupId={groupId} selfId={selfId} onBack={handleBackFromGroup} onOpenPhoto={openPhotoLightbox} fullScreen />
+					<GroupChat key={groupId} groupId={groupId} selfId={selfId} onBack={handleBackFromGroup} fullScreen />
 				) : routeTargetId ? (
 					<MobileConversation
 						selfId={selfId}
@@ -1986,7 +1986,7 @@ const Messages = () => {
 							minWidth: 0,
 						}}>
 							{groupId ? (
-								<GroupChat key={groupId} groupId={groupId} selfId={selfId} onBack={handleBackFromGroup} onOpenPhoto={openPhotoLightbox} />
+								<GroupChat key={groupId} groupId={groupId} selfId={selfId} onBack={handleBackFromGroup} />
 							) : (
 								renderConversation()
 							)}
