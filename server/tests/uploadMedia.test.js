@@ -47,6 +47,40 @@ describe("Media Upload Routes (Disk-Storage Video & Audio Streaming)", () => {
 		});
 	});
 
+	describe("POST /api/upload/image without Cloudinary keys (local test site)", () => {
+		// A 1x1 PNG.
+		const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+		it("gives a chat photo a stand-in address instead of crashing", async () => {
+			const res = await request(app)
+				.post("/api/upload/image")
+				.set("Authorization", `Bearer ${testUserToken}`)
+				.field("type", "postAttachment")
+				.attach("image", png, { filename: "dot.png", contentType: "image/png" });
+			expect(res.status).toBe(200);
+			expect(res.body.imageUrl).toMatch(/^https:\/\/res\.cloudinary\.com\/mock_cloud\/image\/upload\//);
+		});
+
+		it("says photo uploads aren't set up for a profile photo, rather than saving a stand-in", async () => {
+			const res = await request(app)
+				.post("/api/upload/image")
+				.set("Authorization", `Bearer ${testUserToken}`)
+				.field("type", "profilePic")
+				.attach("image", png, { filename: "dot.png", contentType: "image/png" });
+			expect(res.status).toBe(503);
+		});
+
+		it("never uses a stand-in in production", async () => {
+			process.env.NODE_ENV = "production";
+			const res = await request(app)
+				.post("/api/upload/image")
+				.set("Authorization", `Bearer ${testUserToken}`)
+				.field("type", "postAttachment")
+				.attach("image", png, { filename: "dot.png", contentType: "image/png" });
+			expect(res.status).toBe(503);
+		});
+	});
+
 	describe("POST /api/upload/video", () => {
 		it("returns 400 if no video file is provided", async () => {
 			const res = await request(app)

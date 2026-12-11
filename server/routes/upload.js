@@ -133,6 +133,25 @@ router.post(
 				targetUserId = req.body.userId;
 			}
 
+			// No Cloudinary keys (the local test site): a chat or post photo gets a stand-in address so
+			// the rest of the app can be tested; never in production, and never for a profile photo.
+			const cloudinaryReady = Boolean(
+				process.env.CLOUDINARY_CLOUD_NAME &&
+				process.env.CLOUDINARY_CLOUD_NAME !== "mock_cloud" &&
+				process.env.CLOUDINARY_API_KEY &&
+				process.env.CLOUDINARY_API_SECRET
+			);
+			const isMocked = typeof jest !== "undefined" && jest.isMockFunction(cloudinary.uploader.upload_stream);
+			if (!cloudinaryReady && !isMocked) {
+				if (imageType === "postAttachment" && process.env.NODE_ENV !== "production") {
+					return res.json({
+						message: "Image uploaded successfully",
+						imageUrl: `https://res.cloudinary.com/mock_cloud/image/upload/v1/local/${Date.now()}.png`,
+					});
+				}
+				return res.status(503).json({ message: "Photo uploads aren't set up on this server." });
+			}
+
 			cloudinary.uploader
 				.upload_stream(
 					{

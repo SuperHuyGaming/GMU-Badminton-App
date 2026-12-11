@@ -315,7 +315,7 @@ export default function ProfileEditForm({
 								<Typography variant="h6" fontWeight="bold" gutterBottom>
 									Download Your Data
 								</Typography>
-								<Typography variant="body2" color="text.primary" paragraph>
+								<Typography variant="body2" color="text.primary" sx={{ mb: 2 }}>
 									Get a copy of your GMU Badminton data. This includes your profile information, match history, and forum posts. The file will be formatted as a downloadable ZIP archive containing JSON files.
 								</Typography>
 								<Button
