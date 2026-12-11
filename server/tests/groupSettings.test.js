@@ -168,6 +168,16 @@ describe("remove and leave", () => {
 	});
 });
 
+describe("mute", () => {
+	it("tells only me live, so my inbox's mute icon updates", async () => {
+		const g = await createGroup();
+		emitted = [];
+		expect((await api().put(`/api/groups/${g._id}/mute`).set(as("anna")).send({ muted: true })).status).toBe(200);
+		expect(sentTo("anna", "groupUpdated")).toEqual([expect.objectContaining({ _id: g._id, muted: true })]);
+		expect(sentTo("huy", "groupUpdated")).toEqual([]);
+	});
+});
+
 describe("make admin", () => {
 	it("lets the admin hand over to another member", async () => {
 		const g = await createGroup();

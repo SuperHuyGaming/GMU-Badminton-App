@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 vi.mock("../../utils/api", () => ({ default: vi.fn() }));
@@ -246,6 +246,115 @@ describe("group chat screen", () => {
 			fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 			expect(await screen.findByText("still here")).toBeInTheDocument();
 		});
+	});
+
+	describe("settings and reports", () => {
+		it("opens group settings from the menu", async () => {
+			renderChat();
+			fireEvent.click(await screen.findByRole("button", { name: "Group options" }));
+			fireEvent.click(screen.getByRole("menuitem", { name: "Group settings" }));
+			expect(await screen.findByRole("dialog", { name: "Group settings" })).toBeInTheDocument();
+		});
+
+		it("reports the group from the menu", async () => {
+			const normal = apiFetch.getMockImplementation();
+			apiFetch.mockImplementation(async (url, opts) => (url === "/api/groups/g1/report" ? ok({ message: "Thanks. An admin will look at this group." }) : normal(url, opts)));
+			renderChat();
+			fireEvent.click(await screen.findByRole("button", { name: "Group options" }));
+			fireEvent.click(screen.getByRole("menuitem", { name: "Report group" }));
+			fireEvent.click(await screen.findByRole("button", { name: "Report" }));
+			expect(await screen.findByText("Thanks. An admin will look at this group.")).toBeInTheDocument();
+		});
+
+		it("reports someone else's message with a right-click (long-press on phones)", async () => {
+			renderChat();
+			fireEvent.contextMenu(await screen.findByText("Courts at 7?"));
+			expect(await screen.findByRole("heading", { name: "Report this message?" })).toBeInTheDocument();
+		});
+
+		it("goes back to the chats after leaving the group", async () => {
+			const onBack = vi.fn();
+			const normal = apiFetch.getMockImplementation();
+			apiFetch.mockImplementation(async (url, opts) => (url === "/api/groups/g1/leave" ? ok({ message: "You left the group." }) : normal(url, opts)));
+			renderChat({ onBack });
+			fireEvent.click(await screen.findByRole("button", { name: "Group options" }));
+			fireEvent.click(screen.getByRole("menuitem", { name: "Group settings" }));
+			fireEvent.click(await screen.findByRole("button", { name: "Leave group" }));
+			fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
+			await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+		});
+
+		it("still goes back when the 'you were removed' event arrives before the leave reply", async () => {
+			const onBack = vi.fn();
+			const normal = apiFetch.getMockImplementation();
+			apiFetch.mockImplementation(async (url, opts) => {
+				if (url !== "/api/groups/g1/leave") return normal(url, opts);
+				act(() => socket._fire("groupRemoved", { group: "g1" }));
+				return ok({ message: "You left the group." });
+			});
+			renderChat({ onBack });
+			fireEvent.click(await screen.findByRole("button", { name: "Group options" }));
+			fireEvent.click(screen.getByRole("menuitem", { name: "Group settings" }));
+			fireEvent.click(await screen.findByRole("button", { name: "Leave group" }));
+			fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
+			await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+		});
+	});
+
+	it("keeps the message box usable while a message is on its way (the phone keyboard stays up)", async () => {
+		const normal = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation((url, opts = {}) =>
+			url.startsWith("/api/groups/g1/messages") && opts.method === "POST" ? new Promise(() => {}) : normal(url, opts),
+		);
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		const box = screen.getByRole("textbox", { name: "Type a message" });
+		fireEvent.change(box, { target: { value: "On my way" } });
+		fireEvent.keyDown(box, { key: "Enter" });
+		await waitFor(() => expect(box).toHaveValue(""));
+		expect(box).not.toBeDisabled();
+	});
+
+	it("offers Try again when the group couldn't load, and loads it", async () => {
+		const normal = apiFetch.getMockImplementation();
+		let down = true;
+		apiFetch.mockImplementation(async (url, opts) => (down && url === "/api/groups/g1" ? { ok: false, status: 500, json: async () => ({ message: "Couldn't open this group." }) } : normal(url, opts)));
+		renderChat();
+		const retry = await screen.findByRole("button", { name: "Try again" });
+		down = false;
+		fireEvent.click(retry);
+		expect(await screen.findByText("Courts at 7?")).toBeInTheDocument();
+	});
+
+	it("opens group settings when you tap the group's name, as in Messenger", async () => {
+		renderChat();
+		fireEvent.click(await screen.findByRole("button", { name: "Tuesday doubles, group settings" }));
+		expect(await screen.findByRole("dialog", { name: /Group settings|Tuesday doubles/ })).toBeInTheDocument();
+	});
+
+	it("puts a time line between messages sent on different days", async () => {
+		server.messages = [msg("m1", anna, "Courts at 7?", "2026-12-08T10:00:00Z"), msg("m2", anna, "Still on?", "2026-12-10T10:00:00Z")];
+		renderChat();
+		await screen.findByText("Still on?");
+		const log = screen.getByRole("log");
+		// One line before the first message, one for the new day; Anna's name shows again after it.
+		expect(within(log).getAllByText(/\d:\d\d [AP]M/)).toHaveLength(2);
+		expect(within(log).getAllByText("Anna")).toHaveLength(2);
+	});
+
+	it("hands focus back to the options button after Report group is cancelled", async () => {
+		renderChat();
+		const options = await screen.findByRole("button", { name: "Group options" });
+		fireEvent.click(options);
+		fireEvent.click(screen.getByRole("menuitem", { name: "Report group" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+		await waitFor(() => expect(options).toHaveFocus());
+	});
+
+	it("says 1 person, not 1 people", async () => {
+		server.group = { ...server.group, members: [{ user: me }] };
+		renderChat();
+		expect(await screen.findByText("1 person")).toBeInTheDocument();
 	});
 
 	it("goes back with the back button", async () => {

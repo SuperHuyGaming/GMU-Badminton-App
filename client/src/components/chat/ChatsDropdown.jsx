@@ -13,7 +13,10 @@ import socket from '../../utils/socket';
 import { idOf } from '../../utils/chatState';
 import { getOptimizedAvatar } from '../../utils/image';
 import { formatShortAgo, getPartner, previewText } from './chatFormat';
-import { openChatWindow, openNewMessageWindow } from './chatEvents';
+import { openChatWindow, openGroupWindow, openNewMessageWindow } from './chatEvents';
+import useGroups from '../messages/useGroups';
+import { toInboxItems } from '../messages/inbox';
+import GroupRow from '../messages/GroupRow';
 
 const toPerson = (conversation) => {
     const p = getPartner(conversation);
@@ -99,7 +102,8 @@ ChatRow.propTypes = {
  * The "Chats" list under the top-bar message icon. Picking someone opens a small docked chat
  * window for that one person; the page underneath stays where it is.
  */
-export default function ChatsDropdown({ id, anchorEl, open, onClose, currentUserId }) {
+// `groups`: the top bar's already-loaded list; without it the dropdown loads its own while open.
+export default function ChatsDropdown({ id, anchorEl, open, onClose, currentUserId, groups: groupsProp }) {
     const navigate = useNavigate();
     const [conversations, setConversations] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -129,6 +133,9 @@ export default function ChatsDropdown({ id, anchorEl, open, onClose, currentUser
             setLoading(false);
         }
     }, [selfId]);
+
+    const own = useGroups(selfId, { enabled: Boolean(open) && !groupsProp });
+    const groups = groupsProp || own.groups;
 
     // Fresh list every time it opens.
     useEffect(() => {
@@ -162,6 +169,25 @@ export default function ChatsDropdown({ id, anchorEl, open, onClose, currentUser
         });
     }, [conversations, deferredQuery, filter]);
 
+    // Groups mixed in with the one-to-one chats, newest first.
+    const rows = useMemo(() => {
+        const q = deferredQuery.trim().toLowerCase();
+        const groupRows = toInboxItems({ directChats: [], groups, selfId })
+            .filter((g) => (filter !== 'unread' || g.unread > 0) && (!q || g.title.toLowerCase().includes(q)))
+            .map((g) => ({ kind: 'group', key: g.key, at: new Date(g.lastAt || 0).getTime(), item: g }));
+        const chatRows = visible.map((c) => {
+            const last = c.lastMessage;
+            return { kind: 'direct', key: String(idOf(getPartner(c)) || last?._id), at: new Date(last?.createdAt || last?.timestamp || 0).getTime(), conversation: c };
+        });
+        return [...groupRows, ...chatRows].sort((a, b) => b.at - a.at);
+    }, [groups, selfId, visible, deferredQuery, filter]);
+
+    const pickGroup = useCallback((groupId) => {
+        const group = groups.find((g) => String(g._id) === String(groupId));
+        openGroupWindow({ _id: groupId, name: group ? toInboxItems({ directChats: [], groups: [group], selfId })[0]?.title : 'Group chat' });
+        onClose();
+    }, [groups, selfId, onClose]);
+
     const handlePick = useCallback((person) => {
         if (!person._id) return;
         openChatWindow(person);
@@ -179,7 +205,7 @@ export default function ChatsDropdown({ id, anchorEl, open, onClose, currentUser
     };
 
     let emptyText = '';
-    if (!loading && visible.length === 0) {
+    if (!loading && rows.length === 0) {
         if (deferredQuery.trim()) emptyText = 'No chats match that name.';
         else if (filter === 'unread') emptyText = 'No unread chats.';
         else emptyText = 'No chats yet. Start one with the pencil.';
@@ -314,7 +340,9 @@ export default function ChatsDropdown({ id, anchorEl, open, onClose, currentUser
                         {emptyText}
                     </Typography>
                 ) : (
-                    visible.map((c) => {
+                    rows.map((row) => {
+                        if (row.kind === 'group') return <GroupRow key={row.key} item={row.item} onSelect={pickGroup} />;
+                        const c = row.conversation;
                         const id = String(idOf(getPartner(c)) || '');
                         return (
                             <ChatRow

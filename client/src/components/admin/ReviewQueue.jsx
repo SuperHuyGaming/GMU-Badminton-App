@@ -4,9 +4,10 @@ import { Alert, Box, Button, ButtonBase, Dialog, IconButton, Paper, Skeleton, Ty
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import EmptyState from "../EmptyState";
 import ChatViewer from "./ChatViewer";
+import GroupChatViewer from "./GroupChatViewer";
 import ConfirmDialog from "./ConfirmDialog";
 import apiFetch from "../../utils/api";
-import { approvePost, censorMessageRequest, dismissMessage, hidePostRequest } from "./adminActions";
+import { approvePost, censorGroupMessageRequest, censorMessageRequest, dismissGroupMessage, dismissGroupReports, dismissMessage, hidePostRequest } from "./adminActions";
 import { dateAndTime, people } from "./adminFormat";
 import BackToClose from "../BackToClose";
 
@@ -103,15 +104,17 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 				<Button variant="contained" disabled={busy} onClick={() => onApprove(open)} sx={{ minHeight: { xs: 44, md: 40 } }}>
 					{approveLabel}
 				</Button>
-				<Button
-					variant="outlined"
-					color="error"
-					disabled={busy}
-					onClick={() => setRequest(askRemove(open, () => remove(open._id)))}
-					sx={{ minHeight: { xs: 44, md: 40 } }}
-				>
-					{removeLabel}
-				</Button>
+				{askRemove && (
+					<Button
+						variant="outlined"
+						color="error"
+						disabled={busy}
+						onClick={() => setRequest(askRemove(open, () => remove(open._id)))}
+						sx={{ minHeight: { xs: 44, md: 40 } }}
+					>
+						{removeLabel}
+					</Button>
+				)}
 			</Box>
 		</>
 	);
@@ -141,7 +144,7 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 								>
 									<Typography variant="subtitle2" component="span" noWrap sx={{ display: "block" }}>{row.title}</Typography>
 									<Typography variant="body2" component="span" noWrap sx={{ display: "block", color: "error.main" }}>{row.reason}</Typography>
-									<Typography variant="caption" component="span" sx={{ display: "block", color: "text.secondary" }}>{dateAndTime(item.timestamp)}</Typography>
+									<Typography variant="caption" component="span" sx={{ display: "block", color: "text.secondary" }}>{dateAndTime(item.timestamp || item.lastReportAt)}</Typography>
 								</ButtonBase>
 							</Box>
 						);
@@ -296,5 +299,79 @@ export const ReportedMessages = () => (
 		approvedText="Report dismissed."
 		askRemove={censorMessageRequest}
 		removeLabel="Censor message"
+	/>
+);
+
+// Group chats (routes/adminGroups.js): reading a group asks why first, like one-to-one chats.
+function ReadGroup({ group, markedId = "", onCensored, label = "Read the group" }) {
+	const [open, setOpen] = useState(false);
+	const censored = useRef([]);
+	const close = () => {
+		setOpen(false);
+		if (censored.current.length > 0) onCensored?.(...censored.current);
+		censored.current = [];
+	};
+	return (
+		<>
+			<Button variant="outlined" onClick={() => setOpen(true)} sx={{ mt: 2, minHeight: { xs: 44, md: 40 } }}>{label}</Button>
+			{open && <GroupChatViewer group={group} markedId={markedId} onClose={close} onChanged={(id) => censored.current.push(id)} />}
+		</>
+	);
+}
+
+// Who reported, in their own words (never the chat text).
+const ReportList = ({ reports = [] }) =>
+	reports.length > 0 && (
+		<Box component="ul" sx={{ pl: 2.5, my: 1 }}>
+			{reports.map((r, i) => (
+				<Typography component="li" variant="body2" key={i}>
+					{`${r.by?.name || "Deleted user"}: ${r.reason || "No reason given"} (${dateAndTime(r.at)})`}
+				</Typography>
+			))}
+		</Box>
+	);
+
+const groupLine = (msg) => `${msg.sender?.name ?? "Deleted user"} in ${msg.group?.name || "a group"}`;
+
+export const FlaggedGroupMessages = () => (
+	<ReviewQueue
+		endpoint="/api/admin/groups/flagged"
+		emptyTitle="No reported group messages"
+		emptyType="no-messages"
+		label="Reported group messages"
+		renderRow={(msg) => ({ title: groupLine(msg), reason: msg.flagReason || "Reported" })}
+		renderItem={(msg, remove) => (
+			<>
+				<Heading who={groupLine(msg)} when={msg.timestamp} />
+				{msg.flagReason && <Typography variant="body2" sx={{ color: "error.main" }}>{msg.flagReason}</Typography>}
+				<ReportList reports={msg.reports} />
+				<ReadGroup key={msg._id} group={msg.group} markedId={msg._id} onCensored={remove} />
+			</>
+		)}
+		approve={dismissGroupMessage}
+		approveLabel="Dismiss report"
+		approvedText="Report dismissed."
+		askRemove={censorGroupMessageRequest}
+		removeLabel="Censor message"
+	/>
+);
+
+export const ReportedGroups = () => (
+	<ReviewQueue
+		endpoint="/api/admin/groups/reported"
+		emptyTitle="No reported groups"
+		emptyType="no-messages"
+		label="Reported groups"
+		renderRow={(g) => ({ title: g.name, reason: `${g.reportCount} ${g.reportCount === 1 ? "report" : "reports"}, ${g.memberCount} ${g.memberCount === 1 ? "member" : "members"}` })}
+		renderItem={(g) => (
+			<>
+				<Heading who={g.name} when={g.lastReportAt} />
+				<ReportList reports={g.reports} />
+				<ReadGroup key={g._id} group={g} />
+			</>
+		)}
+		approve={dismissGroupReports}
+		approveLabel="Dismiss reports"
+		approvedText="Reports dismissed."
 	/>
 );

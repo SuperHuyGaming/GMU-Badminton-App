@@ -298,10 +298,28 @@ describe("Admin", () => {
 	});
 
 	it("shows who looked at which chat and why", async () => {
-		serve({ "GET /api/admin/chats": pageOf([]), "GET /api/admin/chats/access-log": pageOf([{ _id: "l1", adminName: "Ada", people: [ann, bo], reason: "threats", openedAt: "2026-12-01T12:00:00Z" }]) });
+		serve({ "GET /api/admin/chats": pageOf([]), "GET /api/admin/chats/access-log": pageOf([{ _id: "l1", adminName: "Ada", people: [ann, bo], group: null, reason: "threats", openedAt: "2026-12-01T12:00:00Z" }]) });
 		open("/admin/chat-logs");
 		fireEvent.click(await screen.findByText("Who looked", { selector: ".MuiChip-label" }));
 		expect(await screen.findByText("threats")).toBeInTheDocument();
+	});
+
+	it("shows group names in the access log and never leaves the chat cell empty", async () => {
+		serve({
+			"GET /api/admin/chats": pageOf([]),
+			"GET /api/admin/chats/access-log": pageOf([
+				{ _id: "l1", adminName: "Ada", people: [ann, bo], group: null, reason: "threats", openedAt: "2026-12-01T12:00:00Z" },
+				{ _id: "l2", adminName: "Ada", people: [], group: { _id: "g1", name: "Smash crew" }, reason: "reported group", openedAt: "2026-12-02T12:00:00Z" },
+				{ _id: "l3", adminName: "Ada", people: [], group: { _id: "g2", name: "Deleted group" }, reason: "old report", openedAt: "2026-12-03T12:00:00Z" },
+				{ _id: "l4", adminName: "Ada", people: [], group: null, reason: "legacy entry", openedAt: "2026-12-04T12:00:00Z" },
+			]),
+		});
+		open("/admin/chat-logs");
+		fireEvent.click(await screen.findByText("Who looked", { selector: ".MuiChip-label" }));
+		expect(await screen.findByText("Group: Smash crew")).toBeInTheDocument();
+		expect(screen.getByText("Group: Deleted group")).toBeInTheDocument();
+		expect(screen.getByText("Ann and Bo")).toBeInTheDocument();
+		expect(screen.getByText("Unknown chat")).toBeInTheDocument();
 	});
 
 	it("shows a reported message only by opening its chat", async () => {

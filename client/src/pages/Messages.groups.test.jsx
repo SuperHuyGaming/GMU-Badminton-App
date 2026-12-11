@@ -84,4 +84,18 @@ describe("group chats on the Messages page", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Create group" }));
 		await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/messages?group=g2"));
 	});
+
+	it("says friends couldn't load (not 'add friends first') and Try again loads them", async () => {
+		const normal = apiFetch.getMockImplementation();
+		let down = true;
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		apiFetch.mockImplementation(async (url, opts) => (down && url.startsWith("/api/friends/") ? json({}, false, 500) : normal(url, opts)));
+		renderAt("/messages");
+		fireEvent.click((await screen.findAllByRole("button", { name: /New group/ }))[0]);
+		const retry = await screen.findByRole("button", { name: "Try again" });
+		expect(screen.queryByText(/needs at least two friends/)).not.toBeInTheDocument();
+		down = false;
+		fireEvent.click(retry);
+		expect(await screen.findByRole("checkbox", { name: "Anna Lee" })).toBeInTheDocument();
+	});
 });

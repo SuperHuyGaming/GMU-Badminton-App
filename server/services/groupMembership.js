@@ -57,12 +57,32 @@ async function removeFromGroup(groupId, userId, note, io, { onlyIf = {}, actor =
 
 	const now = new Date();
 	const update = { lastActivityAt: now };
+	let saved = null;
 	if (String(after.admin) === id) {
-		// The earliest joined member takes over; on a tie, whoever is listed first.
-		const next = after.members.reduce((a, b) => (new Date(b.joinedAt) < new Date(a.joinedAt) ? b : a));
-		update.admin = next.user;
+		// The earliest joined member takes over; on a tie, whoever is listed first. The change only
+		// happens if they're still in the group at that moment (they might be leaving right now too);
+		// otherwise look again with the group as it is now.
+		let group = after;
+		for (let tries = 0; tries < 5 && group?.members.length; tries += 1) {
+			const next = group.members.reduce((a, b) => (new Date(b.joinedAt) < new Date(a.joinedAt) ? b : a));
+			saved = await GroupChat.findOneAndUpdate(
+				{ _id: after._id, admin: id, "members.user": next.user },
+				{ $set: { ...update, admin: next.user } },
+				{ new: true },
+			).populate("members.user", PERSON);
+			if (saved) {
+				update.admin = next.user;
+				break;
+			}
+			group = await GroupChat.findById(after._id).lean();
+			if (group && String(group.admin) !== id) break; // someone else already handed it over
+		}
+		if (!saved && group && !group.members.length) {
+			await deleteIfAbandoned(after._id);
+			return null;
+		}
 	}
-	const saved = await GroupChat.findByIdAndUpdate(after._id, { $set: update }, { new: true }).populate("members.user", PERSON);
+	if (!saved) saved = await GroupChat.findByIdAndUpdate(after._id, { $set: update }, { new: true }).populate("members.user", PERSON);
 	if (!saved) return null;
 	const memberIds = saved.members.map((m) => m.user?._id || m.user);
 	tell(io, memberIds, "groupUpdated", groupView(saved));

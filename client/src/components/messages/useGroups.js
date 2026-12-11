@@ -9,12 +9,13 @@ import socket from "../../utils/socket";
 const byActivity = (a, b) => new Date(b.lastActivityAt || 0) - new Date(a.lastActivityAt || 0);
 const idOf = (x) => String(x?._id ?? x ?? "");
 
-export default function useGroups(selfId) {
+// `enabled: false` (e.g. the top-bar chats list while it's closed) loads nothing and listens to nothing.
+export default function useGroups(selfId, { enabled = true } = {}) {
 	const [state, setState] = useState({ selfId, groups: [], loaded: false });
 	const latestRequest = useRef(0);
 
 	const reload = useCallback(() => {
-		if (!selfId) return;
+		if (!selfId || !enabled) return;
 		// Only the newest request may write, so a slow older reply never overwrites a newer one.
 		const request = ++latestRequest.current;
 		apiFetch("/api/groups")
@@ -23,9 +24,10 @@ export default function useGroups(selfId) {
 				if (request === latestRequest.current && Array.isArray(groups)) setState({ selfId, groups, loaded: true });
 			})
 			.catch(() => {});
-	}, [selfId]);
+	}, [selfId, enabled]);
 
 	useEffect(() => {
+		if (!enabled) return undefined;
 		reload();
 		const patch = (fn) => setState((s) => (s.selfId === selfId ? { ...s, groups: fn(s.groups) } : s));
 		const onMessage = (message) => {
@@ -64,7 +66,7 @@ export default function useGroups(selfId) {
 			socket.off("groupMessageRemoved", reload);
 			socket.off("groupRemoved", onLeft);
 		};
-	}, [reload, selfId]);
+	}, [reload, selfId, enabled]);
 
 	return state.selfId === selfId ? { groups: state.groups, loaded: state.loaded, reload } : { groups: [], loaded: false, reload };
 }

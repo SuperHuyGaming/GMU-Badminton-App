@@ -160,7 +160,7 @@ const MessageBubble = memo(function MessageBubble({
 		? `Failed message: ${isImage ? "Photo" : message.content}. Tap to retry.`
 		: isImage
 			? `View photo from ${isMe ? "You" : partnerName}`
-			: `${isMe ? "You" : partnerName}: ${message.isDeletedByAdmin ? "Message removed by an admin" : message.content}. Long press for options.`;
+			: messageLabel(isMe ? "You" : partnerName, message.isDeletedByAdmin ? "Message removed by an admin" : message.content, Boolean(onInspect));
 
 	return (
 		<Box sx={{ display: "flex", flexDirection: "column", width: "100%" }}>
@@ -375,5 +375,12 @@ const MessageBubble = memo(function MessageBubble({
 		</Box>
 	);
 });
+
+// "Anna: Courts at 7? Long press for options." The hint only when there are options to open.
+const messageLabel = (who, text, hasOptions) => {
+	const said = `${who}: ${text}`;
+	const ended = /[.!?…]$/.test(String(text || "").trim()) ? said : `${said}.`;
+	return hasOptions ? `${ended} Long press for options.` : ended;
+};
 
 export default MessageBubble;

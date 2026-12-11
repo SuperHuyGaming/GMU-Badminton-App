@@ -17,6 +17,7 @@ const toBubble = (w, extra = {}) => ({
     name: w.name,
     avatarUrl: w.avatarUrl || '',
     unreadCount: 0,
+    ...(w.isGroup ? { isGroup: true, groupId: w.groupId } : {}),
     ...extra,
 });
 
@@ -65,6 +66,7 @@ export function dockReducer(state, action) {
                 name: u.name,
                 avatarUrl: u.avatarUrl || '',
                 ...(u.unavailable ? { unavailable: true } : {}),
+                ...(u.isGroup ? { isGroup: true, groupId: String(u.groupId) } : {}),
                 lastActive: action.now ?? Date.now(),
             });
         }

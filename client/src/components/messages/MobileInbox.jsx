@@ -431,7 +431,19 @@ export default function MobileInbox({
 						justifyContent: "space-between",
 					}}
 				>
-					<Box sx={{ width: 44 }} aria-hidden="true" />
+					{/* Scrolled: New group on the left keeps the title centred; otherwise an empty slot. */}
+					{onNewGroup ? (
+						<IconButton
+							tabIndex={isScrolled ? 0 : -1}
+							aria-label="New group"
+							onClick={onNewGroup}
+							sx={{ width: 44, height: 44, color: "text.primary", "&:active": { bgcolor: "action.hover" } }}
+						>
+							<GroupAddOutlinedIcon fontSize="small" />
+						</IconButton>
+					) : (
+						<Box sx={{ width: 44 }} aria-hidden="true" />
+					)}
 					<Typography
 						component="span"
 						sx={{
@@ -488,6 +500,8 @@ export default function MobileInbox({
 					<Typography
 						component="h1"
 						sx={{
+							// Takes the free space, so the buttons sit together on the right.
+							flex: 1,
 							fontSize: "1.75rem",
 							fontWeight: 700,
 							lineHeight: 1.2,

@@ -17,7 +17,7 @@ import ConfirmDialog from "../components/admin/ConfirmDialog";
 import FeedbackManager from "../components/admin/FeedbackManager";
 import MemberView from "../components/admin/MemberView";
 import PostsSection from "../components/admin/PostsSection";
-import { ModerationQueue, ReportedMessages } from "../components/admin/ReviewQueue";
+import { FlaggedGroupMessages, ModerationQueue, ReportedGroups, ReportedMessages } from "../components/admin/ReviewQueue";
 import SpamCheckPanel from "../components/admin/SpamCheckPanel";
 import UsersSection from "../components/admin/UsersSection";
 import VisitorStats from "../components/admin/VisitorStats";
@@ -97,12 +97,28 @@ function ProblemsSection({ onChanged }) {
 }
 
 // Old addresses of what is now one page.
+// Two queues: single messages, and whole groups members reported.
+function GroupChatsSection() {
+	const [params, setParams] = useSearchParams();
+	const view = params.get("view") === "groups" ? "groups" : "messages";
+	return (
+		<>
+			<Tabs value={view} onChange={(_, v) => setParams(v === "groups" ? { view: "groups" } : {}, { replace: true })} sx={{ mb: 2 }} aria-label="Group chat reports">
+				<Tab value="messages" label="Messages" sx={{ minHeight: 44 }} />
+				<Tab value="groups" label="Groups" sx={{ minHeight: 44 }} />
+			</Tabs>
+			{view === "groups" ? <ReportedGroups /> : <FlaggedGroupMessages />}
+		</>
+	);
+}
+
 const MOVED = { errors: "/admin/problems", crashes: "/admin/problems?view=automatic" };
 
 const sectionBody = (id, refresh) => {
 	switch (id) {
 		case "moderation": return <ModerationQueue />;
 		case "reported-messages": return <ReportedMessages />;
+		case "group-chats": return <GroupChatsSection />;
 		case "spam-check": return <SpamCheckPanel />;
 		case "feedback": return <FeedbackSection key="feedback" kind="feedback" onChanged={refresh} />;
 		case "problems": return <ProblemsSection onChanged={refresh} />;

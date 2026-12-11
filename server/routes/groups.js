@@ -269,13 +269,13 @@ router.post("/:groupId/messages/:messageId/report", authMiddleware, reportLimite
 	}
 });
 
-// A member reports the whole group. Each member counts once.
+// A member reports the whole group. Each member counts once, including after an admin dismissed it.
 router.post("/:groupId/report", authMiddleware, reportLimiter, async (req, res, next) => {
 	try {
 		const found = await loadMembership(req, res);
 		if (!found) return;
 		await GroupChat.updateOne(
-			{ _id: found.group._id, "reports.by": { $ne: req.user.id } },
+			{ _id: found.group._id, "reports.by": { $ne: req.user.id }, dismissedReporters: { $ne: req.user.id } },
 			{ $push: { reports: { by: req.user.id, reason: cleanReason(req.body?.reason), at: new Date() } } },
 		);
 		res.json({ message: "Thanks. An admin will look at this group." });
@@ -419,6 +419,9 @@ router.put("/:groupId/mute", authMiddleware, async (req, res, next) => {
 		const found = await loadMembership(req, res);
 		if (!found) return;
 		await GroupChat.updateOne({ _id: found.group._id, "members.user": req.user.id }, { $set: { "members.$.muted": req.body.muted } });
+		// My other screens (the inbox's mute icon) update at once; muting is mine alone, so only I hear.
+		const after = await GroupChat.findById(found.group._id).populate("members.user", PERSON);
+		if (after) tell(req.app.get("io"), [req.user.id], "groupUpdated", { ...groupView(after), muted: req.body.muted });
 		res.json({ muted: req.body.muted });
 	} catch (err) {
 		next(err);

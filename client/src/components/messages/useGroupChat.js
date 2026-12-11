@@ -196,5 +196,12 @@ export default function useGroupChat(groupId, selfId) {
 		}
 	}, [groupId, view.messages, view.hasMore, loadingOlder]);
 
-	return { ...view, sending, send, sendPhoto, uploadingPhoto, loadOlder, loadingOlder };
+	// Try the first load again (after it failed, for example offline).
+	const retry = useCallback(() => {
+		if (removedFrom.current === groupId) return;
+		setState((s) => ({ ...s, groupId, loading: true, error: "" }));
+		setReloadKey((k) => k + 1);
+	}, [groupId]);
+
+	return { ...view, sending, send, sendPhoto, uploadingPhoto, loadOlder, loadingOlder, retry };
 }

@@ -150,3 +150,43 @@ describe('Chats dropdown (top-bar message icon)', () => {
         expect(await screen.findByText(/no chats yet/i)).toBeInTheDocument();
     });
 });
+
+describe('Chats dropdown: group chats (#374)', () => {
+    const groups = [{
+        _id: 'g1', name: 'Crew', admin: 'me', lastActivityAt: minutesAgo(30), unread: 1, muted: false,
+        members: [{ user: { _id: 'me', name: 'Me' } }, { user: { _id: 'p1', name: 'Jordan Park' } }, { user: { _id: 'p2', name: 'Riley Chen' } }],
+        lastMessage: { _id: 'gm1', group: 'g1', kind: 'text', content: 'Courts at 7?', sender: { _id: 'p1', name: 'Jordan Park' }, timestamp: minutesAgo(30) },
+    }];
+    let opened;
+    const onGroup = (e) => opened.push(e.detail);
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        opened = [];
+        window.addEventListener('openGroupChat', onGroup);
+        apiFetch.mockImplementation(async (url) => {
+            if (url === '/api/messages/recent/me') return { ok: true, json: async () => conversations };
+            if (url === '/api/groups') return { ok: true, json: async () => groups };
+            return { ok: true, json: async () => [] };
+        });
+    });
+    afterEach(() => window.removeEventListener('openGroupChat', onGroup));
+
+    it('lists groups among the chats, newest first, and opens one in the dock', async () => {
+        const { onClose } = renderDropdown();
+        const crew = await screen.findByRole('button', { name: 'Group chat Crew, 1 unread' });
+        await screen.findByRole('button', { name: /chat with jordan park/i });
+        const order = screen.getAllByRole('button', { name: /chat with jordan park|group chat crew|chat with riley chen/i }).map((b) => b.getAttribute('aria-label') || b.textContent);
+        expect(order.findIndex((n) => /crew/i.test(n))).toBe(1); // between the 1-minute and the 90-minute chats
+        fireEvent.click(crew);
+        expect(opened).toEqual([{ _id: 'g1', name: 'Crew' }]);
+        expect(onClose).toHaveBeenCalled();
+    });
+
+    it('filters groups by name', async () => {
+        renderDropdown();
+        await screen.findByRole('button', { name: /group chat crew/i });
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'riley' } });
+        await waitFor(() => expect(screen.queryByRole('button', { name: /group chat crew/i })).not.toBeInTheDocument());
+    });
+});
