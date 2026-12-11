@@ -2,7 +2,7 @@
 // An open group chat: header with the group's name, the conversation with each sender's name,
 // small notes for group changes, "Seen by" under the latest message, and the composer.
 import { useEffect, useRef, useState } from "react";
-import { Alert, AvatarGroup, Avatar, Box, CircularProgress, IconButton, Typography } from "@mui/material";
+import { Alert, AvatarGroup, Avatar, Box, Button, CircularProgress, IconButton, Typography } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import useGroupChat from "./useGroupChat";
 import MessageBubble from "./MessageBubble";
@@ -27,21 +27,24 @@ function seenBy(messages, readBy, members, selfId) {
 }
 
 export default function GroupChat({ groupId, selfId, onBack, onOpenPhoto, fullScreen = false }) {
-	const chat = useGroupChat(groupId);
+	const chat = useGroupChat(groupId, selfId);
 	const [draft, setDraft] = useState("");
 	const listRef = useRef(null);
 	const members = chat.group?.members || [];
 	const title = chat.group ? groupTitle(chat.group, selfId) : "Group chat";
 	const seen = seenBy(chat.messages, chat.readBy, members, selfId);
 
-	// Keep the newest message in view.
+	// Keep the newest message in view (not when earlier messages are added above).
+	const newestId = chat.messages.at(-1)?._id;
 	useEffect(() => {
 		const list = listRef.current;
 		if (list) list.scrollTop = list.scrollHeight;
-	}, [chat.messages.length]);
+	}, [newestId]);
 
+	// Clear the box at once and put the text back if it didn't send, so Send works again on retry.
 	const send = async (text) => {
-		if (await chat.send(text)) setDraft("");
+		setDraft("");
+		if (!(await chat.send(text))) setDraft(text);
 	};
 
 	return (
@@ -87,6 +90,13 @@ export default function GroupChat({ groupId, selfId, onBack, onOpenPhoto, fullSc
 					</Box>
 				)}
 				{chat.error && !chat.group && <Alert severity="warning">{chat.error}</Alert>}
+				{chat.hasMore && (
+					<Box sx={{ display: "flex", justifyContent: "center", py: 1 }}>
+						<Button size="small" onClick={chat.loadOlder} disabled={chat.loadingOlder} sx={{ minHeight: 44 }}>
+							{chat.loadingOlder ? "Loading…" : "Load earlier messages"}
+						</Button>
+					</Box>
+				)}
 				{chat.messages.map((m, i) => {
 					if (m.kind === "system") {
 						return (

@@ -299,6 +299,8 @@ const Messages = () => {
 	// Resolve effective active chat:
 	// On mobile, URL ?userId= is the source of truth so returning to /messages never shows a stale chat.
 	const effectiveActiveChat = useMemo(() => {
+		// While a group is open no one-to-one chat is, so its messages aren't silently marked read.
+		if (groupId) return null;
 		if (isMobile) {
 			if (!routeTargetId) return null;
 			if (activeChat && idOf(activeChat) === routeTargetId) return activeChat;
@@ -316,7 +318,7 @@ const Messages = () => {
 			if (fromFriends) return fromFriends;
 		}
 		return activeChat;
-	}, [isMobile, routeTargetId, activeChat, recentChats, friends]);
+	}, [groupId, isMobile, routeTargetId, activeChat, recentChats, friends]);
 
 	const activePartnerId = String(idOf(effectiveActiveChat) || (isMobile ? routeTargetId : "") || "");
 
@@ -429,9 +431,9 @@ const Messages = () => {
 
 	const conversationPartner = useMemo(() => {
 		if (effectiveActiveChat) return effectiveActiveChat;
-		if (routeTargetId) return { _id: routeTargetId };
+		if (routeTargetId && !groupId) return { _id: routeTargetId };
 		return null;
-	}, [effectiveActiveChat, routeTargetId]);
+	}, [effectiveActiveChat, routeTargetId, groupId]);
 
 	const conversation = useConversation({
 		user,
@@ -1936,6 +1938,7 @@ const Messages = () => {
 						onSelectConversation={handleSelectConversation}
 						savedScrollTopRef={inboxScrollTopRef}
 						inboxItems={inboxItems}
+						hasGroups={groups.length > 0}
 						onOpenGroup={handleOpenGroup}
 						onNewGroup={() => setNewGroupOpen(true)}
 					/>

@@ -1,7 +1,7 @@
 // client/src/components/messages/useGroupChat.js
 // One open group chat: loads the group and its messages, sends, marks read, and follows live
 // updates (new messages and who has read them). Kept apart from the one-to-one hook on purpose.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
 
@@ -11,8 +11,16 @@ const errorText = async (res, fallback) => {
 };
 
 const addOnce = (list, message) => (list.some((m) => m._id === message._id) ? list : [...list, message]);
+const byTime = (a, b) => new Date(a.timestamp) - new Date(b.timestamp);
+// Join two lists of messages without repeats, oldest first.
+const mergeAll = (a, b) => b.reduce(addOnce, a).slice().sort(byTime);
 
-export default function useGroupChat(groupId) {
+export default function useGroupChat(groupId, selfId) {
+	const selfIdRef = useRef(selfId);
+	useEffect(() => {
+		selfIdRef.current = selfId;
+	}, [selfId]);
+	const [loadingOlder, setLoadingOlder] = useState(false);
 	const [state, setState] = useState({ groupId, group: null, messages: [], readBy: [], hasMore: false, error: "", loading: true });
 	const [sending, setSending] = useState(false);
 	// A different group means a fresh start, without an extra render pass through an effect.
@@ -32,7 +40,16 @@ export default function useGroupChat(groupId) {
 				const group = await groupRes.json();
 				const page = await messagesRes.json();
 				if (cancelled) return;
-				setState({ groupId, group, messages: page.messages || [], readBy: page.readBy || [], hasMore: Boolean(page.hasMore), error: "", loading: false });
+				// Keep any live message that arrived while this was loading.
+				setState((s) => ({
+					groupId,
+					group,
+					messages: mergeAll(s.groupId === groupId ? s.messages : [], page.messages || []),
+					readBy: page.readBy || [],
+					hasMore: Boolean(page.hasMore),
+					error: "",
+					loading: false,
+				}));
 				markRead();
 			} catch (err) {
 				if (!cancelled) setState((s) => ({ ...s, groupId, loading: false, error: err.message || "Couldn't open this group." }));
@@ -47,7 +64,8 @@ export default function useGroupChat(groupId) {
 		const onMessage = (message) => {
 			if (String(message?.group) !== String(groupId)) return;
 			setState((s) => (s.groupId === groupId ? { ...s, messages: addOnce(s.messages, message) } : s));
-			markRead();
+			// Sending already counts as reading on the server.
+			if (String(message?.sender?._id ?? message?.sender ?? "") !== String(selfIdRef.current)) markRead();
 		};
 		const onRead = ({ group, user, lastReadAt } = {}) => {
 			if (String(group) !== String(groupId)) return;
@@ -92,5 +110,21 @@ export default function useGroupChat(groupId) {
 		[groupId],
 	);
 
-	return { ...view, sending, send };
+	const loadOlder = useCallback(async () => {
+		const oldest = view.messages[0];
+		if (!oldest || !view.hasMore || loadingOlder) return;
+		setLoadingOlder(true);
+		try {
+			const res = await apiFetch(`/api/groups/${groupId}/messages?before=${oldest._id}`);
+			if (!res.ok) throw new Error(await errorText(res, "Couldn't load earlier messages."));
+			const page = await res.json();
+			setState((s) => (s.groupId === groupId ? { ...s, messages: mergeAll(s.messages, page.messages || []), hasMore: Boolean(page.hasMore) } : s));
+		} catch (err) {
+			setState((s) => ({ ...s, error: err.message }));
+		} finally {
+			setLoadingOlder(false);
+		}
+	}, [groupId, view.messages, view.hasMore, loadingOlder]);
+
+	return { ...view, sending, send, loadOlder, loadingOlder };
 }

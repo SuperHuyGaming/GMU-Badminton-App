@@ -338,6 +338,7 @@ export default function MobileInbox({
 	onSelectConversation,
 	savedScrollTopRef,
 	inboxItems = null,
+	hasGroups = false,
 	onOpenGroup,
 	onNewGroup,
 }) {
@@ -379,11 +380,11 @@ export default function MobileInbox({
 	const pillBg = theme.palette.mode === "dark" ? theme.palette.grey[800] : theme.palette.grey[100];
 	const showSkeleton = !hasInboxCache && isLoadingInbox && !inboxLoaded;
 	const showFatalError = !hasInboxCache && Boolean(inboxError) && !isLoadingInbox;
-	const showEmptyInbox = inboxLoaded && recentChats.length === 0 && groupItems.length === 0 && !trimmedSearch;
+	const showEmptyInbox = inboxLoaded && recentChats.length === 0 && !hasGroups && !trimmedSearch;
 	const showUnreadEmpty =
 		inboxLoaded &&
 		!trimmedSearch &&
-		(recentChats.length > 0 || groupItems.length > 0) &&
+		(recentChats.length > 0 || hasGroups) &&
 		inboxFilter === "unread" &&
 		items.length === 0;
 

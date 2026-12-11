@@ -120,6 +120,52 @@ describe("group chat screen", () => {
 		expect(await screen.findByText("You're not in this group.")).toBeInTheDocument();
 	});
 
+	it("lets you send again after a message fails", async () => {
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		const base = apiFetch.getMockImplementation();
+		let fail = true;
+		apiFetch.mockImplementation(async (url, opts = {}) =>
+			url === "/api/groups/g1/messages" && opts.method === "POST" && fail ? { ok: false, status: 0, json: async () => ({}) } : base(url, opts),
+		);
+		const box = screen.getByRole("textbox", { name: "Type a message" });
+		fireEvent.change(box, { target: { value: "I'm in" } });
+		fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+		expect(await screen.findByText("That didn't send. Please try again.")).toBeInTheDocument();
+		await waitFor(() => expect(box).toHaveValue("I'm in"));
+		fail = false;
+		fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+		expect(await screen.findByText("I'm in", { selector: "p" })).toBeInTheDocument();
+	});
+
+	it("loads earlier messages on request", async () => {
+		const base = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation(async (url, opts = {}) => {
+			if (url === "/api/groups/g1/messages") return ok({ messages: server.messages, hasMore: true, readBy: server.readBy });
+			if (url === "/api/groups/g1/messages?before=m1") return ok({ messages: [msg("m0", ben, "Earlier one", "2026-12-09T10:00:00Z")], hasMore: false, readBy: [] });
+			return base(url, opts);
+		});
+		renderChat();
+		fireEvent.click(await screen.findByRole("button", { name: "Load earlier messages" }));
+		expect(await screen.findByText("Earlier one")).toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "Load earlier messages" })).not.toBeInTheDocument();
+	});
+
+	it("keeps a message that arrives live while the chat is still loading", async () => {
+		let finish;
+		const base = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation((url, opts = {}) => {
+			if (url === "/api/groups/g1/messages") return new Promise((r) => (finish = () => r(ok({ messages: server.messages, hasMore: false, readBy: server.readBy }))));
+			return base(url, opts);
+		});
+		renderChat();
+		await waitFor(() => expect(finish).toBeDefined());
+		act(() => socket._fire("groupMessage", msg("m5", ben, "Just in", "2026-12-10T10:30:00Z")));
+		await act(async () => finish());
+		expect(await screen.findByText("Courts at 7?")).toBeInTheDocument();
+		expect(screen.getByText("Just in")).toBeInTheDocument();
+	});
+
 	it("goes back with the back button", async () => {
 		const onBack = vi.fn();
 		renderChat({ onBack });
