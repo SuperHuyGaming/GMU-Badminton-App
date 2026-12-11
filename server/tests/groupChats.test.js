@@ -9,7 +9,10 @@ jest.mock("../utils/aiModeration", () => ({
 	analyzeContent: jest.fn(async (text) => (/nasty/.test(text) ? { isFlagged: true, reason: "toxic", score: 0.9 } : { isFlagged: false, reason: "", score: 0 })),
 }));
 
+jest.mock("../utils/pushNotifications", () => ({ sendPushToUser: jest.fn().mockResolvedValue({ success: true }) }));
+
 const { analyzeContent } = require("../utils/aiModeration");
+const { sendPushToUser } = require("../utils/pushNotifications");
 const User = require("../models/User");
 const GroupChat = require("../models/GroupChat");
 const GroupMessage = require("../models/GroupMessage");
@@ -241,5 +244,70 @@ describe("reading and unread counts", () => {
 		const latest = new Date(view.body.messages.at(-1).timestamp);
 		const seen = view.body.readBy.filter((r) => r.user !== id("anna") && new Date(r.lastReadAt) >= latest);
 		expect(seen.map((r) => r.user)).toEqual([id("ben")]);
+	});
+});
+
+describe("phone notifications (#372)", () => {
+	let group;
+	const pushedTo = () => sendPushToUser.mock.calls.map(([user]) => String(user)).sort();
+	const settle = () => new Promise((r) => setTimeout(r, 300)); // pushes go out after the reply
+	beforeEach(async () => {
+		group = (await createGroup("huy", ["anna", "ben"], "Crew")).body;
+		sendPushToUser.mockClear();
+	});
+
+	it("notifies everyone but the sender, and opens the group", async () => {
+		await send("anna", group._id, "Courts at 7?");
+		await settle();
+		expect(pushedTo()).toEqual([id("ben"), id("huy")].sort());
+		expect(sendPushToUser).toHaveBeenCalledWith(id("ben"), expect.objectContaining({ title: "Crew", body: "Anna: Courts at 7?", url: `/messages?group=${group._id}` }));
+	});
+
+	it("sends at most one notification per group every 5 minutes", async () => {
+		await send("anna", group._id, "one");
+		await send("anna", group._id, "two");
+		await settle();
+		expect(sendPushToUser).toHaveBeenCalledTimes(2); // Huy and Ben, once each
+
+		sendPushToUser.mockClear();
+		await GroupChat.updateOne({ _id: group._id }, { $set: { "members.$[].lastPushAt": new Date(Date.now() - 6 * 60 * 1000) } });
+		await send("anna", group._id, "three");
+		await settle();
+		expect(pushedTo()).toEqual([id("ben"), id("huy")].sort());
+	});
+
+	it("skips muted members, and unmuting brings notifications back", async () => {
+		const muted = await api().put(`/api/groups/${group._id}/mute`).set(as("ben")).send({ muted: true });
+		expect(muted.status).toBe(200);
+		expect((await api().get(`/api/groups/${group._id}`).set(as("ben"))).body.muted).toBe(true);
+		await send("anna", group._id, "one");
+		await settle();
+		expect(pushedTo()).toEqual([id("huy")]);
+
+		await api().put(`/api/groups/${group._id}/mute`).set(as("ben")).send({ muted: false });
+		await GroupChat.updateOne({ _id: group._id }, { $set: { "members.$[].lastPushAt": null } });
+		sendPushToUser.mockClear();
+		await send("anna", group._id, "two");
+		await settle();
+		expect(pushedTo()).toContain(id("ben"));
+	});
+
+	it("never notifies for a flagged message", async () => {
+		await send("anna", group._id, "you are nasty");
+		await settle();
+		expect(sendPushToUser).not.toHaveBeenCalled();
+	});
+
+	it("only members can mute, and mute needs a yes or no", async () => {
+		expect((await api().put(`/api/groups/${group._id}/mute`).set(as("sam")).send({ muted: true })).status).toBe(403);
+		expect((await api().put(`/api/groups/${group._id}/mute`).set(as("ben")).send({ muted: "yes" })).status).toBe(400);
+	});
+
+	it("still sends the message when a notification fails", async () => {
+		sendPushToUser.mockRejectedValue(new Error("push service down"));
+		const res = await send("anna", group._id, "hello");
+		await settle();
+		expect(res.status).toBe(201);
+		sendPushToUser.mockResolvedValue({ success: true });
 	});
 });
