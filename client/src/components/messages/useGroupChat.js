@@ -4,9 +4,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
-
-// The image upload route takes up to 5 MB (server/routes/upload.js).
-const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+import useReconnect from "../../hooks/useReconnect";
+import { PHOTO_MAX_BYTES, PHOTO_TOO_BIG, PHOTO_TYPES } from "./photoRules";
 
 const errorText = async (res, fallback) => {
 	const body = await res.json().catch(() => ({}));
@@ -21,6 +20,32 @@ const addOnce = (list, message) => (list.some((m) => m._id === message._id) ? li
 const byTime = (a, b) => new Date(a.timestamp) - new Date(b.timestamp);
 // Join two lists of messages without repeats, oldest first.
 const mergeAll = (a, b) => b.reduce(addOnce, a).slice().sort(byTime);
+
+const at = (m) => new Date(m.timestamp).getTime();
+const MAX_CATCH_UP_PAGES = 10;
+
+async function loadPage(groupId, query = "") {
+	const res = await apiFetch(`/api/groups/${groupId}/messages${query}`);
+	if (!res.ok) throw new Error(await errorText(res, "Couldn't load messages."));
+	const page = await res.json();
+	return { messages: page.messages || [], readBy: page.readBy || [], hasMore: Boolean(page.hasMore) };
+}
+
+// The newest messages. With some already on screen (coming back after a lost connection), goes back to
+// the oldest of them: nothing in between is skipped, and what an admin removed meanwhile is gone.
+async function loadNewest(groupId, oldestShown) {
+	if (!oldestShown) return loadPage(groupId);
+	const page = await loadPage(groupId, "?limit=100");
+	for (let n = 1; n < MAX_CATCH_UP_PAGES && page.hasMore && page.messages.length && at(page.messages[0]) > at(oldestShown); n += 1) {
+		const before = await loadPage(groupId, `?limit=100&before=${page.messages[0]._id}`);
+		page.messages = [...before.messages, ...page.messages];
+		page.hasMore = before.hasMore;
+	}
+	// Leave out anything older than what was on screen, so the place I'm reading at doesn't move.
+	const from = page.messages.findIndex((m) => at(m) >= at(oldestShown));
+	if (from > 0) return { ...page, messages: page.messages.slice(from), hasMore: true };
+	return page;
+}
 
 export default function useGroupChat(groupId, selfId) {
 	const selfIdRef = useRef(selfId);
@@ -38,34 +63,37 @@ export default function useGroupChat(groupId, selfId) {
 	// A different group means a fresh start, without an extra render pass through an effect.
 	const view = state.groupId === groupId ? state : { groupId, group: null, messages: [], readBy: [], hasMore: false, error: "", gone: false, loading: true };
 
+	const shownRef = useRef([]);
+	useEffect(() => {
+		shownRef.current = view.messages;
+	}, [view.messages]);
+
 	const markRead = useCallback(() => {
 		apiFetch(`/api/groups/${groupId}/read`, { method: "PUT" }).catch(() => {});
 	}, [groupId]);
 
 	useEffect(() => {
 		let cancelled = false;
+		const shown = shownRef.current;
 		(async () => {
 			try {
-				const [groupRes, messagesRes] = await Promise.all([apiFetch(`/api/groups/${groupId}`), apiFetch(`/api/groups/${groupId}/messages`)]);
+				const [groupRes, page] = await Promise.all([apiFetch(`/api/groups/${groupId}`), loadNewest(groupId, shown[0])]);
 				if (!groupRes.ok) throw new Error(await errorText(groupRes, "Couldn't open this group."));
-				if (!messagesRes.ok) throw new Error(await errorText(messagesRes, "Couldn't load messages."));
 				const group = await groupRes.json();
-				const page = await messagesRes.json();
 				if (cancelled || removedFrom.current === groupId) return;
-				// Keep any live message that arrived while this was loading.
-				setState((s) => ({
-					groupId,
-					group,
-					messages: mergeAll(s.groupId === groupId ? s.messages : [], page.messages || []),
-					readBy: page.readBy || [],
-					hasMore: Boolean(page.hasMore),
-					error: "",
-					gone: false,
-					loading: false,
-				}));
+				const before = new Set(shown.map((m) => m._id));
+				setState((s) => {
+					// Keep any live message that arrived while this was loading.
+					const arrived = (s.groupId === groupId ? s.messages : []).filter((m) => !before.has(m._id) && !(at(m) < at(page.messages[0] || m)));
+					return { groupId, group, ...page, messages: mergeAll(page.messages, arrived), error: "", gone: false, loading: false };
+				});
 				markRead();
 			} catch (err) {
-				if (!cancelled && removedFrom.current !== groupId) setState((s) => ({ ...s, groupId, loading: false, gone: isGone(err), error: err.message || "Couldn't open this group." }));
+				if (!cancelled && removedFrom.current !== groupId) {
+					// Removed while offline: close the chat up, as the live event would have.
+					const closed = isGone(err) ? { group: null, messages: [], readBy: [], hasMore: false } : {};
+					setState((s) => ({ ...s, ...closed, groupId, loading: false, gone: isGone(err), error: err.message || "Couldn't open this group." }));
+				}
 			}
 		})();
 		return () => {
@@ -127,6 +155,25 @@ export default function useGroupChat(groupId, selfId) {
 		};
 	}, [groupId, markRead]);
 
+	// The server skips phone notifications for a group I have on screen (server/services/openGroups.js).
+	const sayIfOpen = useCallback(() => {
+		socket.emit(document.visibilityState === "hidden" ? "groupClosed" : "groupOpened", groupId);
+	}, [groupId]);
+	useEffect(() => {
+		sayIfOpen();
+		document.addEventListener("visibilitychange", sayIfOpen);
+		return () => {
+			document.removeEventListener("visibilitychange", sayIfOpen);
+			socket.emit("groupClosed", groupId);
+		};
+	}, [groupId, sayIfOpen]);
+
+	// Messages sent while the connection was down never arrive live: load the newest page again.
+	useReconnect(() => {
+		sayIfOpen();
+		setReloadKey((k) => k + 1);
+	});
+
 	const post = useCallback(
 		async (body) => {
 			const res = await apiFetch(`/api/groups/${groupId}/messages`, { method: "POST", body: JSON.stringify(body) });
@@ -145,8 +192,8 @@ export default function useGroupChat(groupId, selfId) {
 				setState((s) => ({ ...s, error: message }));
 				return false;
 			};
-			if (!file.type?.startsWith("image/")) return fail("Please pick an image file (PNG, JPG, WebP or GIF).");
-			if (file.size > PHOTO_MAX_BYTES) return fail("That photo is over 5 MB. Please pick a smaller one.");
+			if (!PHOTO_TYPES.includes(file.type)) return fail("Please pick an image file (PNG, JPG, WebP or GIF).");
+			if (file.size > PHOTO_MAX_BYTES) return fail(PHOTO_TOO_BIG);
 			setUploadingPhoto(true);
 			try {
 				const form = new FormData();

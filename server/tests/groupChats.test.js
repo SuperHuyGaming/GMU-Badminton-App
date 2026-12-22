@@ -17,9 +17,12 @@ const User = require("../models/User");
 const GroupChat = require("../models/GroupChat");
 const GroupMessage = require("../models/GroupMessage");
 const groupRoutes = require("../routes/groups");
+const { encrypt } = require("../utils/encryption");
 const { JWT_SECRET } = require("../config/jwtSecret");
 
-const mockIo = { to: jest.fn().mockReturnThis(), emit: jest.fn() };
+// `openOn`: the connections with the group on screen, each with its user's own room.
+let openOn = [];
+const mockIo = { to: jest.fn().mockReturnThis(), emit: jest.fn(), in: jest.fn(() => ({ fetchSockets: async () => openOn })) };
 const app = express();
 app.use(express.json());
 app.set("io", mockIo);
@@ -175,6 +178,51 @@ describe("talking in a group", () => {
 		expect(res.status).toBe(201);
 	});
 
+	describe("when someone leaves while the message is being checked", () => {
+		// The moderation check calls an outside service, so membership can change during it.
+		const duringCheck = (change) =>
+			analyzeContent.mockImplementationOnce(async () => {
+				await change();
+				return { isFlagged: false, reason: "", score: 0 };
+			});
+		const removeNow = (who) => GroupChat.updateOne({ _id: group._id }, { $pull: { members: { user: people[who]._id } } });
+
+		it("doesn't send it to someone just removed", async () => {
+			duringCheck(() => removeNow("ben"));
+			mockIo.to.mockClear();
+			expect((await send("anna", group._id, "Ben is gone")).status).toBe(201);
+			await new Promise((r) => setTimeout(r, 300));
+			const told = mockIo.to.mock.calls.map(([room]) => String(room));
+			expect(told).toContain(id("huy"));
+			expect(told).not.toContain(id("ben"));
+			expect(sendPushToUser.mock.calls.map(([user]) => String(user))).not.toContain(id("ben"));
+		});
+
+		it("doesn't let someone just removed post", async () => {
+			duringCheck(() => removeNow("anna"));
+			expect((await send("anna", group._id, "One last thing")).status).toBe(403);
+			expect(await GroupMessage.countDocuments({ group: group._id })).toBe(0);
+		});
+
+		it("doesn't post into a group that was just deleted", async () => {
+			duringCheck(() => GroupChat.deleteOne({ _id: group._id }));
+			expect((await send("anna", group._id, "Hello?")).status).toBe(404);
+			expect(await GroupMessage.countDocuments({ group: group._id })).toBe(0);
+		});
+	});
+
+	it("encrypts text that starts with ENC: like any other, and still reads older messages", async () => {
+		for (const text of ["ENC: hello", "ENC:a:b:c"]) {
+			expect((await send("anna", group._id, text)).body.content).toBe(text);
+			const raw = await GroupMessage.collection.findOne({}, { sort: { _id: -1 } });
+			expect(raw.content).not.toContain(text);
+		}
+		// A row written before this change: already encrypted, stored as it is.
+		await GroupMessage.collection.insertOne({ group: new mongoose.Types.ObjectId(group._id), sender: people.anna._id, kind: "text", content: encrypt("from before"), timestamp: new Date() });
+		const shown = (await api().get(`/api/groups/${group._id}/messages`).set(as("ben"))).body.messages.map((m) => m.content);
+		expect(shown).toEqual(["ENC: hello", "ENC:a:b:c", "from before"]);
+	});
+
 	it("keeps working for everyone after a member's account is deleted", async () => {
 		await send("anna", group._id, "bye all");
 		await User.deleteOne({ _id: people.anna._id });
@@ -305,6 +353,21 @@ describe("phone notifications (#372)", () => {
 		await settle();
 		expect(pushedTo()).toEqual([id("ben"), id("huy")].sort());
 		expect(sendPushToUser).toHaveBeenCalledWith(id("ben"), expect.objectContaining({ title: "Crew", body: "Anna: Courts at 7?", url: `/messages?group=${group._id}` }));
+	});
+
+	it("doesn't notify someone who has the group open", async () => {
+		openOn = [{ rooms: new Set(["socket-1", `open-group:${group._id}`, id("ben")]) }];
+		await send("anna", group._id, "Courts at 7?");
+		await settle();
+		openOn = [];
+		expect(mockIo.in).toHaveBeenCalledWith(`open-group:${group._id}`);
+		expect(pushedTo()).toEqual([id("huy")]);
+
+		// Their 5 minutes weren't used up: once they close it, the next message does notify them.
+		sendPushToUser.mockClear();
+		await send("anna", group._id, "Anyone?");
+		await settle();
+		expect(pushedTo()).toEqual([id("ben")]);
 	});
 
 	it("sends at most one notification per group every 5 minutes", async () => {

@@ -5,23 +5,59 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
+import useReconnect from "../../hooks/useReconnect";
 
 const byActivity = (a, b) => new Date(b.lastActivityAt || 0) - new Date(a.lastActivityAt || 0);
 const idOf = (x) => String(x?._id ?? x ?? "");
+const timeOf = (value) => new Date(value || 0).getTime();
+
+// What each live event does to the list. Each gives the list back unchanged when it doesn't apply.
+const changes = {
+	message: (groups, message, selfId) =>
+		groups
+			.map((g) => {
+				if (idOf(g) !== String(message?.group || "")) return g;
+				// Already part of the list the server sent, or a repeat: don't count it again.
+				if (g.lastMessage?._id === message._id || timeOf(message.timestamp) <= timeOf(g.countedTo)) return g;
+				// Sending counts as reading; a note about something I did ("Huy renamed the group") isn't new to me.
+				const sentByMe = idOf(message.sender) === String(selfId);
+				const myNote = String(message.actor || "") === String(selfId);
+				const unread = sentByMe ? 0 : (g.unread || 0) + (myNote ? 0 : 1);
+				return { ...g, lastMessage: message, lastActivityAt: message.timestamp, unread };
+			})
+			.sort(byActivity),
+	read: (groups, { group, user, lastReadAt } = {}, selfId) => {
+		if (String(user) !== String(selfId)) return groups; // other people's reads only matter inside the chat
+		// The list may already hold a message newer than this read.
+		return groups.map((g) => (idOf(g) === String(group) && !(timeOf(lastReadAt) && timeOf(lastReadAt) < timeOf(g.countedTo)) ? { ...g, unread: 0 } : g));
+	},
+	// I left or was removed: the group goes from my list at once.
+	left: (groups, { group } = {}) => groups.filter((g) => idOf(g) !== String(group)),
+};
 
 // `enabled: false` (e.g. the top-bar chats list while it's closed) loads nothing and listens to nothing.
 export default function useGroups(selfId, { enabled = true } = {}) {
 	const [state, setState] = useState({ selfId, groups: [], loaded: false });
 	const latestRequest = useRef(0);
+	// Live events since the newest request went out (null when none is on its way). Its reply may have
+	// been made before them, so they are applied to it again when it lands.
+	const sinceRequest = useRef(null);
 
 	const reload = useCallback(() => {
 		if (!selfId || !enabled) return;
 		// Only the newest request may write, so a slow older reply never overwrites a newer one.
 		const request = ++latestRequest.current;
+		sinceRequest.current = [];
 		apiFetch("/api/groups")
 			.then((res) => (res.ok ? res.json() : null))
 			.then((groups) => {
-				if (request === latestRequest.current && Array.isArray(groups)) setState({ selfId, groups, loaded: true });
+				if (request !== latestRequest.current) return;
+				const missed = sinceRequest.current || [];
+				sinceRequest.current = null;
+				if (!Array.isArray(groups)) return;
+				// Every message up to the last one is in the server's unread count.
+				const counted = groups.map((g) => ({ ...g, countedTo: g.lastMessage?.timestamp }));
+				setState({ selfId, groups: missed.reduce((list, [kind, payload]) => changes[kind](list, payload, selfId), counted), loaded: true });
 			})
 			.catch(() => {});
 	}, [selfId, enabled]);
@@ -29,30 +65,13 @@ export default function useGroups(selfId, { enabled = true } = {}) {
 	useEffect(() => {
 		if (!enabled) return undefined;
 		reload();
-		const patch = (fn) => setState((s) => (s.selfId === selfId ? { ...s, groups: fn(s.groups) } : s));
-		const onMessage = (message) => {
-			const gid = String(message?.group || "");
-			patch((groups) => {
-				if (!groups.some((g) => idOf(g) === gid)) return groups;
-				// Sending counts as reading; a note about something I did ("Huy renamed the group") isn't new to me.
-				const sentByMe = idOf(message.sender) === String(selfId);
-				const myNote = String(message.actor || "") === String(selfId);
-				const unreadAfter = (g) => (sentByMe ? 0 : myNote ? g.unread || 0 : (g.unread || 0) + 1);
-				return groups
-					.map((g) => (idOf(g) === gid ? { ...g, lastMessage: message, lastActivityAt: message.timestamp, unread: unreadAfter(g) } : g))
-					.sort(byActivity);
-			});
+		const follow = (kind) => (payload) => {
+			sinceRequest.current?.push([kind, payload]);
+			setState((s) => (s.selfId === selfId ? { ...s, groups: changes[kind](s.groups, payload, selfId) } : s));
 		};
-		const onRead = ({ group, user } = {}) => {
-			if (String(user) !== String(selfId)) return; // other people's reads only matter inside the chat
-			patch((groups) => groups.map((g) => (idOf(g) === String(group) ? { ...g, unread: 0 } : g)));
-		};
-		// I left or was removed: the group goes from my list at once.
-		const onLeft = ({ group } = {}) => {
-			// A list request already on its way may still include the group: its reply must not bring it back.
-			latestRequest.current += 1;
-			patch((groups) => groups.filter((g) => idOf(g) !== String(group)));
-		};
+		const onMessage = follow("message");
+		const onRead = follow("read");
+		const onLeft = follow("left");
 		socket.on("groupMessage", onMessage);
 		socket.on("groupRead", onRead);
 		socket.on("groupUpdated", reload);
@@ -67,6 +86,9 @@ export default function useGroups(selfId, { enabled = true } = {}) {
 			socket.off("groupRemoved", onLeft);
 		};
 	}, [reload, selfId, enabled]);
+
+	// Whatever happened while the connection was down never arrives live.
+	useReconnect(reload);
 
 	return state.selfId === selfId ? { groups: state.groups, loaded: state.loaded, reload } : { groups: [], loaded: false, reload };
 }

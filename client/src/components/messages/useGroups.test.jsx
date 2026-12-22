@@ -45,6 +45,19 @@ describe("my groups for the inbox", () => {
 		await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2));
 	});
 
+	it("loads the list again when the connection comes back, but not on a first connect", async () => {
+		const { result } = renderHook(() => useGroups("me"));
+		await waitFor(() => expect(result.current.groups).toHaveLength(2));
+		act(() => socket._fire("connect"));
+		expect(apiFetch).toHaveBeenCalledTimes(1);
+		apiFetch.mockResolvedValue(ok([g("old", "2026-12-10T08:00:00Z", 3)]));
+		act(() => {
+			socket._fire("disconnect");
+			socket._fire("connect");
+		});
+		await waitFor(() => expect(result.current.groups).toEqual([expect.objectContaining({ _id: "old", unread: 3 })]));
+	});
+
 	it("drops a group from the list at once when I leave or am removed", async () => {
 		const { result } = renderHook(() => useGroups("me"));
 		await waitFor(() => expect(result.current.groups).toHaveLength(2));
@@ -61,6 +74,41 @@ describe("my groups for the inbox", () => {
 		act(() => socket._fire("groupRemoved", { group: "old" }));
 		await act(async () => answer(ok([g("old", "2026-12-10T08:00:00Z"), g("older", "2026-12-10T07:00:00Z")])));
 		expect(result.current.groups.map((x) => x._id)).toEqual(["older"]);
+	});
+
+	describe("when a list reply and a live message cross", () => {
+		const hello = { _id: "m1", group: "old", sender: { _id: "anna" }, content: "hello", timestamp: "2026-12-10T09:00:00Z" };
+		const again = { ...hello, _id: "m2", content: "again", timestamp: "2026-12-10T09:01:00Z" };
+		const old = (result) => result.current.groups.find((x) => x._id === "old");
+		const listWith = (lastMessage, unread) => ok([{ ...g("old", lastMessage?.timestamp || "2026-12-10T08:00:00Z", unread), lastMessage }]);
+
+		it("counts a message once when the list already had it", async () => {
+			apiFetch.mockResolvedValue(listWith(again, 2));
+			const { result } = renderHook(() => useGroups("me"));
+			await waitFor(() => expect(old(result)?.unread).toBe(2));
+			act(() => socket._fire("groupMessage", hello));
+			act(() => socket._fire("groupMessage", again));
+			expect(old(result)).toMatchObject({ unread: 2, lastMessage: { content: "again" } });
+		});
+
+		it("keeps a message that arrived after the list was made", async () => {
+			let answer;
+			apiFetch.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+			const { result } = renderHook(() => useGroups("me"));
+			act(() => socket._fire("groupMessage", hello));
+			act(() => socket._fire("groupMessage", again));
+			await act(async () => answer(listWith(hello, 1)));
+			expect(old(result)).toMatchObject({ unread: 2, lastMessage: { content: "again" } });
+		});
+
+		it("keeps the count clear when I read the group while the list was on its way", async () => {
+			let answer;
+			apiFetch.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+			const { result } = renderHook(() => useGroups("me"));
+			act(() => socket._fire("groupRead", { group: "old", user: "me", lastReadAt: "2026-12-10T09:00:30Z" }));
+			await act(async () => answer(listWith(hello, 1)));
+			expect(old(result).unread).toBe(0);
+		});
 	});
 
 	it("doesn't count a note about my own change as unread", async () => {

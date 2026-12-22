@@ -50,7 +50,7 @@ beforeEach(() => {
 			if (body.photoUrl) return { ok: true, status: 201, json: async () => ({ ...msg("m9", me, "", "2026-12-10T11:00:00Z", "photo"), photoUrl: body.photoUrl }) };
 			return { ok: true, status: 201, json: async () => msg("m9", me, body.content, "2026-12-10T11:00:00Z") };
 		}
-		if (url.startsWith("/api/groups/g1/messages")) return ok({ messages: server.messages, hasMore: false, readBy: server.readBy });
+		if (url.startsWith("/api/groups/g1/messages")) return ok({ messages: server.messages, hasMore: Boolean(server.hasMore), readBy: server.readBy });
 		if (url === "/api/groups/g1/read") return ok({ lastReadAt: "2026-12-10T10:30:00Z" });
 		return { ok: false, status: 404, json: async () => ({}) };
 	});
@@ -107,6 +107,21 @@ describe("group chat screen", () => {
 		expect(await screen.findByText("Seen by Anna")).toBeInTheDocument();
 		act(() => socket._fire("groupRead", { group: "g1", user: "b", lastReadAt: "2026-12-10T10:10:00Z" }));
 		expect(await screen.findByText("Seen by Anna and Ben")).toBeInTheDocument();
+	});
+
+	it("doesn't say someone has seen a message from before they joined", async () => {
+		server.messages = [msg("m1", me, "Courts at 7?", "2026-12-10T10:00:00Z")];
+		server.group.members = [{ user: me }, { user: anna, joinedAt: "2026-12-10T08:00:00Z" }, { user: ben, joinedAt: "2026-12-10T12:00:00Z" }];
+		server.readBy = ["a", "b"].map((user) => ({ user, lastReadAt: "2026-12-10T12:00:00Z" }));
+		renderChat();
+		expect(await screen.findByText("Seen by Anna")).toBeInTheDocument();
+	});
+
+	it("never loads a picture from an address typed as text: it stays a link", async () => {
+		server.messages = [msg("m1", anna, "https://tracker.example/pixel.png", "2026-12-10T10:00:00Z")];
+		renderChat();
+		expect(await screen.findByRole("link", { name: "https://tracker.example/pixel.png" })).toBeInTheDocument();
+		expect(screen.queryByRole("img", { name: "Shared attachment" })).toBeNull();
 	});
 
 	it("shows small notes for group changes", async () => {
@@ -204,6 +219,83 @@ describe("group chat screen", () => {
 		expect(screen.queryByText("You're no longer in this group.")).not.toBeInTheDocument();
 	});
 
+	describe("after the connection drops (a locked phone, lost wifi)", () => {
+		const comeBack = () =>
+			act(() => {
+				socket._fire("disconnect");
+				socket._fire("connect");
+			});
+
+		it("shows the messages I missed", async () => {
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			server.messages = [...server.messages, msg("m2", ben, "Make it 8", "2026-12-10T10:05:00Z")];
+			comeBack();
+			expect(await screen.findByText("Make it 8")).toBeInTheDocument();
+			expect(screen.getAllByText("Courts at 7?")).toHaveLength(1);
+		});
+
+		it("leaves no silent gap when I missed more than one page", async () => {
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			const normal = apiFetch.getMockImplementation();
+			const pages = {
+				"/api/groups/g1/messages?limit=100": { messages: [msg("m50", ben, "Much later", "2026-12-10T20:00:00Z")], hasMore: true, readBy: [] },
+				"/api/groups/g1/messages?limit=100&before=m50": { messages: [msg("m1", anna, "Courts at 7?", "2026-12-10T10:00:00Z"), msg("m2", ben, "In between", "2026-12-10T15:00:00Z")], hasMore: false, readBy: [] },
+			};
+			apiFetch.mockImplementation(async (url, opts) => (pages[url] ? ok(pages[url]) : normal(url, opts)));
+			comeBack();
+			expect(await screen.findByText("Much later")).toBeInTheDocument();
+			expect(screen.getByText("In between")).toBeInTheDocument();
+			expect(screen.getAllByText("Courts at 7?")).toHaveLength(1);
+		});
+
+		it("keeps the earlier messages I had loaded, and drops one an admin removed meanwhile", async () => {
+			const early = [msg("e1", anna, "Early bird", "2026-12-10T07:00:00Z"), msg("e2", ben, "Something nasty", "2026-12-10T08:00:00Z")];
+			server.hasMore = true;
+			const normal = apiFetch.getMockImplementation();
+			let censored = false;
+			apiFetch.mockImplementation(async (url, opts) => {
+				if (url === "/api/groups/g1/messages?before=m1") return ok({ messages: early, hasMore: false, readBy: [] });
+				if (censored && url === "/api/groups/g1/messages?limit=100") return ok({ messages: [early[0], ...server.messages], hasMore: false, readBy: [] });
+				return normal(url, opts);
+			});
+			renderChat();
+			fireEvent.click(await screen.findByRole("button", { name: "Load earlier messages" }));
+			expect(await screen.findByText("Something nasty")).toBeInTheDocument();
+			censored = true;
+			comeBack();
+			await waitFor(() => expect(screen.queryByText("Something nasty")).toBeNull());
+			expect(screen.getByText("Early bird")).toBeInTheDocument();
+			expect(screen.getByText("Courts at 7?")).toBeInTheDocument();
+		});
+
+		it("closes the chat if I was removed meanwhile", async () => {
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			apiFetch.mockRejectedValue(Object.assign(new Error("You're not in this group."), { status: 403 }));
+			comeBack();
+			expect(await screen.findByText("You're not in this group.")).toBeInTheDocument();
+			expect(screen.queryByText("Courts at 7?")).toBeNull();
+			expect(screen.queryByRole("textbox", { name: "Type a message" })).toBeNull();
+		});
+	});
+
+	it("tells the server while the group is on screen, so my phone doesn't buzz for it", async () => {
+		const { unmount } = renderChat();
+		await screen.findByText("Courts at 7?");
+		expect(socket.emit).toHaveBeenLastCalledWith("groupOpened", "g1");
+		const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+		act(() => void document.dispatchEvent(new Event("visibilitychange")));
+		expect(socket.emit).toHaveBeenLastCalledWith("groupClosed", "g1");
+		visibility.mockReturnValue("visible");
+		act(() => void document.dispatchEvent(new Event("visibilitychange")));
+		expect(socket.emit).toHaveBeenLastCalledWith("groupOpened", "g1");
+		visibility.mockRestore();
+		unmount();
+		expect(socket.emit).toHaveBeenLastCalledWith("groupClosed", "g1");
+	});
+
 	describe("photos", () => {
 		const PHOTO = "https://res.cloudinary.com/demo/image/upload/v1/court.jpg";
 		const pick = (container, file) => fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [file] } });
@@ -243,6 +335,8 @@ describe("group chat screen", () => {
 			expect(await screen.findByText("Upload failed.")).toBeInTheDocument();
 			pick(container, image("big.jpg", "image/jpeg", 6 * 1024 * 1024));
 			expect(await screen.findByText(/over 5 MB/)).toBeInTheDocument();
+			pick(container, image("IMG_1.heic", "image/heic")); // the server can't take it
+			expect(await screen.findByText(/pick an image file/)).toBeInTheDocument();
 			pick(container, image("notes.pdf", "application/pdf"));
 			expect(await screen.findByText(/pick an image file/)).toBeInTheDocument();
 			const box = screen.getByRole("textbox");

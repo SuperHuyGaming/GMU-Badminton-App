@@ -34,7 +34,9 @@ const MessageBubble = memo(function MessageBubble({
 	const isFailed = message.status === "failed";
 	const isSending = message.status === "sending";
 	const isThumbsUp = message.content === "👍";
-	const isImage = !message.isDeletedByAdmin && isImageUrl(message.content);
+	// Group messages say what they are, so an address typed as text stays a link: loading it as a picture
+	// would tell its owner who opened the chat. One-to-one photos are addresses sent as text.
+	const isImage = !message.isDeletedByAdmin && (!message.kind || message.kind === "photo") && isImageUrl(message.content);
 	const partnerName = partner?.name || "Player";
 	const timestamp = message.timestamp || message.createdAt;
 

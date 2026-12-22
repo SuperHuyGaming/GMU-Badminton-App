@@ -535,11 +535,12 @@ async function assertMessageWithSenderAbove(page, expectedSenderFirstName, expec
 
 			const caraNotice = await visible(C.getByText("You're no longer in this group."), LIVE_MS);
 			const caraInboxGone = await gone(C.getByRole("button", { name: /^Group chat (Friday smash|Smash crew)/ }), LIVE_MS);
+			const caraCantSend = await gone(C.getByRole("textbox", { name: "Type a message" }), LIVE_MS);
 			const bobNote = await visible(B.getByRole("log").getByText("Bot Alice removed Bot Cara"), LIVE_MS);
-			if (!caraNotice || !caraInboxGone || !bobNote) {
-				fail(`remove check failed: caraNotice=${caraNotice}, caraInboxGone=${caraInboxGone}, bobNote=${bobNote}`);
+			if (!caraNotice || !caraInboxGone || !caraCantSend || !bobNote) {
+				fail(`remove check failed: caraNotice=${caraNotice}, caraInboxGone=${caraInboxGone}, caraCantSend=${caraCantSend}, bobNote=${bobNote}`);
 			}
-			return "Cara saw 'You're no longer in this group.' and group vanished from her inbox; Bob saw 'Bot Alice removed Bot Cara'";
+			return "Cara saw 'You're no longer in this group.' with no message box, and the group vanished from her inbox; Bob saw 'Bot Alice removed Bot Cara'";
 		});
 
 		// ===== 8. Bob reports Alice's message "Courts at 7?" =====

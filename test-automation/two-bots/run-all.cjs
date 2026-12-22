@@ -1,6 +1,7 @@
 // One-command runner: in-memory Mongo -> API (port 5199) -> Vite client (port 5175) -> twobots.cjs -> shutdown.
 //
 //   node run-all.cjs            start everything, run the bots, stop everything
+//   node run-all.cjs groups.cjs the same, with the group chat test instead of twobots.cjs
 //   node run-all.cjs --serve    start everything and keep it running (Ctrl+C stops it)
 //
 // Env overrides: REPO (worktree path), API_PORT, WEB_PORT, MONGOMS_VERSION, HEADED=1
@@ -15,6 +16,7 @@ const REPO = process.env.REPO || path.resolve(__dirname, "..", "..");
 const API_PORT = Number(process.env.API_PORT || 5199);
 const WEB_PORT = Number(process.env.WEB_PORT || 5175);
 const SERVE_ONLY = process.argv.includes("--serve");
+const BOTS = process.argv[2] === "groups.cjs" ? "groups.cjs" : "twobots.cjs";
 const LOG_DIR = path.join(HERE, "logs");
 fs.mkdirSync(LOG_DIR, { recursive: true });
 
@@ -142,16 +144,16 @@ process.on("SIGINT", async () => { await stopAll(); process.exit(130); });
 	}
 
 	// 4. Bots
-	log("running twobots.cjs ...");
+	log(`running ${BOTS} ...`);
 	const code = await new Promise((resolve) => {
-		const bots = spawn(process.execPath, [path.join(HERE, "twobots.cjs")], {
+		const bots = spawn(process.execPath, [path.join(HERE, BOTS)], {
 			cwd: HERE,
 			stdio: "inherit",
 			env: { ...process.env, WEB_URL: `http://localhost:${WEB_PORT}`, API_URL: `http://localhost:${API_PORT}`, MONGO_URI: mongoUri, REPO },
 		});
 		bots.on("exit", resolve);
 	});
-	log("twobots.cjs finished with code", code, "- results in results.json, screenshots in shots/");
+	log(`${BOTS} finished with code`, code, `- results in ${BOTS === "groups.cjs" ? "groups-report.json" : "results.json"}, screenshots in shots/`);
 	await stopAll();
 	process.exit(code || 0);
 })().catch(async (e) => {

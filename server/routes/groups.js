@@ -14,6 +14,7 @@ const { sendPushToUser } = require("../utils/pushNotifications");
 
 const { PERSON, groupView, messageView } = require("../services/groupViews");
 const { removeFromGroup, addNote } = require("../services/groupMembership");
+const { usersWithGroupOpen } = require("../services/openGroups");
 
 const router = express.Router();
 
@@ -82,16 +83,17 @@ const visibleTo = (groupId, member) => ({
 
 const PUSH_GAP_MS = 5 * 60 * 1000;
 
-// Phone notifications for a new message: everyone but the sender who hasn't muted the group, at most
-// once per 5 minutes per group. Each member's slot is claimed with one conditional update, so two
-// messages sent at the same moment can't both notify the same person.
-async function notifyMembers(group, senderId, view) {
+// Phone notifications for a new message: everyone but the sender who hasn't muted the group and
+// doesn't have it open, at most once per 5 minutes per group. Each member's slot is claimed with
+// one conditional update, so two messages sent at the same moment can't both notify the same person.
+async function notifyMembers(group, senderId, view, io) {
 	const now = new Date();
 	const cutoff = new Date(now.getTime() - PUSH_GAP_MS);
 	const firstName = (view.sender?.name || "Someone").trim().split(/\s+/)[0];
 	const body = `${firstName}: ${view.kind === "photo" ? "Photo" : view.content}`.slice(0, 140);
 	const payload = { title: group.name || "Group chat", body, url: `/messages?group=${group._id}`, tag: `group-${group._id}` };
-	const targets = group.members.filter((m) => String(m.user) !== String(senderId) && !m.muted);
+	const reading = await usersWithGroupOpen(io, group._id);
+	const targets = group.members.filter((m) => String(m.user) !== String(senderId) && !m.muted && !reading.has(String(m.user)));
 	await Promise.all(
 		targets.map(async (m) => {
 			const claimed = await GroupChat.updateOne(
@@ -209,13 +211,20 @@ router.post("/:groupId/messages", authMiddleware, messageLimiter, async (req, re
 		if (!isPhoto && content.trim().length > 2000) return res.status(400).json({ message: "Messages can be up to 2,000 characters." });
 		const found = await loadMembership(req, res);
 		if (!found) return;
-		const { group } = found;
 
 		const clean = isPhoto ? "" : xss(content.trim());
 		// A moderation outage must not stop people talking; the message just goes unchecked.
 		// Photos have no text to check; they can still be reported.
 		const check = isPhoto ? null : await analyzeContent(clean).catch(() => null);
+		// That check can take a while and people may have left meanwhile. This one update proves the sender
+		// is still in, and gives the members as they are now: only they get the message.
 		const now = new Date();
+		const group = await GroupChat.findOneAndUpdate(
+			{ _id: found.group._id, "members.user": req.user.id },
+			{ $set: { lastActivityAt: now, "members.$.lastReadAt": now } },
+			{ new: true },
+		);
+		if (!group) return void (await loadMembership(req, res)); // says why: removed, or the group is gone
 		const msg = await GroupMessage.create({
 			group: group._id,
 			sender: req.user.id,
@@ -227,16 +236,12 @@ router.post("/:groupId/messages", authMiddleware, messageLimiter, async (req, re
 			flagReason: check?.reason || "",
 			toxicityScore: check?.score || 0,
 		});
-		await GroupChat.updateOne(
-			{ _id: group._id, "members.user": req.user.id },
-			{ $set: { lastActivityAt: now, "members.$.lastReadAt": now } },
-		);
 		await msg.populate("sender", PERSON);
 		const view = messageView(msg);
 		tell(req.app.get("io"), group.members.map((m) => m.user), "groupMessage", view);
 		res.status(201).json(view);
 		// Flagged messages never reach anyone's lock screen, as in one-to-one chats.
-		if (!msg.isFlagged) notifyMembers(group, req.user.id, view).catch((err) => console.error("Group push failed:", err.message));
+		if (!msg.isFlagged) notifyMembers(group, req.user.id, view, req.app.get("io")).catch((err) => console.error("Group push failed:", err.message));
 	} catch (err) {
 		next(err);
 	}
@@ -289,6 +294,9 @@ router.post("/:groupId/report", authMiddleware, reportLimiter, async (req, res, 
 // ==========================================
 
 const isAdmin = (group, req) => String(group.admin) === req.user.id;
+// Checked in the same step as each admin change. An admin who has just left is still named as admin
+// for a moment, until the next one takes over, so being a member counts too.
+const stillAdmin = (req) => ({ admin: req.user.id, $and: [{ "members.user": req.user.id }] });
 const nameOf = async (userId) => (await User.findById(userId, "name").lean())?.name?.trim() || "A member";
 const listNames = (names) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
@@ -310,7 +318,7 @@ router.put("/:groupId/name", authMiddleware, async (req, res, next) => {
 		if (!isAdmin(found.group, req)) return res.status(403).json({ message: "Only the group admin can rename the group." });
 		const name = cleanName(req.body?.name);
 		// Only while still the admin, so a hand-over at the same moment wins.
-		const done = await GroupChat.updateOne({ _id: found.group._id, admin: req.user.id }, { $set: { name } });
+		const done = await GroupChat.updateOne({ ...stillAdmin(req), _id: found.group._id }, { $set: { name } });
 		if (done.matchedCount === 0) return res.status(409).json({ message: "The group changed. Please try again." });
 		const io = req.app.get("io");
 		const shared = await shareGroup(found.group._id, io);
@@ -373,7 +381,7 @@ router.delete("/:groupId/members/:userId", authMiddleware, async (req, res, next
 		if (userId === req.user.id) return res.status(400).json({ message: "To leave the group, use Leave." });
 		if (!found.group.members.some((m) => String(m.user) === userId)) return res.status(404).json({ message: "That person isn't in this group." });
 		const [me, them] = await Promise.all([nameOf(req.user.id), nameOf(userId)]);
-		const after = await removeFromGroup(found.group._id, userId, `${me} removed ${them}`, req.app.get("io"), { onlyIf: { admin: req.user.id }, actor: req.user.id });
+		const after = await removeFromGroup(found.group._id, userId, `${me} removed ${them}`, req.app.get("io"), { onlyIf: stillAdmin(req), actor: req.user.id });
 		if (!after) return res.status(409).json({ message: "The group changed. Please try again." });
 		res.json(groupView(after));
 	} catch (err) {
@@ -401,7 +409,7 @@ router.put("/:groupId/admin", authMiddleware, async (req, res, next) => {
 		if (!found.group.members.some((m) => String(m.user) === userId)) return res.status(404).json({ message: "That person isn't in this group." });
 		if (userId === req.user.id) return res.json(groupView(await found.group.populate("members.user", PERSON)));
 		// Only while the caller is still admin, so two hand-overs at once can't both apply.
-		const done = await GroupChat.updateOne({ _id: found.group._id, admin: req.user.id, "members.user": userId }, { $set: { admin: userId } });
+		const done = await GroupChat.updateOne({ ...stillAdmin(req), _id: found.group._id, "members.user": userId }, { $set: { admin: userId } });
 		if (done.modifiedCount === 0) return res.status(409).json({ message: "The group changed. Please try again." });
 		const io = req.app.get("io");
 		const shared = await shareGroup(found.group._id, io);

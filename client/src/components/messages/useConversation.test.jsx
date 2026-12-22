@@ -2,9 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 
 vi.mock("../../utils/api", () => ({ default: vi.fn() }));
-vi.mock("../../utils/socket", () => ({ default: { on: vi.fn(), off: vi.fn(), emit: vi.fn() } }));
+vi.mock("../../utils/socket", () => {
+	const handlers = {};
+	return { default: { on: vi.fn((e, fn) => { handlers[e] = fn; }), off: vi.fn(), emit: vi.fn(), _fire: (e, p) => handlers[e]?.(p) } };
+});
 
 import apiFetch from "../../utils/api";
+import socket from "../../utils/socket";
 import chatCache from "../../utils/chatCache";
 import { useConversation } from "./useConversation";
 
@@ -40,6 +44,44 @@ describe("useConversation", () => {
 		await act(async () => { finish(); await done; });
 		expect(posts()).toEqual([expect.objectContaining({ receiverId: "alice", content: "pic.png" })]);
 		expect(result.current.messages).toEqual([]);
+	});
+
+	it("turns away a photo over 5 MB, the server's limit, before uploading it", async () => {
+		vi.spyOn(window, "alert").mockImplementation(() => {});
+		const { result } = setup();
+		await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+		const big = new File(["x"], "a.png", { type: "image/png" });
+		Object.defineProperty(big, "size", { value: 5 * 1024 * 1024 + 1 });
+		await act(async () => { await result.current.uploadAndSendImage(big); });
+		expect(window.alert).toHaveBeenCalledWith("That photo is over 5 MB. Please pick a smaller one.");
+		expect(apiFetch.mock.calls.some(([url]) => url === "/api/upload/image")).toBe(false);
+	});
+
+	it("only takes the photo types the server takes", async () => {
+		vi.spyOn(window, "alert").mockImplementation(() => {});
+		const { result } = setup();
+		await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+		await act(async () => { await result.current.uploadAndSendImage(new File(["x"], "IMG_1.heic", { type: "image/heic" })); });
+		expect(window.alert).toHaveBeenCalledWith("Please select a valid image file (PNG, JPG, WebP, GIF).");
+		expect(apiFetch.mock.calls.some(([url]) => url === "/api/upload/image")).toBe(false);
+	});
+
+	it("gives the server's reason when an upload is refused, not a network error", async () => {
+		vi.spyOn(window, "alert").mockImplementation(() => {});
+		handlers.upload = () => { throw Object.assign(new Error("Too many upload requests, please try again later."), { status: 429 }); };
+		const { result } = setup();
+		await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+		await act(async () => { await result.current.uploadAndSendImage(new File(["x"], "a.png", { type: "image/png" })); });
+		expect(window.alert).toHaveBeenCalledWith("Too many upload requests, please try again later.");
+	});
+
+	it("loads messages sent while the connection was down once it's back", async () => {
+		const { result } = setup();
+		await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+		const missed = { _id: "m1", sender: alice, receiver: user, content: "you there?", timestamp: "2026-12-10T10:00:00Z" };
+		apiFetch.mockImplementation(async () => ok({ messages: [missed], hasMore: false }));
+		act(() => { socket._fire("disconnect"); socket._fire("connect"); });
+		await waitFor(() => expect(result.current.messages).toEqual([expect.objectContaining({ content: "you there?" })]));
 	});
 
 	it("keeps a failed message when the sender has left the chat", async () => {

@@ -7,7 +7,8 @@
     "test": "playwright test",
     "test:smoke": "playwright test",
     "report": "playwright show-report",
-    "twobots": "node two-bots/run-all.cjs"
+    "twobots": "node two-bots/run-all.cjs && npm run groupbots",
+    "groupbots": "node two-bots/run-all.cjs groups.cjs"
   },
   "license": "ISC",
   "type": "commonjs",
