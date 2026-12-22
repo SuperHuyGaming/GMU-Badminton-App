@@ -1,5 +1,5 @@
 const express = require('express');
-const { overBefore } = require('../utils/tournamentDays');
+const { overBefore, thisWeekend } = require('../utils/tournamentDays');
 const router = express.Router();
 const mongoose = require('mongoose');
 const Tournament = require('../models/Tournament');
@@ -207,16 +207,8 @@ router.get('/', async (req, res) => {
         }
 
         if (weekend === 'true') {
-            const now = new Date();
-            const currentDay = now.getDay();
-            const daysUntilSaturday = (6 - currentDay + 7) % 7;
-            const saturday = new Date(now);
-            saturday.setDate(now.getDate() + (daysUntilSaturday === 0 && now.getHours() >= 20 ? 7 : daysUntilSaturday));
-            saturday.setHours(0, 0, 0, 0);
-            const sunday = new Date(saturday);
-            sunday.setDate(saturday.getDate() + 1);
-            sunday.setHours(23, 59, 59, 999);
-            query.startDate = { $gte: saturday, $lte: sunday };
+            const { saturday, monday } = thisWeekend();
+            query.startDate = { $gte: saturday, $lt: monday };
         }
 
         if (search && typeof search === 'string' && search.trim()) {
