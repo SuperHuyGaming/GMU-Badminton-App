@@ -8,6 +8,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import ConfirmDialog from "./ConfirmDialog";
 import useBackToClose from "../../hooks/useBackToClose";
 import apiFetch from "../../utils/api";
+import { chatText } from "../messages/messageUtils";
 import { censorGroupMessageRequest } from "./adminActions";
 import { dateAndTime } from "./adminFormat";
 
@@ -48,7 +49,7 @@ function Line({ message, marked, start, onCensor }) {
 					<Box component="img" src={message.photoUrl} alt={`Photo from ${sender}`} sx={{ display: "block", maxWidth: "100%", maxHeight: 320, borderRadius: 1 }} />
 				) : (
 					<Typography variant="body2" sx={{ fontSize: { xs: 16, md: 14 }, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontStyle: removed ? "italic" : undefined }}>
-						{message.content}
+						{chatText(message.content)}
 					</Typography>
 				)}
 			</Box>

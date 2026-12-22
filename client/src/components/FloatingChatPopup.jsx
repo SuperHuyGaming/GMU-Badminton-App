@@ -17,7 +17,7 @@ import { isComposingKey, useImeComposition } from '../utils/ime';
 import EmptyState from './EmptyState';
 import MediaLightbox from './MediaLightbox';
 import LinkedText from './messages/LinkedText';
-import { isImageUrl } from './messages/messageUtils';
+import { isPhotoMessage } from './messages/messageUtils';
 import { formatDividerTime, formatSentAgo, needsTimeDivider } from './chat/chatFormat';
 
 const HEADER_BUTTON_SX = {
@@ -500,7 +500,7 @@ export default function FloatingChatPopup({
                                     const senderId = idOf(m.sender);
                                     const isSelf = String(senderId) === String(currentUserId);
                                     const isThumbsUp = m.content === '👍' || m.content === '👍🏻' || m.content === '👍🏼';
-                                    const isImage = !m.isDeletedByAdmin && isImageUrl(m.content);
+                                    const isImage = isPhotoMessage(m);
                                     const sentAt = m.createdAt || m.timestamp;
                                     const showDivider = sentAt && needsTimeDivider(messages[idx - 1], m);
                                     const isLastAndMine = isSelf && idx === messages.length - 1;

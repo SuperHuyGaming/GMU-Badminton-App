@@ -415,10 +415,16 @@ describe("Message routes optimization & semantics", () => {
 
 		it("formats push notification body as 'Sent a photo', 'Sent a link', or 'Sent an attachment' instead of raw URLs", async () => {
 			const { app } = buildApp();
+			const cloudBefore = process.env.CLOUDINARY_CLOUD_NAME;
+			process.env.CLOUDINARY_CLOUD_NAME = "demo";
 			const cases = [
 				{
 					content: "https://res.cloudinary.com/demo/image/upload/v1/court.jpg",
 					expectedBody: "Sent a photo",
+				},
+				{
+					content: "https://example.com/court.jpg",
+					expectedBody: "Sent a link",
 				},
 				{
 					content: "https://res.cloudinary.com/demo/video/upload/v1/rally.mp4",
@@ -460,6 +466,8 @@ describe("Message routes optimization & semantics", () => {
 				const payload = JSON.parse(webpush.sendNotification.mock.calls[0][1]);
 				expect(payload.body).toBe(expectedBody);
 			}
+			if (cloudBefore === undefined) delete process.env.CLOUDINARY_CLOUD_NAME;
+			else process.env.CLOUDINARY_CLOUD_NAME = cloudBefore;
 		});
 	});
 

@@ -231,7 +231,7 @@ describe('FloatingChatPopup Component', () => {
             <FloatingChatPopup
                 chat={mockPartner}
                 messages={[
-                    { _id: 'm-img', content: photoUrl, sender: { _id: 'user-partner-1' } }
+                    { _id: 'm-img', content: photoUrl, isPhoto: true, sender: { _id: 'user-partner-1' } }
                 ]}
                 currentUserId="user-self-1"
                 onMinimize={vi.fn()}
@@ -249,6 +249,37 @@ describe('FloatingChatPopup Component', () => {
 
         fireEvent.keyDown(window, { key: 'Escape' });
         expect(screen.queryByAltText('Media attachment 1')).not.toBeInTheDocument();
+    });
+
+    it('keeps a picture address from anywhere else a link and never loads it', () => {
+        const content = 'https://res.cloudinary.com/someone-else/image/upload/v1/pixel.png';
+        render(
+            <FloatingChatPopup
+                chat={mockPartner}
+                messages={[{ _id: 'm-far', content, sender: { _id: 'user-partner-1' } }]}
+                currentUserId="user-self-1"
+                onMinimize={vi.fn()}
+                onClose={vi.fn()}
+                onSendMessage={vi.fn()}
+            />
+        );
+        expect(screen.getByRole('link', { name: content })).toHaveAttribute('href', content);
+        expect(document.querySelector(`img[src="${content}"]`)).toBeNull();
+        expect(screen.queryByRole('button', { name: /view photo/i })).not.toBeInTheDocument();
+    });
+
+    it('shows <3 as typed', () => {
+        render(
+            <FloatingChatPopup
+                chat={mockPartner}
+                messages={[{ _id: 'm-heart', content: 'I &lt;3 this', sender: { _id: 'user-partner-1' } }]}
+                currentUserId="user-self-1"
+                onMinimize={vi.fn()}
+                onClose={vi.fn()}
+                onSendMessage={vi.fn()}
+            />
+        );
+        expect(screen.getByText('I <3 this')).toBeInTheDocument();
     });
 
     it('keeps ordinary links clickable inside floating chat messages', () => {

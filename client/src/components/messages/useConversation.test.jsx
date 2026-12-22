@@ -46,6 +46,18 @@ describe("useConversation", () => {
 		expect(result.current.messages).toEqual([]);
 	});
 
+	it("shows a photo as a photo while it is still being sent, but a typed address as text", async () => {
+		handlers.post = () => new Promise(() => {});
+		const { result } = setup();
+		await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+		await act(async () => { result.current.uploadAndSendImage(new File(["x"], "a.png", { type: "image/png" })); });
+		await act(async () => { result.current.sendMessage("https://example.com/a.png"); });
+		expect(result.current.messages).toEqual([
+			expect.objectContaining({ content: "x.png", isPhoto: true, status: "sending" }),
+			expect.objectContaining({ content: "https://example.com/a.png", isPhoto: false, status: "sending" }),
+		]);
+	});
+
 	it("turns away a photo over 5 MB, the server's limit, before uploading it", async () => {
 		vi.spyOn(window, "alert").mockImplementation(() => {});
 		const { result } = setup();

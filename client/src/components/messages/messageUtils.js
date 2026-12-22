@@ -1,10 +1,17 @@
 // client/src/components/messages/messageUtils.js
 import { idOf, isTempMessage, mergeMessage } from "../../utils/chatState";
 
-const IMAGE_EXT_RE = /\.(jpeg|jpg|gif|png|webp|avif|heic|heif|bmp|svg)$/i;
 const ATTACHMENT_EXT_RE = /\.(mp4|mov|webm|m4v|avi|mkv|ogv|mp3|wav|m4a|ogg|aac|flac|pdf|doc|docx|xls|xlsx|ppt|pptx|csv|txt|zip|rar|7z|tar|gz|ics|rtf)$/i;
 const URL_IN_TEXT_RE = /https?:\/\/[^\s<>]+/gi;
 const TRAILING_PUNCT_RE = /[.,!?;:]+$/;
+
+/**
+ * Chat text as it was typed: the server's filter stores < and > as &lt; and &gt;. Only for text React or the
+ * clipboard shows as plain text, never for HTML. Look for links after this, not before, so that a link
+ * goes to exactly the address shown.
+ */
+export const chatText = (text) =>
+	typeof text === "string" ? text.replace(/&(lt|gt);/g, (_, name) => (name === "lt" ? "<" : ">")) : text;
 
 export const getSenderId = (msg) => idOf(msg?.sender) || "";
 
@@ -40,15 +47,19 @@ export const isAttachmentUrl = (value) => {
 	return false;
 };
 
+/** Whether text looks like the address of an uploaded photo. Good for a label; to show a picture, ask isPhotoMessage. */
 export const isImageUrl = (url) => {
 	const parsed = parseSingleUrl(url);
-	if (!parsed) return false;
-	if (isAttachmentUrl(url)) return false;
-	const host = parsed.hostname.toLowerCase();
-	const pathname = parsed.pathname;
-	if (IMAGE_EXT_RE.test(pathname)) return true;
-	if (host === "res.cloudinary.com" && pathname.length > 1) return true;
-	return false;
+	return Boolean(parsed) && parsed.hostname === "res.cloudinary.com" && /^\/[^/]+\/image\/upload\//.test(parsed.pathname) && !isAttachmentUrl(url);
+};
+
+/**
+ * Whether to show a message as a picture. Loading a picture tells whoever hosts it who opened the chat, so
+ * the server marks the ones we host: `isPhoto` in a one-to-one chat, `kind` in a group. Others stay links.
+ */
+export const isPhotoMessage = (message) => {
+	if (!message || message.isDeletedByAdmin) return false;
+	return (message.kind ? message.kind === "photo" : message.isPhoto === true) && isImageUrl(message.content);
 };
 
 const trimUrlTrailingPunctuation = (raw) => {
@@ -106,7 +117,7 @@ export const formatMessagePreview = (messageOrContent, { isMine = false, emptyTe
 	if (isObj && messageOrContent.isDeletedByAdmin) {
 		return isMine ? "You: Message removed" : "Message removed";
 	}
-	const raw = isObj ? messageOrContent.content : messageOrContent;
+	const raw = chatText(isObj ? messageOrContent.content : messageOrContent);
 	if (typeof raw !== "string") return emptyText;
 	const trimmed = raw.trim();
 	if (!trimmed) return emptyText;
