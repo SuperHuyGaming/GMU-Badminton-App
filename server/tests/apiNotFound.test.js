@@ -25,6 +25,12 @@ describe('API Route 404 Behavior', () => {
         expect(res.body).toEqual({ message: 'Not found' });
     });
 
+    it('no longer serves the unused calendar route', async () => {
+        const res = await request(app).get('/api/calendar/feed/example.ics');
+        expect(res.status).toBe(404);
+        expect(res.body).toEqual({ message: 'Not found' });
+    });
+
     it('returns JSON 404 for nested unknown /api/* routes', async () => {
         const res = await request(app).post('/api/forum/nonexistent/subroute');
         expect(res.status).toBe(404);
