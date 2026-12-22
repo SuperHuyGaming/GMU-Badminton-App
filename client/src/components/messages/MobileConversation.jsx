@@ -16,25 +16,12 @@ import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import { getOptimizedAvatar } from "../../utils/image";
 import { idOf } from "../../utils/chatState";
+import useVisibleViewport from "../../hooks/useVisibleViewport";
 import MessageBubble from "./MessageBubble";
 import Composer from "./Composer";
 import { formatLastActive, getSenderId } from "./messageUtils";
 
 const NEAR_BOTTOM_PX = 100;
-
-function readViewportMetrics() {
-	if (typeof window === "undefined") {
-		return { height: null, offsetTop: 0, isKeyboardOpen: false };
-	}
-	const vv = window.visualViewport;
-	if (vv) {
-		const height = Math.round(vv.height);
-		const offsetTop = Math.max(0, Math.round(vv.offsetTop || 0));
-		const isKeyboardOpen = Math.max(0, window.innerHeight - height) > 100;
-		return { height, offsetTop, isKeyboardOpen };
-	}
-	return { height: window.innerHeight, offsetTop: 0, isKeyboardOpen: false };
-}
 
 function ConversationSkeleton() {
 	return (
@@ -104,49 +91,13 @@ export default function MobileConversation({
 	const prependAnchorRef = useRef(null);
 	const prevTrackRef = useRef({ partnerId: "", count: 0, lastId: "", firstId: "" });
 
-	const [viewport, setViewport] = useState(readViewportMetrics);
+	const viewport = useVisibleViewport();
 	const [unseenState, setUnseenState] = useState({ partnerId: "", count: 0 });
 	const unseenCount = unseenState.partnerId === partnerId ? unseenState.count : 0;
 
 	const partnerName = partner?.name || "Chat";
 	const isUnavailable = Boolean(partner?.unavailable);
 	const typingBg = theme.palette.mode === "dark" ? theme.palette.grey[800] : theme.palette.grey[100];
-
-	// Track visualViewport height & offsetTop for Android and iOS keyboards without window.scrollTo fighting.
-	useEffect(() => {
-		if (typeof window === "undefined") return undefined;
-		const update = () => {
-			setViewport((prev) => {
-				const next = readViewportMetrics();
-				if (
-					prev.height === next.height &&
-					prev.offsetTop === next.offsetTop &&
-					prev.isKeyboardOpen === next.isKeyboardOpen
-				) {
-					return prev;
-				}
-				return next;
-			});
-		};
-
-		const vv = window.visualViewport;
-		if (vv) {
-			vv.addEventListener("resize", update);
-			vv.addEventListener("scroll", update);
-		} else {
-			window.addEventListener("resize", update);
-		}
-		update();
-
-		return () => {
-			if (vv) {
-				vv.removeEventListener("resize", update);
-				vv.removeEventListener("scroll", update);
-			} else {
-				window.removeEventListener("resize", update);
-			}
-		};
-	}, []);
 
 	// Keep newest message visible when the virtual keyboard shrinks the viewport while already near bottom.
 	useLayoutEffect(() => {

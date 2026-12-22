@@ -1,9 +1,10 @@
 // Group chats on the Messages page (#369): groups sit in the inbox with one-to-one chats,
 // ?group=<id> opens one, and "New group" starts one.
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import Messages from "./Messages";
+import BottomNav from "../components/layout/BottomNav";
 import { AuthContext } from "../context/AuthContext";
 import apiFetch from "../utils/api";
 import chatCache from "../utils/chatCache";
@@ -74,6 +75,36 @@ describe("group chats on the Messages page", () => {
 		renderAt("/messages?group=g1");
 		expect(await screen.findByRole("heading", { name: "Tuesday doubles" })).toBeInTheDocument();
 		expect(await screen.findByText("3 people")).toBeInTheDocument();
+	});
+
+	it("counts unread groups in the Unread filter", async () => {
+		renderAt("/messages");
+		expect(await screen.findByRole("button", { name: "Show unread messages (1)" })).toBeInTheDocument();
+	});
+
+	it("doesn't say there are no chats while groups are still loading", async () => {
+		const normal = apiFetch.getMockImplementation();
+		let answer;
+		apiFetch.mockImplementation((url, opts) => (url === "/api/groups" ? new Promise((resolve) => (answer = () => resolve(json([])))) : normal(url, opts)));
+		renderAt("/messages");
+		await screen.findByText("Anna Lee");
+		expect(screen.queryByText("No recent chats")).not.toBeInTheDocument();
+		await act(async () => answer());
+		expect(screen.getByText("No recent chats")).toBeInTheDocument();
+	});
+
+	it("hides the phone's bottom bar while a group is open, as in one-to-one chats", async () => {
+		const at = (url) =>
+			render(
+				<AuthContext.Provider value={{ user: ME }}>
+					<MemoryRouter initialEntries={[url]}><BottomNav /></MemoryRouter>
+				</AuthContext.Provider>,
+			);
+		const inbox = at("/messages");
+		expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
+		inbox.unmount();
+		at("/messages?group=g1");
+		expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
 	});
 
 	it("starts a new group with friends and opens it", async () => {

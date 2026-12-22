@@ -54,6 +54,13 @@ const renderDropdown = (props = {}) => {
     return { onClose };
 };
 
+it('shows my groups while the one-to-one chats are still loading', async () => {
+    apiFetch.mockImplementation(() => new Promise(() => {}));
+    const group = { _id: 'g1', name: 'Tuesday doubles', members: [], unread: 0, lastActivityAt: minutesAgo(5) };
+    renderDropdown({ groups: [group] });
+    expect(await screen.findByText('Tuesday doubles')).toBeInTheDocument();
+});
+
 describe('Chats dropdown (top-bar message icon)', () => {
     let opened;
     const onOpen = (e) => opened.push(e.detail);
