@@ -4,18 +4,28 @@ const express = require("express");
 const mongoose = require("mongoose");
 const jwt = require("jsonwebtoken");
 const { MongoMemoryServer } = require("mongodb-memory-server");
+
+jest.mock("web-push", () => ({ setVapidDetails: jest.fn(), sendNotification: jest.fn() }));
+jest.mock("../utils/aiModeration", () => ({ analyzeContent: jest.fn(async () => ({ isFlagged: false, reason: "", score: 0 })) }));
+
+const webpush = require("web-push");
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
 const pushRoutes = require("../routes/push");
 const authRoutes = require("../routes/auth");
+const messageRoutes = require("../routes/messages");
+const { sendPushToUser } = require("../utils/pushNotifications");
+const { findOrLinkGoogleUser } = require("../services/googleAccounts");
+const { issueToken } = require("../services/authTokens");
 const { JWT_SECRET } = require("../config/jwtSecret");
 
 const app = express();
 app.use(express.json());
 app.use("/api/push", pushRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/messages", messageRoutes);
 
-const device = (name) => ({ endpoint: `https://push.example/${name}`, keys: { auth: `a-${name}`, p256dh: `p-${name}` } });
+const device = (name) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { auth: `a-${name}`, p256dh: `p-${name}` } });
 const post = (user, path, body) =>
 	request(app).post(`/api/push/${path}`).set("Authorization", `Bearer ${jwt.sign({ id: String(user._id) }, JWT_SECRET)}`).send(body);
 const devicesOf = async (user) => (await User.findById(user._id).lean()).pushSubscriptions.map((s) => s.endpoint.split("/").pop());
@@ -34,6 +44,7 @@ afterAll(async () => {
 	await mongo.stop();
 });
 beforeEach(async () => {
+	webpush.sendNotification.mockReset().mockResolvedValue({ statusCode: 201 });
 	await User.deleteMany({});
 	[anna, ben] = await Promise.all(["Anna", "Ben"].map((name) => User.create({ name, email: `${name.toLowerCase()}@gmu.edu`, password: "Password1!" })));
 });
@@ -106,6 +117,102 @@ describe("signing out with a browser's address", () => {
 		await signOut({ refreshToken: await RefreshToken.createToken(ben), pushEndpoint: endpoint }).expect(204);
 		await signOut({ refreshToken: await RefreshToken.createToken(anna), pushEndpoint: { $ne: "" } }).expect(204);
 		expect(await devicesOf(anna)).toEqual(["laptop", "phone"]);
+	});
+});
+
+describe("which devices can be registered", () => {
+	const at = (endpoint, keys = device("x").keys) => post(anna, "subscribe", { endpoint, keys });
+
+	it("takes the addresses browsers give out", async () => {
+		for (const endpoint of [
+			"https://fcm.googleapis.com/fcm/send/1",
+			"https://jmt17.google.com/fcm/send/2",
+			"https://updates.push.services.mozilla.com/wpush/v2/3",
+			"https://web.push.apple.com/4",
+			"https://wns2-by3p.notify.windows.com/w/?token=5",
+		]) await at(endpoint).expect(201);
+		expect(await devicesOf(anna)).toHaveLength(5);
+	});
+
+	it("takes nothing else", async () => {
+		for (const endpoint of [
+			"https://push.example/1",
+			"https://127.0.0.1/1",
+			"https://fcm.googleapis.com.push.example/1",
+			"https://fcm.googleapis.com@push.example/1",
+			"https://notgoogle.com/1",
+			"https://fcm.googleapis.com:8443/1",
+			"https://",
+			`https://fcm.googleapis.com/${"x".repeat(3000)}`,
+		]) await at(endpoint).expect(400);
+		await at(device("x").endpoint, { auth: "a".repeat(300), p256dh: "p" }).expect(400);
+		expect(await devicesOf(anna)).toEqual([]);
+	});
+
+	it("keeps a person's ten newest", async () => {
+		for (let n = 1; n <= 12; n += 1) await post(anna, "subscribe", device(`d${n}`)).expect(201);
+		expect(await devicesOf(anna)).toEqual(Array.from({ length: 10 }, (_, i) => `d${i + 3}`));
+	});
+});
+
+describe("sending", () => {
+	const store = (user, ...devices) => User.updateOne({ _id: user._id }, { pushSubscriptions: devices });
+
+	it("skips and forgets a stored device that isn't a browser's push service", async () => {
+		await store(anna, { endpoint: "https://push.example/old", keys: { auth: "a", p256dh: "p" } }, device("laptop"));
+		expect(await sendPushToUser(String(anna._id), { title: "Hi", body: "There" })).toMatchObject({ success: true, sentCount: 1 });
+		expect(webpush.sendNotification.mock.calls.map(([d]) => d.endpoint)).toEqual([device("laptop").endpoint]);
+		expect(await devicesOf(anna)).toEqual(["laptop"]);
+	});
+
+	it("keeps a device added while a message notification is on its way", async () => {
+		await store(ben, device("old"));
+		webpush.sendNotification.mockImplementation(async () => {
+			await User.updateOne({ _id: ben._id }, { $push: { pushSubscriptions: device("new") } });
+			throw Object.assign(new Error("gone"), { statusCode: 410 });
+		});
+		await User.updateOne({ _id: anna._id }, { friends: [ben._id] });
+		await User.updateOne({ _id: ben._id }, { friends: [anna._id] });
+		await request(app).post("/api/messages").set("Authorization", `Bearer ${jwt.sign({ id: String(anna._id) }, JWT_SECRET)}`).send({ receiverId: String(ben._id), content: "Court 2?" }).expect(200);
+		for (let n = 0; n < 40 && (await devicesOf(ben)).includes("old"); n += 1) await new Promise((r) => setTimeout(r, 25));
+		expect(await devicesOf(ben)).toEqual(["new"]);
+	});
+});
+
+describe("when a password change signs out the other devices", () => {
+	beforeEach(async () => {
+		await User.updateOne({ _id: anna._id }, { password: await require("bcryptjs").hash("Password1!", 4) });
+		for (const name of ["laptop", "phone"]) await post(anna, "subscribe", device(name)).expect(201);
+	});
+	const change = (body) =>
+		request(app).post("/api/auth/change-password").set("Authorization", `Bearer ${jwt.sign({ userId: String(anna._id) }, JWT_SECRET)}`)
+			.send({ currentPassword: "Password1!", newPassword: "Password2!", ...body }).expect(200);
+
+	it("stops their notifications, and keeps them on here", async () => {
+		await change({ pushEndpoint: device("laptop").endpoint });
+		expect(await devicesOf(anna)).toEqual(["laptop"]);
+	});
+
+	it("stops all of them when notifications are off here", async () => {
+		await change({ pushEndpoint: "" });
+		expect(await devicesOf(anna)).toEqual([]);
+	});
+
+	it("changes nothing for an older app that doesn't say which browser it is", async () => {
+		await change({});
+		expect(await devicesOf(anna)).toEqual(["laptop", "phone"]);
+	});
+
+	it("stops every device after a reset by email", async () => {
+		const { token } = await issueToken({ userId: anna._id, type: "reset", ttlMs: 60000 });
+		await request(app).post("/api/auth/reset-password").send({ token, password: "Password2!" }).expect(200);
+		expect(await devicesOf(anna)).toEqual([]);
+	});
+
+	it("stops every device when the owner takes over an unconfirmed account with Google", async () => {
+		await User.updateOne({ _id: anna._id }, { emailVerified: false });
+		await findOrLinkGoogleUser({ sub: "g1", email: "anna@gmu.edu", emailVerified: true, givenName: "Anna" });
+		expect(await devicesOf(anna)).toEqual([]);
 	});
 });
 

@@ -44,11 +44,11 @@ jest.mock('../utils/seedFeed', () => jest.fn());
 jest.mock('../utils/cronJobs', () => jest.fn());
 
 const DISTINCT_NAMES = [
-    "2026 Adversarial Stress Test Cup Alpha",
-    "2026 Adversarial Stress Test Cup Beta",
-    "2026 Adversarial Stress Test Cup Gamma",
-    "2026 Adversarial Stress Test Cup Delta",
-    "2026 Adversarial Stress Test Cup Epsilon"
+    "Adversarial Stress Test Cup Alpha",
+    "Adversarial Stress Test Cup Beta",
+    "Adversarial Stress Test Cup Gamma",
+    "Adversarial Stress Test Cup Delta",
+    "Adversarial Stress Test Cup Epsilon"
 ];
 
 jest.mock('../utils/aiParser', () => ({
@@ -193,7 +193,7 @@ describe('Challenger 1: Adversarial Memory & Heap Stress Test Suite', () => {
 
             const mockItem = {
                 sourceUrl: serverUrl,
-                rawSnippet: '2026 DMV Badminton Challenge Fall Classic at RAC Gym (Fairfax, VA)',
+                rawSnippet: 'DMV Badminton Challenge Fall Classic at RAC Gym (Fairfax, VA)',
                 sourceType: 'GOOGLE_SEARCH',
                 status: 'PENDING_AI_REVIEW',
                 save: jest.fn().mockResolvedValue(true)
@@ -294,7 +294,7 @@ describe('Challenger 1: Adversarial Memory & Heap Stress Test Suite', () => {
 
         test('Boundary slicing across multi-byte UTF-8 surrogate pairs parses without throwing', () => {
             // Shorter multi-byte string repeated
-            const emojiString = '🏸 2026 Northern Virginia Open 🏆 赛事 ';
+            const emojiString = '🏸 Northern Virginia Open 🏆 赛事 ';
             const repeated = emojiString.repeat(10000);
             expect(repeated.length).toBeGreaterThan(MAX_HTML_PARSE_LENGTH);
 
@@ -325,10 +325,10 @@ describe('Challenger 1: Adversarial Memory & Heap Stress Test Suite', () => {
         test('parseTournamentSoftwareHtml handles malformed, unclosed comments, null bytes, and inverted tags', () => {
             const malformedHtml = `
                 <html>
-                <head><title>2026 Capital Classic | TournamentSoftware</title></head>
+                <head><title>Capital Classic | TournamentSoftware</title></head>
                 <body>
                     <!-- Unclosed comment that never closes...
-                    <a href="/tournament/12345">2026 Capital Open</a>
+                    <a href="/tournament/12345">Capital Open</a>
                     <div class="location">Columbia, MD \0 nullbyte inside</div>
                     <b><i>Inverted tags</b></i>
                     <p>Contact info: &#999999999999; and &unclosed_entity
@@ -352,7 +352,7 @@ describe('Challenger 1: Adversarial Memory & Heap Stress Test Suite', () => {
 
             const baseHtml = `
                 <div class="tournament-card">
-                    <h2>2026 Mid-Atlantic Open Championship</h2>
+                    <h2>Mid-Atlantic Open Championship</h2>
                     <p class="venue">RAC Gymnasium, Fairfax, VA 22030</p>
                     <table class="schedule">
                         ${'<tr><td>Match</td><td>Court 1</td><td>Score 21-19</td></tr>'.repeat(200)}
@@ -391,10 +391,10 @@ describe('Challenger 1: Adversarial Memory & Heap Stress Test Suite', () => {
 
             const tsHtml = `
                 <html>
-                <head><title>2026 DMV Grand Prix | TournamentSoftware.com</title></head>
+                <head><title>DMV Grand Prix | TournamentSoftware.com</title></head>
                 <body>
                     <div class="media">
-                        <a href="/tournament/ABC-123">2026 DMV Grand Prix Badminton</a>
+                        <a href="/tournament/ABC-123">DMV Grand Prix Badminton</a>
                         <div class="location">Fairfax Badminton Club, Fairfax, VA</div>
                         <span class="sub-title">Nov 14 - 15, 2026</span>
                         <p>${'Event category Open, B, C divisions with ranking points.'.repeat(500)}</p>
@@ -482,7 +482,7 @@ describe('Challenger 1: Adversarial Memory & Heap Stress Test Suite', () => {
         test('Guard triggers mid-batch on heap spike, pausing and breaking loop early', async () => {
             const mockItems = Array.from({ length: 5 }, (_, i) => ({
                 sourceUrl: `https://example.com/mid-batch-${i}`,
-                rawSnippet: `2026 DMV Tournament Open ${i}`,
+                rawSnippet: `DMV Tournament Open ${i}`,
                 sourceType: 'GOOGLE_SEARCH',
                 status: 'PENDING_AI_REVIEW',
                 save: jest.fn().mockResolvedValue(true)
@@ -524,7 +524,7 @@ describe('Challenger 1: Adversarial Memory & Heap Stress Test Suite', () => {
         test('Transient heap spike: pauses for GC and proceeds when memory drops below 200MB', async () => {
             const mockItems = [{
                 sourceUrl: 'https://example.com/transient-spike-0',
-                rawSnippet: '2026 Mid-Atlantic Collegiate Championship',
+                rawSnippet: 'Mid-Atlantic Collegiate Championship',
                 sourceType: 'GOOGLE_SEARCH',
                 status: 'PENDING_AI_REVIEW',
                 save: jest.fn().mockResolvedValue(true)
@@ -538,7 +538,7 @@ describe('Challenger 1: Adversarial Memory & Heap Stress Test Suite', () => {
             jest.spyOn(ProposedTournament, 'create').mockResolvedValue({ _id: 'mock_created' });
             jest.spyOn(axios, 'get').mockResolvedValue({
                 status: 200,
-                data: '<html><body><h1>2026 Mid-Atlantic</h1></body></html>'
+                data: '<html><body><h1>Mid-Atlantic</h1></body></html>'
             });
 
             // 1st call (initialCheck): 205MB (high)

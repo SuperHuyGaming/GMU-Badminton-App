@@ -8,6 +8,7 @@ const Tournament = require('../models/Tournament');
 const { parseDiscoveredWebpage } = require('./aiParser');
 const { huntTournamentSoftwareAndEnqueue } = require('./tournamentSoftwareCrawler');
 const { sanitizeScrapedTitle } = require('./sanitizeScrapedTitle');
+const { namesPastYear } = require('./postDates');
 const { safeRequest } = require('./safeHttp');
 const { isPrivateOrBlockedIp } = require('./linkPreviewScraper');
 
@@ -186,7 +187,17 @@ function fastHeuristicPreFilter(sourceUrl = '', rawSnippet = '') {
  * - Checks for duplicate tournaments via Levenshtein matching
  * - Creates a ProposedTournament entry for Admin review queue
  */
-async function processDiscoveryQueue(batchSize = 5) {
+// The hourly run, the weekly hunt and the admin button can meet: whoever comes second gets the result of the run
+// that is already going, so no page is read and proposed twice.
+let queueRun = null;
+function processDiscoveryQueue(batchSize = 5) {
+    queueRun ||= runDiscoveryQueue(batchSize).finally(() => {
+        queueRun = null;
+    });
+    return queueRun;
+}
+
+async function runDiscoveryQueue(batchSize) {
     console.log("🧠 [Hunter] Starting AI Evaluation of Discovery Queue...");
     
     // Clamp batch size to 5–10 items per cycle
@@ -339,11 +350,9 @@ async function processDiscoveryQueue(batchSize = 5) {
                 extracted.tournamentName = cleaned;
             }
 
-            // Guard against past tournament year in title (e.g. 2025, 2024, etc.)
-
-            const pastYearMatch = (extracted.tournamentName || '').match(/\b(201\d|202[0-5])\b/);
-            if (pastYearMatch) {
-                console.log(`[Hunter] AI Rejected (Past Tournament Year ${pastYearMatch[0]}): "${extracted.tournamentName}"`);
+            // Guard against past tournament year in title
+            if (namesPastYear(extracted.tournamentName)) {
+                console.log(`[Hunter] AI Rejected (Past Tournament Year): "${extracted.tournamentName}"`);
                 item.status = 'REJECTED_BY_AI';
                 await item.save();
                 rejectedCount++;

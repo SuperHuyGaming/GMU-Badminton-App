@@ -56,7 +56,7 @@ beforeEach(async () => {
 	await mongoose.connection.db.dropDatabase();
 	people = {};
 	for (const [key, name] of [["huy", "Huy Truong"], ["anna", "Anna Lee"], ["ben", "Ben Cho"], ["cara", "Cara Diaz"], ["sam", "Sam Park"]]) {
-		people[key] = await User.create({ name, email: `${key}@gmu.edu`, password: "not-used-in-tests" });
+		people[key] = await User.create({ name, email: `${key}@gmu.edu`, password: "not-used-in-tests", pushSubscriptions: [{ endpoint: `https://fcm.googleapis.com/fcm/send/${key}` }] });
 	}
 	await makeFriends("huy", "anna");
 	await makeFriends("huy", "ben");
@@ -393,11 +393,11 @@ describe("phone notifications (#372)", () => {
 		await send("anna", group._id, "one");
 		await settle();
 		expect(sendPushToUser).toHaveBeenCalledTimes(2);
-		const writes = jest.spyOn(GroupChat, "updateOne");
+		const writes = jest.spyOn(GroupChat, "findOneAndUpdate");
 		try {
 			await send("anna", group._id, "two");
 			await settle();
-			expect(writes).not.toHaveBeenCalled();
+			expect(writes).toHaveBeenCalledTimes(1); // the message itself
 		} finally {
 			writes.mockRestore();
 		}
