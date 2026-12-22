@@ -164,7 +164,9 @@ export default function Profile() {
 	useEffect(() => {
 		if (!targetUserId) return;
 		const handleProfileUpdated = (updatedUser) => {
-			if (updatedUser && String(updatedUser._id) === String(targetUserId)) setProfileData(updatedUser);
+			// Only the public card comes live. What else this page loaded (friends, my own settings) stays.
+			if (!updatedUser || String(updatedUser._id) !== String(targetUserId)) return;
+			setProfileData((prev) => (String(prev?._id) === String(targetUserId) ? { ...prev, ...updatedUser } : prev));
 		};
 		const handlePostUpdated = (updatedPost) => {
 			if (!updatedPost || !updatedPost._id) return;
