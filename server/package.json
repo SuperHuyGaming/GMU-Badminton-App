@@ -34,7 +34,7 @@
     "jsonwebtoken": "^9.0.3",
     "kafkajs": "^2.2.4",
     "mongoose": "^9.13.1",
-    "multer": "^2.4.0",
+    "multer": "^2.5.0",
     "multer-storage-cloudinary": "^4.0.0",
     "natural": "^8.1.1",
     "node-cron": "^4.6.0",
