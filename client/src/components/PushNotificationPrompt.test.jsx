@@ -16,6 +16,7 @@ describe("PushNotificationPrompt Component", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         localStorage.clear();
+        localStorage.setItem("user", JSON.stringify({ id: "anna" })); // only shown to someone signed in
         vi.useFakeTimers();
 
         originalNotification = window.Notification;
