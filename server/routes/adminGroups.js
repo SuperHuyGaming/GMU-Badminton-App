@@ -95,9 +95,11 @@ router.put("/:id/reports/dismiss", guard(async (req, res) => {
 	if (!isId(req.params.id)) return res.status(400).json({ message: "Invalid group ID format." });
 	const group = await GroupChat.findById(req.params.id).select("reports.by").lean();
 	if (!group) return res.status(404).json({ message: "Group not found" });
+	// Only the reports read above, so one that arrives at this moment stays in the queue.
+	const dismissed = (group.reports || []).map((r) => r.by);
 	await GroupChat.updateOne(
 		{ _id: group._id },
-		{ $set: { reports: [] }, $addToSet: { dismissedReporters: { $each: group.reports.map((r) => r.by) } } },
+		{ $pull: { reports: { by: { $in: dismissed } } }, $addToSet: { dismissedReporters: { $each: dismissed } } },
 	);
 	await deleteIfAbandoned(req.params.id);
 	res.json({ message: "Reports dismissed." });
