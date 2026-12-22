@@ -23,6 +23,19 @@ import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
 import GroupChat from "./GroupChat";
 
+// Every time a message bubble is drawn, its message id is noted here.
+const { bubbleRenders } = vi.hoisted(() => ({ bubbleRenders: [] }));
+vi.mock("./MessageBubble", async (original) => {
+	const { memo } = await import("react");
+	const { default: Bubble } = await original();
+	return {
+		default: memo(function Noted(props) {
+			bubbleRenders.push(props.message._id);
+			return <Bubble {...props} />;
+		}),
+	};
+});
+
 const ME = "me";
 const person = (id, name) => ({ _id: id, name, profilePic: "" });
 const me = person(ME, "Huy Truong");
@@ -64,6 +77,19 @@ const renderChat = (props = {}) =>
 	);
 
 describe("group chat screen", () => {
+	it("doesn't redraw every message while I type", async () => {
+		server.messages = [
+			msg("m1", anna, "Courts at 7?", "2026-12-10T10:00:00Z"),
+			{ ...msg("m2", ben, "", "2026-12-10T10:01:00Z", "photo"), photoUrl: "https://res.cloudinary.com/demo/image/upload/v1/court.jpg" },
+			msg("m3", null, "From someone who left", "2026-12-10T10:02:00Z"),
+		];
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		bubbleRenders.length = 0;
+		fireEvent.change(screen.getByRole("textbox", { name: "Type a message" }), { target: { value: "On my way" } });
+		expect(bubbleRenders).toEqual([]);
+	});
+
 	it("shows the group's name, who's in it and the conversation with sender names", async () => {
 		renderChat();
 		expect(await screen.findByRole("heading", { name: "Tuesday doubles" })).toBeInTheDocument();
@@ -505,6 +531,19 @@ describe("group chat screen", () => {
 			fireEvent.click(await screen.findByRole("button", { name: "Group options" }));
 			fireEvent.click(screen.getByRole("menuitem", { name: "Group settings" }));
 			expect(await screen.findByRole("dialog", { name: "Group settings" })).toBeInTheDocument();
+		});
+
+		it("shows a rename as soon as the server saves it, without waiting for the live event", async () => {
+			const normal = apiFetch.getMockImplementation();
+			apiFetch.mockImplementation(async (url, opts) => (url === "/api/groups/g1/name" ? ok({ ...server.group, name: "Friday doubles", muted: undefined }) : normal(url, opts)));
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			fireEvent.click(screen.getByRole("button", { name: "Group options" }));
+			fireEvent.click(await screen.findByRole("menuitem", { name: "Group settings" }));
+			fireEvent.change(await screen.findByRole("textbox", { name: /group name/i }), { target: { value: "Friday doubles" } });
+			fireEvent.click(screen.getByRole("button", { name: /save/i }));
+			await waitFor(() => expect(screen.getByRole("textbox", { name: /group name/i })).toHaveValue("Friday doubles"));
+			expect(await screen.findByRole("heading", { name: "Friday doubles", hidden: true })).toBeInTheDocument();
 		});
 
 		it("reports the group from the menu", async () => {

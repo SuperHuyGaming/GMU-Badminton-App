@@ -1,7 +1,7 @@
 // client/src/components/messages/useGroupChat.js
 // One open group chat: loads the group and its messages, sends, marks read, and follows live
 // updates (new messages and who has read them). Kept apart from the one-to-one hook on purpose.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
 import useReconnect from "../../hooks/useReconnect";
@@ -317,6 +317,12 @@ export default function useGroupChat(groupId, selfId) {
 		setReloadKey((k) => k + 1);
 	}, [groupId]);
 
-	const mine = outbox.filter((m) => m.group === groupId);
-	return { ...view, messages: mine.length ? [...view.messages, ...mine] : view.messages, send, retryMessage: deliver, sendPhoto, uploadingPhoto, loadOlder, loadingOlder, retry };
+	// A change I made in settings, as the server saved it.
+	const applyGroup = useCallback((group) => setState((s) => (s.groupId === groupId && s.group ? { ...s, group: { ...s.group, ...group } } : s)), [groupId]);
+
+	const messages = useMemo(() => {
+		const mine = outbox.filter((m) => m.group === groupId);
+		return mine.length ? [...view.messages, ...mine] : view.messages;
+	}, [view.messages, outbox, groupId]);
+	return { ...view, messages, applyGroup, send, retryMessage: deliver, sendPhoto, uploadingPhoto, loadOlder, loadingOlder, retry };
 }
