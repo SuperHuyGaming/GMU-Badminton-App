@@ -1031,7 +1031,7 @@ router.get('/:tournamentId/matches', async (req, res) => {
  * Advances the winner of a completed bracket match to the feeder slot in nextMatchId.
  * Protected by Mongoose Optimistic Concurrency Control (__v) and returns HTTP 409 on collision.
  */
-router.post('/:tournamentId/matches/:matchId/advance', async (req, res) => {
+router.post('/:tournamentId/matches/:matchId/advance', authMiddleware, adminMiddleware, async (req, res) => {
     try {
         const { matchId } = req.params;
         const { expectedVersion, winner, umpireName } = req.body;
@@ -1128,7 +1128,7 @@ router.post('/:tournamentId/matches/:matchId/advance', async (req, res) => {
  * POST /api/tournaments/:tournamentId/matches/:matchId/lock
  * Acquire or refresh an exclusive 60s lease for scoring an active match
  */
-router.post('/:tournamentId/matches/:matchId/lock', async (req, res) => {
+router.post('/:tournamentId/matches/:matchId/lock', authMiddleware, adminMiddleware, async (req, res) => {
     try {
         const { matchId } = req.params;
         const { umpireName = "RAC Official Umpire", socketId = "http-lease" } = req.body;
@@ -1157,7 +1157,7 @@ router.post('/:tournamentId/matches/:matchId/lock', async (req, res) => {
  * POST /api/tournaments/:tournamentId/matches/:matchId/unlock
  * Explicitly release lease on match
  */
-router.post('/:tournamentId/matches/:matchId/unlock', async (req, res) => {
+router.post('/:tournamentId/matches/:matchId/unlock', authMiddleware, adminMiddleware, async (req, res) => {
     try {
         const { matchId } = req.params;
         const { socketId = "http-lease" } = req.body;

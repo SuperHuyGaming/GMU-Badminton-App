@@ -104,6 +104,24 @@ describe('Profile posts read path & live sync', () => {
 		});
 	});
 
+	it("keeps the friends count when the person's profile changes while I'm looking at it", async () => {
+		apiFetch.mockImplementation(async (url) => {
+			if (url === '/api/profile/user-b') {
+				return { ok: true, json: async () => ({ _id: 'user-b', name: 'Bob', bio: 'Old bio', friends: ['f1', 'f2', 'f3'], friendshipStatus: 'none' }) };
+			}
+			if (url.startsWith('/api/forum/user/')) return { ok: true, json: async () => [] };
+			return { ok: true, json: async () => ({}) };
+		});
+		renderProfile(['/profile/user-b']);
+		const friends = () => screen.getByRole('button', { name: /friends$/i });
+		await waitFor(() => expect(friends()).toHaveTextContent('3'));
+
+		// Live updates carry only the public card.
+		act(() => emitSocket('profileUpdated', { _id: 'user-b', name: 'Bob', bio: 'New bio' }));
+		expect(await screen.findByText('New bio')).toBeInTheDocument();
+		expect(friends()).toHaveTextContent('3');
+	});
+
 	it('clears previous user posts when navigating to a profile with zero posts', async () => {
 		apiFetch.mockImplementation(async (url) => {
 			if (url === '/api/profile/user-b') {
