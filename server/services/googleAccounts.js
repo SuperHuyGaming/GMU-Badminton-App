@@ -60,6 +60,7 @@ async function linkExisting(user, profile) {
 	user.emailVerified = true;
 	user.emailVerifiedAt = new Date();
 	user.credentialsChangedAt = new Date();
+	user.pushSubscriptions = [];
 	// Sign out before AND after saving: if anything fails in between, no old session survives.
 	await RefreshToken.deleteMany({ user: user._id });
 	await user.save();

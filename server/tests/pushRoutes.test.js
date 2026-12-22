@@ -130,7 +130,7 @@ describe("Push Notification Routes (/api/push)", () => {
             expect(res.body.message).toMatch(/Subscribed successfully/i);
             expect(User.updateOne).toHaveBeenLastCalledWith(
                 { _id: testUserId, "pushSubscriptions.endpoint": { $ne: validSub.endpoint } },
-                { $push: { pushSubscriptions: { ...validSub, expirationTime: null } } }
+                { $push: { pushSubscriptions: { $each: [{ ...validSub, expirationTime: null }], $slice: -10 } } }
             );
         });
 
