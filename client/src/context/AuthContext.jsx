@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import apiFetch from "../utils/api";
 import { clear as clearChatCache } from "../utils/chatCache";
+import socket from "../utils/socket";
 import { toast } from "react-hot-toast";
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -145,6 +146,9 @@ export const AuthProvider = ({ children }) => {
 			if (String(nextId) === String(userId)) return;
 			clearChatCache();
 			setUser(null);
+			// The server still sends this connection the old account's messages. A new one starts in nobody's
+			// room, and the server takes the old account off the online list.
+			socket.disconnect().connect();
 			if (nextId) window.location.href = "/";
 		};
 		window.addEventListener("storage", onStorage);
