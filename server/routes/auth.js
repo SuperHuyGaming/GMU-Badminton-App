@@ -9,6 +9,7 @@ const { issueToken, consumeToken, countRecentTokens } = require("../services/aut
 const { sendEmail } = require("../services/mailer");
 const { resetPasswordEmail, verifyEmailEmail } = require("../services/authEmails");
 const { getSiteUrl } = require("../utils/siteUrl");
+const isEmail = require("../utils/isEmail");
 const { generateAccessToken, userPayload, newSession, issuedBeforeCredentialChange } = require("../services/sessions");
 const { verifyGoogleCredential } = require("../services/googleIdentity");
 const { deleteAccount } = require("../services/accountDeletion");
@@ -249,7 +250,7 @@ router.post("/google", authLimiter, async (req, res, next) => {
 router.post("/forgot-password", authLimiter, async (req, res, next) => {
 	try {
 		const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
-		if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+		if (!isEmail(email)) {
 			return res.status(400).json({ message: "Please enter a valid email address." });
 		}
 
