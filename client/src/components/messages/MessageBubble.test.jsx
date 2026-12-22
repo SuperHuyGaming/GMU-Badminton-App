@@ -64,6 +64,34 @@ describe("MessageBubble photo viewer and clickable links", () => {
 		expect(screen.getByRole("link", { name: content })).toHaveAttribute("href", content);
 	});
 
+	const show = (content) => render(
+		<MessageBubble message={{ _id: "m5", content, timestamp: "2026-11-01T12:00:00Z" }} isMe={false} partner={partner} />
+	);
+
+	it("shows <3 as typed, on screen and to screen readers", () => {
+		show("I &lt;3 this");
+		expect(screen.getByText("I <3 this")).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: /I <3 this/ })).toBeInTheDocument();
+	});
+
+	it("shows typed HTML as words, never as part of the page", () => {
+		const { container } = show("&lt;img src=x onerror=alert(1)&gt;");
+		expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
+		expect(container.querySelector('img[src="x"]')).toBeNull();
+	});
+
+	it.each([
+		["&lt;https://a.example/x&gt;", "https://a.example/x"],
+		["https://a.example/x&lt;b", "https://a.example/x"],
+		["https://a.example&lt;@evil.example", "https://a.example"],
+		["https://a.example/?q=&amp;lt;b", "https://a.example/?q=&amp;lt;b"],
+	])("links %s to exactly the address it shows", (content, address) => {
+		show(content);
+		const link = screen.getByRole("link");
+		expect(link.textContent).toBe(address);
+		expect(new URL(link.textContent).href).toBe(link.href);
+	});
+
 	it("renders ordinary links as clickable anchors and does not treat cloudinary mentions as photos", () => {
 		render(
 			<MessageBubble

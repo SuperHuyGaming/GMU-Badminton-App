@@ -3,6 +3,10 @@ const { isOurPhoto } = require("./ourPhoto");
 
 const ATTACHMENT_EXT_RE = /\.(mp4|mov|webm|m4v|avi|mkv|ogv|mp3|wav|m4a|ogg|aac|flac|pdf|doc|docx|xls|xlsx|ppt|pptx|csv|txt|zip|rar|7z|tar|gz|ics|rtf)$/i;
 
+// The text filter stores < and > as &lt; and &gt;. A phone notification is plain text, so it shows them as
+// typed. The app does the same in chatText (client/src/components/messages/messageUtils.js). Never for HTML.
+const plainText = (text) => String(text ?? "").replace(/&(lt|gt);/g, (_, name) => (name === "lt" ? "<" : ">"));
+
 function parseSingleUrl(value) {
 	if (typeof value !== "string") return null;
 	const trimmed = value.trim();
@@ -49,4 +53,5 @@ module.exports = {
 	parseSingleUrl,
 	isAttachmentUrl,
 	formatMessagePushBody,
+	plainText,
 };

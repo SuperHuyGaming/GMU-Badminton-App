@@ -227,7 +227,7 @@ describe("Admin", () => {
 		serve({
 			"GET /api/admin/chats": pageOf([chat]),
 			"POST /api/admin/chats/open": ok({ id: "pass1" }),
-			"GET /api/admin/chats/open/pass1": ok({ messages: [said], hasMore: false }),
+			"GET /api/admin/chats/open/pass1": ok({ messages: [said, { ...said, _id: "m2", content: "I &lt;3 this" }], hasMore: false }),
 		});
 		open("/admin/chat-logs");
 		fireEvent.click(await screen.findByRole("button", { name: "Open chat: Ann and Bo" }));
@@ -237,6 +237,7 @@ describe("Admin", () => {
 		giveReason("Ann asked for help");
 		fireEvent.click(go);
 		expect(await screen.findByText("see you at the gym")).toBeInTheDocument();
+		expect(screen.getByText("I <3 this")).toBeInTheDocument();
 		const [, sent] = apiFetch.mock.calls.find(([url]) => url === "/api/admin/chats/open");
 		expect(JSON.parse(sent.body)).toEqual({ people: ["a1", "b1"], reason: "Ann asked for help" });
 	});

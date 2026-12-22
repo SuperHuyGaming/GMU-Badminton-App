@@ -1,6 +1,7 @@
 // client/src/components/messages/messageUtils.test.js
 import { describe, it, expect } from "vitest";
 import {
+	chatText,
 	parseSingleUrl,
 	isImageUrl,
 	isPhotoMessage,
@@ -60,6 +61,24 @@ describe("URL classification in messageUtils", () => {
 		expect(parseSingleUrl("https://recreation.gmu.edu/facilities-hours/")).not.toBeNull();
 		expect(parseSingleUrl("Check https://recreation.gmu.edu/facilities-hours/")).toBeNull();
 		expect(parseSingleUrl("javascript:alert(1)")).toBeNull();
+	});
+});
+
+describe("text the server's filter escaped", () => {
+	it("shows < and > as they were typed", () => {
+		expect(chatText("I &lt;3 this, 5 &gt; 4")).toBe("I <3 this, 5 > 4");
+		expect(chatText(undefined)).toBeUndefined();
+	});
+
+	it("decodes once and leaves everything else alone", () => {
+		expect(chatText("&amp;lt;")).toBe("&amp;lt;");
+		expect(chatText("&amp;amp;lt; &quot; &#60; & R&D")).toBe("&amp;amp;lt; &quot; &#60; & R&D");
+		for (const text of ["&&lt;lt;", "&l&lt;t;", "&lt;b&gt;"]) expect(chatText(chatText(text))).toBe(chatText(text));
+	});
+
+	it("uses the typed text in previews", () => {
+		expect(formatMessagePreview("I &lt;3 this")).toBe("I <3 this");
+		expect(formatMessagePreview({ content: "&lt;3" }, { isMine: true })).toBe("You: <3");
 	});
 });
 
