@@ -102,10 +102,12 @@ matchSchema.post('save', async function(doc) {
 	try {
 		const ActivityFeed = require('./ActivityFeed');
 		const User = require('./User');
-		
-		const submitter = await User.findById(doc.submittedBy).lean();
-		const t1Users = await User.find({ _id: { $in: doc.team1 } }).lean();
-		const t2Users = await User.find({ _id: { $in: doc.team2 } }).lean();
+		// Saved in a transaction, the feed item belongs to it too: no item for a match that didn't go through.
+		const inSession = { session: doc.$session() };
+
+		const submitter = await User.findById(doc.submittedBy, null, inSession).lean();
+		const t1Users = await User.find({ _id: { $in: doc.team1 } }, null, inSession).lean();
+		const t2Users = await User.find({ _id: { $in: doc.team2 } }, null, inSession).lean();
 
 		await ActivityFeed.findOneAndUpdate(
 			{ type: "match", referenceId: doc._id },
@@ -127,7 +129,7 @@ matchSchema.post('save', async function(doc) {
 				createdAt: doc.date,
 				score: doc.team1Score + doc.team2Score
 			},
-			{ upsert: true, returnDocument: 'after' }
+			{ upsert: true, returnDocument: 'after', ...inSession }
 		);
 	} catch (e) {
 		console.error("ActivityFeed sync error (Match):", e);
