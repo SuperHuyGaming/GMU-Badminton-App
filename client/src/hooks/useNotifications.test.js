@@ -129,6 +129,42 @@ describe('useNotifications hook', () => {
 		}
 	});
 
+	it('keeps trying to join when it is refused more than once, waiting longer each time, and stops when done', async () => {
+		const joins = () => mockSocketInstance.emit.mock.calls.filter(([event]) => event === 'joinUserRoom').length;
+		const { result, unmount } = renderHook(() => useNotifications());
+		await waitFor(() => expect(result.current.loading).toBe(false));
+		vi.useFakeTimers();
+		try {
+			for (const wait of [3000, 6000, 12000]) {
+				const before = joins();
+				act(() => mockSocketListeners['joinUserRoomError']());
+				await act(() => vi.advanceTimersByTimeAsync(wait - 1));
+				expect(joins()).toBe(before);
+				await act(() => vi.advanceTimersByTimeAsync(1));
+				expect(joins()).toBe(before + 1);
+			}
+			act(() => mockSocketListeners['joinUserRoomError']());
+			const before = joins();
+			unmount();
+			await act(() => vi.advanceTimersByTimeAsync(60000));
+			expect(joins()).toBe(before);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('loads what it missed once the connection is there, when the app was opened offline', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const online = apiFetch.getMockImplementation();
+		apiFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+		const { result } = renderHook(() => useNotifications());
+		await waitFor(() => expect(result.current.loading).toBe(false));
+		apiFetch.mockImplementation(online);
+		act(() => mockSocketListeners['connect']());
+		await waitFor(() => expect(result.current.unreadMessages).toBe(3));
+		expect(result.current.notifications).toHaveLength(3);
+	});
+
 	it('handles incoming socket newNotification: prepends item, deduplicates by _id, increments unreadCount, and fires toast', async () => {
 		const { result } = renderHook(() => useNotifications());
 

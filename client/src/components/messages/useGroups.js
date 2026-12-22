@@ -59,11 +59,16 @@ export default function useGroups(selfId, { enabled = true } = {}) {
 		sinceRequest.current = [];
 		apiFetch("/api/groups")
 			.then((res) => (res.ok ? res.json() : null))
+			.catch(() => null)
 			.then((groups) => {
 				if (request !== latestRequest.current) return;
 				const missed = sinceRequest.current || [];
 				sinceRequest.current = null;
-				if (!Array.isArray(groups)) return;
+				if (!Array.isArray(groups)) {
+					// It didn't load: keep what is shown, and don't leave the inbox waiting for it.
+					setState((s) => ({ selfId, groups: s.selfId === selfId ? s.groups : [], loaded: true }));
+					return;
+				}
 				// Every message up to the last one is in the server's unread count.
 				const counted = groups.map((g) => ({ ...g, countedTo: g.lastMessage?.timestamp }));
 				setState({ selfId, groups: missed.reduce((list, [kind, payload, onScreen]) => changes[kind](list, payload, selfId, onScreen), counted), loaded: true });

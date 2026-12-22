@@ -13,6 +13,9 @@ import GroupReportDialog from "./GroupReportDialog";
 import useGroupChat from "./useGroupChat";
 import MessageBubble from "./MessageBubble";
 import Composer from "./Composer";
+import MediaLightbox from "../MediaLightbox";
+import useVisibleViewport from "../../hooks/useVisibleViewport";
+import { formatTime } from "./messageUtils";
 import { groupTitle } from "./inbox";
 import { formatDividerTime, needsTimeDivider } from "../chat/chatFormat";
 import { getOptimizedAvatar } from "../../utils/image";
@@ -39,6 +42,18 @@ function seenBy(messages, readBy, members, selfId) {
 export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScreen = false, compact = false }) {
 	const chat = useGroupChat(groupId, selfId);
 	const [draft, setDraft] = useState("");
+	const viewport = useVisibleViewport(fullScreen);
+	// One viewer for the whole chat that is always there: it has to see itself closed to remove its history entry.
+	const [photo, setPhoto] = useState(null);
+	const [photoOpen, setPhotoOpen] = useState(false);
+	const openPhoto = useCallback(
+		(m) => {
+			const isMe = idOf(m.sender) === selfId;
+			setPhoto({ url: m.content.trim(), author: isMe ? "You" : m.sender?.name || "Unavailable user", pic: isMe ? "" : m.sender?.profilePic || "", time: formatTime(m.timestamp) });
+			setPhotoOpen(true);
+		},
+		[selfId],
+	);
 	const [menuAnchor, setMenuAnchor] = useState(null);
 	// Pop-ups opened from the ⋮ menu hand focus back to ⋮ when they close (the menu item is gone by then).
 	const optionsRef = useRef(null);
@@ -92,10 +107,15 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 	const newest = chat.messages.at(-1);
 	const newestId = newest?._id;
 	const newestMine = Boolean(newest) && idOf(newest.sender) === selfId;
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const list = listRef.current;
 		if (list && (atBottom.current || newestMine)) list.scrollTop = list.scrollHeight;
 	}, [newestId, newestMine]);
+	// The keyboard takes room from the messages: keep the newest one in view.
+	useLayoutEffect(() => {
+		const list = listRef.current;
+		if (list && atBottom.current) list.scrollTop = list.scrollHeight;
+	}, [viewport.height]);
 
 	// Earlier messages added above keep the one being read in place.
 	const fromBottom = useRef(null);
@@ -118,13 +138,16 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 
 	return (
 		<Box
+			data-testid="group-chat"
+			// A plain style: these change many times while the keyboard slides in.
+			style={fullScreen ? { top: viewport.offsetTop, height: viewport.height || "100dvh" } : undefined}
 			sx={{
 				display: "flex",
 				flexDirection: "column",
 				height: "100%",
 				minHeight: 0,
 				bgcolor: "background.paper",
-				...(fullScreen && { position: "fixed", inset: 0, zIndex: (t) => t.zIndex.appBar + 1 }),
+				...(fullScreen && { position: "fixed", left: 0, right: 0, zIndex: (t) => t.zIndex.appBar + 1 }),
 			}}
 		>
 			<Box
@@ -299,6 +322,7 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 								showDateSeparator={false}
 								isLastRead={false}
 								showSentLabel={false}
+								onOpenPhoto={openPhoto}
 								partner={m.sender || UNAVAILABLE}
 								// Long-press (or right-click) someone else's message to report it.
 								onRetry={chat.retryMessage}
@@ -327,6 +351,7 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 					onQuickLike={() => chat.send("👍")}
 					onSelectImage={chat.sendPhoto}
 					isUploadingImage={chat.uploadingPhoto}
+					isKeyboardOpen={fullScreen && viewport.isKeyboardOpen}
 					// Stays usable while a message is on its way, so the phone keyboard stays up.
 					disabled={!chat.group}
 				/>
@@ -334,7 +359,8 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 
 			{(chat.group || settingsOpen || leaving || settingsInHistory) && (
 				<GroupSettings
-					open={settingsOpen}
+					// Being removed closes it; the chat behind it says why.
+					open={settingsOpen && !chat.gone}
 					onClose={() => {
 						setSettingsOpen(false);
 						backToOptions();
@@ -360,6 +386,14 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 					backToOptions();
 					setNotice(message);
 				}}
+			/>
+			<MediaLightbox
+				open={photoOpen}
+				onClose={() => setPhotoOpen(false)}
+				images={photo ? [photo.url] : []}
+				authorName={photo?.author || ""}
+				authorPic={photo?.pic || ""}
+				title={photo?.time || ""}
 			/>
 			<Snackbar open={Boolean(notice)} autoHideDuration={4000} onClose={() => setNotice("")} message={notice} />
 		</Box>

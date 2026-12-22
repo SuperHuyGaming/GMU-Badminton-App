@@ -170,9 +170,15 @@ export default function FloatingChatDock() {
             // An open window stays and says "You're no longer in this group"; a minimized bubble just goes.
             if (group) dispatch({ type: 'dismissBubble', id: groupWindowId(group) });
         };
+        // Read in another tab or on another device.
+        const handleGroupRead = ({ group, user } = {}) => {
+            if (group && String(user) === selfId) dispatch({ type: 'clearUnread', id: groupWindowId(group) });
+        };
+        socket.on('groupRead', handleGroupRead);
         socket.on('groupMessage', handleGroupMessage);
         socket.on('groupRemoved', handleGroupRemoved);
         return () => {
+            socket.off('groupRead', handleGroupRead);
             socket.off('groupMessage', handleGroupMessage);
             socket.off('groupRemoved', handleGroupRemoved);
         };

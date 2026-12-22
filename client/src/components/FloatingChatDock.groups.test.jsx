@@ -105,6 +105,21 @@ describe("group chats in the chat dock", () => {
 		expect(await screen.findByTestId("floating-chat-window")).toBeInTheDocument();
 	});
 
+	it("clears a minimized group's count when I read it on another device", async () => {
+		renderDock();
+		openGroup();
+		const win = await screen.findByTestId("floating-chat-window");
+		fireEvent.click(within(win).getByRole("button", { name: "Minimize chat" }));
+		await waitFor(() => expect(windowsOpen()).toHaveLength(0));
+		const bubble = screen.getByTestId("floating-chat-bubble-group:g1");
+		fire("groupMessage", { _id: "m3", group: "g1", sender: ben, kind: "text", content: "Where are you?", timestamp: "2026-12-10T10:02:00Z" });
+		await waitFor(() => expect(within(bubble).getByText("1")).toBeInTheDocument());
+		fire("groupRead", { group: "g1", user: "a", lastReadAt: "2026-12-10T10:03:00Z" });
+		expect(within(bubble).getByText("1")).not.toHaveClass("MuiBadge-invisible");
+		fire("groupRead", { group: "g1", user: "me", lastReadAt: "2026-12-10T10:03:00Z" });
+		await waitFor(() => expect(within(bubble).getByText("1")).toHaveClass("MuiBadge-invisible"));
+	});
+
 	it("keeps an open window and says so when I'm removed from the group", async () => {
 		renderDock();
 		openGroup();

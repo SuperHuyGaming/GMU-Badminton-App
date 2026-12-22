@@ -17,7 +17,7 @@ const reported = {
 	memberCount: 3,
 	reportCount: 1,
 	lastReportAt: "2026-12-10T11:00:00Z",
-	reports: [{ by: { _id: "b", name: "Ben Cho" }, reason: "Harassing me", at: "2026-12-10T11:00:00Z" }],
+	reports: [{ by: { _id: "b", name: "Ben Cho" }, reason: "Harassing me &lt;again&gt;", at: "2026-12-10T11:00:00Z" }],
 };
 const photo = "https://res.cloudinary.com/demo/image/upload/v1/x.jpg";
 
@@ -109,6 +109,25 @@ describe("admin: reported group messages", () => {
 		expect(screen.queryByRole("button", { name: "Show newer messages" })).not.toBeInTheDocument();
 	});
 
+	it("tries the same page again after it fails", async () => {
+		const normal = apiFetch.getMockImplementation();
+		let down = true;
+		apiFetch.mockImplementation(async (url, opts) => {
+			if (url === "/api/admin/groups/open/pass1?around=m1" && down) {
+				down = false;
+				return ok({ message: "Something went wrong" }, 500);
+			}
+			return normal(url, opts);
+		});
+		renderIn(<FlaggedGroupMessages />);
+		fireEvent.click(await screen.findByRole("button", { name: "Read the group" }));
+		fireEvent.change(screen.getByLabelText("Why do you need to read it?"), { target: { value: "Reported for harassment" } });
+		fireEvent.click(screen.getByRole("button", { name: "Open group" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+		expect(await screen.findByText("you are nasty")).toBeInTheDocument();
+		expect(calls.at(-1)[0]).toBe("/api/admin/groups/open/pass1?around=m1");
+	});
+
 	it("keeps the scroll position after censoring a message", async () => {
 		renderIn(<FlaggedGroupMessages />);
 		fireEvent.click(await screen.findByRole("button", { name: "Read the group" }));
@@ -135,7 +154,7 @@ describe("admin: reported groups", () => {
 		renderIn(<ReportedGroups />);
 		const list = await screen.findByRole("list", { name: "Reported groups" });
 		expect(within(list).getByText(dateAndTime(reported.lastReportAt))).toBeInTheDocument();
-		expect(screen.getByText(/Ben Cho: Harassing me/)).toBeInTheDocument();
+		expect(screen.getByText(/Ben Cho: Harassing me <again>/)).toBeInTheDocument();
 		expect(screen.queryByRole("button", { name: "Censor message" })).not.toBeInTheDocument();
 		fireEvent.click(screen.getByRole("button", { name: "Dismiss reports" }));
 		await waitFor(() => expect(calls).toContainEqual(["/api/admin/groups/g1/reports/dismiss", "PUT", undefined]));
