@@ -7,6 +7,7 @@ const { authMiddleware } = require("../middleware/auth");
 const { analyzeContent } = require("../utils/aiModeration");
 const { decrypt } = require("../utils/encryption");
 const { formatMessagePushBody } = require("../utils/messagePreview");
+const { sendPushToUser } = require("../utils/pushNotifications");
 
 const { censored } = require("../utils/censored");
 const { markPhoto } = require("../utils/ourPhoto");
@@ -16,41 +17,12 @@ const forReader = (message) => markPhoto(censored(message));
 
 const MESSAGE_SELECT = "_id sender receiver content read timestamp isFlagged flagReason toxicityScore isDeletedByAdmin";
 
-async function sendMessagePushNotification({ receiverId, senderName, content }) {
-	const webpush = require("web-push");
-	const receiverUser = await User.findById(receiverId);
-	if (!receiverUser || !receiverUser.pushSubscriptions || receiverUser.pushSubscriptions.length === 0) {
-		return;
-	}
-
-	const payload = JSON.stringify({
+const sendMessagePushNotification = ({ receiverId, senderName, content }) =>
+	sendPushToUser(receiverId, {
 		title: `New message from ${senderName}`,
 		body: formatMessagePushBody(content, 50),
 		url: "/messages",
 	});
-
-	const invalidSubs = [];
-	for (let i = 0; i < receiverUser.pushSubscriptions.length; i++) {
-		const sub = receiverUser.pushSubscriptions[i];
-		try {
-			await webpush.sendNotification(sub, payload);
-		} catch (err) {
-			if (err.statusCode === 404 || err.statusCode === 410) {
-				invalidSubs.push(sub.endpoint);
-			} else {
-				console.error("Push Notification Error:", err);
-			}
-		}
-	}
-
-	// Clean up invalid subscriptions
-	if (invalidSubs.length > 0) {
-		receiverUser.pushSubscriptions = receiverUser.pushSubscriptions.filter(
-			(s) => !invalidSubs.includes(s.endpoint)
-		);
-		await receiverUser.save();
-	}
-}
 
 // GET: all recent conversations (latest message per friend)
 router.get("/recent/:userId", authMiddleware, async (req, res, next) => {

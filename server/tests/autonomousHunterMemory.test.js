@@ -44,16 +44,16 @@ jest.mock('../utils/seedFeed', () => jest.fn());
 jest.mock('../utils/cronJobs', () => jest.fn());
 
 const DISTINCT_TOURNAMENT_NAMES = [
-    "2026 Mid-Atlantic Collegiate Championships",
-    "2026 Northern Virginia Open Cup",
-    "2026 Capital Badminton Classic",
-    "2026 DC Metro Grand Prix",
-    "2026 Patriot Invitational Tournament",
-    "2026 Mason Gold Shuttlers Trophy",
-    "2026 Old Dominion Badminton Showcase",
-    "2026 Chesapeake Bay Smash Open",
-    "2026 Potomac River Fall Classic",
-    "2026 Blue Ridge Mountain Badminton Open"
+    "Mid-Atlantic Collegiate Championships",
+    "Northern Virginia Open Cup",
+    "Capital Badminton Classic",
+    "DC Metro Grand Prix",
+    "Patriot Invitational Tournament",
+    "Mason Gold Shuttlers Trophy",
+    "Old Dominion Badminton Showcase",
+    "Chesapeake Bay Smash Open",
+    "Potomac River Fall Classic",
+    "Blue Ridge Mountain Badminton Open"
 ];
 
 jest.mock('../utils/aiParser', () => ({
@@ -122,7 +122,7 @@ describe('Autonomous Hunter Memory & Heap Pressure Test Suite', () => {
 
     describe('3. Discovery Queue Processing Heap Bounds (< 200MB)', () => {
         test('processDiscoveryQueue executes 10 items without exceeding 200MB heapUsed and passes Axios caps', async () => {
-            const sampleHtml = '<html><body><h1>2026 DMV Tournament</h1><p>Welcome to Open</p></body></html>';
+            const sampleHtml = '<html><body><h1>DMV Tournament</h1><p>Welcome to Open</p></body></html>';
             const axiosSpy = jest.spyOn(axios, 'get').mockResolvedValue({
                 status: 200,
                 data: sampleHtml
@@ -130,7 +130,7 @@ describe('Autonomous Hunter Memory & Heap Pressure Test Suite', () => {
 
             const mockItems = Array.from({ length: 10 }, (_, i) => ({
                 sourceUrl: `https://example.com/tournament-${i}`,
-                rawSnippet: `DMU Badminton Championship 2026 Event ${i}`,
+                rawSnippet: `DMU Badminton Championship Event ${i}`,
                 sourceType: 'GOOGLE_SEARCH',
                 status: 'PENDING_AI_REVIEW',
                 save: jest.fn().mockResolvedValue(true)
@@ -234,7 +234,7 @@ describe('Autonomous Hunter Memory & Heap Pressure Test Suite', () => {
 
     describe('5. End-to-End runFullAutonomousHunt Memory Boundary', () => {
         test('runFullAutonomousHunt completes end-to-end cycle strictly below 200MB heapUsed', async () => {
-            const sampleHtml = '<html><body><div class="media"><a href="/tournament/123">2026 Mid-Atlantic Open</a><span class="location">Virginia</span></div></body></html>';
+            const sampleHtml = '<html><body><div class="media"><a href="/tournament/123">Mid-Atlantic Open</a><span class="location">Virginia</span></div></body></html>';
             const axiosSpy = jest.spyOn(axios, 'get').mockResolvedValue({
                 status: 200,
                 data: sampleHtml

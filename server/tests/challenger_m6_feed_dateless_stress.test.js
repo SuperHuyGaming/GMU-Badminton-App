@@ -460,7 +460,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             const liveId = new mongoose.Types.ObjectId().toString();
             liveDb.set(liveId, {
                 _id: liveId,
-                tournamentName: "Verified 2026 GMU Badminton Open",
+                tournamentName: "Verified GMU Badminton Open",
                 eventLocation: "RAC Gymnasium, Fairfax, VA",
                 startDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
                 endDate: new Date(Date.now() + 8 * 24 * 60 * 60 * 1000),
@@ -482,7 +482,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             const res = await request(app).get("/api/tournaments");
             expect(res.status).toBe(200);
             expect(res.body.tournaments).toHaveLength(1);
-            expect(res.body.tournaments[0].tournamentName).toBe("Verified 2026 GMU Badminton Open");
+            expect(res.body.tournaments[0].tournamentName).toBe("Verified GMU Badminton Open");
             expect(res.body.tournaments[0]._id).toBe(liveId);
         });
     });
@@ -495,7 +495,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             const proposalId = new mongoose.Types.ObjectId().toString();
             const proposalDoc = {
                 _id: proposalId,
-                tournamentName: "2026 Mid-Atlantic Collegiate Championship",
+                tournamentName: "Mid-Atlantic Collegiate Championship",
                 location: "Capital Badminton Academy",
                 date: new Date("2026-11-21T09:00:00Z"),
                 registrationLink: "https://tournamentsoftware.com/123",
@@ -526,7 +526,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             expect(liveDb.size).toBe(1);
 
             const liveTourney = Array.from(liveDb.values())[0];
-            expect(liveTourney.tournamentName).toBe("2026 Mid-Atlantic Collegiate Championship");
+            expect(liveTourney.tournamentName).toBe("Mid-Atlantic Collegiate Championship");
             expect(liveTourney.isOpenTournament).toBe(true);
 
             // The proposal must be approved
@@ -581,7 +581,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             const proposalId = new mongoose.Types.ObjectId().toString();
             proposedDb.set(proposalId, {
                 _id: proposalId,
-                tournamentName: "2026 NOVA Open Championships",
+                tournamentName: "NOVA Open Championships",
                 location: "Northern Virginia Badminton Club",
                 date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
                 registrationLink: "https://novabadmintonacademy.com",
@@ -612,7 +612,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             const freshRes = await request(app).get("/api/tournaments");
             expect(freshRes.status).toBe(200);
             expect(freshRes.body.tournaments).toHaveLength(1);
-            expect(freshRes.body.tournaments[0].tournamentName).toBe("2026 NOVA Open Championships");
+            expect(freshRes.body.tournaments[0].tournamentName).toBe("NOVA Open Championships");
         });
 
         test("2.4 Deletion Cache Invalidation: Admin deletion purges live tournament and evicts cache", async () => {
@@ -653,7 +653,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             const datelessProposals = [
                 {
                     _id: new mongoose.Types.ObjectId().toString(),
-                    tournamentName: "2026 UVA Spring Invitational (Date TBD)",
+                    tournamentName: "UVA Spring Invitational (Date TBD)",
                     date: null,
                     location: "Memorial Gym, Charlottesville, VA",
                     confidenceScore: 75,
@@ -661,7 +661,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
                 },
                 {
                     _id: new mongoose.Types.ObjectId().toString(),
-                    tournamentName: "2026 Virginia Tech Smash (Undefined Date)",
+                    tournamentName: "Virginia Tech Smash (Undefined Date)",
                     date: undefined,
                     location: "War Memorial Hall, Blacksburg, VA",
                     confidenceScore: 70,
@@ -669,7 +669,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
                 },
                 {
                     _id: new mongoose.Types.ObjectId().toString(),
-                    tournamentName: "2026 GMU Badminton Gala (Explicit Confirmed Date)",
+                    tournamentName: "GMU Badminton Gala (Explicit Confirmed Date)",
                     date: new Date("2026-11-28T09:00:00Z"),
                     location: "RAC Gym, Fairfax, VA",
                     confidenceScore: 95,
@@ -748,7 +748,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             const datelessProposalId = new mongoose.Types.ObjectId().toString();
             proposedDb.set(datelessProposalId, {
                 _id: datelessProposalId,
-                tournamentName: "2026 Collegiate Winter Open (Date TBD)",
+                tournamentName: "Collegiate Winter Open (Date TBD)",
                 date: null,
                 location: "RAC Gym",
                 registrationLink: "https://linktr.ee/gmubadminton",
@@ -765,7 +765,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             expect(liveDb.size).toBe(1);
 
             const createdLive = Array.from(liveDb.values())[0];
-            expect(createdLive.tournamentName).toBe("2026 Collegiate Winter Open (Date TBD)");
+            expect(createdLive.tournamentName).toBe("Collegiate Winter Open (Date TBD)");
             expect(createdLive.startDate).toBeNull();
             expect(createdLive.isOpenTournament).toBe(true);
 
@@ -794,7 +794,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
         test("3.4 Autonomous Hunter Ingestion: Discovered dateless tournaments enqueued with confidence 75 and date: null", async () => {
             const mockExtracted = {
                 isValidDmvTournament: true,
-                tournamentName: "2026 George Washington Open",
+                tournamentName: "George Washington Open",
                 hostLocation: "Lerner Health and Wellness Center, Washington DC",
                 startDate: null, // No explicit date in post
                 endDate: null,
@@ -808,7 +808,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             const axios = require("axios");
             jest.spyOn(axios, "get").mockResolvedValue({
                 status: 200,
-                data: "<html><body><h1>2026 George Washington Open</h1><p>Date coming soon!</p></body></html>"
+                data: "<html><body><h1>George Washington Open</h1><p>Date coming soon!</p></body></html>"
             });
             jest.spyOn(axios, "head").mockResolvedValue({ status: 200 });
 
@@ -836,7 +836,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
 
             expect(result.approved).toBe(1);
             expect(capturedProposal).toBeDefined();
-            expect(capturedProposal.tournamentName).toBe("2026 George Washington Open");
+            expect(capturedProposal.tournamentName).toBe("George Washington Open");
             expect(capturedProposal.date).toBeNull();
             expect(capturedProposal.confidenceScore).toBe(75); // Penalized to 75 for dateless
             expect(capturedProposal.status).toBe("pending");
@@ -846,14 +846,14 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
                 .get("/api/admin/tournaments/proposed")
                 .set("Authorization", `Bearer ${adminToken}`);
             expect(adminQueueRes.status).toBe(200);
-            const foundInAdmin = adminQueueRes.body.find(p => p.tournamentName === "2026 George Washington Open");
+            const foundInAdmin = adminQueueRes.body.find(p => p.tournamentName === "George Washington Open");
             expect(foundInAdmin).toBeDefined();
             expect(foundInAdmin.date).toBeNull();
 
             // Verify ZERO leak into public feed
             const publicRes = await request(app).get("/api/tournaments");
             expect(publicRes.status).toBe(200);
-            const foundInPublic = publicRes.body.tournaments.find(t => t.tournamentName === "2026 George Washington Open");
+            const foundInPublic = publicRes.body.tournaments.find(t => t.tournamentName === "George Washington Open");
             expect(foundInPublic).toBeUndefined();
         }, 20000); // CI machines are slower: this ingestion path timed out at the 5 s default
 
@@ -894,7 +894,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             const proposalId = new mongoose.Types.ObjectId().toString();
             proposedDb.set(proposalId, {
                 _id: proposalId,
-                tournamentName: "2026 Already Approved Event",
+                tournamentName: "Already Approved Event",
                 date: new Date("2026-11-20T09:00:00Z"),
                 location: "RAC Gym",
                 status: "approved", // already approved

@@ -3,6 +3,10 @@ const router = express.Router();
 const webpush = require("web-push");
 const User = require("../models/User");
 const { authMiddleware } = require("../middleware/auth");
+const { isPushService } = require("../utils/pushNotifications");
+
+// Per person; the oldest make room for new ones.
+const MAX_DEVICES = 10;
 
 // Setup web-push keys
 const publicVapidKey = process.env.VAPID_PUBLIC_KEY;
@@ -58,8 +62,8 @@ router.post("/status", authMiddleware, async (req, res, next) => {
 router.post("/subscribe", authMiddleware, async (req, res, next) => {
     try {
         const { endpoint, keys, expirationTime } = req.body || {};
-        const isKey = (value) => typeof value === 'string' && value.trim() !== '';
-        if (typeof endpoint !== 'string' || !endpoint.startsWith('https://') || !isKey(keys?.auth) || !isKey(keys?.p256dh)) {
+        const isKey = (value) => typeof value === 'string' && value.trim() !== '' && value.length <= 256;
+        if (!isPushService(endpoint) || !isKey(keys?.auth) || !isKey(keys?.p256dh)) {
             return res.status(400).json({ message: "Invalid subscription object" });
         }
         const { auth, p256dh } = keys;
@@ -70,7 +74,7 @@ router.post("/subscribe", authMiddleware, async (req, res, next) => {
         const mine = { _id: req.user.id };
         const updated = await User.updateOne({ ...mine, "pushSubscriptions.endpoint": endpoint }, { $set: { "pushSubscriptions.$": subscription } });
         if (updated.matchedCount === 0) {
-            const added = await User.updateOne({ ...mine, "pushSubscriptions.endpoint": { $ne: endpoint } }, { $push: { pushSubscriptions: subscription } });
+            const added = await User.updateOne({ ...mine, "pushSubscriptions.endpoint": { $ne: endpoint } }, { $push: { pushSubscriptions: { $each: [subscription], $slice: -MAX_DEVICES } } });
             if (added.matchedCount === 0 && !(await User.exists(mine))) return res.status(404).json({ message: "User not found" });
         }
 
