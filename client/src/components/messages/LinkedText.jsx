@@ -1,13 +1,15 @@
 // client/src/components/messages/LinkedText.jsx
 import { Fragment } from "react";
 import PropTypes from "prop-types";
-import { splitTextWithLinks } from "./messageUtils";
+import { chatText, splitTextWithLinks } from "./messageUtils";
 
+/** The text of a chat message, with its links clickable. */
 export default function LinkedText({ text }) {
 	if (typeof text !== "string" || !text) return null;
-	const parts = splitTextWithLinks(text);
+	const shown = chatText(text);
+	const parts = splitTextWithLinks(shown);
 	if (parts.length === 1 && parts[0].type === "text") {
-		return text;
+		return shown;
 	}
 	return parts.map((part, idx) =>
 		part.type === "link" ? (

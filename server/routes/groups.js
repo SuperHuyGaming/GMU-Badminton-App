@@ -16,6 +16,7 @@ const { PERSON, groupView, messageView } = require("../services/groupViews");
 const { removeFromGroup, addNote } = require("../services/groupMembership");
 const { usersWithGroupOpen } = require("../services/openGroups");
 const { isOurPhoto } = require("../utils/ourPhoto");
+const { plainText } = require("../utils/messagePreview");
 
 const router = express.Router();
 
@@ -91,7 +92,7 @@ async function notifyMembers(group, senderId, view, io) {
 	const now = new Date();
 	const cutoff = new Date(now.getTime() - PUSH_GAP_MS);
 	const firstName = (view.sender?.name || "Someone").trim().split(/\s+/)[0];
-	const body = `${firstName}: ${view.kind === "photo" ? "Photo" : view.content}`.slice(0, 140);
+	const body = `${firstName}: ${view.kind === "photo" ? "Photo" : plainText(view.content)}`.slice(0, 140);
 	const payload = { title: group.name || "Group chat", body, url: `/messages?group=${group._id}`, tag: `group-${group._id}` };
 	const reading = await usersWithGroupOpen(io, group._id);
 	const targets = group.members.filter((m) => String(m.user) !== String(senderId) && !m.muted && !reading.has(String(m.user)));
