@@ -31,8 +31,9 @@ const groupMessageSchema = new mongoose.Schema({
 	},
 });
 
-groupMessageSchema.index({ group: 1, timestamp: -1 });
-groupMessageSchema.index({ isFlagged: 1, timestamp: -1 });
+// The same order the pages are read in, so the database doesn't have to load and sort a whole chat.
+groupMessageSchema.index({ group: 1, timestamp: -1, _id: -1 });
+groupMessageSchema.index({ isFlagged: 1, timestamp: -1, _id: -1 });
 
 groupMessageSchema.pre("save", function () {
 	// Content is always readable text here (the hooks below decrypt whatever is loaded or saved), so even
