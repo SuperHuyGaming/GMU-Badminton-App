@@ -7,6 +7,28 @@ on:
     branches: [ "main", "develop" ]
 
 jobs:
+  search-service:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ./search-service
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Install, Lint and Test
+      run: |
+        npm ci
+        npx eslint . --max-warnings 0
+        npm test
+
   test:
     runs-on: ubuntu-latest
 
