@@ -2,6 +2,7 @@
 const express = require("express");
 const User = require("../models/User");
 const { authMiddleware, adminMiddleware } = require("../middleware/auth");
+const { PUBLIC_FIELDS, publicProfile } = require("../utils/publicProfile");
 
 const router = express.Router();
 // GET: Fetch the logged-in user's profile
@@ -69,30 +70,33 @@ router.get("/export", authMiddleware, async (req, res, next) => {
     }
 });
 
+// Read to work out what the viewer may see. Only the member gets these lists as they are.
+const OWN_FIELDS = ["friends", "friendRequests", "sentFriendRequests", "friendsListVisibility", "rsvpedTournaments"];
+
 // GET: Fetch a public profile by ID
 router.get("/:id", authMiddleware, async (req, res) => {
 	try {
 		if (req.params.id === 'undefined' || req.params.id === 'null' || !req.params.id.match(/^[0-9a-fA-F]{24}$/)) {
 			return res.status(404).json({ message: "User not found" });
 		}
-		// Exclude password, email, pushSubscriptions, and private saved-post lists
-		const user = await User.findById(req.params.id).select("-password -email -pushSubscriptions -bookmarkedPosts -savedPosts");
-		if (!user) return res.status(404).json({ message: "User not found" });
-		const safeUser = typeof user.toObject === "function" ? user.toObject() : { ...user };
-		delete safeUser.bookmarkedPosts;
-		delete safeUser.savedPosts;
+		const found = await User.findById(req.params.id).select([...PUBLIC_FIELDS, ...OWN_FIELDS].join(" "));
+		if (!found) return res.status(404).json({ message: "User not found" });
+		const user = typeof found.toObject === "function" ? found.toObject() : found;
+		const safeUser = publicProfile(user);
 
 		const viewerId = String(req.user?.id || req.user?.userId || "");
-		const targetId = String(safeUser._id || req.params.id);
+		const targetId = String(user._id || req.params.id);
 		const isOwner = Boolean(viewerId && viewerId === targetId);
 
-		if (!isOwner) {
+		if (isOwner) {
+			for (const field of OWN_FIELDS) safeUser[field] = user[field];
+		} else {
 			const containsViewer = (arr) =>
 				Array.isArray(arr) && arr.some((entry) => String(entry?._id || entry) === viewerId);
 
-			const isFriend = containsViewer(safeUser.friends);
-			const hasSentRequest = containsViewer(safeUser.friendRequests);
-			const hasReceivedRequest = containsViewer(safeUser.sentFriendRequests);
+			const isFriend = containsViewer(user.friends);
+			const hasSentRequest = containsViewer(user.friendRequests);
+			const hasReceivedRequest = containsViewer(user.sentFriendRequests);
 
 			// Received wins over sent: with crossed requests (both sent at the same instant) the viewer
 			// gets an Accept button instead of a "Request Sent" that neither side could get past.
@@ -104,17 +108,11 @@ router.get("/:id", authMiddleware, async (req, res) => {
 						? "request_sent"
 						: "none";
 
-			delete safeUser.friendRequests;
-			delete safeUser.sentFriendRequests;
-			delete safeUser.rsvpedTournaments;
-
-			const visibility = safeUser.friendsListVisibility || "Public";
+			const visibility = user.friendsListVisibility || "Public";
 			const canViewFriends =
 				visibility === "Public" ||
 				(visibility === "Friends Only" && isFriend);
-			if (!canViewFriends) {
-				delete safeUser.friends;
-			}
+			if (canViewFriends) safeUser.friends = user.friends;
 		}
 
 		res.json(safeUser);
@@ -237,16 +235,8 @@ router.put("/", authMiddleware, profileLimiter, async (req, res) => {
 		}
 
 		const io = req.io || req.app?.get("io");
-		if (io) {
-			// Strip sensitive fields (email, push subscriptions, password) before broadcasting
-			const publicUser = typeof updatedUser.toObject === "function" ? updatedUser.toObject() : { ...updatedUser };
-			delete publicUser.password;
-			delete publicUser.pushSubscriptions;
-			delete publicUser.email;
-			delete publicUser.bookmarkedPosts;
-			delete publicUser.savedPosts;
-			io.emit("profileUpdated", publicUser);
-		}
+		// Everyone with this profile open gets this, so only the public card goes out.
+		if (io) io.emit("profileUpdated", publicProfile(updatedUser));
 
 		res.json(updatedUser);
 	} catch (err) {
