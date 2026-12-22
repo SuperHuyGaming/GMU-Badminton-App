@@ -187,7 +187,17 @@ function fastHeuristicPreFilter(sourceUrl = '', rawSnippet = '') {
  * - Checks for duplicate tournaments via Levenshtein matching
  * - Creates a ProposedTournament entry for Admin review queue
  */
-async function processDiscoveryQueue(batchSize = 5) {
+// The hourly run, the weekly hunt and the admin button can meet: whoever comes second gets the result of the run
+// that is already going, so no page is read and proposed twice.
+let queueRun = null;
+function processDiscoveryQueue(batchSize = 5) {
+    queueRun ||= runDiscoveryQueue(batchSize).finally(() => {
+        queueRun = null;
+    });
+    return queueRun;
+}
+
+async function runDiscoveryQueue(batchSize) {
     console.log("🧠 [Hunter] Starting AI Evaluation of Discovery Queue...");
     
     // Clamp batch size to 5–10 items per cycle

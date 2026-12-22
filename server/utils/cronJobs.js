@@ -98,24 +98,27 @@ async function checkTournamentDeadlines() {
         const now = new Date();
         const in48Hours = new Date(now.getTime() + (48 * 60 * 60 * 1000));
 
-        // Find tournaments whose registration deadline is between now and 48 hours from now
-        // and we haven't warned about them yet.
-        const approachingTournaments = await Tournament.find({
-            // A deadline lasts through its day.
-            registrationDeadline: { $gte: overBefore(), $lte: in48Hours },
-            hasSentDeadlineWarning: { $ne: true }
-        });
+        // One tournament at a time whose registration closes between now and 48 hours from now. It is
+        // marked before the reminder goes out, so a second check at the same moment can't send it again.
+        const claimNext = () => Tournament.findOneAndUpdate(
+            {
+                status: "active",
+                isOpenTournament: { $ne: false },
+                // A deadline lasts through its day.
+                registrationDeadline: { $gte: overBefore(), $lte: in48Hours },
+                hasSentDeadlineWarning: { $ne: true }
+            },
+            { $set: { hasSentDeadlineWarning: true } },
+            { new: true }
+        );
 
-        for (const tourney of approachingTournaments) {
+        for (let tourney = await claimNext(); tourney; tourney = await claimNext()) {
             console.log(`[Cron] Sending 48-hour deadline warning for ${tourney.tournamentName}`);
             await sendPushToAllUsers(
                 "🚨 Registration Closing Soon!",
                 `Registration for ${tourney.tournamentName} at ${tourney.hostUniversity || 'local courts'} closes in less than 48 hours!`,
                 "/tournaments"
             );
-            
-            tourney.hasSentDeadlineWarning = true;
-            await tourney.save();
         }
     } catch (e) {
         console.error("[Cron] Failed to check tournament deadlines:", e);
@@ -175,12 +178,11 @@ function startCronJobs() {
     // Note: Heavy scrapers (runFullAutonomousHunt and runInstagramScraper) are scheduled
     // for off-peak nightly cron runs below or triggered on demand via Admin UI to keep boot memory lean.
 
-    // Then run every hour
+    // Then run every hour. Archiving and deadline reminders have their own times below, so nobody
+    // gets a reminder in the middle of the night.
     setInterval(() => {
         assignTopContributorBadges();
         createMatchOfTheWeek();
-        checkTournamentDeadlines();
-        cleanupArchivedTournaments();
     }, 1000 * 60 * 60);
 
     // Auto-archive tournaments every night at 4:00 AM EST
@@ -191,8 +193,9 @@ function startCronJobs() {
         timezone: "America/New_York"
     });
 
-    // Run Autonomous Tournament Hunter (TournamentSoftware + Web Search + AI Evaluation) every Sunday at 2:00 AM EST
-    cron.schedule('0 2 * * 0', () => {
+    // Run Autonomous Tournament Hunter (TournamentSoftware + Web Search + AI Evaluation) every Sunday at 3:30 AM EST.
+    // (Not between 2:00 and 3:00: that hour doesn't exist on the day the clocks go forward.)
+    cron.schedule('30 3 * * 0', () => {
         console.log("Running scheduled Autonomous Tournament Hunter cycle...");
         runFullAutonomousHunt();
     }, {

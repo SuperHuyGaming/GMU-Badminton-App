@@ -1,5 +1,5 @@
 const express = require('express');
-const { overBefore } = require('../utils/tournamentDays');
+const { overBefore, thisWeekend } = require('../utils/tournamentDays');
 const router = express.Router();
 const mongoose = require('mongoose');
 const Tournament = require('../models/Tournament');
@@ -207,16 +207,8 @@ router.get('/', async (req, res) => {
         }
 
         if (weekend === 'true') {
-            const now = new Date();
-            const currentDay = now.getDay();
-            const daysUntilSaturday = (6 - currentDay + 7) % 7;
-            const saturday = new Date(now);
-            saturday.setDate(now.getDate() + (daysUntilSaturday === 0 && now.getHours() >= 20 ? 7 : daysUntilSaturday));
-            saturday.setHours(0, 0, 0, 0);
-            const sunday = new Date(saturday);
-            sunday.setDate(saturday.getDate() + 1);
-            sunday.setHours(23, 59, 59, 999);
-            query.startDate = { $gte: saturday, $lte: sunday };
+            const { saturday, monday } = thisWeekend();
+            query.startDate = { $gte: saturday, $lt: monday };
         }
 
         if (search && typeof search === 'string' && search.trim()) {
@@ -432,6 +424,7 @@ async function promoteNextFromWaitlist(tournamentId, io) {
                 {
                     _id: tournamentId,
                     "waitlist.userId": candidate.userId,
+                    attendees: { $ne: candidate.userId },
                     $expr: {
                         $lt: [
                             { $size: { $ifNull: ["$attendees", []] } },
@@ -446,6 +439,13 @@ async function promoteNextFromWaitlist(tournamentId, io) {
                 },
                 { new: true }
             );
+            if (!updated) {
+                // They already have a spot: only their place in the queue goes, and the next person is up.
+                await Tournament.updateOne(
+                    { _id: tournamentId, attendees: candidate.userId },
+                    { $pull: { waitlist: { userId: candidate.userId } } }
+                );
+            }
         } else {
             const wIdx = tournament.waitlist.findIndex(w => w.userId.toString() === candidate.userId.toString());
             if (wIdx > -1) {
@@ -520,10 +520,22 @@ router.post('/:id/rsvp', authMiddleware, async (req, res) => {
 
         // 1. Backward-compatible toggle OFF if already attending
         if (userIndex > -1) {
-            tournament.attendees.splice(userIndex, 1);
-            tournament.rsvpCount = Math.max(0, (tournament.rsvpCount || 1) - 1);
-            if (typeof tournament.save === 'function') await tournament.save();
-            if (typeof tournament.populate === 'function') await tournament.populate("attendees", "name profilePic avatarUrl _id");
+            let current = tournament;
+            if (mongoose.connection.readyState === 1) {
+                // One step that only counts if they were still in, so others signing up or
+                // cancelling at the same moment (or a double tap) never upset the list or the count.
+                current = await Tournament.findOneAndUpdate(
+                    { _id: tournamentId, attendees: userId },
+                    { $pull: { attendees: userId }, $inc: { rsvpCount: -1 } },
+                    { new: true }
+                ) || await Tournament.findById(tournamentId);
+                if (!current) return res.status(404).json({ error: "Tournament not found" });
+            } else {
+                tournament.attendees.splice(userIndex, 1);
+                tournament.rsvpCount = Math.max(0, (tournament.rsvpCount || 1) - 1);
+                if (typeof tournament.save === 'function') await tournament.save();
+            }
+            if (typeof current.populate === 'function') await current.populate("attendees", "name profilePic avatarUrl _id");
 
             await syncUserRsvpedTournaments(userId, tournamentId, 'remove');
 
@@ -543,9 +555,9 @@ router.post('/:id/rsvp', authMiddleware, async (req, res) => {
 
             return res.json({
                 message: "RSVP removed",
-                rsvpCount: tournament.rsvpCount,
+                rsvpCount: current.rsvpCount,
                 isRsvped: false,
-                attendees: tournament.attendees
+                attendees: current.attendees
             });
         }
 

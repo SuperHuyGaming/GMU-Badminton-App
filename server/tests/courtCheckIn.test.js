@@ -173,7 +173,8 @@ describe('RAC Physical Court Check-in API Suite', () => {
 			expect(pullFilter).toEqual({ courtNumber: 1 });
 			expect(pullUpdate.$pull['recreationalOccupancy.checkedInUsers']).toBeDefined();
 			const [pushFilter, pushUpdate] = Court.findOneAndUpdate.mock.calls[1];
-			expect(pushFilter).toEqual({ courtNumber: 1 });
+			// Only added when they aren't on the list yet (a double tap)
+			expect(pushFilter).toEqual({ courtNumber: 1, 'recreationalOccupancy.checkedInUsers.userId': { $ne: testUserId } });
 			expect(pushUpdate.$push['recreationalOccupancy.checkedInUsers'].userName).toBe('Court Tester');
 			expect(pushUpdate.$set['recreationalOccupancy.isCheckedIn']).toBe(true);
 			expect(mockUser.currentCourtCheckIn.courtNumber).toBe(1);
@@ -287,7 +288,7 @@ describe('RAC Physical Court Check-in API Suite', () => {
 				{ new: true }
 			);
 			expect(Court.updateOne).toHaveBeenCalledWith(
-				{ _id: otherCourtId },
+				{ _id: otherCourtId, 'recreationalOccupancy.checkedInUsers': { $size: 0 } },
 				{ $set: { 'recreationalOccupancy.isCheckedIn': false } }
 			);
 		});
@@ -313,6 +314,8 @@ describe('RAC Physical Court Check-in API Suite', () => {
 				save: jest.fn().mockResolvedValue(true)
 			};
 			Court.findOne = jest.fn().mockResolvedValue(mockCourt);
+			Court.updateOne = jest.fn().mockResolvedValue({});
+			Court.findOneAndUpdate = jest.fn().mockResolvedValue({ courtNumber: 2, recreationalOccupancy: { isCheckedIn: true, checkedInUsers: [] } });
 
 			const res = await request(app)
 				.post('/api/courts/2/check-out')
@@ -320,8 +323,9 @@ describe('RAC Physical Court Check-in API Suite', () => {
 
 			expect(res.status).toBe(200);
 			expect(res.body.success).toBe(true);
-			expect(mockCourt.recreationalOccupancy.checkedInUsers).toHaveLength(0);
-			expect(mockCourt.recreationalOccupancy.isCheckedIn).toBe(false);
+			expect(mockCourt.save).not.toHaveBeenCalled();
+			expect(Court.findOneAndUpdate.mock.calls[0][1]).toEqual({ $pull: { 'recreationalOccupancy.checkedInUsers': { userId: testUserId } } });
+			expect(mockIo.emit).toHaveBeenCalledWith('courtOccupancyUpdated', { courtNumber: 2, recreationalOccupancy: { isCheckedIn: false, checkedInUsers: [] } });
 			expect(mockUser.currentCourtCheckIn).toBeUndefined();
 			expect(mockUser.checkInLocation).toBe('None');
 			expect(mockIo.emit).toHaveBeenCalledWith('courtOccupancyUpdated', expect.anything());

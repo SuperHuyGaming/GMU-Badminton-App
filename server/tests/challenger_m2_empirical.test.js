@@ -177,7 +177,8 @@ describe('Challenger M2 Empirical Verification Suite', () => {
 		});
 		Court.updateOne = jest.fn().mockImplementation((filter, update) => {
 			const court = findCourt(filter);
-			if (court) applyOccupancyUpdate(court, update);
+			const empty = filter['recreationalOccupancy.checkedInUsers']?.$size === 0;
+			if (court && !(empty && court.recreationalOccupancy.checkedInUsers.length)) applyOccupancyUpdate(court, update);
 			return Promise.resolve({ acknowledged: true });
 		});
 
@@ -381,9 +382,10 @@ describe('Challenger M2 Empirical Verification Suite', () => {
 			expect(c1Response.recreationalOccupancy.checkedInUsers[0].userName).toBe('Active Bob');
 			expect(c1Response.recreationalOccupancy.isCheckedIn).toBe(true);
 
-			// Check that cleanup was persisted in court document
-			expect(court1.save).toHaveBeenCalled();
+			// Check that cleanup was persisted, without writing the whole court back
+			expect(court1.save).not.toHaveBeenCalled();
 			expect(court1.recreationalOccupancy.checkedInUsers).toHaveLength(1);
+			expect(court1.recreationalOccupancy.isCheckedIn).toBe(true);
 		});
 
 		test('Challenge 1.7: When ALL users on a court are expired, isCheckedIn resets to false', async () => {
