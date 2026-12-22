@@ -9,6 +9,7 @@ const Feedback = require("../models/Feedback");
 const Notification = require("../models/Notification");
 const { authMiddleware, adminMiddleware } = require("../middleware/auth");
 const notifyAdmins = require("../utils/notifyAdmins");
+const isEmail = require("../utils/isEmail");
 const { readPage, readSearch } = require("../utils/listQuery");
 const { cloudinary } = require("../config/cloudinary");
 
@@ -184,8 +185,7 @@ router.post("/", feedbackSubmitLimiter, optionalAuthMiddleware, async (req, res)
 
 		// Validation: Optional Email
 		if (userEmail && typeof userEmail === "string" && userEmail.trim()) {
-			const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-			if (!emailRegex.test(userEmail.trim())) {
+			if (!isEmail(userEmail.trim())) {
 				return res.status(400).json({ message: "Please provide a valid email address." });
 			}
 		}
