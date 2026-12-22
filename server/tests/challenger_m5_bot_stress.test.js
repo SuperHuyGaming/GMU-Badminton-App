@@ -326,6 +326,14 @@ describe("Challenger M5 Empirical Adversarial Bot Stress Suite", () => {
 
 			jest.spyOn(Tournament, "findOneAndUpdate").mockImplementation(async (filter, update) => {
 				return withAtomicLock(async () => {
+					// Cancelling: one step that takes the person out, if they are still in.
+					if (update.$pull?.attendees) {
+						const aIdx = sharedTournament.attendees.findIndex((a) => a.toString() === filter.attendees.toString());
+						if (aIdx === -1) return null;
+						sharedTournament.attendees.splice(aIdx, 1);
+						sharedTournament.rsvpCount += update.$inc.rsvpCount;
+						return { ...sharedTournament, attendees: [...sharedTournament.attendees], waitlist: [...sharedTournament.waitlist] };
+					}
 					if (filter["waitlist.userId"]) {
 						const candidateId = filter["waitlist.userId"].toString();
 						if (sharedTournament.attendees.length < sharedTournament.maxCapacity) {
