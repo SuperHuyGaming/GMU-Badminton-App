@@ -12,6 +12,47 @@ if (publicVapidKey && privateVapidKey) {
     );
 }
 
+// The services browsers use to deliver notifications: Chrome and most others, Firefox, Safari, Edge.
+const PUSH_HOSTS = /^(?:fcm\.googleapis\.com|android\.googleapis\.com|(?:[\w-]+\.)+google\.com|(?:[\w-]+\.)+push\.services\.mozilla\.com|(?:[\w-]+\.)+push\.apple\.com|(?:[\w-]+\.)+notify\.windows\.com)$/;
+
+/** Whether an address belongs to one of those services. The server sends to nothing else. */
+function isPushService(endpoint) {
+    if (typeof endpoint !== "string" || endpoint.length > 2048) return false;
+    try {
+        const { protocol, host, username, password } = new URL(endpoint);
+        return protocol === "https:" && !username && !password && PUSH_HOSTS.test(host);
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Sends to each of a person's devices and forgets the ones that are gone. Returns how many got it.
+ */
+async function sendToDevices(user, payload) {
+    let sentCount = 0;
+    const deadEndpoints = [];
+    for (const sub of user.pushSubscriptions) {
+        if (!isPushService(sub?.endpoint)) {
+            if (sub?.endpoint) deadEndpoints.push(sub.endpoint);
+            continue;
+        }
+        try {
+            await webpush.sendNotification(sub, payload);
+            sentCount++;
+        } catch (err) {
+            if (err.statusCode === 404 || err.statusCode === 410) {
+                console.log(`[Push] Removing expired subscription for user ${user._id}`);
+                deadEndpoints.push(sub.endpoint);
+            } else {
+                console.error("[Push] Failed to deliver push to subscription:", err.message);
+            }
+        }
+    }
+    await pruneDeadSubscriptions(user._id, deadEndpoints);
+    return sentCount;
+}
+
 /**
  * Atomically removes expired subscriptions by endpoint. Uses $pull instead of
  * a whole-document save so concurrent profile/subscription writes are not lost.
@@ -42,24 +83,7 @@ async function sendPushToAllUsers(title, body, url = "/") {
 
         let sendCount = 0;
         for (const user of users) {
-            const deadEndpoints = [];
-            for (const sub of user.pushSubscriptions) {
-                try {
-                    await webpush.sendNotification(sub, payload);
-                    sendCount++;
-                } catch (err) {
-                    if (err.statusCode === 404 || err.statusCode === 410) {
-                        // Subscription has expired or is no longer valid
-                        console.log(`[Push] Removing expired subscription for user ${user._id}`);
-                        if (sub?.endpoint) deadEndpoints.push(sub.endpoint);
-                    } else {
-                        console.error("[Push] Failed to send to a subscription:", err.message);
-                    }
-                }
-            }
-
-            // Clean up invalid subscriptions atomically
-            await pruneDeadSubscriptions(user._id, deadEndpoints);
+            sendCount += await sendToDevices(user, payload);
         }
         console.log(`[Push] Successfully sent ${sendCount} notifications to all users.`);
     } catch (err) {
@@ -121,24 +145,7 @@ async function sendPushToUser(userId, payload, bodyArg, urlArg = "/") {
             return { success: true, sentCount: user.pushSubscriptions.length, mocked: true };
         }
 
-        let sentCount = 0;
-        const deadEndpoints = [];
-        for (const sub of user.pushSubscriptions) {
-            try {
-                await webpush.sendNotification(sub, stringPayload);
-                sentCount++;
-            } catch (err) {
-                if (err.statusCode === 404 || err.statusCode === 410) {
-                    console.log(`[Push] Removing expired subscription for user ${normalizedUserId}`);
-                    if (sub?.endpoint) deadEndpoints.push(sub.endpoint);
-                } else {
-                    console.error("[Push] Failed to deliver push to subscription:", err.message);
-                }
-            }
-        }
-
-        await pruneDeadSubscriptions(user._id || normalizedUserId, deadEndpoints);
-
+        const sentCount = await sendToDevices(user, stringPayload);
         return { success: sentCount > 0, sentCount };
     } catch (err) {
         console.error(`[Push] sendPushToUser failed for user ${userId}:`, err);
@@ -147,6 +154,7 @@ async function sendPushToUser(userId, payload, bodyArg, urlArg = "/") {
 }
 
 module.exports = {
+    isPushService,
     sendPushToAllUsers,
     sendPushToUser
 };

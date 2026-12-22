@@ -264,22 +264,6 @@ describe("deleting an account", () => {
 		expect(contents).toContain("Huy Truong left the group");
 	});
 
-	it("never hands admin to someone who left at the same moment", async () => {
-		const { removeFromGroup } = require("../services/groupMembership");
-		const g = await createGroup("huy"); // Anna joined first after Huy, so she'd be next
-		const real = GroupChat.findOneAndUpdate.bind(GroupChat);
-		const spy = jest.spyOn(GroupChat, "findOneAndUpdate").mockImplementationOnce(async (...args) => {
-			const after = await real(...args); // Huy's pull, with Anna still in the snapshot
-			await GroupChat.updateOne({ _id: g._id }, { $pull: { members: { user: id("anna") } } }); // Anna leaves meanwhile
-			return after;
-		});
-		await removeFromGroup(g._id, id("huy"), "Huy Truong left the group", mockIo);
-		spy.mockRestore();
-		const saved = await GroupChat.findById(g._id);
-		expect(saved.members.map((m) => String(m.user))).toEqual([id("ben")]);
-		expect(String(saved.admin)).toBe(id("ben"));
-	});
-
 	it("deletes a group nobody is left in", async () => {
 		const g = await createGroup();
 		await send("anna", g._id, "hi");

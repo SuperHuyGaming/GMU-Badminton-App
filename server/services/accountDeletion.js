@@ -99,6 +99,8 @@ async function deleteAccount(userId, { io } = {}) {
 		// Just before the account goes, so there is never a moment when neither exists.
 		if (account) await rememberDeletedAccount(account);
 		const { deletedCount } = await User.deleteOne({ _id: id });
+		// Once more, in case a friend added them to a group during the steps above.
+		await leaveAllGroups(id, account?.name, io);
 		return { deleted: deletedCount > 0, postsDeleted: postIds.length };
 	} finally {
 		// Even after a failure part-way, posts or comments may already be gone.
