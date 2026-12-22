@@ -8,6 +8,7 @@ const Tournament = require('../models/Tournament');
 const { parseDiscoveredWebpage } = require('./aiParser');
 const { huntTournamentSoftwareAndEnqueue } = require('./tournamentSoftwareCrawler');
 const { sanitizeScrapedTitle } = require('./sanitizeScrapedTitle');
+const { namesPastYear } = require('./postDates');
 const { safeRequest } = require('./safeHttp');
 const { isPrivateOrBlockedIp } = require('./linkPreviewScraper');
 
@@ -349,11 +350,9 @@ async function runDiscoveryQueue(batchSize) {
                 extracted.tournamentName = cleaned;
             }
 
-            // Guard against past tournament year in title (e.g. 2025, 2024, etc.)
-
-            const pastYearMatch = (extracted.tournamentName || '').match(/\b(201\d|202[0-5])\b/);
-            if (pastYearMatch) {
-                console.log(`[Hunter] AI Rejected (Past Tournament Year ${pastYearMatch[0]}): "${extracted.tournamentName}"`);
+            // Guard against past tournament year in title
+            if (namesPastYear(extracted.tournamentName)) {
+                console.log(`[Hunter] AI Rejected (Past Tournament Year): "${extracted.tournamentName}"`);
                 item.status = 'REJECTED_BY_AI';
                 await item.save();
                 rejectedCount++;

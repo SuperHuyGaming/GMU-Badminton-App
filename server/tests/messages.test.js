@@ -353,7 +353,7 @@ describe("Message routes optimization & semantics", () => {
 			const pushDeferred = makeDeferred();
 			const receiverDoc = {
 				_id: USER_B,
-				pushSubscriptions: [{ endpoint: "https://push.example/sub1" }],
+				pushSubscriptions: [{ endpoint: "https://fcm.googleapis.com/fcm/send/sub1" }],
 				save: jest.fn().mockResolvedValue(true),
 			};
 			User.findById = jest.fn().mockResolvedValue(receiverDoc);
@@ -449,7 +449,7 @@ describe("Message routes optimization & semantics", () => {
 				stubSendMessage({ content });
 				User.findById = jest.fn().mockResolvedValue({
 					_id: USER_B,
-					pushSubscriptions: [{ endpoint: "https://push.example/sub1" }],
+					pushSubscriptions: [{ endpoint: "https://fcm.googleapis.com/fcm/send/sub1" }],
 					save: jest.fn().mockResolvedValue(true),
 				});
 				webpush.sendNotification.mockResolvedValue({});
