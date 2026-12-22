@@ -16,6 +16,18 @@ app.all("*", (req, res) => res.json({ reached: true }));
 const account = (result) => {
 	User.findById = jest.fn(() => ({ select: () => ({ lean: () => result() }) }));
 };
+// A session from before the password changed must end at once, not up to 15 minutes later.
+describe("after a password change", () => {
+	const now = Math.floor(Date.now() / 1000);
+	const callFrom = (iat) => request(app).get("/api/forum").set("Authorization", `Bearer ${jwt.sign({ userId: ID, role: "user", iat }, JWT_SECRET)}`);
+
+	it("stops older sessions and keeps the one that changed it", async () => {
+		account(() => Promise.resolve({ role: "user", credentialsChangedAt: new Date(now * 1000 + 400) }));
+		expect((await callFrom(now - 60)).statusCode).toBe(401);
+		expect((await callFrom(now)).statusCode).toBe(200);
+	});
+});
+
 const call = (role, path = "/api/forum", options = {}) =>
 	request(app).get(path).set("Authorization", `Bearer ${jwt.sign({ userId: ID, role }, JWT_SECRET, options)}`);
 
