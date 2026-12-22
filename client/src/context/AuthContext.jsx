@@ -1,12 +1,17 @@
 // client/src/context/AuthContext.jsx
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import apiFetch from "../utils/api";
+import { forgetPushChoice, syncPush } from "../utils/pushSession";
+import { atMost, endLeftoverSubscription, subscriptionOwner } from "../utils/pushUtils";
 import { clear as clearChatCache } from "../utils/chatCache";
 import socket from "../utils/socket";
 import { toast } from "react-hot-toast";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const AuthContext = createContext(null);
+
+// How long signing out may hold the page for a server that may be asleep. The request goes on without us.
+const SIGN_OUT_LIMIT_MS = 2000;
 
 export const AuthProvider = ({ children }) => {
 	const [user, setUser] = useState(() => {
@@ -42,6 +47,11 @@ export const AuthProvider = ({ children }) => {
 		}
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
+
+	// This browser's notifications belong to whoever is signed in.
+	useEffect(() => {
+		syncPush(userId);
+	}, [userId]);
 
 	// Load /api/auth/account once per signed-in session (not on every page navigation).
 	useEffect(() => {
@@ -107,13 +117,14 @@ export const AuthProvider = ({ children }) => {
 	const logout = React.useCallback(async (options) => {
 		const accountDeleted = options?.accountDeleted === true;
 		const refreshToken = localStorage.getItem("refreshToken");
-		// A deleted account has no session left to end on the server.
-		if (refreshToken && !accountDeleted) {
-			await apiFetch("/api/auth/logout", {
-				method: "POST",
-				body: JSON.stringify({ refreshToken }),
-			}).catch(console.error);
-		}
+		const { endpoint: pushEndpoint } = subscriptionOwner();
+		// A deleted account has no session left to end on the server. This one request ends the session and
+		// takes this browser off the account's notifications; the refresh token proves whose they are.
+		const telling = refreshToken && !accountDeleted
+			? apiFetch("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken, pushEndpoint }), keepalive: true })
+			: null;
+		// Signed out from here on, in every tab, even if this page is closed or reloaded now.
+		if (accountDeleted) forgetPushChoice(userId);
 		if (userId) {
 			try {
 				sessionStorage.removeItem(`emailVerificationBannerDismissed:${userId}`);
@@ -129,6 +140,7 @@ export const AuthProvider = ({ children }) => {
 		setAccountState(null);
 		setUser(null);
 		localStorage.setItem("justLoggedOut", accountDeleted ? "deleted" : "true");
+		await atMost(SIGN_OUT_LIMIT_MS, Promise.allSettled([telling, endLeftoverSubscription()]));
 		window.location.href = "/";
 	}, [userId]);
 

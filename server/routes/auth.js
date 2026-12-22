@@ -524,9 +524,14 @@ router.post("/refreshtoken", refreshLimiter, async (req, res, next) => {
 // POST: Logout
 router.post("/logout", async (req, res, next) => {
 	try {
-		const { refreshToken: requestToken } = req.body;
+		const { refreshToken: requestToken, pushEndpoint } = req.body;
 		if (requestToken && typeof requestToken === "string") {
-			await RefreshToken.findOneAndDelete({ token: requestToken });
+			const session = await RefreshToken.findOneAndDelete({ token: requestToken });
+			// The browser they signed out of stops getting this account's notifications. The access token may
+			// have expired by now, so the session itself says whose they are.
+			if (session && pushEndpoint && typeof pushEndpoint === "string") {
+				await User.updateOne({ _id: session.user }, { $pull: { pushSubscriptions: { endpoint: pushEndpoint } } });
+			}
 		}
 		res.status(204).send();
 	} catch (error) {
