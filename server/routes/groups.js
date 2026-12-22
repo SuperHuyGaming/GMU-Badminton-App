@@ -15,6 +15,7 @@ const { sendPushToUser } = require("../utils/pushNotifications");
 const { PERSON, groupView, messageView } = require("../services/groupViews");
 const { removeFromGroup, addNote } = require("../services/groupMembership");
 const { usersWithGroupOpen } = require("../services/openGroups");
+const { isOurPhoto } = require("../utils/ourPhoto");
 
 const router = express.Router();
 
@@ -187,20 +188,6 @@ router.get("/:groupId/messages", authMiddleware, async (req, res, next) => {
 		next(err);
 	}
 });
-
-// A photo must be an image our upload route put in our own Cloudinary account (routes/upload.js),
-// so a group can't be used to hot-link anything else.
-const isOurPhoto = (url) => {
-	if (typeof url !== "string" || url.length > 500) return false;
-	let parsed;
-	try {
-		parsed = new URL(url);
-	} catch {
-		return false;
-	}
-	const cloud = process.env.CLOUDINARY_CLOUD_NAME || "mock_cloud";
-	return parsed.protocol === "https:" && parsed.hostname === "res.cloudinary.com" && parsed.pathname.startsWith(`/${cloud}/image/upload/`) && !parsed.search && !parsed.hash;
-};
 
 router.post("/:groupId/messages", authMiddleware, messageLimiter, async (req, res, next) => {
 	try {

@@ -33,6 +33,7 @@ const json = (data, ok = true) => ({
 
 describe("Messages page chat fixes (IME, photo lightbox, previews, links)", () => {
 	const photoUrl = "https://res.cloudinary.com/demo/image/upload/v1/court_photo.jpg";
+	const farUrl = "https://res.cloudinary.com/someone-else/image/upload/v1/pixel.png";
 	const linkUrl = "https://recreation.gmu.edu/facilities-hours/";
 
 	beforeEach(() => {
@@ -51,6 +52,7 @@ describe("Messages page chat fixes (IME, photo lightbox, previews, links)", () =
 							sender: ALICE,
 							receiver: BOB,
 							content: photoUrl,
+							isPhoto: true,
 							timestamp: "2026-11-01T12:00:00Z",
 							read: true,
 						},
@@ -69,7 +71,16 @@ describe("Messages page chat fixes (IME, photo lightbox, previews, links)", () =
 							sender: BOB,
 							receiver: ALICE,
 							content: photoUrl,
+							isPhoto: true,
 							timestamp: "2026-11-01T12:00:00Z",
+							read: true,
+						},
+						{
+							_id: "m-far",
+							sender: BOB,
+							receiver: ALICE,
+							content: farUrl,
+							timestamp: "2026-11-01T12:00:30Z",
 							read: true,
 						},
 						{
@@ -115,8 +126,15 @@ describe("Messages page chat fixes (IME, photo lightbox, previews, links)", () =
 		expect(link).toHaveAttribute("href", linkUrl);
 		expect(link).toHaveAttribute("target", "_blank");
 
+		// A picture address that isn't one of our uploads stays a link, here and in the message details
+		const farLink = screen.getByRole("link", { name: farUrl });
+		fireEvent.click(farLink.closest("p").parentElement);
+		expect(await screen.findByRole("button", { name: "Close message details" })).toBeInTheDocument();
+		expect(document.querySelector(`img[src="${farUrl}"]`)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Close message details" }));
+
 		// Photo is keyboard-reachable with accessible name and opens MediaLightbox
-		const photoBtn = screen.getByRole("button", { name: "View photo from Bob Park" });
+		const photoBtn = await screen.findByRole("button", { name: "View photo from Bob Park" });
 		fireEvent.click(photoBtn);
 
 		const fullImg = screen.getByAltText("Media attachment 1");

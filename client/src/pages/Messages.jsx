@@ -49,7 +49,7 @@ import {
 	formatRelativeTime,
 	formatTime,
 	getSenderId,
-	isImageUrl,
+	isPhotoMessage,
 } from "../components/messages/messageUtils";
 
 const buildInitialInboxState = (selfId) => {
@@ -886,7 +886,7 @@ const Messages = () => {
 	};
 
 	const openPhotoLightbox = useCallback((msg) => {
-		if (!msg || msg.isDeletedByAdmin || !isImageUrl(msg.content)) return;
+		if (!isPhotoMessage(msg)) return;
 		const isMe = getSenderId(msg) === selfId;
 		const timestamp = msg.timestamp || msg.createdAt;
 		setLightboxPhoto({
@@ -1645,7 +1645,7 @@ const Messages = () => {
 																	>
 																		[This message was removed by an Admin]
 																	</Typography>
-																) : isImageUrl(msg.content) ? (
+																) : isPhotoMessage(msg) ? (
 																	<Box sx={{ display: "flex", flexDirection: "column" }}>
 																		{/* Preserved body1 typography for accessibility and test selectors */}
 																		<Typography variant="body1" sx={{ display: "none" }}>{msg.content}</Typography>
@@ -2090,7 +2090,7 @@ const Messages = () => {
 									wordBreak: "break-word",
 								}}
 							>
-								{isImageUrl(inspectedMessage.content) ? (
+								{isPhotoMessage(inspectedMessage) ? (
 									<ButtonBase
 										type="button"
 										aria-label={`View photo from ${senderName}`}
