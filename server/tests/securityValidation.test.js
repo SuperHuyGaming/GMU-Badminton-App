@@ -179,7 +179,9 @@ describe('Backend Security & Validation Tests', () => {
             const mockSelect = jest.fn().mockResolvedValue({
                 _id: '650000000000000000000002',
                 name: 'Other Player',
-                skillLevel: 'B Level'
+                skillLevel: 'B Level',
+                email: 'other@gmu.edu',
+                password: 'hash'
             });
             User.findById = jest.fn().mockReturnValue({ select: mockSelect });
 
@@ -188,7 +190,8 @@ describe('Backend Security & Validation Tests', () => {
                 .set('Authorization', `Bearer ${userToken}`);
 
             expect(res.statusCode).toBe(200);
-            expect(mockSelect).toHaveBeenCalledWith('-password -email -pushSubscriptions -bookmarkedPosts -savedPosts');
+            expect(mockSelect.mock.calls[0][0]).not.toMatch(/password|email|pushSubscriptions/);
+            expect(res.body).toEqual({ _id: '650000000000000000000002', name: 'Other Player', skillLevel: 'B Level', friendshipStatus: 'none' });
         });
     });
 

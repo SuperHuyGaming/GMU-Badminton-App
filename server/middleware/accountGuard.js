@@ -1,11 +1,12 @@
 // Access tokens are trusted until they expire (15 minutes), so on their own they outlive a deleted
-// account or a removed admin role. This runs before every API route and answers 401 for those
+// account, a removed admin role or a password change. This runs before every API route and answers 401 for those
 // tokens: the app then asks for a new token, which signs a deleted member out and gives a former
 // admin an ordinary member's token.
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const User = require("../models/User");
 const { JWT_SECRET } = require("../config/jwtSecret");
+const { issuedBeforeCredentialChange } = require("../services/sessions");
 
 // Signing in or out must work whatever old token the browser still sends.
 const OPEN_PATHS = new Set([
@@ -25,8 +26,8 @@ const OPEN_PATHS = new Set([
 const isTokenCurrent = async (decoded) => {
 	const id = String(decoded?.userId || decoded?.id || "");
 	if (!mongoose.isValidObjectId(id)) return false;
-	const user = await User.findById(id).select("role").lean();
-	if (!user) return false;
+	const user = await User.findById(id).select("role credentialsChangedAt").lean();
+	if (!user || issuedBeforeCredentialChange(decoded, user)) return false;
 	return decoded.role !== "admin" || user.role === "admin";
 };
 

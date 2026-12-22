@@ -173,3 +173,45 @@ describe('GET /api/profile/:id privacy enforcement (Issue C2)', () => {
 		expect(resOwner.body.rsvpedTournaments).toEqual(['tourney-1', 'tourney-2']);
 	});
 });
+
+// A member's public card. Anything not listed stays with the member, including fields added later.
+describe('what other people get about a member', () => {
+	const CARD = ['_id', 'badges', 'bio', 'coverPic', 'createdAt', 'homeUniversity', 'name', 'preferredPlay', 'profilePic', 'racket', 'skillLevel'];
+	const everything = {
+		bio: 'Hi', preferredPlay: 'Doubles', racket: 'Astrox', profilePic: 'https://x/p.png', coverPic: 'https://x/c.png',
+		homeUniversity: 'George Mason University', badges: ['first_win'], createdAt: '2026-01-01T00:00:00.000Z',
+		firstName: 'Alice', lastName: 'A', role: 'user', googleId: 'g-1', internalId: 'i-1', emailVerified: true,
+		emailVerifiedAt: '2026-01-01T00:00:00.000Z', credentialsChangedAt: '2026-01-01T00:00:00.000Z', deletionStartedAt: null,
+		searchRadius: 50, hideFromSearch: true, onboardingComplete: true, location: { type: 'Point', coordinates: [1, 2] },
+		checkInLocation: 'RAC', currentCourtCheckIn: { courtNumber: 1 }, lastActive: '2026-01-01T00:00:00.000Z', somethingAddedLater: 'x',
+	};
+
+	beforeEach(() => {
+		jest.clearAllMocks();
+	});
+
+	it('GET /api/profile/:id sends only the card, plus friends when the member allows it', async () => {
+		mockFindByIdWithSelect(makeUserDoc(everything));
+		const shown = await request(app).get(`/api/profile/${aliceId}`).set('Authorization', `Bearer ${charlieToken}`);
+		expect(shown.status).toBe(200);
+		expect(Object.keys(shown.body).sort()).toEqual([...CARD, 'friends', 'friendshipStatus'].sort());
+
+		mockFindByIdWithSelect(makeUserDoc({ ...everything, friendsListVisibility: 'Only Me' }));
+		const hidden = await request(app).get(`/api/profile/${aliceId}`).set('Authorization', `Bearer ${charlieToken}`);
+		expect(Object.keys(hidden.body).sort()).toEqual([...CARD, 'friendshipStatus'].sort());
+	});
+
+	it('a saved profile goes live as the card only, while the member gets their own settings back', async () => {
+		User.findByIdAndUpdate.mockReturnValue({ select: jest.fn().mockResolvedValue(makeUserDoc(everything)) });
+		const io = { emit: jest.fn() };
+		app.set('io', io);
+		const res = await request(app).put('/api/profile').set('Authorization', `Bearer ${aliceToken}`).send({ bio: 'Hi' });
+		app.set('io', undefined);
+		expect(res.status).toBe(200);
+		expect(res.body.hideFromSearch).toBe(true);
+		const [event, sent] = io.emit.mock.calls[0];
+		expect(event).toBe('profileUpdated');
+		expect(Object.keys(sent).sort()).toEqual(CARD);
+		expect(sent.bio).toBe('Hi');
+	});
+});
