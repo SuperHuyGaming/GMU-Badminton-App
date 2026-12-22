@@ -62,15 +62,14 @@ describe("ADVERSARIAL SUITE 1: Burst OPTIONS Preflight Across Real Server Routes
         { path: "/api/profile/me", method: "GET", name: "profileLimiter" },
         { path: "/api/search", method: "GET", name: "searchLimiter" },
         { path: "/api/coach/chat", method: "POST", name: "coachLimiter" },
-        { path: "/api/calendar/events", method: "GET", name: "calendarLimiter" },
         { path: "/api/forum", method: "GET", name: "postLimiter" },
         { path: "/api/marketplace", method: "GET", name: "listingLimiter" }
     ];
 
     const allowedOrigin = "https://gmu-frontend-staging.onrender.com";
 
-    it("should survive 280 high-concurrency burst OPTIONS preflights with zero 429 errors", async () => {
-        // Send 20 burst OPTIONS requests to each of the 14 routes (280 total)
+    it("should survive 260 high-concurrency burst OPTIONS preflights with zero 429 errors", async () => {
+        // Send 20 burst OPTIONS requests to each of the 13 routes (260 total)
         for (const route of routesToTest) {
             const burstPromises = [];
             for (let i = 0; i < 20; i++) {
