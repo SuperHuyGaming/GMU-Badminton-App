@@ -342,7 +342,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 		}
 	}, [selfId]);
 
-	const sendTo = useCallback(async (currentPartner, rawText) => {
+	const sendTo = useCallback(async (currentPartner, rawText, isPhoto = false) => {
 		const text = typeof rawText === "string" ? rawText.trim() : "";
 		const targetPartnerId = String(idOf(currentPartner) || "");
 		if (!text || !selfId || !targetPartnerId || currentPartner?.unavailable) {
@@ -363,6 +363,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 			sender: { ...user, _id: selfId },
 			receiver: currentPartner,
 			content: text,
+			isPhoto,
 			timestamp: new Date().toISOString(),
 			read: false,
 			status: "sending",
@@ -435,7 +436,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 
 			const data = await res.json();
 			if (res.ok && data?.imageUrl) {
-				return await sendTo(target, data.imageUrl);
+				return await sendTo(target, data.imageUrl, true);
 			}
 			alert(data?.message || "Failed to upload image.");
 			return false;

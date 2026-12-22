@@ -5,7 +5,7 @@ import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
 import { getOptimizedAvatar } from "../../utils/image";
 import MediaLightbox from "../MediaLightbox";
 import LinkedText from "./LinkedText";
-import { formatTime, isImageUrl } from "./messageUtils";
+import { formatTime, isPhotoMessage } from "./messageUtils";
 
 const LONG_PRESS_MS = 450;
 const MOVE_CANCEL_PX = 10;
@@ -34,9 +34,7 @@ const MessageBubble = memo(function MessageBubble({
 	const isFailed = message.status === "failed";
 	const isSending = message.status === "sending";
 	const isThumbsUp = message.content === "👍";
-	// Group messages say what they are, so an address typed as text stays a link: loading it as a picture
-	// would tell its owner who opened the chat. One-to-one photos are addresses sent as text.
-	const isImage = !message.isDeletedByAdmin && (!message.kind || message.kind === "photo") && isImageUrl(message.content);
+	const isImage = isPhotoMessage(message);
 	const partnerName = partner?.name || "Player";
 	const timestamp = message.timestamp || message.createdAt;
 

@@ -305,6 +305,7 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
                             sender: BOB,
                             receiver: ALICE,
                             content: imageUrl,
+                            isPhoto: true,
                             timestamp: new Date().toISOString(),
                             read: true
                         }],
