@@ -104,6 +104,31 @@ describe('useNotifications hook', () => {
 		expect(result.current.unreadMessages).toBe(3);
 	});
 
+	it('rejoins after every dropped connection, retrying a refused join each time, and recounts unread', async () => {
+		const joins = () => mockSocketInstance.emit.mock.calls.filter(([event]) => event === 'joinUserRoom').length;
+		const { result } = renderHook(() => useNotifications());
+		await waitFor(() => expect(result.current.unreadMessages).toBe(3));
+
+		vi.useFakeTimers();
+		try {
+			for (let drop = 1; drop <= 2; drop += 1) {
+				initialChats[0].unreadCount = 2 + drop;
+				const before = joins();
+				act(() => {
+					mockSocketListeners['disconnect']();
+					mockSocketListeners['connect']();
+					mockSocketListeners['joinUserRoomError']();
+				});
+				await act(() => vi.advanceTimersByTimeAsync(3000));
+				expect(joins()).toBe(before + 2); // the join, and one retry
+				expect(result.current.unreadMessages).toBe(3 + drop);
+			}
+		} finally {
+			vi.useRealTimers();
+			initialChats[0].unreadCount = 2;
+		}
+	});
+
 	it('handles incoming socket newNotification: prepends item, deduplicates by _id, increments unreadCount, and fires toast', async () => {
 		const { result } = renderHook(() => useNotifications());
 

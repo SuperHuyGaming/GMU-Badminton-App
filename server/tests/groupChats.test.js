@@ -19,7 +19,9 @@ const GroupMessage = require("../models/GroupMessage");
 const groupRoutes = require("../routes/groups");
 const { JWT_SECRET } = require("../config/jwtSecret");
 
-const mockIo = { to: jest.fn().mockReturnThis(), emit: jest.fn() };
+// `openOn`: the connections with the group on screen, each with its user's own room.
+let openOn = [];
+const mockIo = { to: jest.fn().mockReturnThis(), emit: jest.fn(), in: jest.fn(() => ({ fetchSockets: async () => openOn })) };
 const app = express();
 app.use(express.json());
 app.set("io", mockIo);
@@ -305,6 +307,21 @@ describe("phone notifications (#372)", () => {
 		await settle();
 		expect(pushedTo()).toEqual([id("ben"), id("huy")].sort());
 		expect(sendPushToUser).toHaveBeenCalledWith(id("ben"), expect.objectContaining({ title: "Crew", body: "Anna: Courts at 7?", url: `/messages?group=${group._id}` }));
+	});
+
+	it("doesn't notify someone who has the group open", async () => {
+		openOn = [{ rooms: new Set(["socket-1", `open-group:${group._id}`, id("ben")]) }];
+		await send("anna", group._id, "Courts at 7?");
+		await settle();
+		openOn = [];
+		expect(mockIo.in).toHaveBeenCalledWith(`open-group:${group._id}`);
+		expect(pushedTo()).toEqual([id("huy")]);
+
+		// Their 5 minutes weren't used up: once they close it, the next message does notify them.
+		sendPushToUser.mockClear();
+		await send("anna", group._id, "Anyone?");
+		await settle();
+		expect(pushedTo()).toEqual([id("ben")]);
 	});
 
 	it("sends at most one notification per group every 5 minutes", async () => {

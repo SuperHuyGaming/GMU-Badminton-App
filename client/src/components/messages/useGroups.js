@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
+import useReconnect from "../../hooks/useReconnect";
 
 const byActivity = (a, b) => new Date(b.lastActivityAt || 0) - new Date(a.lastActivityAt || 0);
 const idOf = (x) => String(x?._id ?? x ?? "");
@@ -67,6 +68,9 @@ export default function useGroups(selfId, { enabled = true } = {}) {
 			socket.off("groupRemoved", onLeft);
 		};
 	}, [reload, selfId, enabled]);
+
+	// Whatever happened while the connection was down never arrives live.
+	useReconnect(reload);
 
 	return state.selfId === selfId ? { groups: state.groups, loaded: state.loaded, reload } : { groups: [], loaded: false, reload };
 }

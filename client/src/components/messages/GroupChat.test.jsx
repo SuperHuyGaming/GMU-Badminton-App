@@ -50,7 +50,7 @@ beforeEach(() => {
 			if (body.photoUrl) return { ok: true, status: 201, json: async () => ({ ...msg("m9", me, "", "2026-12-10T11:00:00Z", "photo"), photoUrl: body.photoUrl }) };
 			return { ok: true, status: 201, json: async () => msg("m9", me, body.content, "2026-12-10T11:00:00Z") };
 		}
-		if (url.startsWith("/api/groups/g1/messages")) return ok({ messages: server.messages, hasMore: false, readBy: server.readBy });
+		if (url.startsWith("/api/groups/g1/messages")) return ok({ messages: server.messages, hasMore: Boolean(server.hasMore), readBy: server.readBy });
 		if (url === "/api/groups/g1/read") return ok({ lastReadAt: "2026-12-10T10:30:00Z" });
 		return { ok: false, status: 404, json: async () => ({}) };
 	});
@@ -202,6 +202,60 @@ describe("group chat screen", () => {
 		act(() => socket._fire("groupUpdated", { ...server.group, members: [{ user: me }, { user: anna }] }));
 		expect(await screen.findByText("Courts at 7?")).toBeInTheDocument();
 		expect(screen.queryByText("You're no longer in this group.")).not.toBeInTheDocument();
+	});
+
+	describe("after the connection drops (a locked phone, lost wifi)", () => {
+		const comeBack = () =>
+			act(() => {
+				socket._fire("disconnect");
+				socket._fire("connect");
+			});
+
+		it("shows the messages I missed", async () => {
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			server.messages = [...server.messages, msg("m2", ben, "Make it 8", "2026-12-10T10:05:00Z")];
+			comeBack();
+			expect(await screen.findByText("Make it 8")).toBeInTheDocument();
+			expect(screen.getAllByText("Courts at 7?")).toHaveLength(1);
+		});
+
+		it("leaves no silent gap when I missed more than one page", async () => {
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			server.messages = [msg("m50", ben, "Much later", "2026-12-10T20:00:00Z")];
+			server.hasMore = true;
+			comeBack();
+			expect(await screen.findByText("Much later")).toBeInTheDocument();
+			// The old message comes back in its place through Load earlier messages.
+			expect(screen.queryByText("Courts at 7?")).toBeNull();
+			expect(screen.getByRole("button", { name: "Load earlier messages" })).toBeInTheDocument();
+		});
+
+		it("closes the chat if I was removed meanwhile", async () => {
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			apiFetch.mockRejectedValue(Object.assign(new Error("You're not in this group."), { status: 403 }));
+			comeBack();
+			expect(await screen.findByText("You're not in this group.")).toBeInTheDocument();
+			expect(screen.queryByText("Courts at 7?")).toBeNull();
+			expect(screen.queryByRole("textbox", { name: "Type a message" })).toBeNull();
+		});
+	});
+
+	it("tells the server while the group is on screen, so my phone doesn't buzz for it", async () => {
+		const { unmount } = renderChat();
+		await screen.findByText("Courts at 7?");
+		expect(socket.emit).toHaveBeenLastCalledWith("groupOpened", "g1");
+		const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+		act(() => void document.dispatchEvent(new Event("visibilitychange")));
+		expect(socket.emit).toHaveBeenLastCalledWith("groupClosed", "g1");
+		visibility.mockReturnValue("visible");
+		act(() => void document.dispatchEvent(new Event("visibilitychange")));
+		expect(socket.emit).toHaveBeenLastCalledWith("groupOpened", "g1");
+		visibility.mockRestore();
+		unmount();
+		expect(socket.emit).toHaveBeenLastCalledWith("groupClosed", "g1");
 	});
 
 	describe("photos", () => {

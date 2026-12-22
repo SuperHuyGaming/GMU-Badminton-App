@@ -14,6 +14,7 @@ const { sendPushToUser } = require("../utils/pushNotifications");
 
 const { PERSON, groupView, messageView } = require("../services/groupViews");
 const { removeFromGroup, addNote } = require("../services/groupMembership");
+const { usersWithGroupOpen } = require("../services/openGroups");
 
 const router = express.Router();
 
@@ -82,16 +83,17 @@ const visibleTo = (groupId, member) => ({
 
 const PUSH_GAP_MS = 5 * 60 * 1000;
 
-// Phone notifications for a new message: everyone but the sender who hasn't muted the group, at most
-// once per 5 minutes per group. Each member's slot is claimed with one conditional update, so two
-// messages sent at the same moment can't both notify the same person.
-async function notifyMembers(group, senderId, view) {
+// Phone notifications for a new message: everyone but the sender who hasn't muted the group and
+// doesn't have it open, at most once per 5 minutes per group. Each member's slot is claimed with
+// one conditional update, so two messages sent at the same moment can't both notify the same person.
+async function notifyMembers(group, senderId, view, io) {
 	const now = new Date();
 	const cutoff = new Date(now.getTime() - PUSH_GAP_MS);
 	const firstName = (view.sender?.name || "Someone").trim().split(/\s+/)[0];
 	const body = `${firstName}: ${view.kind === "photo" ? "Photo" : view.content}`.slice(0, 140);
 	const payload = { title: group.name || "Group chat", body, url: `/messages?group=${group._id}`, tag: `group-${group._id}` };
-	const targets = group.members.filter((m) => String(m.user) !== String(senderId) && !m.muted);
+	const reading = await usersWithGroupOpen(io, group._id);
+	const targets = group.members.filter((m) => String(m.user) !== String(senderId) && !m.muted && !reading.has(String(m.user)));
 	await Promise.all(
 		targets.map(async (m) => {
 			const claimed = await GroupChat.updateOne(
@@ -236,7 +238,7 @@ router.post("/:groupId/messages", authMiddleware, messageLimiter, async (req, re
 		tell(req.app.get("io"), group.members.map((m) => m.user), "groupMessage", view);
 		res.status(201).json(view);
 		// Flagged messages never reach anyone's lock screen, as in one-to-one chats.
-		if (!msg.isFlagged) notifyMembers(group, req.user.id, view).catch((err) => console.error("Group push failed:", err.message));
+		if (!msg.isFlagged) notifyMembers(group, req.user.id, view, req.app.get("io")).catch((err) => console.error("Group push failed:", err.message));
 	} catch (err) {
 		next(err);
 	}

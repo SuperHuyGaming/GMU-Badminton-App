@@ -4,9 +4,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
-
-// The image upload route takes up to 5 MB (server/routes/upload.js).
-const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+import useReconnect from "../../hooks/useReconnect";
+import { PHOTO_MAX_BYTES, PHOTO_TOO_BIG } from "./photoLimit";
 
 const errorText = async (res, fallback) => {
 	const body = await res.json().catch(() => ({}));
@@ -21,6 +20,19 @@ const addOnce = (list, message) => (list.some((m) => m._id === message._id) ? li
 const byTime = (a, b) => new Date(a.timestamp) - new Date(b.timestamp);
 // Join two lists of messages without repeats, oldest first.
 const mergeAll = (a, b) => b.reduce(addOnce, a).slice().sort(byTime);
+
+// The newest page joined with what's already on screen. Earlier messages stay only if the page
+// reaches back to them: after a long time offline there can be a gap, and "Load earlier" fills it.
+// A page with nothing before it is all I may see, so nothing earlier stays.
+const withNewestPage = (shown, page, pageHasMore, shownHasMore) => {
+	if (page.length === 0) return { messages: shown, hasMore: pageHasMore };
+	const at = (m) => new Date(m.timestamp).getTime();
+	const ids = new Set(page.map((m) => m._id));
+	const reaches = pageHasMore && shown.some((m) => ids.has(m._id));
+	const earlier = reaches ? shown.filter((m) => at(m) < at(page[0])) : [];
+	const live = shown.filter((m) => at(m) >= at(page.at(-1)));
+	return { messages: mergeAll([...earlier, ...page], live), hasMore: earlier.length ? shownHasMore : pageHasMore };
+};
 
 export default function useGroupChat(groupId, selfId) {
 	const selfIdRef = useRef(selfId);
@@ -56,16 +68,19 @@ export default function useGroupChat(groupId, selfId) {
 				setState((s) => ({
 					groupId,
 					group,
-					messages: mergeAll(s.groupId === groupId ? s.messages : [], page.messages || []),
+					...withNewestPage(s.groupId === groupId ? s.messages : [], page.messages || [], Boolean(page.hasMore), s.hasMore),
 					readBy: page.readBy || [],
-					hasMore: Boolean(page.hasMore),
 					error: "",
 					gone: false,
 					loading: false,
 				}));
 				markRead();
 			} catch (err) {
-				if (!cancelled && removedFrom.current !== groupId) setState((s) => ({ ...s, groupId, loading: false, gone: isGone(err), error: err.message || "Couldn't open this group." }));
+				if (!cancelled && removedFrom.current !== groupId) {
+					// Removed while offline: close the chat up, as the live event would have.
+					const closed = isGone(err) ? { group: null, messages: [], readBy: [], hasMore: false } : {};
+					setState((s) => ({ ...s, ...closed, groupId, loading: false, gone: isGone(err), error: err.message || "Couldn't open this group." }));
+				}
 			}
 		})();
 		return () => {
@@ -127,6 +142,25 @@ export default function useGroupChat(groupId, selfId) {
 		};
 	}, [groupId, markRead]);
 
+	// The server skips phone notifications for a group I have on screen (server/services/openGroups.js).
+	const sayIfOpen = useCallback(() => {
+		socket.emit(document.visibilityState === "hidden" ? "groupClosed" : "groupOpened", groupId);
+	}, [groupId]);
+	useEffect(() => {
+		sayIfOpen();
+		document.addEventListener("visibilitychange", sayIfOpen);
+		return () => {
+			document.removeEventListener("visibilitychange", sayIfOpen);
+			socket.emit("groupClosed", groupId);
+		};
+	}, [groupId, sayIfOpen]);
+
+	// Messages sent while the connection was down never arrive live: load the newest page again.
+	useReconnect(() => {
+		sayIfOpen();
+		setReloadKey((k) => k + 1);
+	});
+
 	const post = useCallback(
 		async (body) => {
 			const res = await apiFetch(`/api/groups/${groupId}/messages`, { method: "POST", body: JSON.stringify(body) });
@@ -146,7 +180,7 @@ export default function useGroupChat(groupId, selfId) {
 				return false;
 			};
 			if (!file.type?.startsWith("image/")) return fail("Please pick an image file (PNG, JPG, WebP or GIF).");
-			if (file.size > PHOTO_MAX_BYTES) return fail("That photo is over 5 MB. Please pick a smaller one.");
+			if (file.size > PHOTO_MAX_BYTES) return fail(PHOTO_TOO_BIG);
 			setUploadingPhoto(true);
 			try {
 				const form = new FormData();

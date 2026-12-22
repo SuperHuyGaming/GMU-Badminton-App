@@ -394,7 +394,7 @@ describe('Milestone 1 Challenger Empirical Stress Suite: Messages.jsx', () => {
             expect(screen.getByRole('button', { name: 'Send message' })).toBeInTheDocument();
         });
 
-        it('validates image attachments and rejects files over 10MB', async () => {
+        it('validates image attachments and rejects files over 5 MB', async () => {
             window.alert = vi.fn();
             mockFriends = [FRIEND_B];
             renderWithRouter(['/messages?userId=user-b']);
@@ -406,13 +406,13 @@ describe('Milestone 1 Challenger Empirical Stress Suite: Messages.jsx', () => {
             const fileInput = document.querySelector('input[type="file"]');
             expect(fileInput).toBeInTheDocument();
 
-            // Try uploading oversized file (>10MB)
+            // Try uploading oversized file (>5 MB, the upload limit)
             const oversizedFile = new File(['x'.repeat(1024)], 'giant.png', { type: 'image/png' });
-            Object.defineProperty(oversizedFile, 'size', { value: 11 * 1024 * 1024 });
+            Object.defineProperty(oversizedFile, 'size', { value: 6 * 1024 * 1024 });
 
             fireEvent.change(fileInput, { target: { files: [oversizedFile] } });
 
-            expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('exceeds 10MB'));
+            expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('over 5 MB'));
         });
 
         it('rejects non-image files upon attachment', async () => {

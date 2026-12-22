@@ -45,6 +45,19 @@ describe("my groups for the inbox", () => {
 		await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2));
 	});
 
+	it("loads the list again when the connection comes back, but not on a first connect", async () => {
+		const { result } = renderHook(() => useGroups("me"));
+		await waitFor(() => expect(result.current.groups).toHaveLength(2));
+		act(() => socket._fire("connect"));
+		expect(apiFetch).toHaveBeenCalledTimes(1);
+		apiFetch.mockResolvedValue(ok([g("old", "2026-12-10T08:00:00Z", 3)]));
+		act(() => {
+			socket._fire("disconnect");
+			socket._fire("connect");
+		});
+		await waitFor(() => expect(result.current.groups).toEqual([expect.objectContaining({ _id: "old", unread: 3 })]));
+	});
+
 	it("drops a group from the list at once when I leave or am removed", async () => {
 		const { result } = renderHook(() => useGroups("me"));
 		await waitFor(() => expect(result.current.groups).toHaveLength(2));

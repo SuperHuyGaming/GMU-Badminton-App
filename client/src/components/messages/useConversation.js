@@ -5,6 +5,8 @@ import socket from "../../utils/socket";
 import chatCache from "../../utils/chatCache";
 import { idOf, markChatVisible, mergeMessage, notifyChatRead } from "../../utils/chatState";
 import { mergeServerAndLiveMessages, prependOlderMessages } from "./messageUtils";
+import { PHOTO_MAX_BYTES, PHOTO_TOO_BIG } from "./photoLimit";
+import useReconnect from "../../hooks/useReconnect";
 
 // Messages still sending or failed, per conversation, so leaving a chat never loses one.
 const outbox = new Map(); // conversation key -> Map<tempId, message>
@@ -190,6 +192,9 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 			cancelled = true;
 		};
 	}, [selfId, partnerId, refreshNonce]);
+
+	// Messages sent while the connection was down never arrive live: load the newest page again.
+	useReconnect(() => setRefreshNonce((n) => n + 1));
 
 	const receiveSocketMessage = useCallback((msg) => {
 		if (!msg || !selfId || !partnerId) return;
@@ -412,8 +417,8 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 			return false;
 		}
 
-		if (file.size > 10 * 1024 * 1024) {
-			alert("Image file size exceeds 10MB limit.");
+		if (file.size > PHOTO_MAX_BYTES) {
+			alert(PHOTO_TOO_BIG);
 			return false;
 		}
 
@@ -436,7 +441,8 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 			return false;
 		} catch (err) {
 			console.error("Image upload failed:", err);
-			alert("Network error occurred while uploading image.");
+			// apiFetch throws on a refused upload, with the server's reason as the message.
+			alert(err?.status ? err.message : "Network error occurred while uploading image.");
 			return false;
 		} finally {
 			setIsUploadingImage(false);

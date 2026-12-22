@@ -230,19 +230,19 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
             expect(clickSpy).toHaveBeenCalled();
         });
 
-        it('client validation rejects files larger than 10MB with alert', async () => {
+        it('client validation rejects files larger than 5 MB with alert', async () => {
             renderMessages();
             await waitFor(() => expect(screen.getByPlaceholderText('Type a message...')).toBeInTheDocument());
 
             const fileInput = document.querySelector('input[type="file"][accept="image/*"]');
             const oversizedFile = new File(['a'.repeat(100)], 'huge.png', { type: 'image/png' });
-            Object.defineProperty(oversizedFile, 'size', { value: 11 * 1024 * 1024 }); // 11MB
+            Object.defineProperty(oversizedFile, 'size', { value: 6 * 1024 * 1024 }); // 6MB
 
             await act(async () => {
                 fireEvent.change(fileInput, { target: { files: [oversizedFile] } });
             });
 
-            expect(window.alert).toHaveBeenCalledWith('Image file size exceeds 10MB limit.');
+            expect(window.alert).toHaveBeenCalledWith('That photo is over 5 MB. Please pick a smaller one.');
             const uploadCalls = apiFetch.mock.calls.filter(([url]) => url === '/api/upload/image');
             expect(uploadCalls).toHaveLength(0);
         });
@@ -264,7 +264,7 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
             expect(uploadCalls).toHaveLength(0);
         });
 
-        it('uploads valid image (<=10MB) to /api/upload/image and auto-dispatches image message', async () => {
+        it('uploads valid image (<=5 MB) to /api/upload/image and auto-dispatches image message', async () => {
             renderMessages();
             await waitFor(() => expect(screen.getByPlaceholderText('Type a message...')).toBeInTheDocument());
 

@@ -4,6 +4,7 @@ import { Box, useTheme, useMediaQuery } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
 import apiFetch from '../utils/api';
 import socket from '../utils/socket';
+import useReconnect from '../hooks/useReconnect';
 import { CHAT_READ_EVENT, idOf, mergeMessage, notifyChatRead } from '../utils/chatState';
 import FloatingChatPopup from './FloatingChatPopup';
 import FloatingChatBubble from './FloatingChatBubble';
@@ -92,6 +93,14 @@ export default function FloatingChatDock() {
             }
         });
     }, [dock.windows, messagesByChat, loadingByChat, fetchMessages]);
+
+    // Messages sent while the connection was down never arrive live: load open windows again.
+    // (Group windows do this themselves, in useGroupChat.)
+    useReconnect(() => {
+        dockRef.current.windows.forEach(w => {
+            if (!w.isNewMessage && !w.isGroup && w._id) fetchMessages(w._id);
+        });
+    });
 
     const openChatWithUser = useCallback((target) => {
         const id = String(idOf(target) || '');

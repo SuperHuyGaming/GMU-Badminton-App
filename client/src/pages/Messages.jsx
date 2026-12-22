@@ -33,6 +33,7 @@ import MediaLightbox from "../components/MediaLightbox";
 import { layout } from "../theme";
 import { isComposingKey, useImeComposition } from "../utils/ime";
 import useConversation from "../components/messages/useConversation";
+import useReconnect from "../hooks/useReconnect";
 import MobileInbox from "../components/messages/MobileInbox";
 import MobileConversation from "../components/messages/MobileConversation";
 import LinkedText from "../components/messages/LinkedText";
@@ -523,6 +524,7 @@ const Messages = () => {
 			cancelled = true;
 		};
 	}, [selfId, inboxRefreshNonce]);
+	useReconnect(() => setInboxRefreshNonce((n) => n + 1));
 
 	// Fetch friends separately so chats appear immediately without waiting for friends.
 	useEffect(() => {
