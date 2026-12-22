@@ -74,11 +74,14 @@ describe("the schedule", () => {
 describe("the discovery queue", () => {
 	it("isn't processed twice at the same time", async () => {
 		await DiscoveryQueue.create({ sourceUrl: "https://example.com/a", rawSnippet: "short" });
+		// The queue waits when memory is short, and a full test run uses far more of it than the server does.
+		const memory = jest.spyOn(process, "memoryUsage").mockReturnValue({ heapUsed: 50 * 1024 * 1024, heapTotal: 60 * 1024 * 1024, rss: 100 * 1024 * 1024 });
 		const read = jest.spyOn(DiscoveryQueue, "find");
 		const [first, second] = await Promise.all([processDiscoveryQueue(), processDiscoveryQueue()]);
 		expect(read).toHaveBeenCalledTimes(1);
 		expect(second).toEqual(first);
 		await processDiscoveryQueue();
 		expect(read).toHaveBeenCalledTimes(2);
+		memory.mockRestore();
 	});
 });
