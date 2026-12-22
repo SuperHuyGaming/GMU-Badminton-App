@@ -70,6 +70,25 @@ describe("Media Upload Routes (Disk-Storage Video & Audio Streaming)", () => {
 			expect(res.status).toBe(503);
 		});
 
+		it("says which photo types work, instead of failing, for one it can't take (HEIC)", async () => {
+			for (const [path, field] of [["image", "image"], ["images", "images"]]) {
+				const res = await request(app)
+					.post(`/api/upload/${path}`)
+					.set("Authorization", `Bearer ${testUserToken}`)
+					.attach(field, png, { filename: "photo.heic", contentType: "image/heic" });
+				expect(res.status).toBe(400);
+				expect(res.body.message).toMatch(/Only JPEG, PNG, WEBP, and GIF/);
+			}
+		});
+
+		it("says so when a photo is over 5 MB", async () => {
+			const res = await request(app)
+				.post("/api/upload/image")
+				.set("Authorization", `Bearer ${testUserToken}`)
+				.attach("image", Buffer.alloc(5 * 1024 * 1024 + 1), { filename: "big.png", contentType: "image/png" });
+			expect(res.status).toBe(413);
+		});
+
 		it("never uses a stand-in in production", async () => {
 			process.env.NODE_ENV = "production";
 			const res = await request(app)

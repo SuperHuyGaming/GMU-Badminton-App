@@ -112,7 +112,7 @@ router.post(
 	"/image",
 	authMiddleware,
 	uploadLimiter,
-	upload.single("image"),
+	handleMulterUpload(upload.single("image")),
 	async (req, res) => {
 		try {
 			if (!req.file)
@@ -214,7 +214,7 @@ router.post(
 	"/images",
 	authMiddleware,
 	uploadLimiter,
-	upload.array("images", 4),
+	handleMulterUpload(upload.array("images", 4)),
 	async (req, res) => {
 		try {
 			if (!req.files || req.files.length === 0)

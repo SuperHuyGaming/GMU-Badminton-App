@@ -35,7 +35,9 @@ groupMessageSchema.index({ group: 1, timestamp: -1 });
 groupMessageSchema.index({ isFlagged: 1, timestamp: -1 });
 
 groupMessageSchema.pre("save", function () {
-	if (this.isModified("content") && this.content && !this.content.startsWith("ENC:")) {
+	// Content is always readable text here (the hooks below decrypt whatever is loaded or saved), so even
+	// a message someone starts with "ENC:" gets encrypted.
+	if (this.isModified("content") && this.content) {
 		this.content = encrypt(this.content);
 	}
 });

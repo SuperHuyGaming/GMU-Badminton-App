@@ -168,6 +168,44 @@ describe("remove and leave", () => {
 	});
 });
 
+describe("an admin who has just left", () => {
+	// The group still names them as admin for a moment, until the next one takes over.
+	const leavesJustBefore = (method) => {
+		const real = GroupChat[method].bind(GroupChat);
+		return jest.spyOn(GroupChat, method).mockImplementationOnce(async (...args) => {
+			await GroupChat.collection.updateOne({}, { $pull: { members: { user: people.huy._id } } });
+			return real(...args);
+		});
+	};
+
+	it("can't rename the group", async () => {
+		const g = await createGroup();
+		const spy = leavesJustBefore("updateOne");
+		const res = await api().put(`/api/groups/${g._id}/name`).set(as("huy")).send({ name: "Mine" });
+		spy.mockRestore();
+		expect(res.status).toBe(409);
+		expect((await GroupChat.findById(g._id)).name).toBe("Crew");
+	});
+
+	it("can't remove people", async () => {
+		const g = await createGroup();
+		const spy = leavesJustBefore("findOneAndUpdate");
+		const res = await api().delete(`/api/groups/${g._id}/members/${id("ben")}`).set(as("huy"));
+		spy.mockRestore();
+		expect(res.status).toBe(409);
+		expect((await GroupChat.findById(g._id)).members.map((m) => String(m.user))).toContain(id("ben"));
+	});
+
+	it("can't hand the group over", async () => {
+		const g = await createGroup();
+		const spy = leavesJustBefore("updateOne");
+		const res = await api().put(`/api/groups/${g._id}/admin`).set(as("huy")).send({ userId: id("ben") });
+		spy.mockRestore();
+		expect(res.status).toBe(409);
+		expect(String((await GroupChat.findById(g._id)).admin)).toBe(id("huy"));
+	});
+});
+
 describe("mute", () => {
 	it("tells only me live, so my inbox's mute icon updates", async () => {
 		const g = await createGroup();
