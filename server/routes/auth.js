@@ -292,6 +292,7 @@ router.post("/reset-password", authLimiter, async (req, res, next) => {
 
 		user.password = await hashPassword(password);
 		user.credentialsChangedAt = new Date();
+		user.pushSubscriptions = [];
 		// Reading the email proves the address works.
 		user.emailVerified = true;
 		if (!user.emailVerifiedAt) user.emailVerifiedAt = new Date();
@@ -367,6 +368,15 @@ router.get("/account", authMiddleware, async (req, res, next) => {
 	}
 });
 
+// Ends every session, and the notifications of every browser except the one at `pushEndpoint` ("" for
+// none). An older app doesn't send it; then notifications stay as they are.
+const signOutEverywhere = async (user, pushEndpoint) => {
+	await RefreshToken.deleteMany({ user: user._id });
+	if (typeof pushEndpoint === "string") {
+		await User.updateOne({ _id: user._id }, { $pull: { pushSubscriptions: { endpoint: { $ne: pushEndpoint } } } });
+	}
+};
+
 // POST: Add a password to an account that has none (one made with Google).
 router.post("/set-password", authMiddleware, authLimiter, async (req, res, next) => {
 	try {
@@ -395,7 +405,7 @@ router.post("/set-password", authMiddleware, authLimiter, async (req, res, next)
 		}
 
 		// A new way in was added: sign out every other device, keep this one.
-		await RefreshToken.deleteMany({ user: user._id });
+		await signOutEverywhere(user, req.body?.pushEndpoint);
 		res.json({ message: "Password set.", hasPassword: true, ...(await newSession(user)) });
 	} catch (error) {
 		next(error);
@@ -429,7 +439,7 @@ router.post("/change-password", authMiddleware, authLimiter, async (req, res, ne
 		user.credentialsChangedAt = new Date();
 		await user.save();
 		// Sign out every other device (someone else may know the old password); keep this one.
-		await RefreshToken.deleteMany({ user: user._id });
+		await signOutEverywhere(user, req.body?.pushEndpoint);
 		res.json({ message: "Password changed.", ...(await newSession(user)) });
 	} catch (error) {
 		next(error);

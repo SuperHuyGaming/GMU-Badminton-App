@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import ProfileEditForm from './ProfileEditForm';
 import { AuthContext } from '../../context/AuthContext';
 import apiFetch from '../../utils/api';
@@ -30,6 +30,7 @@ const renderSettings = (authValue = { user: { id: 'u1', name: 'Maya Chen' } }) =
 	);
 
 describe('Settings - Password section in ProfileEditForm', () => {
+	afterEach(() => vi.unstubAllGlobals());
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
@@ -81,7 +82,7 @@ describe('Settings - Password section in ProfileEditForm', () => {
 			'/api/auth/set-password',
 			expect.objectContaining({
 				method: 'POST',
-				body: JSON.stringify({ password: 'newsecret1' }),
+				body: JSON.stringify({ password: 'newsecret1', pushEndpoint: '' }),
 			})
 		);
 		// Transitions to Change password form after setting password
@@ -121,6 +122,12 @@ describe('Settings - Password section in ProfileEditForm', () => {
 			return { ok: true, status: 200, json: async () => ({}) };
 		});
 
+		// Which browser this is, so its notifications stay on.
+		vi.stubGlobal('navigator', {
+			...navigator,
+			userAgent: navigator.userAgent,
+			serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => ({ endpoint: 'https://push/here' }) } }) },
+		});
 		renderSettings();
 
 		fireEvent.click(screen.getByRole('button', { name: /Password/i }));
@@ -146,7 +153,7 @@ describe('Settings - Password section in ProfileEditForm', () => {
 			'/api/auth/change-password',
 			expect.objectContaining({
 				method: 'POST',
-				body: JSON.stringify({ currentPassword: 'oldpass123', newPassword: 'updated123' }),
+				body: JSON.stringify({ currentPassword: 'oldpass123', newPassword: 'updated123', pushEndpoint: 'https://push/here' }),
 			})
 		);
 	});

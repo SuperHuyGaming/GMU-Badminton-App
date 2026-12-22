@@ -18,3 +18,14 @@ export const urlB64ToUint8Array = (base64String) => {
     }
     return outputArray;
 };
+
+/** The address this browser gets notifications at, or "" when it has none. */
+export const thisBrowserPushEndpoint = async () => {
+    try {
+        const registration = await navigator.serviceWorker.getRegistration();
+        const subscription = await registration.pushManager.getSubscription();
+        return subscription?.endpoint || '';
+    } catch {
+        return '';
+    }
+};

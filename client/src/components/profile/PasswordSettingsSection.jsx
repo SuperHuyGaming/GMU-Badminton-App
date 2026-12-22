@@ -9,6 +9,7 @@ import {
 } from "@mui/material";
 import { useAuth } from "../../context/AuthContext";
 import apiFetch from "../../utils/api";
+import { thisBrowserPushEndpoint } from "../../utils/pushUtils";
 
 export default function PasswordSettingsSection() {
 	const { updateAccount } = useAuth();
@@ -75,9 +76,11 @@ export default function PasswordSettingsSection() {
 		setSubmitting(true);
 		try {
 			const endpoint = hasPassword ? "/api/auth/change-password" : "/api/auth/set-password";
+			// Other devices are signed out and stop getting notifications; this browser keeps its own.
+			const pushEndpoint = await thisBrowserPushEndpoint();
 			const payload = hasPassword
-				? { currentPassword, newPassword }
-				: { password: newPassword };
+				? { currentPassword, newPassword, pushEndpoint }
+				: { password: newPassword, pushEndpoint };
 
 			const res = await apiFetch(endpoint, {
 				method: "POST",
