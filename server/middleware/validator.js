@@ -1,4 +1,5 @@
 // server/middleware/validator.js
+const isEmail = require("../utils/isEmail");
 
 const validateRegistration = (req, res, next) => {
 	const { name, firstName, lastName, email, password } = req.body;
@@ -13,8 +14,7 @@ const validateRegistration = (req, res, next) => {
 		});
 	}
 
-	const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-	if (!email || !emailRegex.test(email)) {
+	if (!isEmail(email)) {
 		return res.status(400).json({
 			message: "A valid email address is required.",
 		});
@@ -32,8 +32,7 @@ const validateRegistration = (req, res, next) => {
 const validateLogin = (req, res, next) => {
 	const { email, password } = req.body;
 
-	const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-	if (!email || !emailRegex.test(email)) {
+	if (!isEmail(email)) {
 		return res.status(400).json({
 			message: "A valid email address is required.",
 		});
