@@ -47,7 +47,7 @@ const ioClient = require("socket.io-client");
 const jwt = require("jsonwebtoken");
 const { JWT_SECRET: SOCKET_TEST_SECRET } = require("../config/jwtSecret");
 const joinAs = (userId) => ({ userId, token: jwt.sign({ id: userId, userId }, SOCKET_TEST_SECRET) });
-const { app, server, isOriginAllowed, onlineUsers } = require("../server");
+const { app, server, io, isOriginAllowed, onlineUsers } = require("../server");
 
 describe("ADVERSARIAL SUITE 1: Burst OPTIONS Preflight Across Real Server Routes", () => {
     const routesToTest = [
@@ -226,6 +226,41 @@ describe("ADVERSARIAL SUITE 3: Real Socket.io Multi-Tab Lifecycle & State Retent
         await new Promise((r) => setTimeout(r, 80));
 
         expect(onlineUsers.has(userId)).toBe(false);
+    });
+
+    // The app does this in the other open tabs when someone signs out in one of them.
+    it("stops private events and the online mark when a tab renews its connection, until it joins again", async () => {
+        const settle = () => new Promise((r) => setTimeout(r, 100));
+        const tab = ioClient(serverUrl, { transports: ["websocket"], forceNew: true });
+        const received = [];
+        tab.on("privateMessage", (msg) => received.push(msg));
+        try {
+            await new Promise((resolve) => tab.once("connect", resolve));
+            tab.emit("joinUserRoom", joinAs("signed_out_user"));
+            await settle();
+            io.to("signed_out_user").emit("privateMessage", "before");
+            await settle();
+            expect(onlineUsers.has("signed_out_user")).toBe(true);
+
+            const back = new Promise((resolve) => tab.once("connect", resolve));
+            tab.disconnect().connect();
+            await back;
+            await settle();
+            expect(onlineUsers.has("signed_out_user")).toBe(false);
+            io.to("signed_out_user").emit("privateMessage", "while signed out");
+            await settle();
+            expect(received).toEqual(["before"]);
+
+            tab.emit("joinUserRoom", joinAs("signed_out_user"));
+            await settle();
+            expect(onlineUsers.has("signed_out_user")).toBe(true);
+            io.to("signed_out_user").emit("privateMessage", "signed in again");
+            await settle();
+            expect(received).toEqual(["before", "signed in again"]);
+        } finally {
+            tab.disconnect();
+            await settle();
+        }
     });
 
     it("verifies socket rejects invalid/falsy userId and cleans up prior association on userId change", async () => {
