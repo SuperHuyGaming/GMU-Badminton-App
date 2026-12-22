@@ -23,7 +23,7 @@ const listNames = (names) => (names.length <= 1 ? names.join("") : `${names.slic
 
 /** Everyone but you and the sender who was in the group for the latest message and has read up to it. */
 function seenBy(messages, readBy, members, selfId) {
-	const latest = [...messages].reverse().find((m) => m.kind !== "system");
+	const latest = messages.findLast((m) => m.kind !== "system" && !m.status);
 	if (!latest) return [];
 	const at = new Date(latest.timestamp).getTime();
 	const senderId = idOf(latest.sender);
@@ -74,7 +74,7 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 	const title = chat.group ? groupTitle(chat.group, selfId) : "Group chat";
 	const seen = seenBy(chat.messages, chat.readBy, members, selfId);
 	// "Seen by" sits under the last real message, above any later notes (renamed, removed...).
-	const lastRealIndex = chat.messages.findLastIndex((m) => m.kind !== "system");
+	const lastRealIndex = chat.messages.findLastIndex((m) => m.kind !== "system" && !m.status);
 
 	// Follow new messages only while at the bottom (or when I sent it), so reading back isn't yanked down.
 	const atBottom = useRef(true);
@@ -104,10 +104,9 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 		chat.loadOlder();
 	};
 
-	// Clear the box at once and put the text back if it didn't send, so Send works again on retry.
-	const send = async (text) => {
+	const send = (text) => {
 		setDraft("");
-		if (!(await chat.send(text))) setDraft(text);
+		chat.send(text);
 	};
 
 	return (
@@ -273,7 +272,8 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 					// A time line before the first message and after a 15-minute pause (as in one-to-one chats).
 					const divider = needsTimeDivider(prev, m);
 					return (
-						<Box key={m._id}>
+						// The same bubble from sending to sent.
+						<Box key={m.tempId || m._id}>
 							{divider && (
 								<Typography variant="caption" color="text.secondary" component="p" sx={{ textAlign: "center", my: 1.5, fontWeight: 500 }}>
 									{formatDividerTime(m.timestamp || m.createdAt)}
@@ -295,6 +295,7 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 								showSentLabel={false}
 								partner={m.sender || { name: "Unavailable user" }}
 								// Long-press (or right-click) someone else's message to report it.
+								onRetry={chat.retryMessage}
 								onInspect={isMe ? undefined : () => setReportTarget({ kind: "message", groupId, messageId: m._id })}
 							/>
 							{i === lastRealIndex && seen.length > 0 && (

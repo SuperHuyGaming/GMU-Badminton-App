@@ -151,11 +151,54 @@ describe("group chat screen", () => {
 		const box = screen.getByRole("textbox", { name: "Type a message" });
 		fireEvent.change(box, { target: { value: "I'm in" } });
 		fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-		expect(await screen.findByText("That didn't send. Please try again.")).toBeInTheDocument();
-		await waitFor(() => expect(box).toHaveValue("I'm in"));
+		const retry = await screen.findByRole("button", { name: "Not sent. Tap to retry" });
+		// What I typed meanwhile stays, and so does the message that failed.
+		fireEvent.change(box, { target: { value: "Bring shuttles" } });
+		expect(screen.getByText("I'm in")).toBeInTheDocument();
 		fail = false;
+		fireEvent.click(retry);
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Not sent. Tap to retry" })).toBeNull());
+		expect(screen.getAllByText("I'm in")).toHaveLength(1);
+		expect(box).toHaveValue("Bring shuttles");
+	});
+
+	it("shows my message at once, and says why when the server refuses it", async () => {
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		const base = apiFetch.getMockImplementation();
+		let refuse;
+		apiFetch.mockImplementation((url, opts = {}) =>
+			url === "/api/groups/g1/messages" && opts.method === "POST" ? new Promise((_, reject) => (refuse = reject)) : base(url, opts),
+		);
+		const box = screen.getByRole("textbox", { name: "Type a message" });
+		fireEvent.change(box, { target: { value: "I'm in" } });
 		fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-		expect(await screen.findByText("I'm in", { selector: "p" })).toBeInTheDocument();
+		expect(await screen.findByText("I'm in")).toBeInTheDocument();
+		expect(screen.getByText("Sending...")).toBeInTheDocument();
+		await act(async () => refuse(Object.assign(new Error("Too many messages sent, please slow down."), { status: 429 })));
+		expect(await screen.findByText("Too many messages sent, please slow down.")).toBeInTheDocument();
+		expect(screen.getByText("I'm in")).toBeInTheDocument();
+	});
+
+	it("shows my message once when it arrives live before the reply", async () => {
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		const base = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation((url, opts = {}) => (url === "/api/groups/g1/messages" && opts.method === "POST" ? new Promise(() => {}) : base(url, opts)));
+		fireEvent.change(screen.getByRole("textbox", { name: "Type a message" }), { target: { value: "I <3 this" } });
+		fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+		await screen.findByText("I <3 this");
+		act(() => socket._fire("groupMessage", msg("m9", me, "I &lt;3 this", "2026-12-10T11:00:00Z")));
+		expect(screen.getAllByText("I <3 this")).toHaveLength(1);
+		expect(screen.queryByText("Sending...")).toBeNull();
+	});
+
+	it("keeps messages in the order they were sent, whichever arrives first", async () => {
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		act(() => socket._fire("groupMessage", msg("m3", ben, "Second", "2026-12-10T10:05:01Z")));
+		act(() => socket._fire("groupMessage", msg("m2", anna, "First", "2026-12-10T10:05:00Z")));
+		expect(screen.getByText("First").compareDocumentPosition(screen.getByText("Second")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
 	it("loads earlier messages on request", async () => {
@@ -201,6 +244,33 @@ describe("group chat screen", () => {
 		expect(screen.queryByText("Courts at 7?")).not.toBeInTheDocument();
 		expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
 		expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+	});
+
+	it("stays closed when earlier messages or a new one land after I was removed", async () => {
+		server.hasMore = true;
+		renderChat();
+		const base = apiFetch.getMockImplementation();
+		let answer;
+		apiFetch.mockImplementation((url, opts) => (url === "/api/groups/g1/messages?before=m1" ? new Promise((r) => (answer = r)) : base(url, opts)));
+		fireEvent.click(await screen.findByRole("button", { name: "Load earlier messages" }));
+		act(() => socket._fire("groupRemoved", { group: "g1" }));
+		await act(async () => answer(ok({ messages: [msg("m0", ben, "Earlier one", "2026-12-09T10:00:00Z")], hasMore: true, readBy: [] })));
+		act(() => socket._fire("groupMessage", msg("m2", ben, "Later one", "2026-12-10T12:00:00Z")));
+		expect(screen.getByText("You're no longer in this group.")).toBeInTheDocument();
+		expect(screen.queryByText("Earlier one")).toBeNull();
+		expect(screen.queryByText("Later one")).toBeNull();
+	});
+
+	it("closes when sending shows I'm no longer in the group", async () => {
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		apiFetch.mockRejectedValue(Object.assign(new Error("You're not in this group."), { status: 403 }));
+		fireEvent.change(screen.getByRole("textbox", { name: "Type a message" }), { target: { value: "Hello?" } });
+		fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+		expect(await screen.findByText("You're not in this group.")).toBeInTheDocument();
+		expect(screen.queryByText("Courts at 7?")).toBeNull();
+		expect(screen.queryByText("Hello?")).toBeNull();
+		expect(screen.queryByRole("textbox", { name: "Type a message" })).toBeNull();
 	});
 
 	it("stays closed if the first load lands after I was removed, and opens again when I'm added back", async () => {
@@ -270,6 +340,33 @@ describe("group chat screen", () => {
 			expect(screen.getByText("Courts at 7?")).toBeInTheDocument();
 		});
 
+		it("closes the chat when the refusal comes back as a plain answer", async () => {
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			apiFetch.mockResolvedValue({ ok: false, status: 403, json: async () => ({ message: "You're not in this group." }) });
+			comeBack();
+			expect(await screen.findByText("You're not in this group.")).toBeInTheDocument();
+			expect(screen.queryByText("Courts at 7?")).toBeNull();
+		});
+
+		it("keeps earlier messages that load while it catches up", async () => {
+			server.hasMore = true;
+			const normal = apiFetch.getMockImplementation();
+			let catchUp;
+			apiFetch.mockImplementation((url, opts) => {
+				if (url === "/api/groups/g1/messages?before=m1") return Promise.resolve(ok({ messages: [msg("e1", anna, "Early bird", "2026-12-10T07:00:00Z")], hasMore: false, readBy: [] }));
+				if (url === "/api/groups/g1/messages?limit=100") return new Promise((r) => (catchUp = () => r(ok({ messages: server.messages, hasMore: true, readBy: [] }))));
+				return normal(url, opts);
+			});
+			renderChat();
+			const earlier = await screen.findByRole("button", { name: "Load earlier messages" });
+			comeBack();
+			fireEvent.click(earlier);
+			await screen.findByText("Early bird");
+			await act(async () => catchUp());
+			expect(screen.getByText("Early bird")).toBeInTheDocument();
+		});
+
 		it("closes the chat if I was removed meanwhile", async () => {
 			renderChat();
 			await screen.findByText("Courts at 7?");
@@ -279,6 +376,38 @@ describe("group chat screen", () => {
 			expect(screen.queryByText("Courts at 7?")).toBeNull();
 			expect(screen.queryByRole("textbox", { name: "Type a message" })).toBeNull();
 		});
+	});
+
+	it("tells the server I've read a burst of messages once every few seconds, and never misses the last", async () => {
+		const reads = () => apiFetch.mock.calls.filter(([url]) => url === "/api/groups/g1/read").length;
+		const { unmount } = renderChat();
+		await screen.findByText("Courts at 7?");
+		await waitFor(() => expect(reads()).toBe(1));
+		vi.useFakeTimers();
+		try {
+			const arrive = (n, extra) => act(() => socket._fire("groupMessage", { ...msg(`b${n}`, anna, `Burst ${n}`, `2026-12-10T10:05:0${n}Z`), ...extra }));
+			for (let n = 1; n <= 5; n += 1) arrive(n);
+			expect(reads()).toBe(1);
+			act(() => vi.advanceTimersByTime(3000));
+			expect(reads()).toBe(2);
+			act(() => vi.advanceTimersByTime(10000));
+			arrive(6, { sender: null, actor: ME, kind: "system" }); // my own change is never new to me
+			act(() => vi.advanceTimersByTime(3000));
+			expect(reads()).toBe(2);
+			arrive(7);
+			expect(reads()).toBe(3);
+			arrive(8);
+			const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+			act(() => void document.dispatchEvent(new Event("visibilitychange"))); // locking the phone doesn't lose it
+			visibility.mockRestore();
+			expect(reads()).toBe(4);
+			act(() => void document.dispatchEvent(new Event("visibilitychange")));
+			arrive(9);
+			unmount(); // nor does leaving the chat
+			expect(reads()).toBe(5);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("tells the server while the group is on screen, so my phone doesn't buzz for it", async () => {
