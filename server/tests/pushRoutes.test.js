@@ -176,15 +176,7 @@ describe("Push Notification Routes (/api/push)", () => {
 
         it("unsubscribes matching endpoint from user subscriptions", async () => {
             const targetEndpoint = "https://fcm.googleapis.com/fcm/send/target";
-            const mockUser = {
-                _id: testUserId,
-                pushSubscriptions: [
-                    { endpoint: targetEndpoint },
-                    { endpoint: "https://fcm.googleapis.com/fcm/send/other" }
-                ],
-                save: jest.fn().mockResolvedValue(true)
-            };
-            User.findById.mockResolvedValue(mockUser);
+            User.updateOne.mockResolvedValue({ matchedCount: 1 });
 
             const res = await request(app)
                 .post("/api/push/unsubscribe")
@@ -193,9 +185,20 @@ describe("Push Notification Routes (/api/push)", () => {
 
             expect(res.status).toBe(200);
             expect(res.body.message).toMatch(/Unsubscribed successfully/i);
-            expect(mockUser.pushSubscriptions).toHaveLength(1);
-            expect(mockUser.pushSubscriptions[0].endpoint).toBe("https://fcm.googleapis.com/fcm/send/other");
-            expect(mockUser.save).toHaveBeenCalled();
+            // tests/pushDevices.test.js checks the result on a real database.
+            expect(User.updateOne).toHaveBeenCalledWith(
+                { _id: testUserId },
+                { $pull: { pushSubscriptions: { endpoint: targetEndpoint } } }
+            );
+        });
+
+        it("returns 404 if user not found", async () => {
+            User.updateOne.mockResolvedValue({ matchedCount: 0 });
+            const res = await request(app)
+                .post("/api/push/unsubscribe")
+                .set("Authorization", `Bearer ${validToken}`)
+                .send({ endpoint: "https://fcm.googleapis.com/fcm/send/target" });
+            expect(res.status).toBe(404);
         });
     });
 });

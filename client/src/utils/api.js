@@ -1,4 +1,5 @@
 import { clear as clearChatCache } from "./chatCache";
+import { atMost, dropLeftoverSubscription } from "./pushUtils";
 
 let API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 if (API_URL && !API_URL.startsWith("http")) {
@@ -17,6 +18,12 @@ const processQueue = (error, token = null) => {
 		}
 	});
 	refreshQueue = [];
+};
+
+// The session is over, so this browser must stop showing that account's notifications before the page changes.
+const toSignIn = async () => {
+	await atMost(1500, dropLeftoverSubscription());
+	window.location.href = "/auth";
 };
 
 const apiFetch = async (endpoint, options = {}) => {
@@ -110,7 +117,7 @@ const apiFetch = async (endpoint, options = {}) => {
 				isRefreshing = false;
 				processQueue(new Error("Failed to refresh token"));
 				
-				window.location.href = "/auth";
+				await toSignIn();
 				throw new Error("Session expired, please log in again.");
 			} else {
 				// Transient 5xx (e.g. server waking up): keep the session intact.
@@ -125,7 +132,7 @@ const apiFetch = async (endpoint, options = {}) => {
 			localStorage.removeItem("refreshToken");
 			localStorage.removeItem("user");
 			localStorage.removeItem("token"); // clear legacy token too
-			window.location.href = "/auth";
+			await toSignIn();
 			throw new Error("Session expired, please log in again.");
 		}
 	}

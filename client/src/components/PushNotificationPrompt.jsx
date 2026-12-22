@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Snackbar, Button, Box, Typography, CircularProgress } from '@mui/material';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import apiFetch from '../utils/api';
+import { registerSubscription } from '../utils/pushSession';
 import { urlB64ToUint8Array } from '../utils/pushUtils';
 import { aboveBottomNav } from '../theme';
 
@@ -67,10 +68,7 @@ const PushNotificationPrompt = () => {
                     applicationServerKey: applicationServerKey
                 });
 
-                await apiFetch('/api/push/subscribe', {
-                    method: 'POST',
-                    body: JSON.stringify(subscription)
-                });
+                await registerSubscription(subscription);
 
                 localStorage.setItem('hidePushPrompt', 'true');
                 setOpen(false);
