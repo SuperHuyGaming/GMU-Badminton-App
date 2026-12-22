@@ -4,8 +4,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../utils/api", () => ({ default: vi.fn() }));
 vi.mock("react-hot-toast", () => ({ toast: { success: vi.fn() } }));
+vi.mock("../utils/socket", () => {
+	const socket = { on: vi.fn(), off: vi.fn(), emit: vi.fn(), disconnect: () => socket, connect: () => socket };
+	return { default: socket };
+});
 
 import apiFetch from "../utils/api";
+import PushNotificationPrompt from "../components/PushNotificationPrompt";
 import { AuthProvider, useAuth } from "./AuthContext";
 
 const ANNA = { id: "anna", name: "Anna" };
@@ -16,6 +21,7 @@ let browser; // the browser's one subscription, shared by every tab
 let registered; // server side: endpoint -> account
 let log;
 let network;
+let keyAnswer; // what the push service waits for when a subscription is made
 
 const makeSubscription = (endpoint) => {
 	const sub = {
@@ -35,6 +41,7 @@ function Screen() {
 	return (
 		<>
 			<p>{user?.name || "Signed out"}</p>
+			{user && <PushNotificationPrompt />}
 			<button onClick={() => logout()}>Sign out</button>
 			<button onClick={() => logout({ accountDeleted: true })}>Account deleted</button>
 			<button onClick={() => login(ANNA, "token-anna", "refresh-anna")}>Anna signs in</button>
@@ -80,23 +87,28 @@ beforeEach(() => {
 	browser = null;
 	registered = {};
 	network = async () => {};
+	keyAnswer = async () => {};
 	let made = 1;
 	const pushManager = {
 		getSubscription: async () => browser,
-		subscribe: async () => (browser = makeSubscription(`push-${++made}`)),
+		subscribe: async () => {
+			await keyAnswer();
+			return (browser ||= makeSubscription(`push-${++made}`));
+		},
 	};
-	Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistration: async () => ({ pushManager }) } });
+	Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistration: async () => ({ pushManager }), ready: Promise.resolve({ pushManager }) } });
 	window.PushManager = class {};
 	window.Notification = { permission: "granted", requestPermission: vi.fn() };
 	apiFetch.mockReset().mockImplementation(async (url, options = {}) => {
-		await network(url);
 		const me = localStorage.getItem("accessToken")?.replace("token-", "");
-		const { endpoint } = options.body ? JSON.parse(options.body) : {};
+		const { endpoint, refreshToken, pushEndpoint } = options.body ? JSON.parse(options.body) : {};
+		if (options.method) log.push(`${url} ${me || "nobody"}`);
+		const answer = await network(url);
+		if (answer) return answer;
 		if (url === "/api/push/vapid-public-key") return ok({ publicKey: "BK391ZkQ" });
 		if (url === "/api/push/status") return ok({ registered: registered[endpoint] === me });
 		if (url === "/api/push/subscribe") registered[endpoint] = me;
-		if (url === "/api/push/unsubscribe" && registered[endpoint] === me) delete registered[endpoint];
-		if (options.method) log.push(`${url} ${me || "nobody"}`);
+		if (url === "/api/auth/logout" && refreshToken === `refresh-${registered[pushEndpoint]}`) delete registered[pushEndpoint];
 		return ok();
 	});
 });
@@ -110,15 +122,14 @@ afterEach(() => {
 });
 
 describe("signing out", () => {
-	it("stops this browser's notifications while the session still works, then ends the session", async () => {
+	it("stops this browser's notifications and tells the server, once", async () => {
 		annaHasPush();
 		await open(ANNA);
 		log = [];
 		await click("Sign out");
 		expect(browser).toBeNull();
 		expect(registered).toEqual({});
-		expect(log).toContain("/api/push/unsubscribe anna");
-		expect(log.indexOf("/api/push/unsubscribe anna")).toBeLessThan(log.indexOf("/api/auth/logout anna"));
+		expect(log.sort()).toEqual(["/api/auth/logout anna", "drop push-1"]);
 		expect(screen.getByText("Signed out")).toBeInTheDocument();
 	});
 
@@ -135,15 +146,34 @@ describe("signing out", () => {
 		expect(localStorage.getItem("accessToken")).toBeNull();
 	});
 
-	it("does not wait long for a server or a browser that never answers", async () => {
+	it("signs out at once and leaves the page within two seconds when nothing answers", async () => {
 		annaHasPush();
 		await open(ANNA);
 		network = () => new Promise(() => {});
 		browser.unsubscribe = () => new Promise(() => {});
-		await click("Sign out");
-		await settle(8000);
+		const page = { href: "/messages" };
+		const realLocation = window.location;
+		Object.defineProperty(window, "location", { configurable: true, value: page });
+		act(() => screen.getByRole("button", { name: "Sign out" }).click());
+		// Before anything has been answered, so a reload now finds nobody signed in.
+		expect(["user", "accessToken", "refreshToken"].map((key) => localStorage.getItem(key))).toEqual([null, null, null]);
 		expect(screen.getByText("Signed out")).toBeInTheDocument();
-		expect(localStorage.getItem("user")).toBeNull();
+		await settle(2000);
+		expect(page.href).toBe("/");
+		Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+	});
+
+	it("can't be undone by a tab opened while it is still finishing", async () => {
+		annaHasPush();
+		const page = await open(ANNA);
+		network = () => new Promise(() => {});
+		await click("Sign out");
+		page.unmount();
+		render(<AuthProvider><Screen /></AuthProvider>);
+		await settle(5000);
+		expect(screen.getByText("Signed out")).toBeInTheDocument();
+		expect(browser).toBeNull();
+		expect(log.filter((line) => line.startsWith("/api/push/subscribe"))).toEqual([]);
 	});
 
 	it("stops notifications here after the account is deleted, without asking the server", async () => {
@@ -207,6 +237,98 @@ describe("opening the app", () => {
 		network = async (url) => { if (url.startsWith("/api/push")) throw new Error("starting up"); };
 		await open(ANNA);
 		expect(browser?.endpoint).toBe("push-1");
+	});
+});
+
+describe("another person on the same browser", () => {
+	/** Anna's subscription is still here although Ben is signing in. */
+	const annaLeftHers = async () => {
+		annaHasPush();
+		await (await open(ANNA)).unmount();
+	};
+
+	it.each([
+		["the server can't be reached", async () => ({ ok: false, status: 0, json: async () => ({}) })],
+		["the server never answers", () => new Promise(() => {})],
+	])("ends the first person's subscription even when %s", async (_name, answer) => {
+		await annaLeftHers();
+		const hers = browser;
+		network = answer;
+		await open(BEN);
+		expect(hers.unsubscribe).toHaveBeenCalled();
+		expect(browser).toBeNull();
+	});
+
+	it("gives them a subscription of their own if they want one", async () => {
+		localStorage.setItem("pushOn:ben", "1");
+		await annaLeftHers();
+		await open(BEN);
+		expect(browser?.endpoint).toBe("push-2");
+		expect(registered["push-2"]).toBe("ben");
+	});
+
+	it("still knows whose it was after ending it failed", async () => {
+		annaHasPush();
+		const hers = browser;
+		await open(ANNA);
+		hers.unsubscribe.mockRejectedValueOnce(new Error("busy"));
+		await click("Sign out");
+		expect(browser).toBe(hers);
+		network = async () => ({ ok: false, status: 0, json: async () => ({}) });
+		await click("Ben signs in");
+		expect(browser).toBeNull();
+	});
+});
+
+describe("turning notifications on", () => {
+	const pushKeys = () => Object.keys(localStorage).filter((key) => key.startsWith("push"));
+	/** Anna presses Enable, and the push service takes its time. */
+	const annaPressesEnable = async () => {
+		window.Notification = { permission: "default", requestPermission: async () => (window.Notification.permission = "granted") };
+		await open(ANNA);
+		await settle(3100);
+		let finish;
+		keyAnswer = () => new Promise((resolve) => { finish = resolve; });
+		await click("Enable");
+		keyAnswer = async () => {};
+		return async () => { finish(); await settle(); };
+	};
+
+	it("remembers the choice and registers this browser", async () => {
+		await (await annaPressesEnable())();
+		expect(registered).toEqual({ "push-2": "anna" });
+		expect(localStorage.getItem("pushOn:anna")).toBe("1");
+	});
+
+	it("registers nothing for someone who signed out before it finished", async () => {
+		const finish = await annaPressesEnable();
+		await click("Sign out");
+		log = [];
+		await finish();
+		expect(browser).toBeNull();
+		expect(registered).toEqual({});
+		expect(pushKeys()).toEqual([]);
+		expect(log).toEqual(["drop push-2"]);
+	});
+
+	it("doesn't turn them on for the next person", async () => {
+		const finish = await annaPressesEnable();
+		await inAnotherTab(BEN);
+		await finish();
+		expect(browser).toBeNull();
+		expect(registered).toEqual({});
+		expect(pushKeys()).toEqual([]);
+	});
+
+	it("leaves the next person's own subscription alone", async () => {
+		const finish = await annaPressesEnable();
+		localStorage.setItem("pushOn:ben", "1");
+		await click("Sign out");
+		await click("Ben signs in");
+		expect(registered).toEqual({ "push-2": "ben" });
+		await finish();
+		expect(browser?.endpoint).toBe("push-2");
+		expect(registered).toEqual({ "push-2": "ben" });
 	});
 });
 

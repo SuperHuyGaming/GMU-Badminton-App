@@ -70,6 +70,54 @@ describe('apiFetch token refresh', () => {
 			expect(subscription.unsubscribe).not.toHaveBeenCalled();
 		});
 
+		describe('and someone else signed in in another tab meanwhile', () => {
+			const benSignsIn = () => {
+				localStorage.setItem('user', JSON.stringify({ id: 'ben' }));
+				localStorage.setItem('accessToken', 'ben-access');
+				localStorage.setItem('refreshToken', 'ben-refresh');
+			};
+			const benIsUntouched = () => {
+				expect(localStorage.getItem('user')).toBe(JSON.stringify({ id: 'ben' }));
+				expect(localStorage.getItem('accessToken')).toBe('ben-access');
+				expect(localStorage.getItem('refreshToken')).toBe('ben-refresh');
+				expect(subscription.unsubscribe).not.toHaveBeenCalled();
+			};
+
+			it.each([
+				['is refused', () => res(403)],
+				['works', () => res(200, { accessToken: 'anna-new', refreshToken: 'r1' })],
+			])('leaves them alone when renewing the old session %s', async (_name, answer) => {
+				globalThis.fetch = vi.fn()
+					.mockResolvedValueOnce(res(401))
+					.mockImplementationOnce(async () => { benSignsIn(); return answer(); });
+				expect((await apiFetch('/api/x')).status).toBe(401);
+				benIsUntouched();
+				expect(globalThis.fetch).toHaveBeenCalledTimes(2); // not sent again as the wrong person
+			});
+
+			it('does not repeat a request from the old session as the new person', async () => {
+				globalThis.fetch = vi.fn().mockImplementationOnce(async () => { benSignsIn(); return res(401); });
+				expect((await apiFetch('/api/x', { method: 'POST' })).status).toBe(401);
+				benIsUntouched();
+				expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+			});
+
+			it('leaves them alone when the old session had nothing to renew it with', async () => {
+				localStorage.removeItem('refreshToken');
+				globalThis.fetch = vi.fn().mockImplementationOnce(async () => { benSignsIn(); return res(401); });
+				expect((await apiFetch('/api/x')).status).toBe(401);
+				benIsUntouched();
+			});
+		});
+
+		it('does not bring a session back when renewing it finishes after sign-out', async () => {
+			globalThis.fetch = vi.fn()
+				.mockResolvedValueOnce(res(401))
+				.mockImplementationOnce(async () => { localStorage.clear(); return res(200, { accessToken: 'new', refreshToken: 'r1' }); });
+			expect((await apiFetch('/api/x')).status).toBe(401);
+			expect(localStorage.length).toBe(0);
+		});
+
 		it('keeps notifications when the server is only having trouble', async () => {
 			globalThis.fetch = vi.fn().mockResolvedValueOnce(res(401)).mockResolvedValueOnce(res(503));
 			await expect(apiFetch('/api/x')).rejects.toThrow();

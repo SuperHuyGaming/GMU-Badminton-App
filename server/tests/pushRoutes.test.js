@@ -111,12 +111,7 @@ describe("Push Notification Routes (/api/push)", () => {
         });
 
         it("subscribes user successfully and saves new subscription", async () => {
-            const mockUser = {
-                _id: testUserId,
-                pushSubscriptions: [],
-                save: jest.fn().mockResolvedValue(true)
-            };
-            User.findById.mockResolvedValue(mockUser);
+            User.updateOne.mockResolvedValueOnce({ matchedCount: 0 }).mockResolvedValueOnce({ matchedCount: 1 });
 
             const validSub = {
                 endpoint: "https://fcm.googleapis.com/fcm/send/abc12345",
@@ -133,8 +128,20 @@ describe("Push Notification Routes (/api/push)", () => {
 
             expect(res.status).toBe(201);
             expect(res.body.message).toMatch(/Subscribed successfully/i);
-            expect(mockUser.pushSubscriptions).toHaveLength(1);
-            expect(mockUser.save).toHaveBeenCalled();
+            expect(User.updateOne).toHaveBeenLastCalledWith(
+                { _id: testUserId, "pushSubscriptions.endpoint": { $ne: validSub.endpoint } },
+                { $push: { pushSubscriptions: { ...validSub, expirationTime: null } } }
+            );
+        });
+
+        it("returns 404 if user not found", async () => {
+            User.updateOne.mockResolvedValue({ matchedCount: 0 });
+            User.exists.mockResolvedValue(null);
+            const res = await request(app)
+                .post("/api/push/subscribe")
+                .set("Authorization", `Bearer ${validToken}`)
+                .send({ endpoint: "https://fcm.googleapis.com/fcm/send/abc12345", keys: { auth: "a", p256dh: "p" } });
+            expect(res.status).toBe(404);
         });
 
         it("does not duplicate already existing subscription endpoints", async () => {
@@ -145,12 +152,7 @@ describe("Push Notification Routes (/api/push)", () => {
                     p256dh: "p256dhKeyTest"
                 }
             };
-            const mockUser = {
-                _id: testUserId,
-                pushSubscriptions: [existingSub],
-                save: jest.fn().mockResolvedValue(true)
-            };
-            User.findById.mockResolvedValue(mockUser);
+            User.updateOne.mockResolvedValue({ matchedCount: 1 });
 
             const res = await request(app)
                 .post("/api/push/subscribe")
@@ -158,8 +160,8 @@ describe("Push Notification Routes (/api/push)", () => {
                 .send(existingSub);
 
             expect(res.status).toBe(201);
-            expect(mockUser.pushSubscriptions).toHaveLength(1);
-            expect(mockUser.save).not.toHaveBeenCalled();
+            expect(User.updateOne).toHaveBeenCalledTimes(1);
+            expect(User.updateOne.mock.calls[0][1]).not.toHaveProperty("$push");
         });
     });
 

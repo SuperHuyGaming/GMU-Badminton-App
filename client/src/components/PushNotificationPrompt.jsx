@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react';
 import { Snackbar, Button, Box, Typography, CircularProgress } from '@mui/material';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import apiFetch from '../utils/api';
-import { registerSubscription } from '../utils/pushSession';
-import { urlB64ToUint8Array } from '../utils/pushUtils';
+import { claimSubscription } from '../utils/pushSession';
+import { signedInId, urlB64ToUint8Array } from '../utils/pushUtils';
 import { aboveBottomNav } from '../theme';
 
 const PushNotificationPrompt = () => {
@@ -41,6 +41,8 @@ const PushNotificationPrompt = () => {
 
     const handleEnable = async () => {
         setSubscribing(true);
+        // This can take a while, and someone else may be signed in when it finishes.
+        const askedBy = signedInId();
         try {
             const permission = await Notification.requestPermission();
             if (permission === 'granted') {
@@ -68,7 +70,7 @@ const PushNotificationPrompt = () => {
                     applicationServerKey: applicationServerKey
                 });
 
-                await registerSubscription(subscription);
+                if (!(await claimSubscription(askedBy, subscription))) return;
 
                 localStorage.setItem('hidePushPrompt', 'true');
                 setOpen(false);

@@ -57,40 +57,30 @@ router.post("/status", authMiddleware, async (req, res, next) => {
 // POST: Subscribe to push notifications
 router.post("/subscribe", authMiddleware, async (req, res, next) => {
     try {
-        const subscription = req.body;
-        
-        // Security: Basic NoSQL injection prevention / validation
-        if (
-            !subscription || 
-            typeof subscription.endpoint !== 'string' || 
-            !subscription.endpoint.startsWith('https://') ||
-            !subscription.keys ||
-            typeof subscription.keys.auth !== 'string' ||
-            typeof subscription.keys.p256dh !== 'string'
-        ) {
+        const { endpoint, keys, expirationTime } = req.body || {};
+        const isKey = (value) => typeof value === 'string' && value.trim() !== '';
+        if (typeof endpoint !== 'string' || !endpoint.startsWith('https://') || !isKey(keys?.auth) || !isKey(keys?.p256dh)) {
             return res.status(400).json({ message: "Invalid subscription object" });
         }
+        const { auth, p256dh } = keys;
+        const subscription = { endpoint, expirationTime: typeof expirationTime === 'number' ? expirationTime : null, keys: { auth, p256dh } };
 
-        const user = await User.findById(req.user.id);
-        if (!user) return res.status(404).json({ message: "User not found" });
+        // Each step is one database write, so tabs and devices registering at the same time can't undo or
+        // repeat each other: update this browser if it is known, else add it unless another tab just did.
+        const mine = { _id: req.user.id };
+        const updated = await User.updateOne({ ...mine, "pushSubscriptions.endpoint": endpoint }, { $set: { "pushSubscriptions.$": subscription } });
+        if (updated.matchedCount === 0) {
+            const added = await User.updateOne({ ...mine, "pushSubscriptions.endpoint": { $ne: endpoint } }, { $push: { pushSubscriptions: subscription } });
+            if (added.matchedCount === 0 && !(await User.exists(mine))) return res.status(404).json({ message: "User not found" });
+        }
 
-        // A browser shows notifications for one account at a time: the one signed in now. Someone who
-        // signed out here without a connection could still be registered.
+        // A browser shows notifications for one account at a time: the one signed in now. Someone who signed
+        // out here without a connection could still be registered. The keys prove it is the same browser;
+        // an address alone could have been copied from somewhere.
         await User.updateMany(
-            { _id: { $ne: req.user.id }, "pushSubscriptions.endpoint": subscription.endpoint },
-            { $pull: { pushSubscriptions: { endpoint: subscription.endpoint } } }
+            { _id: { $ne: req.user.id }, pushSubscriptions: { $elemMatch: { endpoint, "keys.auth": auth, "keys.p256dh": p256dh } } },
+            { $pull: { pushSubscriptions: { endpoint } } }
         );
-
-        if (!Array.isArray(user.pushSubscriptions)) {
-            user.pushSubscriptions = [];
-        }
-
-        // Add subscription if it doesn't already exist
-        const exists = user.pushSubscriptions.some(sub => sub.endpoint === subscription.endpoint);
-        if (!exists) {
-            user.pushSubscriptions.push(subscription);
-            await user.save();
-        }
 
         res.status(201).json({ message: "Subscribed successfully." });
     } catch (error) {
