@@ -7,4 +7,12 @@ const overBefore = (now = Date.now()) => new Date(now - 29 * HOUR);
 
 const isDayOnly = (date) => new Date(date).getTime() % (24 * HOUR) === 0;
 
-module.exports = { overBefore, isDayOnly };
+// Saturday and Sunday in Fairfax, as tournament days are saved: this weekend's until Sunday is over there.
+const thisWeekend = (now = new Date()) => {
+	const today = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(now)}T00:00:00Z`);
+	const day = today.getUTCDay();
+	const saturday = new Date(today.getTime() + (day === 0 ? -1 : 6 - day) * 24 * HOUR);
+	return { saturday, monday: new Date(saturday.getTime() + 48 * HOUR) };
+};
+
+module.exports = { overBefore, isDayOnly, thisWeekend };
