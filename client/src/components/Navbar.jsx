@@ -30,6 +30,7 @@ import apiFetch from '../utils/api';
 import { useFeedback } from '../context/FeedbackContext';
 import { feedbackHref } from '../utils/feedbackLink';
 import ChatsDropdown from './chat/ChatsDropdown';
+import useGroups from './messages/useGroups';
 import { isComposingKey } from '../utils/ime';
 
 const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
@@ -316,7 +317,10 @@ export default function Navbar({ onBadgesChange } = {}) {
     const { openFeedbackModal } = useFeedback();
     const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
     useTranslation();
-    const { notifications, unreadCount, unreadMessages, markAsRead, markSingleAsRead, clearNotifications } = useNotifications();
+    const { notifications, unreadCount, unreadMessages: unreadChats, markAsRead, markSingleAsRead, clearNotifications } = useNotifications();
+    // Group chats count too (muted ones don't), so a new group message shows on the Messages badge.
+    const { groups } = useGroups(user?._id || user?.id);
+    const unreadMessages = unreadChats + groups.reduce((sum, g) => sum + (g.muted ? 0 : g.unread || 0), 0);
     // The desktop side nav lives outside the Navbar; hand it the unread-messages count.
     useEffect(() => {
         onBadgesChange?.({ "/messages": unreadMessages });
@@ -520,6 +524,7 @@ export default function Navbar({ onBadgesChange } = {}) {
 									open={chatsOpen}
 									onClose={handleChatsClose}
 									currentUserId={user?._id || user?.id}
+									groups={groups}
 								/>
 
 								<Tooltip title="Notifications">

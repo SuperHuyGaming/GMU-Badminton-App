@@ -33,6 +33,7 @@ const json = (data, ok = true) => ({
 
 describe("Messages page chat fixes (IME, photo lightbox, previews, links)", () => {
 	const photoUrl = "https://res.cloudinary.com/demo/image/upload/v1/court_photo.jpg";
+	const farUrl = "https://res.cloudinary.com/someone-else/image/upload/v1/pixel.png";
 	const linkUrl = "https://recreation.gmu.edu/facilities-hours/";
 
 	beforeEach(() => {
@@ -51,6 +52,7 @@ describe("Messages page chat fixes (IME, photo lightbox, previews, links)", () =
 							sender: ALICE,
 							receiver: BOB,
 							content: photoUrl,
+							isPhoto: true,
 							timestamp: "2026-11-01T12:00:00Z",
 							read: true,
 						},
@@ -69,7 +71,24 @@ describe("Messages page chat fixes (IME, photo lightbox, previews, links)", () =
 							sender: BOB,
 							receiver: ALICE,
 							content: photoUrl,
+							isPhoto: true,
 							timestamp: "2026-11-01T12:00:00Z",
+							read: true,
+						},
+						{
+							_id: "m-far",
+							sender: BOB,
+							receiver: ALICE,
+							content: farUrl,
+							timestamp: "2026-11-01T12:00:30Z",
+							read: true,
+						},
+						{
+							_id: "m-heart",
+							sender: BOB,
+							receiver: ALICE,
+							content: "I &lt;3 this",
+							timestamp: "2026-11-01T12:00:45Z",
 							read: true,
 						},
 						{
@@ -115,8 +134,15 @@ describe("Messages page chat fixes (IME, photo lightbox, previews, links)", () =
 		expect(link).toHaveAttribute("href", linkUrl);
 		expect(link).toHaveAttribute("target", "_blank");
 
+		// A picture address that isn't one of our uploads stays a link, here and in the message details
+		const farLink = screen.getByRole("link", { name: farUrl });
+		fireEvent.click(farLink.closest("p").parentElement);
+		expect(await screen.findByRole("button", { name: "Close message details" })).toBeInTheDocument();
+		expect(document.querySelector(`img[src="${farUrl}"]`)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Close message details" }));
+
 		// Photo is keyboard-reachable with accessible name and opens MediaLightbox
-		const photoBtn = screen.getByRole("button", { name: "View photo from Bob Park" });
+		const photoBtn = await screen.findByRole("button", { name: "View photo from Bob Park" });
 		fireEvent.click(photoBtn);
 
 		const fullImg = screen.getByAltText("Media attachment 1");
@@ -135,6 +161,22 @@ describe("Messages page chat fixes (IME, photo lightbox, previews, links)", () =
 		expect(screen.getByAltText("Media attachment 1")).toHaveAttribute("src", photoUrl);
 		fireEvent.click(screen.getByRole("button", { name: "Close fullscreen gallery" }));
 		expect(screen.queryByAltText("Media attachment 1")).not.toBeInTheDocument();
+	});
+
+	it("shows <3 as typed, and copies it that way", async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true, writable: true });
+		render(
+			<MemoryRouter initialEntries={[`/messages?userId=${BOB._id}`]}>
+				<Messages />
+			</MemoryRouter>
+		);
+
+		fireEvent.click((await screen.findByText("I <3 this")).parentElement);
+		const copy = await screen.findByRole("button", { name: "Copy Text" });
+		expect(within(copy.closest(".MuiDrawer-paper")).getByText("I <3 this")).toBeInTheDocument();
+		await act(async () => { fireEvent.click(copy); });
+		expect(writeText).toHaveBeenCalledWith("I <3 this");
 	});
 
 	it("ignores Enter while IME is composing (isComposing or Safari keyCode 229) without sending or preventDefault", async () => {

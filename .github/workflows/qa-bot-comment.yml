@@ -6,6 +6,8 @@ on:
 
 jobs:
   assign-qa:
+    # GitHub refuses to assign a pull request to Dependabot, which made this check fail on its updates.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       issues: write

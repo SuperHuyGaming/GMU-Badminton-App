@@ -3,6 +3,7 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, 
 import CloseIcon from "@mui/icons-material/Close";
 import ConfirmDialog from "./ConfirmDialog";
 import apiFetch from "../../utils/api";
+import { chatText } from "../messages/messageUtils";
 import { censorMessageRequest } from "./adminActions";
 import { dateAndTime } from "./adminFormat";
 
@@ -13,8 +14,9 @@ const button = { minHeight: { xs: 44, md: 40 } };
 const why = (err, fallback) => (err?.status && err.data?.message) || fallback;
 
 function Bubble({ message, mine, sender, marked, start, onCensor }) {
-	const { content, isDeletedByAdmin } = message;
-	const isLink = /^https?:\/\/\S+$/i.test(content);
+	const { isDeletedByAdmin } = message;
+	const content = chatText(message.content);
+	const isLink = /^https?:\/\/[^\s<>]+$/i.test(content);
 	return (
 		<Box component="li" data-marked={start || undefined} sx={{ display: "flex", flexDirection: "column", alignItems: mine ? "flex-end" : "flex-start", mb: 1.5 }}>
 			<Typography variant="caption" color="text.secondary">

@@ -7,6 +7,10 @@ import { AuthContext } from '../context/AuthContext';
 import { ColorModeContext } from '../App';
 
 // Mock apiFetch
+// Group chats in the top bar: none unless a test sets some.
+let mockGroups = [];
+vi.mock('./messages/useGroups', () => ({ default: () => ({ groups: mockGroups, loaded: true, reload: () => {} }) }));
+
 vi.mock('../utils/api', () => ({
 	default: vi.fn(),
 }));

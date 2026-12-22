@@ -9,6 +9,10 @@ const { decrypt } = require("../utils/encryption");
 const { formatMessagePushBody } = require("../utils/messagePreview");
 
 const { censored } = require("../utils/censored");
+const { markPhoto } = require("../utils/ourPhoto");
+
+// A message as the two people in the chat get it.
+const forReader = (message) => markPhoto(censored(message));
 
 const MESSAGE_SELECT = "_id sender receiver content read timestamp isFlagged flagReason toxicityScore isDeletedByAdmin";
 
@@ -129,7 +133,7 @@ router.get("/recent/:userId", authMiddleware, async (req, res, next) => {
 				return {
 					friend: personFor(otherId),
 					lastMessage: {
-						...censored({ ...msg, content }),
+						...forReader({ ...msg, content }),
 						sender: personFor(senderId),
 						receiver: personFor(receiverId),
 					},
@@ -177,7 +181,7 @@ router.get("/:userId/:friendId", authMiddleware, async (req, res, next) => {
 			.lean();
 
 		// Reverse the array so the frontend renders them top-down chronologically
-		messages = messages.reverse().map(censored);
+		messages = messages.reverse().map(forReader);
 
 		// Mark unread messages as read only for the actual recipient on page 1 (never on peek)
 		if (page === 1 && !isPeek && currentUserId === userId) {
@@ -211,10 +215,12 @@ router.get("/:userId/:friendId", authMiddleware, async (req, res, next) => {
 // POST: send message
 const xss = require("xss");
 const rateLimit = require("express-rate-limit");
+const { perUserKey } = require("../utils/perUserKey");
 
 const messageLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
 	max: 100,
+	keyGenerator: perUserKey,
 	skip: (req) => req.method === "OPTIONS",
 	message: { message: "Too many messages sent, please slow down." }
 });
@@ -260,7 +266,7 @@ router.post("/", authMiddleware, messageLimiter, async (req, res, next) => {
 		});
 		await msg.save();
 		
-		const populatedMsg = await Message.findById(msg._id).populate("sender", "_id name profilePic").populate("receiver", "_id name profilePic");
+		const populatedMsg = forReader(await Message.findById(msg._id).populate("sender", "_id name profilePic").populate("receiver", "_id name profilePic"));
 
 		// Emit socket event
 		const io = req.app.get("io");

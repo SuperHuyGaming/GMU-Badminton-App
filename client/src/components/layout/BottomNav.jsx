@@ -45,8 +45,9 @@ export default function BottomNav({ badges = {} }) {
 							component={RouterLink}
 							to={item.path}
 							aria-current={active ? "page" : undefined}
+							aria-label={badges[item.path] > 0 ? `${item.label}, ${badges[item.path]} unread` : undefined}
 							icon={
-								<Badge badgeContent={badges[item.path]} color="error" max={99}>
+								<Badge badgeContent={badges[item.path]} color="error" max={99} slotProps={{ badge: { "aria-hidden": true } }}>
 									<Icon />
 								</Badge>
 							}

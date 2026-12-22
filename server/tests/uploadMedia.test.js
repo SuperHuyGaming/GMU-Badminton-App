@@ -47,6 +47,59 @@ describe("Media Upload Routes (Disk-Storage Video & Audio Streaming)", () => {
 		});
 	});
 
+	describe("POST /api/upload/image without Cloudinary keys (local test site)", () => {
+		// A 1x1 PNG.
+		const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+		it("gives a chat photo a stand-in address instead of crashing", async () => {
+			const res = await request(app)
+				.post("/api/upload/image")
+				.set("Authorization", `Bearer ${testUserToken}`)
+				.field("type", "postAttachment")
+				.attach("image", png, { filename: "dot.png", contentType: "image/png" });
+			expect(res.status).toBe(200);
+			expect(res.body.imageUrl).toMatch(/^https:\/\/res\.cloudinary\.com\/mock_cloud\/image\/upload\//);
+		});
+
+		it("says photo uploads aren't set up for a profile photo, rather than saving a stand-in", async () => {
+			const res = await request(app)
+				.post("/api/upload/image")
+				.set("Authorization", `Bearer ${testUserToken}`)
+				.field("type", "profilePic")
+				.attach("image", png, { filename: "dot.png", contentType: "image/png" });
+			expect(res.status).toBe(503);
+		});
+
+		it("says which photo types work, instead of failing, for one it can't take (HEIC)", async () => {
+			for (const [path, field] of [["image", "image"], ["images", "images"]]) {
+				const res = await request(app)
+					.post(`/api/upload/${path}`)
+					.set("Authorization", `Bearer ${testUserToken}`)
+					.attach(field, png, { filename: "photo.heic", contentType: "image/heic" });
+				expect(res.status).toBe(400);
+				expect(res.body.message).toMatch(/Only JPEG, PNG, WEBP, and GIF/);
+			}
+		});
+
+		it("says so when a photo is over 5 MB", async () => {
+			const res = await request(app)
+				.post("/api/upload/image")
+				.set("Authorization", `Bearer ${testUserToken}`)
+				.attach("image", Buffer.alloc(5 * 1024 * 1024 + 1), { filename: "big.png", contentType: "image/png" });
+			expect(res.status).toBe(413);
+		});
+
+		it("never uses a stand-in in production", async () => {
+			process.env.NODE_ENV = "production";
+			const res = await request(app)
+				.post("/api/upload/image")
+				.set("Authorization", `Bearer ${testUserToken}`)
+				.field("type", "postAttachment")
+				.attach("image", png, { filename: "dot.png", contentType: "image/png" });
+			expect(res.status).toBe(503);
+		});
+	});
+
 	describe("POST /api/upload/video", () => {
 		it("returns 400 if no video file is provided", async () => {
 			const res = await request(app)

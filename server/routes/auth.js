@@ -9,6 +9,7 @@ const { issueToken, consumeToken, countRecentTokens } = require("../services/aut
 const { sendEmail } = require("../services/mailer");
 const { resetPasswordEmail, verifyEmailEmail } = require("../services/authEmails");
 const { getSiteUrl } = require("../utils/siteUrl");
+const isEmail = require("../utils/isEmail");
 const { generateAccessToken, userPayload, newSession, issuedBeforeCredentialChange } = require("../services/sessions");
 const { verifyGoogleCredential } = require("../services/googleIdentity");
 const { deleteAccount } = require("../services/accountDeletion");
@@ -249,7 +250,7 @@ router.post("/google", authLimiter, async (req, res, next) => {
 router.post("/forgot-password", authLimiter, async (req, res, next) => {
 	try {
 		const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
-		if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+		if (!isEmail(email)) {
 			return res.status(400).json({ message: "Please enter a valid email address." });
 		}
 
@@ -461,7 +462,7 @@ router.delete("/account", authMiddleware, authLimiter, async (req, res, next) =>
 		}
 
 		try {
-			await deleteAccount(user._id);
+			await deleteAccount(user._id, { io: req.app.get("io") || req.io });
 		} catch (err) {
 			if (isAdmin) await releaseAdminDeletion(user._id).catch(() => {});
 			throw err;
@@ -524,9 +525,14 @@ router.post("/refreshtoken", refreshLimiter, async (req, res, next) => {
 // POST: Logout
 router.post("/logout", async (req, res, next) => {
 	try {
-		const { refreshToken: requestToken } = req.body;
+		const { refreshToken: requestToken, pushEndpoint } = req.body;
 		if (requestToken && typeof requestToken === "string") {
-			await RefreshToken.findOneAndDelete({ token: requestToken });
+			const session = await RefreshToken.findOneAndDelete({ token: requestToken });
+			// The browser they signed out of stops getting this account's notifications. The access token may
+			// have expired by now, so the session itself says whose they are.
+			if (session && pushEndpoint && typeof pushEndpoint === "string") {
+				await User.updateOne({ _id: session.user }, { $pull: { pushSubscriptions: { endpoint: pushEndpoint } } });
+			}
 		}
 		res.status(204).send();
 	} catch (error) {

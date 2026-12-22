@@ -39,7 +39,7 @@ describe("Invite welcome page", () => {
 	});
 
 	it("still lets you sign up when the link isn't valid", async () => {
-		apiFetch.mockResolvedValue({ ok: false, status: 404, json: async () => ({}) });
+		apiFetch.mockRejectedValue(Object.assign(new Error("Request failed"), { status: 404 })); // the real apiFetch throws
 		renderAt("ZZZZZZZZ");
 		expect(await screen.findByText(/link isn't valid/)).toBeInTheDocument();
 		expect(pendingInviteCode()).toBeNull();
@@ -47,7 +47,7 @@ describe("Invite welcome page", () => {
 	});
 
 	it("keeps the invite when the server can't be reached, without calling the link invalid", async () => {
-		apiFetch.mockResolvedValue({ ok: false, status: 503, json: async () => ({}) });
+		apiFetch.mockRejectedValue(Object.assign(new Error("Request failed"), { status: 503 })); // the real apiFetch throws
 		renderAt("AbCd2345");
 		expect(await screen.findByRole("heading", { name: "Welcome to GMU Badminton" })).toBeInTheDocument();
 		expect(screen.queryByText(/isn't valid/)).not.toBeInTheDocument();
@@ -64,7 +64,7 @@ describe("Invite welcome page", () => {
 
 	it("drops an older saved invite when this link isn't valid", async () => {
 		saveInviteCode("Older234");
-		apiFetch.mockResolvedValue({ ok: false, status: 404, json: async () => ({}) });
+		apiFetch.mockRejectedValue(Object.assign(new Error("Request failed"), { status: 404 })); // the real apiFetch throws
 		renderAt("ZZZZZZZZ");
 		await screen.findByText(/link isn't valid/);
 		expect(pendingInviteCode()).toBeNull();

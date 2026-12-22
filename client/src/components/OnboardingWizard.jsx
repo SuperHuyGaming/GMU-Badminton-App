@@ -98,7 +98,7 @@ export default function OnboardingWizard({ onComplete }) {
 				}}
 			>
 				<Button variant="contained" onClick={save} disabled={saving} sx={{ minHeight: 48 }}>
-					{saving ? "Saving..." : "Save"}
+					{saving ? "Saving…" : "Save"}
 				</Button>
 				<Button onClick={() => finish({})} color="inherit" disabled={saving} sx={{ minHeight: 44 }}>
 					Skip for now

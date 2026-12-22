@@ -1,4 +1,5 @@
 import { clear as clearChatCache } from "./chatCache";
+import { endLeftoverSubscription } from "./pushUtils";
 
 let API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 if (API_URL && !API_URL.startsWith("http")) {
@@ -19,8 +20,18 @@ const processQueue = (error, token = null) => {
 	refreshQueue = [];
 };
 
+// The session is over, so this browser must stop showing that account's notifications before the page changes.
+const toSignIn = async () => {
+	await endLeftoverSubscription();
+	window.location.href = "/auth";
+};
+
+// Which sign-in this browser is on. The refresh token stays the same until someone signs out.
+const currentSession = () => localStorage.getItem("refreshToken") || localStorage.getItem("accessToken");
+
 const apiFetch = async (endpoint, options = {}) => {
 	let token = localStorage.getItem("accessToken");
+	const session = currentSession();
 
 	const headers = {
 		"Content-Type": "application/json",
@@ -48,7 +59,9 @@ const apiFetch = async (endpoint, options = {}) => {
 		return { ok: false, status: 0, json: async () => ({ message: "Network offline" }) };
 	}
 
-	if (response.status === 401) {
+	// If someone signed out or in meanwhile, in any tab, this answer is about a session that is gone. It must
+	// not renew, end or be repeated on the new one, so the caller just gets the refusal.
+	if (response.status === 401 && currentSession() === session) {
 		const refreshToken = localStorage.getItem("refreshToken");
 		if (refreshToken) {
 			if (isRefreshing) {
@@ -86,8 +99,14 @@ const apiFetch = async (endpoint, options = {}) => {
 				return { ok: false, status: 0, json: async () => ({ message: "Network offline" }) };
 			}
 
-			if (refreshResponse.ok) {
-				const data = await refreshResponse.json();
+			const data = refreshResponse.ok ? await refreshResponse.json() : null;
+			if (currentSession() !== session) {
+				isRefreshing = false;
+				processQueue(new Error("Session changed"));
+				return response;
+			}
+
+			if (data) {
 				localStorage.setItem("accessToken", data.accessToken);
 				localStorage.setItem("refreshToken", data.refreshToken);
 
@@ -110,7 +129,7 @@ const apiFetch = async (endpoint, options = {}) => {
 				isRefreshing = false;
 				processQueue(new Error("Failed to refresh token"));
 				
-				window.location.href = "/auth";
+				await toSignIn();
 				throw new Error("Session expired, please log in again.");
 			} else {
 				// Transient 5xx (e.g. server waking up): keep the session intact.
@@ -125,7 +144,7 @@ const apiFetch = async (endpoint, options = {}) => {
 			localStorage.removeItem("refreshToken");
 			localStorage.removeItem("user");
 			localStorage.removeItem("token"); // clear legacy token too
-			window.location.href = "/auth";
+			await toSignIn();
 			throw new Error("Session expired, please log in again.");
 		}
 	}

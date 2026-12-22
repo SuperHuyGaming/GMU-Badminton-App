@@ -20,6 +20,7 @@ import { SearchBox } from "./AdminList";
 import FeedbackList from "./FeedbackList";
 import FeedbackDetails from "./FeedbackDetails";
 import { KINDS, PAGE_SIZE, STATUS_CONFIG, STATUS_ORDER, TYPE_CONFIG } from "./FeedbackMeta";
+import BackToClose from "../BackToClose";
 
 // The report after the given one (or before it, at the end of the list).
 const neighbourOf = (ids, id) => {
@@ -52,6 +53,7 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 	const [listError, setListError] = useState("");
 
 	const [selectedId, setSelectedId] = useState(null);
+	const closeDetails = () => setSelectedId(null);
 	const [detailVersion, setDetailVersion] = useState(0);
 	const [detailState, setDetailState] = useState({ id: null, report: null, loading: false, error: "" });
 
@@ -573,6 +575,7 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 					>
 						{listNode}
 					</Box>
+					<BackToClose active={Boolean(selectedId)} onClose={closeDetails} name="feedback" />
 					<Dialog
 						fullScreen
 						open={Boolean(effectiveSelectedId)}

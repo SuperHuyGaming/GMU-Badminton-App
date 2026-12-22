@@ -4,6 +4,10 @@ const express = require("express");
 const TournamentMatch = require("../models/TournamentMatch");
 const tournamentsRouter = require("../routes/tournaments");
 const BracketLockCoordinator = require("../utils/bracketLockCoordinator");
+const jwt = require("jsonwebtoken");
+const { JWT_SECRET } = require("../config/jwtSecret");
+
+const ADMIN = `Bearer ${jwt.sign({ id: "admin-1", userId: "admin-1", role: "admin" }, JWT_SECRET)}`;
 
 describe("Problem 10: Bracket Optimistic Concurrency Control (OCC) & Locking", () => {
     let app;
@@ -40,6 +44,7 @@ describe("Problem 10: Bracket Optimistic Concurrency Control (OCC) & Locking", (
 
         const res = await request(app)
             .post(`/api/tournaments/${fakeTourneyId}/matches/${fakeMatchId}/advance`)
+            .set("Authorization", ADMIN)
             .send({ winner: "invalid_team" });
 
         expect(res.status).toBe(400);
@@ -54,6 +59,7 @@ describe("Problem 10: Bracket Optimistic Concurrency Control (OCC) & Locking", (
 
         const res = await request(app)
             .post(`/api/tournaments/${fakeTourneyId}/matches/${fakeMatchId}/advance`)
+            .set("Authorization", ADMIN)
             .send({ winner: "team1", expectedVersion: 0 });
 
         expect(res.status).toBe(404);
@@ -77,6 +83,7 @@ describe("Problem 10: Bracket Optimistic Concurrency Control (OCC) & Locking", (
         const fakeTourneyId = new mongoose.Types.ObjectId();
         const res = await request(app)
             .post(`/api/tournaments/${fakeTourneyId}/matches/${mockMatch._id}/advance`)
+            .set("Authorization", ADMIN)
             .send({ winner: "team1", expectedVersion: 2 }); // Stale version 2 submitted
 
         expect(res.status).toBe(409);
@@ -109,6 +116,7 @@ describe("Problem 10: Bracket Optimistic Concurrency Control (OCC) & Locking", (
         const fakeTourneyId = new mongoose.Types.ObjectId();
         const res = await request(app)
             .post(`/api/tournaments/${fakeTourneyId}/matches/${mockMatch._id}/advance`)
+            .set("Authorization", ADMIN)
             .send({ winner: "team1", expectedVersion: 0 });
 
         expect(res.status).toBe(409);
@@ -148,6 +156,7 @@ describe("Problem 10: Bracket Optimistic Concurrency Control (OCC) & Locking", (
 
         const res = await request(app)
             .post(`/api/tournaments/${mockMatch.tournamentId}/matches/${mockMatch._id}/advance`)
+            .set("Authorization", ADMIN)
             .send({ winner: "team1", expectedVersion: 0, umpireName: "Umpire John" });
 
         expect(res.status).toBe(200);

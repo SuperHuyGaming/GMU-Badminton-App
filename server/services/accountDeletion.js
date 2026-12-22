@@ -5,8 +5,8 @@
 // Deleted: sessions and one-time links, their posts (with those posts' replies, feed items and
 // bookmarks), their replies, comments, reactions, likes and sign-ups on other posts, marketplace
 // listings, coach chats, notifications to or from them, their place in other members' friend
-// lists, court check-ins, and finally the account.
-// Kept: direct messages (the other person still sees the conversation, with this account shown as
+// lists, court check-ins, their place in group chats, and finally the account.
+// Kept: direct and group messages (others still see the conversation, with this account shown as
 // unavailable) and shared records other people rely on (match results, tournaments, feedback).
 //
 // Order matters so a failure part-way can simply be retried: sessions first; things that hang off
@@ -22,6 +22,7 @@ const EquipmentListing = require("../models/EquipmentListing");
 const CoachChat = require("../models/CoachChat");
 const Court = require("../models/Court");
 const { rememberDeletedAccount } = require("./deletedAccounts");
+const { leaveAllGroups } = require("./groupMembership");
 const feedCache = require("../utils/feedCache");
 
 // Clean-up edits must not look like the other members changed their own documents.
@@ -44,7 +45,7 @@ const traceRemovals = (id) => [
 	[{ "playerMatchmaking.rsvpList.userId": id }, { $pull: { "playerMatchmaking.rsvpList": { userId: id } } }],
 ];
 
-async function deleteAccount(userId) {
+async function deleteAccount(userId, { io } = {}) {
 	const id = String(userId);
 
 	try {
@@ -90,8 +91,12 @@ async function deleteAccount(userId) {
 			QUIET
 		);
 
+		const account = await User.findOne({ _id: id }, "email googleId name");
+		// Out of every group chat: their messages stay (shown as from an unavailable user), the next
+		// member takes over as admin, and a group left empty is deleted.
+		await leaveAllGroups(id, account?.name, io);
+
 		// Just before the account goes, so there is never a moment when neither exists.
-		const account = await User.findOne({ _id: id }, "email googleId");
 		if (account) await rememberDeletedAccount(account);
 		const { deletedCount } = await User.deleteOne({ _id: id });
 		return { deleted: deletedCount > 0, postsDeleted: postIds.length };

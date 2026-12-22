@@ -89,6 +89,7 @@ const slimMessage = (msg) => {
 	if (msg.isDeletedByAdmin) {
 		slim.isDeletedByAdmin = true;
 	}
+	if (msg.isPhoto) slim.isPhoto = true;
 	return slim;
 };
 

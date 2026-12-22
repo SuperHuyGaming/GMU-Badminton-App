@@ -7,6 +7,7 @@ const mongoose = require("mongoose");
 const User = require("../models/User");
 const Message = require("../models/Message");
 const ChatAccess = require("../models/ChatAccess");
+const GroupChat = require("../models/GroupChat");
 const { memberNames } = require("../utils/memberNames");
 const { readPage, readSearch, readDate } = require("../utils/listQuery");
 
@@ -95,9 +96,27 @@ router.get("/access-log", guard(async (req, res) => {
 		ChatAccess.find({}).sort({ openedAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
 		ChatAccess.countDocuments({}),
 	]);
-	const person = await memberNames(entries.flatMap((e) => e.people), { withEmail: true });
+	const groupIds = [...new Set(entries.map((e) => e.group).filter(Boolean).map(String))];
+	const [person, groups] = await Promise.all([
+		memberNames(entries.flatMap((e) => e.people), { withEmail: true }),
+		groupIds.length ? GroupChat.find({ _id: { $in: groupIds } }).select("name").lean() : [],
+	]);
+	const foundGroups = new Map(groups.map((g) => [String(g._id), g]));
+	const groupInfo = (id) => {
+		if (!id) return null;
+		const key = String(id);
+		const found = foundGroups.get(key);
+		return { _id: key, name: found ? found.name?.trim() || "Unnamed group" : "Deleted group" };
+	};
 	res.json({
-		items: entries.map(({ _id, adminName, people, reason, openedAt }) => ({ _id, adminName, people: people.map((id) => person(id)), reason, openedAt })),
+		items: entries.map(({ _id, adminName, people, group, reason, openedAt }) => ({
+			_id,
+			adminName,
+			people: people.map((id) => person(id)),
+			group: groupInfo(group),
+			reason,
+			openedAt,
+		})),
 		total,
 		page,
 		limit,
@@ -130,7 +149,8 @@ router.post("/open", guard(async (req, res) => {
 
 router.get("/open/:id", guard(async (req, res) => {
 	if (!isId(req.params.id)) return res.status(400).json({ message: "Invalid ID format." });
-	const pass = await ChatAccess.findOne({ _id: req.params.id, admin: req.user.id, expiresAt: { $gt: new Date() } }).lean();
+	// group: null, so a pass to read a group can never open a private chat between two of its members.
+	const pass = await ChatAccess.findOne({ _id: req.params.id, admin: req.user.id, group: null, expiresAt: { $gt: new Date() } }).lean();
 	if (!pass) return res.status(403).json({ message: "Your time to read this chat ran out. Open it again." });
 
 	// The newest messages, or those `before`, `after` or `around` a given one.

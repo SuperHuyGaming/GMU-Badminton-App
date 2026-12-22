@@ -5,6 +5,8 @@ import socket from "../../utils/socket";
 import chatCache from "../../utils/chatCache";
 import { idOf, markChatVisible, mergeMessage, notifyChatRead } from "../../utils/chatState";
 import { mergeServerAndLiveMessages, prependOlderMessages } from "./messageUtils";
+import { PHOTO_MAX_BYTES, PHOTO_TOO_BIG, PHOTO_TYPES } from "./photoRules";
+import useReconnect from "../../hooks/useReconnect";
 
 // Messages still sending or failed, per conversation, so leaving a chat never loses one.
 const outbox = new Map(); // conversation key -> Map<tempId, message>
@@ -191,6 +193,9 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 		};
 	}, [selfId, partnerId, refreshNonce]);
 
+	// Messages sent while the connection was down never arrive live: load the newest page again.
+	useReconnect(() => setRefreshNonce((n) => n + 1));
+
 	const receiveSocketMessage = useCallback((msg) => {
 		if (!msg || !selfId || !partnerId) return;
 		const key = makeKey(selfId, partnerId);
@@ -337,7 +342,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 		}
 	}, [selfId]);
 
-	const sendTo = useCallback(async (currentPartner, rawText) => {
+	const sendTo = useCallback(async (currentPartner, rawText, isPhoto = false) => {
 		const text = typeof rawText === "string" ? rawText.trim() : "";
 		const targetPartnerId = String(idOf(currentPartner) || "");
 		if (!text || !selfId || !targetPartnerId || currentPartner?.unavailable) {
@@ -358,6 +363,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 			sender: { ...user, _id: selfId },
 			receiver: currentPartner,
 			content: text,
+			isPhoto,
 			timestamp: new Date().toISOString(),
 			read: false,
 			status: "sending",
@@ -407,13 +413,13 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 		const target = activeChatRef.current;
 		if (!file || !target || target.unavailable) return false;
 
-		if (!file.type.startsWith("image/")) {
+		if (!PHOTO_TYPES.includes(file.type)) {
 			alert("Please select a valid image file (PNG, JPG, WebP, GIF).");
 			return false;
 		}
 
-		if (file.size > 10 * 1024 * 1024) {
-			alert("Image file size exceeds 10MB limit.");
+		if (file.size > PHOTO_MAX_BYTES) {
+			alert(PHOTO_TOO_BIG);
 			return false;
 		}
 
@@ -430,13 +436,14 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 
 			const data = await res.json();
 			if (res.ok && data?.imageUrl) {
-				return await sendTo(target, data.imageUrl);
+				return await sendTo(target, data.imageUrl, true);
 			}
 			alert(data?.message || "Failed to upload image.");
 			return false;
 		} catch (err) {
 			console.error("Image upload failed:", err);
-			alert("Network error occurred while uploading image.");
+			// apiFetch throws on a refused upload, with the server's reason as the message.
+			alert(err?.status ? err.message : "Network error occurred while uploading image.");
 			return false;
 		} finally {
 			setIsUploadingImage(false);

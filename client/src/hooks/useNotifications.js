@@ -63,7 +63,19 @@ export const useNotifications = () => {
 			joinRetryTimer = setTimeout(joinRoom, 3000);
 		};
 		joinRoom();
-		socket.on("connect", joinRoom);
+		// Every reconnect gets its own retry: after a long sleep the token has always expired.
+		let dropped = false;
+		const handleDrop = () => {
+			dropped = true;
+		};
+		const handleConnect = () => {
+			joinRetried = false;
+			joinRoom();
+			if (dropped) fetchUnread(); // messages that came in meanwhile
+			dropped = false;
+		};
+		socket.on("disconnect", handleDrop);
+		socket.on("connect", handleConnect);
 		socket.on("joinUserRoomError", handleJoinError);
 		setLoading(true);
 
@@ -202,7 +214,8 @@ export const useNotifications = () => {
 		return () => {
 			isCancelled = true;
 			clearTimeout(joinRetryTimer);
-			socket.off("connect", joinRoom);
+			socket.off("disconnect", handleDrop);
+			socket.off("connect", handleConnect);
 			socket.off("joinUserRoomError", handleJoinError);
 			socket.off("newNotification", handleNewNotification);
 			socket.off("notificationsMarkedRead", handleNotificationsMarkedRead);

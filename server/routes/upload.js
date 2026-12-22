@@ -99,11 +99,13 @@ const handleMulterUpload = (uploadMiddleware) => (req, res, next) => {
 };
 
 const rateLimit = require("express-rate-limit");
+const { perUserKey } = require("../utils/perUserKey");
 const mongoose = require("mongoose");
 
 const uploadLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
 	max: 30,
+	keyGenerator: perUserKey,
 	skip: (req) => req.method === "OPTIONS",
 	message: { message: "Too many upload requests, please try again later." },
 });
@@ -112,7 +114,7 @@ router.post(
 	"/image",
 	authMiddleware,
 	uploadLimiter,
-	upload.single("image"),
+	handleMulterUpload(upload.single("image")),
 	async (req, res) => {
 		try {
 			if (!req.file)
@@ -131,6 +133,25 @@ router.post(
 					return res.status(400).json({ message: "Invalid target user ID format." });
 				}
 				targetUserId = req.body.userId;
+			}
+
+			// No Cloudinary keys (the local test site): a chat or post photo gets a stand-in address so
+			// the rest of the app can be tested; never in production, and never for a profile photo.
+			const cloudinaryReady = Boolean(
+				process.env.CLOUDINARY_CLOUD_NAME &&
+				process.env.CLOUDINARY_CLOUD_NAME !== "mock_cloud" &&
+				process.env.CLOUDINARY_API_KEY &&
+				process.env.CLOUDINARY_API_SECRET
+			);
+			const isMocked = typeof jest !== "undefined" && jest.isMockFunction(cloudinary.uploader.upload_stream);
+			if (!cloudinaryReady && !isMocked) {
+				if (imageType === "postAttachment" && process.env.NODE_ENV !== "production") {
+					return res.json({
+						message: "Image uploaded successfully",
+						imageUrl: `https://res.cloudinary.com/mock_cloud/image/upload/v1/local/${Date.now()}.png`,
+					});
+				}
+				return res.status(503).json({ message: "Photo uploads aren't set up on this server." });
 			}
 
 			cloudinary.uploader
@@ -195,7 +216,7 @@ router.post(
 	"/images",
 	authMiddleware,
 	uploadLimiter,
-	upload.array("images", 4),
+	handleMulterUpload(upload.array("images", 4)),
 	async (req, res) => {
 		try {
 			if (!req.files || req.files.length === 0)

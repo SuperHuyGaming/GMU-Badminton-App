@@ -296,6 +296,31 @@ describe('FloatingChatDock: phones', () => {
         await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages?userId=user-friend-1'));
         expect(windowsOpen()).toHaveLength(0);
     });
+
+    it('treats 600-899px viewports (below md) as phone and never opens the desktop dock', async () => {
+        Object.defineProperty(window, 'matchMedia', {
+            writable: true,
+            configurable: true,
+            value: vi.fn().mockImplementation((query) => {
+                const max = query.match(/max-width:\s*([\d.]+)px/);
+                return {
+                    matches: max ? 750 <= Number(max[1]) : false,
+                    media: query,
+                    onchange: null,
+                    addListener: vi.fn(),
+                    removeListener: vi.fn(),
+                    addEventListener: vi.fn(),
+                    removeEventListener: vi.fn(),
+                    dispatchEvent: vi.fn()
+                };
+            })
+        });
+        renderDock();
+        openChat(friend);
+
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages?userId=user-friend-1'));
+        expect(windowsOpen()).toHaveLength(0);
+    });
 });
 
 describe('FloatingChatDock: live messages and read receipts', () => {

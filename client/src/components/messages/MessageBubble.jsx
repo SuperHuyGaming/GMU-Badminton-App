@@ -5,7 +5,7 @@ import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
 import { getOptimizedAvatar } from "../../utils/image";
 import MediaLightbox from "../MediaLightbox";
 import LinkedText from "./LinkedText";
-import { formatTime, isImageUrl } from "./messageUtils";
+import { chatText, formatTime, isPhotoMessage } from "./messageUtils";
 
 const LONG_PRESS_MS = 450;
 const MOVE_CANCEL_PX = 10;
@@ -34,7 +34,7 @@ const MessageBubble = memo(function MessageBubble({
 	const isFailed = message.status === "failed";
 	const isSending = message.status === "sending";
 	const isThumbsUp = message.content === "👍";
-	const isImage = !message.isDeletedByAdmin && isImageUrl(message.content);
+	const isImage = isPhotoMessage(message);
 	const partnerName = partner?.name || "Player";
 	const timestamp = message.timestamp || message.createdAt;
 
@@ -157,10 +157,10 @@ const MessageBubble = memo(function MessageBubble({
 		};
 
 	const accessibleLabel = isFailed
-		? `Failed message: ${isImage ? "Photo" : message.content}. Tap to retry.`
+		? `Failed message: ${isImage ? "Photo" : chatText(message.content)}. Tap to retry.`
 		: isImage
 			? `View photo from ${isMe ? "You" : partnerName}`
-			: `${isMe ? "You" : partnerName}: ${message.isDeletedByAdmin ? "Message removed by an admin" : message.content}. Long press for options.`;
+			: messageLabel(isMe ? "You" : partnerName, message.isDeletedByAdmin ? "Message removed by an admin" : chatText(message.content), Boolean(onInspect));
 
 	return (
 		<Box sx={{ display: "flex", flexDirection: "column", width: "100%" }}>
@@ -375,5 +375,12 @@ const MessageBubble = memo(function MessageBubble({
 		</Box>
 	);
 });
+
+// "Anna: Courts at 7? Long press for options." The hint only when there are options to open.
+const messageLabel = (who, text, hasOptions) => {
+	const said = `${who}: ${text}`;
+	const ended = /[.!?…]$/.test(String(text || "").trim()) ? said : `${said}.`;
+	return hasOptions ? `${ended} Long press for options.` : ended;
+};
 
 export default MessageBubble;

@@ -18,6 +18,7 @@ import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import SportsTennisOutlinedIcon from "@mui/icons-material/SportsTennisOutlined";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
+import GroupAddOutlinedIcon from "@mui/icons-material/GroupAddOutlined";
 import { useAuth } from "../context/AuthContext";
 import apiFetch from "../utils/api";
 import socket from "../utils/socket";
@@ -32,16 +33,24 @@ import MediaLightbox from "../components/MediaLightbox";
 import { layout } from "../theme";
 import { isComposingKey, useImeComposition } from "../utils/ime";
 import useConversation from "../components/messages/useConversation";
+import { PHOTO_TYPES } from "../components/messages/photoRules";
+import useReconnect from "../hooks/useReconnect";
 import MobileInbox from "../components/messages/MobileInbox";
 import MobileConversation from "../components/messages/MobileConversation";
 import LinkedText from "../components/messages/LinkedText";
+import GroupChat from "../components/messages/GroupChat";
+import GroupRow from "../components/messages/GroupRow";
+import NewGroupDialog from "../components/messages/NewGroupDialog";
+import useGroups from "../components/messages/useGroups";
+import { toInboxItems } from "../components/messages/inbox";
 import {
 	applyMessageToInboxList,
 	formatLastActive,
 	formatRelativeTime,
 	formatTime,
 	getSenderId,
-	isImageUrl,
+	chatText,
+	isPhotoMessage,
 } from "../components/messages/messageUtils";
 
 const buildInitialInboxState = (selfId) => {
@@ -227,11 +236,17 @@ const Messages = () => {
 	const urlSearchParams = new URLSearchParams(location.search);
 	const queryUserId = urlSearchParams.get("userId") || "";
 	const routeTargetId = location.state?.targetUserId || queryUserId || "";
+	// An open group chat lives in the URL (?group=<id>), which is also where group notifications point.
+	const groupId = urlSearchParams.get("group") || "";
+	const { groups, reload: reloadGroups } = useGroups(selfId);
+	const [newGroupOpen, setNewGroupOpen] = useState(false);
+	const [groupToOpen, setGroupToOpen] = useState("");
 
 	const [inboxFilter, setInboxFilter] = useState("all");
 	const [inboxState, setInboxState] = useState(() => buildInitialInboxState(selfId));
 	const [inboxRefreshNonce, setInboxRefreshNonce] = useState(0);
-	const [friendsState, setFriendsState] = useState({ userId: selfId, list: [], loaded: false });
+	const [friendsState, setFriendsState] = useState({ userId: selfId, list: [], loaded: false, error: "" });
+	const [friendsRetry, setFriendsRetry] = useState(0);
 
 	const [activeChat, setActiveChat] = useState(() => {
 		if (routeTargetId && selfId) {
@@ -285,10 +300,17 @@ const Messages = () => {
 		[friendsState.userId, friendsState.list, selfId]
 	);
 	const friendsLoaded = friendsState.userId === selfId ? friendsState.loaded : false;
+	const friendsError = friendsState.userId === selfId ? friendsState.error || "" : "";
+	const retryFriends = useCallback(() => {
+		setFriendsState((s) => ({ ...s, error: "" }));
+		setFriendsRetry((n) => n + 1);
+	}, []);
 
 	// Resolve effective active chat:
 	// On mobile, URL ?userId= is the source of truth so returning to /messages never shows a stale chat.
 	const effectiveActiveChat = useMemo(() => {
+		// While a group is open no one-to-one chat is, so its messages aren't silently marked read.
+		if (groupId) return null;
 		if (isMobile) {
 			if (!routeTargetId) return null;
 			if (activeChat && idOf(activeChat) === routeTargetId) return activeChat;
@@ -306,7 +328,7 @@ const Messages = () => {
 			if (fromFriends) return fromFriends;
 		}
 		return activeChat;
-	}, [isMobile, routeTargetId, activeChat, recentChats, friends]);
+	}, [groupId, isMobile, routeTargetId, activeChat, recentChats, friends]);
 
 	const activePartnerId = String(idOf(effectiveActiveChat) || (isMobile ? routeTargetId : "") || "");
 
@@ -419,9 +441,9 @@ const Messages = () => {
 
 	const conversationPartner = useMemo(() => {
 		if (effectiveActiveChat) return effectiveActiveChat;
-		if (routeTargetId) return { _id: routeTargetId };
+		if (routeTargetId && !groupId) return { _id: routeTargetId };
 		return null;
-	}, [effectiveActiveChat, routeTargetId]);
+	}, [effectiveActiveChat, routeTargetId, groupId]);
 
 	const conversation = useConversation({
 		user,
@@ -504,6 +526,7 @@ const Messages = () => {
 			cancelled = true;
 		};
 	}, [selfId, inboxRefreshNonce]);
+	useReconnect(() => setInboxRefreshNonce((n) => n + 1));
 
 	// Fetch friends separately so chats appear immediately without waiting for friends.
 	useEffect(() => {
@@ -511,23 +534,27 @@ const Messages = () => {
 		let cancelled = false;
 
 		apiFetch(`/api/friends/${selfId}`)
-			.then((res) => (res && res.ok !== false ? res.json() : null))
+			.then((res) => (res && res.ok !== false ? res.json() : Promise.reject(new Error(`friends ${res?.status}`))))
 			.then((friendsData) => {
-				if (cancelled || !friendsData) return;
+				if (cancelled) return;
 				setFriendsState({
 					userId: selfId,
-					list: Array.isArray(friendsData.friends) ? friendsData.friends : [],
+					list: Array.isArray(friendsData?.friends) ? friendsData.friends : [],
 					loaded: true,
+					error: "",
 				});
 			})
 			.catch((err) => {
-				if (!cancelled) console.error("Error loading friends:", err);
+				if (cancelled) return;
+				console.error("Error loading friends:", err);
+				// The New group form says so and offers Try again, instead of "you have no friends".
+				setFriendsState((s) => ({ ...s, userId: selfId, error: "Couldn't load your friends." }));
 			});
 
 		return () => {
 			cancelled = true;
 		};
-	}, [selfId]);
+	}, [selfId, friendsRetry]);
 
 	// Single socket subscription for Messages (exact 1 privateMessage listener even under StrictMode).
 	useEffect(() => {
@@ -734,6 +761,49 @@ const Messages = () => {
 		return recentChats || [];
 	}, [recentChats, inboxFilter, effectiveActiveChat, deferredSearchQuery, isMobile]);
 
+	// One list for one-to-one chats and groups, newest first, filtered the same way.
+	const inboxItems = useMemo(() => {
+		const q = deferredSearchQuery.trim().toLowerCase();
+		const items = toInboxItems({ directChats: displayedRecentChats, groups, selfId });
+		return items.filter((item) => {
+			if (item.kind === "direct") return true;
+			if (q) return item.title.toLowerCase().includes(q);
+			if (inboxFilter === "unread") return item.unread > 0 || item.id === groupId;
+			return true;
+		});
+	}, [displayedRecentChats, groups, selfId, deferredSearchQuery, inboxFilter, groupId]);
+
+	const handleOpenGroup = useCallback(
+		(id) => {
+			setActiveChat(null);
+			setSearchQuery("");
+			navigate(`/messages?group=${id}`, { state: { fromInbox: true } });
+		},
+		[navigate],
+	);
+
+	const handleBackFromGroup = useCallback(() => {
+		if (location.state?.fromInbox) navigate(-1);
+		else navigate("/messages", { replace: true });
+	}, [location.state, navigate]);
+
+	const handleGroupCreated = useCallback(
+		(group) => {
+			setNewGroupOpen(false);
+			reloadGroups();
+			// Opened once the dialog has removed its own history entry (its phone back-swipe step);
+			// opening it sooner would be undone by that step back.
+			if (group?._id) setGroupToOpen(String(group._id));
+		},
+		[reloadGroups],
+	);
+	useEffect(() => {
+		if (!groupToOpen || newGroupOpen || location.state?.backToClose === "new-group") return;
+		// eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot hand-off after the dialog's history step
+		setGroupToOpen("");
+		navigate(`/messages?group=${groupToOpen}`, { state: { fromInbox: true } });
+	}, [groupToOpen, newGroupOpen, location.state, navigate]);
+
 	const extraSearchResults = useMemo(() => {
 		if (!deferredSearchQuery.trim()) return [];
 		const matchedRecentIds = new Set(displayedRecentChats.map((c) => String(idOf(c.friend))));
@@ -817,7 +887,7 @@ const Messages = () => {
 	};
 
 	const openPhotoLightbox = useCallback((msg) => {
-		if (!msg || msg.isDeletedByAdmin || !isImageUrl(msg.content)) return;
+		if (!isPhotoMessage(msg)) return;
 		const isMe = getSenderId(msg) === selfId;
 		const timestamp = msg.timestamp || msg.createdAt;
 		setLightboxPhoto({
@@ -954,7 +1024,12 @@ const Messages = () => {
 	const renderSidebar = () => (
 		<Box sx={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", bgcolor: "background.paper", minWidth: 0 }}>
 			<Box sx={{ px: 2, pt: 2, pb: 1.5, borderBottom: "1px solid", borderColor: "divider", flexShrink: 0 }}>
-				<Typography variant="h6" color="text.primary">Messages</Typography>
+				<Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
+					<Typography variant="h6" color="text.primary">Messages</Typography>
+					<Button size="small" startIcon={<GroupAddOutlinedIcon />} onClick={() => setNewGroupOpen(true)} sx={{ minHeight: 36 }}>
+						New group
+					</Button>
+				</Box>
 				<TextField
 					fullWidth
 					size="small"
@@ -1112,6 +1187,9 @@ const Messages = () => {
 								);
 							})
 						) : null}
+						{inboxItems.filter((item) => item.kind === "group").map((item) => (
+							<GroupRow key={item.key} item={item} isSelected={item.id === groupId} onSelect={handleOpenGroup} />
+						))}
 						<Box sx={{ px: 1.5, pt: 1, pb: 0.5 }}>
 							<Typography variant="overline" color="text.secondary">Search results</Typography>
 						</Box>
@@ -1163,7 +1241,7 @@ const Messages = () => {
 					</>
 				) : null}
 
-				{!searchQuery && effectiveInbox.loaded && recentChats.length === 0 ? (
+				{!searchQuery && effectiveInbox.loaded && recentChats.length === 0 && groups.length === 0 ? (
 					<EmptyState
 						type="no-messages"
 						title="No recent chats"
@@ -1173,7 +1251,7 @@ const Messages = () => {
 					/>
 				) : null}
 
-				{!searchQuery && recentChats.length > 0 && inboxFilter === "unread" && displayedRecentChats.length === 0 ? (
+				{!searchQuery && (recentChats.length > 0 || groups.length > 0) && inboxFilter === "unread" && inboxItems.length === 0 ? (
 					<EmptyState
 						type="no-messages"
 						title="No unread messages."
@@ -1183,14 +1261,18 @@ const Messages = () => {
 					/>
 				) : null}
 
-				{!searchQuery ? displayedRecentChats.map((chat) => {
+				{!searchQuery ? inboxItems.map((item) => {
+					if (item.kind === "group") {
+						return <GroupRow key={item.key} item={item} isSelected={item.id === groupId} onSelect={handleOpenGroup} />;
+					}
+					const chat = item.source;
 					const partnerId = idOf(chat.friend);
 					return (
 						<ConversationRow
 							key={partnerId}
 							chat={chat}
 							selfId={selfId}
-							isSelected={Boolean(effectiveActiveChat && idOf(effectiveActiveChat) === partnerId)}
+							isSelected={Boolean(!groupId && effectiveActiveChat && idOf(effectiveActiveChat) === partnerId)}
 							isOnline={onlineUserSet.has(String(partnerId))}
 							isTyping={typingUserIds.has(partnerId)}
 							onSelect={handleSelectConversation}
@@ -1564,7 +1646,7 @@ const Messages = () => {
 																	>
 																		[This message was removed by an Admin]
 																	</Typography>
-																) : isImageUrl(msg.content) ? (
+																) : isPhotoMessage(msg) ? (
 																	<Box sx={{ display: "flex", flexDirection: "column" }}>
 																		{/* Preserved body1 typography for accessibility and test selectors */}
 																		<Typography variant="body1" sx={{ display: "none" }}>{msg.content}</Typography>
@@ -1718,7 +1800,7 @@ const Messages = () => {
 								<input
 									type="file"
 									ref={fileInputRef}
-									accept="image/*"
+									accept={PHOTO_TYPES.join(",")}
 									style={{ display: "none" }}
 									onChange={handleImageUpload}
 								/>
@@ -1822,7 +1904,9 @@ const Messages = () => {
 	return (
 		<Box sx={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
 			{isMobile ? (
-				routeTargetId ? (
+				groupId ? (
+					<GroupChat key={groupId} groupId={groupId} selfId={selfId} onBack={handleBackFromGroup} fullScreen />
+				) : routeTargetId ? (
 					<MobileConversation
 						selfId={selfId}
 						partner={effectiveActiveChat}
@@ -1876,13 +1960,17 @@ const Messages = () => {
 						friendsLoaded={friendsLoaded}
 						onSelectConversation={handleSelectConversation}
 						savedScrollTopRef={inboxScrollTopRef}
+						inboxItems={inboxItems}
+						hasGroups={groups.length > 0}
+						onOpenGroup={handleOpenGroup}
+						onNewGroup={() => setNewGroupOpen(true)}
 					/>
 				)
 			) : (
 				<>
 					<PageHeader
 						title="Messages"
-						subtitle="Direct conversations with club members."
+						subtitle="Chats with club members and your groups."
 						sx={{ mb: 2 }}
 					/>
 
@@ -1920,11 +2008,25 @@ const Messages = () => {
 							bgcolor: "background.paper",
 							minWidth: 0,
 						}}>
-							{renderConversation()}
+							{groupId ? (
+								<GroupChat key={groupId} groupId={groupId} selfId={selfId} onBack={handleBackFromGroup} />
+							) : (
+								renderConversation()
+							)}
 						</Box>
 					</Paper>
 				</>
 			)}
+
+			<NewGroupDialog
+				open={newGroupOpen}
+				friends={friends}
+				friendsLoaded={friendsLoaded}
+				friendsError={friendsError}
+				onRetryFriends={retryFriends}
+				onClose={() => setNewGroupOpen(false)}
+				onCreated={handleGroupCreated}
+			/>
 
 			{/* Inspect / Long-press Message Action Sheet */}
 			<Drawer
@@ -1989,7 +2091,7 @@ const Messages = () => {
 									wordBreak: "break-word",
 								}}
 							>
-								{isImageUrl(inspectedMessage.content) ? (
+								{isPhotoMessage(inspectedMessage) ? (
 									<ButtonBase
 										type="button"
 										aria-label={`View photo from ${senderName}`}
@@ -2030,7 +2132,7 @@ const Messages = () => {
 									variant="outlined"
 									fullWidth
 									color={copyStatus === "copied" ? "success" : "inherit"}
-									onClick={() => handleCopyMessageText(inspectedMessage.content)}
+									onClick={() => handleCopyMessageText(chatText(inspectedMessage.content))}
 									sx={{ minHeight: 44 }}
 								>
 									{copyStatus === "copied" ? "✓ Copied to clipboard" : "Copy Text"}

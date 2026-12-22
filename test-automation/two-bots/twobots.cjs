@@ -874,6 +874,31 @@ async function exitSavedTab(page) {
 			return `scrollWidth ${o.scrollWidth} <= 390`;
 		});
 
+		// Back works like a phone app: open a profile from a post, then back returns to Community.
+		await step("bob_phone_profile_from_post_back_arrow_returns_to_community", async () => {
+			await gotoCommunity(B);
+			await card(B, P2).first().getByLabel(`View ${ALICE.name}'s profile`).first().click();
+			await B.waitForURL(/\/profile\//, { timeout: 10000 });
+			const arrow = B.getByRole("button", { name: "Go back" });
+			if (!(await visible(arrow, 8000))) fail("no back arrow in the phone top bar on Alice's profile");
+			const top = await B.evaluate(() => window.scrollY);
+			if (top > 0) fail(`profile opened scrolled down (scrollY ${top})`);
+			await arrow.click();
+			await B.waitForURL(/\/community/, { timeout: 10000 });
+			if (!(await visible(card(B, P2).first(), 8000))) fail("back did not return to the Community feed");
+			return "profile opened at the top with a back arrow; back returned to Community";
+		});
+		await step("alice_desktop_profile_from_post_back_button_returns_to_community", async () => {
+			await gotoCommunity(A);
+			await card(A, LONG.slice(0, 40)).first().getByLabel(`View ${BOB.name}'s profile`).first().click();
+			await A.waitForURL(/\/profile\//, { timeout: 10000 });
+			const back = A.getByRole("button", { name: "Back", exact: true });
+			if (!(await visible(back, 8000))) fail("no Back button on Bob's profile");
+			await back.click();
+			await A.waitForURL(/\/community/, { timeout: 10000 });
+			return "Back returned to Community";
+		});
+
 		const PF = T("Alice FRIENDS-ONLY post (Bob is not a friend yet)");
 		await step("friends_only_post_hidden_from_non_friend", async () => {
 			await createPost(A, { content: PF, privacy: /Friends only/i });

@@ -7,6 +7,8 @@ jest.mock("../models/User");
 jest.mock("../models/Post");
 jest.mock("../models/Reply");
 jest.mock("../models/Message");
+jest.mock("../models/GroupMessage");
+jest.mock("../models/GroupChat");
 jest.mock("../models/Feedback");
 jest.mock("../models/ProposedTournament");
 jest.mock("../utils/feedCache", () => ({ invalidateFeed: jest.fn() }));
@@ -14,6 +16,8 @@ jest.mock("../utils/feedCache", () => ({ invalidateFeed: jest.fn() }));
 const User = require("../models/User");
 const Post = require("../models/Post");
 const Message = require("../models/Message");
+const GroupMessage = require("../models/GroupMessage");
+const GroupChat = require("../models/GroupChat");
 const Feedback = require("../models/Feedback");
 const ProposedTournament = require("../models/ProposedTournament");
 const notifyAdmins = require("../utils/notifyAdmins");
@@ -85,8 +89,10 @@ describe("admin lists", () => {
 		ProposedTournament.countDocuments.mockResolvedValue(1);
 		Post.countDocuments.mockResolvedValue(2);
 		Message.countDocuments.mockResolvedValue(3);
+		GroupMessage.countDocuments.mockResolvedValue(2);
+		GroupChat.countDocuments.mockResolvedValue(1); // group chats have their own queue
 		Feedback.countDocuments.mockResolvedValueOnce(4).mockResolvedValueOnce(5);
-		expect((await get("/summary")).body).toEqual({ tournaments: 1, moderation: 2, reportedMessages: 3, feedback: 4, errors: 5 });
+		expect((await get("/summary")).body).toEqual({ tournaments: 1, moderation: 2, reportedMessages: 3, groupReports: 3, feedback: 4, errors: 5 });
 		expect(Post.countDocuments.mock.calls[0][0].status).toEqual({ $ne: "deleted" });
 	});
 

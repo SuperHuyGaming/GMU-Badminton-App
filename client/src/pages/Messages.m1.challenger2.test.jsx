@@ -221,7 +221,7 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
             const attachBtn = screen.getByRole('button', { name: 'Attach photo or image' });
             expect(attachBtn).toBeInTheDocument();
 
-            const fileInput = document.querySelector('input[type="file"][accept="image/*"]');
+            const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
             expect(fileInput).not.toBeNull();
             expect(fileInput.style.display).toBe('none');
 
@@ -230,19 +230,19 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
             expect(clickSpy).toHaveBeenCalled();
         });
 
-        it('client validation rejects files larger than 10MB with alert', async () => {
+        it('client validation rejects files larger than 5 MB with alert', async () => {
             renderMessages();
             await waitFor(() => expect(screen.getByPlaceholderText('Type a message...')).toBeInTheDocument());
 
-            const fileInput = document.querySelector('input[type="file"][accept="image/*"]');
+            const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
             const oversizedFile = new File(['a'.repeat(100)], 'huge.png', { type: 'image/png' });
-            Object.defineProperty(oversizedFile, 'size', { value: 11 * 1024 * 1024 }); // 11MB
+            Object.defineProperty(oversizedFile, 'size', { value: 6 * 1024 * 1024 }); // 6MB
 
             await act(async () => {
                 fireEvent.change(fileInput, { target: { files: [oversizedFile] } });
             });
 
-            expect(window.alert).toHaveBeenCalledWith('Image file size exceeds 10MB limit.');
+            expect(window.alert).toHaveBeenCalledWith('That photo is over 5 MB. Please pick a smaller one.');
             const uploadCalls = apiFetch.mock.calls.filter(([url]) => url === '/api/upload/image');
             expect(uploadCalls).toHaveLength(0);
         });
@@ -251,7 +251,7 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
             renderMessages();
             await waitFor(() => expect(screen.getByPlaceholderText('Type a message...')).toBeInTheDocument());
 
-            const fileInput = document.querySelector('input[type="file"][accept="image/*"]');
+            const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
             const pdfFile = new File(['content'], 'document.pdf', { type: 'application/pdf' });
             Object.defineProperty(pdfFile, 'size', { value: 1024 });
 
@@ -264,11 +264,11 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
             expect(uploadCalls).toHaveLength(0);
         });
 
-        it('uploads valid image (<=10MB) to /api/upload/image and auto-dispatches image message', async () => {
+        it('uploads valid image (<=5 MB) to /api/upload/image and auto-dispatches image message', async () => {
             renderMessages();
             await waitFor(() => expect(screen.getByPlaceholderText('Type a message...')).toBeInTheDocument());
 
-            const fileInput = document.querySelector('input[type="file"][accept="image/*"]');
+            const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
             const validFile = new File(['image-bytes'], 'racket.jpg', { type: 'image/jpeg' });
             Object.defineProperty(validFile, 'size', { value: 2 * 1024 * 1024 }); // 2MB
 
@@ -305,6 +305,7 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
                             sender: BOB,
                             receiver: ALICE,
                             content: imageUrl,
+                            isPhoto: true,
                             timestamp: new Date().toISOString(),
                             read: true
                         }],

@@ -67,6 +67,7 @@ function Crowd({ crowd, canReport, busy, onReport }) {
 							key={c.level}
 							size="small"
 							variant={crowd?.level === c.level ? "contained" : "outlined"}
+							aria-pressed={crowd?.level === c.level}
 							color={c.color}
 							disabled={busy}
 							onClick={() => onReport(c.level)}
@@ -150,7 +151,7 @@ export default function PlayingToday() {
 				<Stack spacing={2}>
 					{me ? (
 						<Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
-							<Typography sx={{ flex: 1 }}>
+							<Typography role="status" sx={{ flex: 1 }}>
 								{me.status === "here" ? "You're here. Have a good game!" : `You're going${me.eta ? ` ${me.eta}` : ""}.`}
 							</Typography>
 							{me.status === "going" && (
@@ -166,7 +167,9 @@ export default function PlayingToday() {
 						<Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
 							<TextField
 								label="Rough time (optional)"
-								placeholder="~7 PM"
+								name="eta"
+								autoComplete="off"
+								placeholder="e.g. 7 PM…"
 								value={eta}
 								onChange={(e) => setEta(e.target.value.slice(0, 20))}
 								size="small"

@@ -123,10 +123,12 @@ const NavItem = ({ item, active, badge, onNavigate }) => {
 			onClick={onNavigate}
 			selected={active}
 			aria-current={active ? "page" : undefined}
+			aria-label={badge > 0 ? `${item.label}, ${badge} unread` : undefined}
 			sx={navRowSx(active)}
 		>
 			<ListItemIcon sx={{ minWidth: ICON_CIRCLE_SIZE, mr: 1.5 }}>
-				<Badge overlap="circular" badgeContent={badge} color="error" max={99}>
+				{/* The count is in the link's name; MUI keeps a hidden "0" in the page otherwise. */}
+				<Badge overlap="circular" badgeContent={badge} color="error" max={99} slotProps={{ badge: { "aria-hidden": true } }}>
 					<Box
 						data-testid="nav-icon-circle"
 						aria-hidden="true"

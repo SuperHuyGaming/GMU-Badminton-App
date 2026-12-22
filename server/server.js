@@ -6,6 +6,7 @@ const http = require("http");
 const v8 = require("v8");
 const { Server } = require("socket.io");
 const { getRacStatus, getWeeklySchedule } = require("./services/scraper");
+const { trackOpenGroups } = require("./services/openGroups");
 
 const { initializeGemini } = require("./utils/aiCoach");
 
@@ -223,6 +224,7 @@ app.use("/api/announcements", announcementRoutes);
 app.use("/api/upload", require("./routes/upload"));
 app.use("/api/friends", require("./routes/friends"));
 app.use("/api/messages", require("./routes/messages"));
+app.use("/api/groups", require("./routes/groups"));
 app.use("/api/matches", require("./routes/matches"));
 app.use("/api/push", require("./routes/push"));
 app.use("/api/coach", require("./routes/coach"));
@@ -250,6 +252,7 @@ const { JWT_SECRET: SOCKET_JWT_SECRET } = require("./config/jwtSecret");
 
 io.on("connection", (socket) => {
 	console.log("New socket connection:", socket.id);
+	trackOpenGroups(socket);
 	
 	socket.on("joinUserRoom", async (payload) => {
 		// The personal room carries private events (DMs, notifications), so the joiner must prove
