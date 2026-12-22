@@ -5,6 +5,14 @@ const ATTACHMENT_EXT_RE = /\.(mp4|mov|webm|m4v|avi|mkv|ogv|mp3|wav|m4a|ogg|aac|f
 const URL_IN_TEXT_RE = /https?:\/\/[^\s<>]+/gi;
 const TRAILING_PUNCT_RE = /[.,!?;:]+$/;
 
+/**
+ * Chat text as it was typed: the server's filter stores < and > as &lt; and &gt;. Only for text React or the
+ * clipboard shows as plain text, never for HTML. Look for links after this, not before, so that a link
+ * goes to exactly the address shown.
+ */
+export const chatText = (text) =>
+	typeof text === "string" ? text.replace(/&(lt|gt);/g, (_, name) => (name === "lt" ? "<" : ">")) : text;
+
 export const getSenderId = (msg) => idOf(msg?.sender) || "";
 
 export const parseSingleUrl = (value) => {
@@ -109,7 +117,7 @@ export const formatMessagePreview = (messageOrContent, { isMine = false, emptyTe
 	if (isObj && messageOrContent.isDeletedByAdmin) {
 		return isMine ? "You: Message removed" : "Message removed";
 	}
-	const raw = isObj ? messageOrContent.content : messageOrContent;
+	const raw = chatText(isObj ? messageOrContent.content : messageOrContent);
 	if (typeof raw !== "string") return emptyText;
 	const trimmed = raw.trim();
 	if (!trimmed) return emptyText;

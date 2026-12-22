@@ -268,6 +268,20 @@ describe('FloatingChatPopup Component', () => {
         expect(screen.queryByRole('button', { name: /view photo/i })).not.toBeInTheDocument();
     });
 
+    it('shows <3 as typed', () => {
+        render(
+            <FloatingChatPopup
+                chat={mockPartner}
+                messages={[{ _id: 'm-heart', content: 'I &lt;3 this', sender: { _id: 'user-partner-1' } }]}
+                currentUserId="user-self-1"
+                onMinimize={vi.fn()}
+                onClose={vi.fn()}
+                onSendMessage={vi.fn()}
+            />
+        );
+        expect(screen.getByText('I <3 this')).toBeInTheDocument();
+    });
+
     it('keeps ordinary links clickable inside floating chat messages', () => {
         render(
             <FloatingChatPopup

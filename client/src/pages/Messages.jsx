@@ -49,6 +49,7 @@ import {
 	formatRelativeTime,
 	formatTime,
 	getSenderId,
+	chatText,
 	isPhotoMessage,
 } from "../components/messages/messageUtils";
 
@@ -2131,7 +2132,7 @@ const Messages = () => {
 									variant="outlined"
 									fullWidth
 									color={copyStatus === "copied" ? "success" : "inherit"}
-									onClick={() => handleCopyMessageText(inspectedMessage.content)}
+									onClick={() => handleCopyMessageText(chatText(inspectedMessage.content))}
 									sx={{ minHeight: 44 }}
 								>
 									{copyStatus === "copied" ? "✓ Copied to clipboard" : "Copy Text"}
