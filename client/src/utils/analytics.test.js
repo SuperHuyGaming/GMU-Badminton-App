@@ -52,6 +52,9 @@ describe('analytics wrapper', () => {
     expect(posthogMock.identify.mock.invocationCallOrder[0])
       .toBeLessThan(posthogMock.capture.mock.invocationCallOrder[0]);
 
+    // Recordings never show what people type or read.
+    expect(posthogMock.init.mock.calls[0][1].session_recording).toEqual({ maskAllInputs: true, maskTextSelector: '*' });
+
     // After loading, calls go straight through.
     analytics.reset();
     expect(posthogMock.reset).toHaveBeenCalledTimes(1);
