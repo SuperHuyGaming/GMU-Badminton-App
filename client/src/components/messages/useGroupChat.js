@@ -68,7 +68,11 @@ export default function useGroupChat(groupId, selfId) {
 		shownRef.current = view.messages;
 	}, [view.messages]);
 
+	// A chat left open in a background tab hasn't been seen yet: it counts as read once I'm back.
+	const readWhenBack = useRef(false);
 	const markRead = useCallback(() => {
+		readWhenBack.current = document.visibilityState === "hidden";
+		if (readWhenBack.current) return;
 		apiFetch(`/api/groups/${groupId}/read`, { method: "PUT" }).catch(() => {});
 	}, [groupId]);
 
@@ -160,13 +164,18 @@ export default function useGroupChat(groupId, selfId) {
 		socket.emit(document.visibilityState === "hidden" ? "groupClosed" : "groupOpened", groupId);
 	}, [groupId]);
 	useEffect(() => {
+		const onVisibility = () => {
+			sayIfOpen();
+			if (readWhenBack.current) markRead();
+		};
 		sayIfOpen();
-		document.addEventListener("visibilitychange", sayIfOpen);
+		document.addEventListener("visibilitychange", onVisibility);
 		return () => {
-			document.removeEventListener("visibilitychange", sayIfOpen);
+			document.removeEventListener("visibilitychange", onVisibility);
+			readWhenBack.current = false;
 			socket.emit("groupClosed", groupId);
 		};
-	}, [groupId, sayIfOpen]);
+	}, [groupId, sayIfOpen, markRead]);
 
 	// Messages sent while the connection was down never arrive live: load the newest page again.
 	useReconnect(() => {

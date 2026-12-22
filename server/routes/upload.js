@@ -99,11 +99,13 @@ const handleMulterUpload = (uploadMiddleware) => (req, res, next) => {
 };
 
 const rateLimit = require("express-rate-limit");
+const { perUserKey } = require("../utils/perUserKey");
 const mongoose = require("mongoose");
 
 const uploadLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
 	max: 30,
+	keyGenerator: perUserKey,
 	skip: (req) => req.method === "OPTIONS",
 	message: { message: "Too many upload requests, please try again later." },
 });
