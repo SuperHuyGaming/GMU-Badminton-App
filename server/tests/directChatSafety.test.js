@@ -91,6 +91,12 @@ describe("which messages are photos", () => {
 		"https://res.cloudinary.com/someone-else/image/upload/v1/pixel.png",
 		"https://res.cloudinary.com/our-club/image/upload/../../../someone-else/image/upload/v1/pixel.png",
 		"https://res.cloudinary.com/our-club/image/fetch/https://tracker.example/pixel.png",
+		"https://res.cloudinary.com/our-club/image/upload/l_text:Arial_80:hi/v1/gmu_badminton_live/court.png",
+		"https://res.cloudinary.com/our-club/image/upload/w_9000/v1/gmu_badminton_live/court.png",
+		"https://res.cloudinary.com/our-club/image/upload/v1/w_9000/%2e%2e/court.png",
+		"https://someone@res.cloudinary.com/our-club/image/upload/v1/gmu_badminton_live/court.png",
+		"https://res.cloudinary.com:8443/our-club/image/upload/v1/gmu_badminton_live/court.png",
+		"https://res.cloudinary.com/our-club/image/upload/",
 		"https://res.cloudinary.com.tracker.example/our-club/image/upload/v1/pixel.png",
 		`look ${OURS}`,
 	])("does not mark %s", async (content) => {

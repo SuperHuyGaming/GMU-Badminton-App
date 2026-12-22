@@ -476,7 +476,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
         test('2.2 Resolves verified fallbacks by venue and university text inference when handle is missing', () => {
             const textInferenceCases = [
                 {
-                    tournament: { tournamentName: '2026 Mason Fall Open', eventLocation: 'RAC Gym, Fairfax VA' },
+                    tournament: { tournamentName: 'Mason Fall Open', eventLocation: 'RAC Gym, Fairfax VA' },
                     expected: 'https://linktr.ee/gmubadminton'
                 },
                 {
@@ -484,7 +484,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
                     expected: 'https://www.capitalbadminton.com'
                 },
                 {
-                    tournament: { tournamentName: '2026 NVBC Smash Invitational', eventLocation: 'Ashburn, VA' },
+                    tournament: { tournamentName: 'NVBC Smash Invitational', eventLocation: 'Ashburn, VA' },
                     expected: 'https://novabadmintonacademy.com'
                 },
                 {
@@ -544,7 +544,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
         test('2.5 checkAndUpdateTournamentLink properly mutates document on link failure', async () => {
             // Mock tournament with broken 404 registration link
             const mockDoc = {
-                tournamentName: '2026 George Mason Open',
+                tournamentName: 'George Mason Open',
                 hostClubHandle: '@gmu_badminton',
                 registrationUrl: 'https://example.com/dead-link-404',
                 linkStatus: 'unchecked',
@@ -567,7 +567,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
 
         test('2.6 checkAndUpdateTournamentLink handles document with missing registrationUrl', async () => {
             const mockDoc = {
-                tournamentName: '2026 CBA Championship',
+                tournamentName: 'CBA Championship',
                 hostClubHandle: '@cba_badminton',
                 registrationUrl: '',
                 save: jest.fn().mockResolvedValue(true)
@@ -587,7 +587,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
         test('3.1 Pre-flight 404 detection enqueues proposal with status: pending and expired link without discarding candidate', async () => {
             const mockExtracted = {
                 isValidDmvTournament: true,
-                tournamentName: '2026 UMD Terrapin Open',
+                tournamentName: 'UMD Terrapin Open',
                 hostLocation: 'College Park, MD',
                 startDate: '2026-11-14T09:00:00.000Z',
                 endDate: '2026-11-15T18:00:00.000Z',
@@ -598,7 +598,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
             parseDiscoveredWebpage.mockResolvedValue(mockExtracted);
             jest.spyOn(axios, 'get').mockResolvedValue({
                 status: 200,
-                data: '<html><body><h1>2026 UMD Terrapin Open</h1><p>badminton tournament</p></body></html>'
+                data: '<html><body><h1>UMD Terrapin Open</h1><p>badminton tournament</p></body></html>'
             });
             // Simulate 404 response on registration link pre-flight
             jest.spyOn(axios, 'head').mockResolvedValue({ status: 404 });
@@ -606,7 +606,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
             const mockQueueItem = {
                 _id: new mongoose.Types.ObjectId(),
                 sourceUrl: 'https://umdclubbadminton.com/news',
-                rawSnippet: 'Announcing 2026 UMD Terrapin Open badminton tournament!',
+                rawSnippet: 'Announcing UMD Terrapin Open badminton tournament!',
                 sourceType: 'GOOGLE_SEARCH',
                 status: 'PENDING_AI_REVIEW',
                 save: jest.fn().mockResolvedValue(true)
@@ -641,7 +641,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
 
             // Proposal must exist in ProposedTournament with status: 'pending'
             expect(capturedProposal).toBeDefined();
-            expect(capturedProposal.tournamentName).toBe('2026 UMD Terrapin Open');
+            expect(capturedProposal.tournamentName).toBe('UMD Terrapin Open');
             expect(capturedProposal.status).toBe('pending');
             expect(capturedProposal.linkStatus).toBe('expired');
             expect(capturedProposal.linkStatusCode).toBe(404);
@@ -652,7 +652,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
         test('3.2 Pre-flight network timeout (ECONNABORTED) does not discard candidate', async () => {
             const mockExtracted = {
                 isValidDmvTournament: true,
-                tournamentName: '2026 NVBC Winter Smash',
+                tournamentName: 'NVBC Winter Smash',
                 hostLocation: 'Ashburn, VA',
                 startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
                 registrationLink: 'https://novabadmintonacademy.com/slow-timeout-portal',
@@ -662,7 +662,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
             parseDiscoveredWebpage.mockResolvedValue(mockExtracted);
             jest.spyOn(axios, 'get').mockResolvedValue({
                 status: 200,
-                data: '<html><body><h1>2026 NVBC Winter Smash</h1><p>badminton tournament</p></body></html>'
+                data: '<html><body><h1>NVBC Winter Smash</h1><p>badminton tournament</p></body></html>'
             });
             // Simulate timeout on HEAD request
             const timeoutError = new Error('timeout of 3000ms exceeded');
@@ -703,7 +703,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
         test('3.3 Pre-flight socket hangup (ECONNRESET) preserves tournament candidate', async () => {
             const mockExtracted = {
                 isValidDmvTournament: true,
-                tournamentName: '2026 Capital Badminton Summer Cup',
+                tournamentName: 'Capital Badminton Summer Cup',
                 hostLocation: 'Columbia, MD',
                 startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
                 registrationLink: 'https://capitalbadminton.com/hangup-link',
@@ -713,7 +713,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
             parseDiscoveredWebpage.mockResolvedValue(mockExtracted);
             jest.spyOn(axios, 'get').mockResolvedValue({
                 status: 200,
-                data: '<html><body><h1>2026 Capital Badminton Summer Cup</h1><p>badminton tournament</p></body></html>'
+                data: '<html><body><h1>Capital Badminton Summer Cup</h1><p>badminton tournament</p></body></html>'
             });
 
             const hangupError = new Error('socket hang up');
@@ -752,7 +752,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
         test('3.4 Pre-flight hook handles non-HTTP registration URLs (javascript:, ftp:) safely', async () => {
             const mockExtracted = {
                 isValidDmvTournament: true,
-                tournamentName: '2026 GMU Intramural Open',
+                tournamentName: 'GMU Intramural Open',
                 hostLocation: 'RAC Gym, Fairfax, VA',
                 startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
                 registrationLink: 'javascript:void(0)',
@@ -762,7 +762,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
             parseDiscoveredWebpage.mockResolvedValue(mockExtracted);
             jest.spyOn(axios, 'get').mockResolvedValue({
                 status: 200,
-                data: '<html><body><h1>2026 GMU Intramural Open</h1><p>badminton tournament</p></body></html>'
+                data: '<html><body><h1>GMU Intramural Open</h1><p>badminton tournament</p></body></html>'
             });
 
             const mockQueueItem = {
@@ -798,7 +798,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
         test('3.5 Pre-flight hook recovers cleanly when link prober encounters an unexpected thrown exception', async () => {
             const mockExtracted = {
                 isValidDmvTournament: true,
-                tournamentName: '2026 Mid-Atlantic Collegiate Championships',
+                tournamentName: 'Mid-Atlantic Collegiate Championships',
                 hostLocation: 'Columbia, MD',
                 startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
                 registrationLink: 'https://example.com/exploding-prober',
@@ -808,7 +808,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
             parseDiscoveredWebpage.mockResolvedValue(mockExtracted);
             jest.spyOn(axios, 'get').mockResolvedValue({
                 status: 200,
-                data: '<html><body><h1>2026 Mid-Atlantic Collegiate Championships</h1><p>badminton tournament</p></body></html>'
+                data: '<html><body><h1>Mid-Atlantic Collegiate Championships</h1><p>badminton tournament</p></body></html>'
             });
 
             // Simulate catastrophic unexpected throw in axios.head
@@ -849,7 +849,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
         test('3.6 Pre-flight hook with healthy registration URL marks linkStatus: valid', async () => {
             const mockExtracted = {
                 isValidDmvTournament: true,
-                tournamentName: '2026 George Mason Open',
+                tournamentName: 'George Mason Open',
                 hostLocation: 'Fairfax, VA',
                 startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
                 registrationLink: 'https://linktr.ee/gmubadminton',
@@ -859,7 +859,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
             parseDiscoveredWebpage.mockResolvedValue(mockExtracted);
             jest.spyOn(axios, 'get').mockResolvedValue({
                 status: 200,
-                data: '<html><body><h1>2026 George Mason Open</h1><p>badminton tournament</p></body></html>'
+                data: '<html><body><h1>George Mason Open</h1><p>badminton tournament</p></body></html>'
             });
             // Simulate 200 OK on HEAD
             jest.spyOn(axios, 'head').mockResolvedValue({ status: 200 });
@@ -867,7 +867,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
             const mockQueueItem = {
                 _id: new mongoose.Types.ObjectId(),
                 sourceUrl: 'https://linktr.ee/gmubadminton',
-                rawSnippet: 'Official 2026 GMU Badminton Open registration.',
+                rawSnippet: 'Official GMU Badminton Open registration.',
                 sourceType: 'GOOGLE_SEARCH',
                 status: 'PENDING_AI_REVIEW',
                 save: jest.fn().mockResolvedValue(true)
@@ -899,7 +899,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
                 {
                     _id: new mongoose.Types.ObjectId(),
                     sourceUrl: 'https://capitalbadminton.com/item1',
-                    rawSnippet: '2026 CBA Item 1 badminton tournament',
+                    rawSnippet: 'CBA Item 1 badminton tournament',
                     sourceType: 'GOOGLE_SEARCH',
                     status: 'PENDING_AI_REVIEW',
                     save: jest.fn().mockResolvedValue(true)
@@ -907,7 +907,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
                 {
                     _id: new mongoose.Types.ObjectId(),
                     sourceUrl: 'https://novabadmintonacademy.com/item2',
-                    rawSnippet: '2026 NVBC Item 2 badminton tournament',
+                    rawSnippet: 'NVBC Item 2 badminton tournament',
                     sourceType: 'GOOGLE_SEARCH',
                     status: 'PENDING_AI_REVIEW',
                     save: jest.fn().mockResolvedValue(true)
@@ -920,7 +920,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
                 if (callCount === 1) {
                     return Promise.resolve({
                         isValidDmvTournament: true,
-                        tournamentName: '2026 CBA Batch Event',
+                        tournamentName: 'CBA Batch Event',
                         hostLocation: 'Columbia, MD',
                         startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
                         registrationLink: 'https://capitalbadminton.com/healthy-link',
@@ -929,7 +929,7 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
                 } else {
                     return Promise.resolve({
                         isValidDmvTournament: true,
-                        tournamentName: '2026 NVBC Batch Event',
+                        tournamentName: 'NVBC Batch Event',
                         hostLocation: 'Ashburn, VA',
                         startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
                         registrationLink: 'https://novabadmintonacademy.com/dead-link',
@@ -972,11 +972,11 @@ describe('Empirical Adversarial Stress Test: Link Health & Fallback Routing', ()
             expect(createdProposals).toHaveLength(2);
 
             // Item 1: Valid
-            expect(createdProposals[0].tournamentName).toBe('2026 CBA Batch Event');
+            expect(createdProposals[0].tournamentName).toBe('CBA Batch Event');
             expect(createdProposals[0].linkStatus).toBe('valid');
 
             // Item 2: Expired with fallback
-            expect(createdProposals[1].tournamentName).toBe('2026 NVBC Batch Event');
+            expect(createdProposals[1].tournamentName).toBe('NVBC Batch Event');
             expect(createdProposals[1].linkStatus).toBe('expired');
             expect(createdProposals[1].fallbackRegistrationUrl).toBe('https://novabadmintonacademy.com');
         });

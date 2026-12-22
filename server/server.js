@@ -231,7 +231,6 @@ app.use("/api/coach", require("./routes/coach"));
 app.use("/api/matchmaking", require("./routes/matchmaking"));
 app.use("/api/marketplace", require("./routes/marketplace"));
 app.use("/api/feed", require("./routes/feed"));
-app.use("/api/calendar", require("./routes/calendar"));
 app.use("/api/scrape", require("./routes/scrape"));
 app.use("/api/search", require("./routes/search"));
 app.use("/api/feedback", require("./routes/feedback"));

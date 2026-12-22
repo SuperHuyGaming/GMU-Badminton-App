@@ -13,7 +13,7 @@ const { analyzeContent } = require("../utils/aiModeration");
 const { sendPushToUser } = require("../utils/pushNotifications");
 
 const { PERSON, groupView, messageView } = require("../services/groupViews");
-const { removeFromGroup, addNote } = require("../services/groupMembership");
+const { removeFromGroup, tidyGroup, addNote } = require("../services/groupMembership");
 const { usersWithGroupOpen } = require("../services/openGroups");
 const { isOurPhoto } = require("../utils/ourPhoto");
 const { plainText } = require("../utils/messagePreview");
@@ -89,8 +89,8 @@ const visibleTo = (groupId, member) => ({
 const PUSH_GAP_MS = 5 * 60 * 1000;
 
 // Phone notifications for a new message: everyone but the sender who hasn't muted the group and
-// doesn't have it open, at most once per 5 minutes per group. Each member's slot is claimed with
-// one conditional update, so two messages sent at the same moment can't both notify the same person.
+// doesn't have it open, at most once per 5 minutes per group. One conditional update claims everyone's
+// slot, so two messages sent at the same moment can't both notify the same person.
 async function notifyMembers(group, senderId, view, io) {
 	const now = new Date();
 	const cutoff = new Date(now.getTime() - PUSH_GAP_MS);
@@ -101,18 +101,23 @@ async function notifyMembers(group, senderId, view, io) {
 	// `group` was read a moment ago, so whoever it says was just notified needs no database write.
 	const due = (m) => !m.lastPushAt || m.lastPushAt <= cutoff;
 	const targets = group.members.filter((m) => String(m.user) !== String(senderId) && !m.muted && due(m) && !reading.has(String(m.user)));
-	await Promise.all(
-		targets.map(async (m) => {
-			const claimed = await GroupChat.updateOne(
-				{
-					_id: group._id,
-					members: { $elemMatch: { user: m.user, muted: { $ne: true }, $or: [{ lastPushAt: null }, { lastPushAt: { $lte: cutoff } }] } },
-				},
-				{ $set: { "members.$.lastPushAt": now } },
-			);
-			if (claimed.modifiedCount === 1) await sendPushToUser(String(m.user), payload).catch(() => {});
-		}),
+	if (targets.length === 0) return;
+	const wanted = targets.map((m) => m.user);
+	const before = await GroupChat.findOneAndUpdate(
+		{ _id: group._id },
+		{ $set: { "members.$[m].lastPushAt": now } },
+		{
+			arrayFilters: [{ "m.user": { $in: wanted }, "m.muted": { $ne: true }, "m.lastPushAt": { $not: { $gt: cutoff } } }],
+			new: false,
+			lean: true,
+			projection: "members",
+		},
 	);
+	// Whoever was still due just before that update is ours to notify.
+	const ids = new Set(wanted.map(String));
+	const claimed = (before?.members || []).filter((m) => ids.has(String(m.user)) && !m.muted && due(m)).map((m) => m.user);
+	const withDevice = await User.find({ _id: { $in: claimed }, "pushSubscriptions.0": { $exists: true } }, "_id").lean();
+	await Promise.all(withDevice.map((u) => sendPushToUser(String(u._id), payload).catch(() => {})));
 }
 
 const tell = (io, userIds, event, payload) => {
@@ -142,19 +147,23 @@ async function loadMembership(req, res) {
 router.get("/", authMiddleware, async (req, res, next) => {
 	try {
 		const groups = await GroupChat.find({ "members.user": req.user.id }).sort({ lastActivityAt: -1 }).populate("members.user", PERSON);
-		const views = await Promise.all(
+		const lists = await Promise.all(
 			groups.map(async (group) => {
 				const member = group.members.find((m) => m.user && String(m.user._id) === req.user.id);
 				const mine = { ...member.toObject(), user: member.user._id };
 				const visible = visibleTo(group._id, mine);
 				const [last, unread] = await Promise.all([
-					GroupMessage.findOne(visible).sort({ timestamp: -1 }).populate("sender", PERSON),
+					GroupMessage.findOne(visible).sort({ timestamp: -1, _id: -1 }),
 					GroupMessage.countDocuments({ ...visible, timestamp: { $gte: mine.joinedAt, $gt: mine.lastReadAt }, sender: { $ne: mine.user }, actor: { $ne: mine.user } }),
 				]);
-				return { ...groupView(group), lastMessage: last ? messageView(last) : null, unread, muted: Boolean(mine.muted) };
+				return { view: { ...groupView(group), unread, muted: Boolean(mine.muted) }, last };
 			}),
 		);
-		res.json(views);
+		// Most senders are members, already loaded; look up the ones who left together.
+		const known = new Map(groups.flatMap((g) => g.members.filter((m) => m.user).map((m) => [String(m.user._id), m.user])));
+		const left = lists.map(({ last }) => last?.sender).filter((sender) => sender && !known.has(String(sender)));
+		if (left.length) for (const u of await User.find({ _id: { $in: left } }, PERSON)) known.set(String(u._id), u);
+		res.json(lists.map(({ view, last }) => ({ ...view, lastMessage: last && { ...messageView(last), sender: known.get(String(last.sender)) || null } })));
 	} catch (err) {
 		next(err);
 	}
@@ -165,7 +174,12 @@ router.get("/:groupId", authMiddleware, async (req, res, next) => {
 		const found = await loadMembership(req, res);
 		if (!found) return;
 		await found.group.populate("members.user", PERSON);
-		res.json({ ...groupView(found.group), muted: Boolean(found.member.muted) });
+		// Older versions could leave a deleted account in the group, sometimes as its admin.
+		const inGroup = found.group.members.map((m) => String(m.user?._id));
+		const tidy = inGroup.includes(String(found.group.admin)) && !found.group.members.some((m) => !m.user);
+		const group = tidy ? found.group : await tidyGroup(found.group._id, req.app.get("io"));
+		if (!group) return gone(res);
+		res.json({ ...groupView(group), muted: Boolean(found.member.muted) });
 	} catch (err) {
 		next(err);
 	}
@@ -255,7 +269,7 @@ router.post("/:groupId/messages/:messageId/report", authMiddleware, reportLimite
 		// Once per member: a repeat changes nothing, so no one can keep re-flagging a dismissed message.
 		// An existing reason (for example the automatic "toxic") is kept; reports carry their own reasons.
 		await GroupMessage.updateOne(
-			{ _id: msg._id, "reports.by": { $ne: req.user.id } },
+			{ _id: msg._id, "reports.by": { $ne: req.user.id }, isDeletedByAdmin: { $ne: true } },
 			{
 				$push: { reports: { by: req.user.id, reason, at: new Date() } },
 				$set: { isFlagged: true, ...(!msg.flagReason && { flagReason: "Reported by a member" }) },
@@ -273,7 +287,7 @@ router.post("/:groupId/report", authMiddleware, reportLimiter, async (req, res, 
 		const found = await loadMembership(req, res);
 		if (!found) return;
 		await GroupChat.updateOne(
-			{ _id: found.group._id, "reports.by": { $ne: req.user.id }, dismissedReporters: { $ne: req.user.id } },
+			{ _id: found.group._id, "members.user": req.user.id, "reports.by": { $ne: req.user.id }, dismissedReporters: { $ne: req.user.id } },
 			{ $push: { reports: { by: req.user.id, reason: cleanReason(req.body?.reason), at: new Date() } } },
 		);
 		res.json({ message: "Thanks. An admin will look at this group." });
@@ -353,12 +367,19 @@ router.post("/:groupId/members", authMiddleware, async (req, res, next) => {
 			return res.status(400).json({ message: `A group can have up to ${MAX_MEMBERS} people.` });
 		}
 
+		// Someone may have deleted their account while being added.
+		const existing = await User.find({ _id: { $in: ids } }, "_id").lean();
+		if (existing.length < ids.length) {
+			const missing = ids.filter((x) => !existing.some((u) => String(u._id) === x));
+			await GroupChat.updateOne({ _id: found.group._id }, { $pull: { members: { user: { $in: missing } } } });
+		}
+
 		const io = req.app.get("io");
 		const shared = await shareGroup(found.group._id, io);
 		if (!shared) return gone(res);
 		const names = shared.group.members.filter((m) => m.user && ids.includes(String(m.user._id))).map((m) => m.user.name);
 		// A moment after they joined, so the new people see this note too.
-		await addNote(shared.group, `${me?.name || "A member"} added ${listNames(names)}`, io, new Date(now.getTime() + 1), req.user.id);
+		if (names.length) await addNote(shared.group, `${me?.name || "A member"} added ${listNames(names)}`, io, new Date(now.getTime() + 1), req.user.id);
 		res.json(shared.view);
 	} catch (err) {
 		next(err);
@@ -419,10 +440,10 @@ router.put("/:groupId/mute", authMiddleware, async (req, res, next) => {
 		if (typeof req.body.muted !== "boolean") return res.status(400).json({ message: "Say true or false for muted." });
 		const found = await loadMembership(req, res);
 		if (!found) return;
-		await GroupChat.updateOne({ _id: found.group._id, "members.user": req.user.id }, { $set: { "members.$.muted": req.body.muted } });
+		const after = await GroupChat.findOneAndUpdate({ _id: found.group._id, "members.user": req.user.id }, { $set: { "members.$.muted": req.body.muted } }, { new: true, populate: { path: "members.user", select: PERSON } });
+		if (!after) return void (await loadMembership(req, res)); // says why: removed, or the group is gone
 		// My other screens (the inbox's mute icon) update at once; muting is mine alone, so only I hear.
-		const after = await GroupChat.findById(found.group._id).populate("members.user", PERSON);
-		if (after) tell(req.app.get("io"), [req.user.id], "groupUpdated", { ...groupView(after), muted: req.body.muted });
+		tell(req.app.get("io"), [req.user.id], "groupUpdated", { ...groupView(after), muted: req.body.muted });
 		res.json({ muted: req.body.muted });
 	} catch (err) {
 		next(err);
@@ -431,11 +452,12 @@ router.put("/:groupId/mute", authMiddleware, async (req, res, next) => {
 
 router.put("/:groupId/read", authMiddleware, async (req, res, next) => {
 	try {
-		const found = await loadMembership(req, res);
-		if (!found) return;
+		const { groupId } = req.params;
 		const now = new Date();
-		await GroupChat.updateOne({ _id: found.group._id, "members.user": req.user.id }, { $set: { "members.$.lastReadAt": now } });
-		tell(req.app.get("io"), found.group.members.map((m) => m.user), "groupRead", { group: String(found.group._id), user: req.user.id, lastReadAt: now });
+		const group = mongoose.isValidObjectId(groupId) &&
+			(await GroupChat.findOneAndUpdate({ _id: groupId, "members.user": req.user.id }, { $set: { "members.$.lastReadAt": now } }, { new: true, lean: true, projection: "members.user" }));
+		if (!group) return void (await loadMembership(req, res)); // says why
+		tell(req.app.get("io"), group.members.map((m) => m.user), "groupRead", { group: String(group._id), user: req.user.id, lastReadAt: now });
 		res.json({ lastReadAt: now });
 	} catch (err) {
 		next(err);

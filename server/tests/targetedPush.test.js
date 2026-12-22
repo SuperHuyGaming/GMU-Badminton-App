@@ -37,8 +37,8 @@ describe('Targeted Web Push Notifications Suite (sendPushToUser)', () => {
 	});
 
 	it('delivers targeted notification to user subscriptions and handles object payload', async () => {
-		const mockSub1 = { endpoint: 'https://push.service.com/sub1', keys: { p256dh: 'k1', auth: 'a1' } };
-		const mockSub2 = { endpoint: 'https://push.service.com/sub2', keys: { p256dh: 'k2', auth: 'a2' } };
+		const mockSub1 = { endpoint: 'https://fcm.googleapis.com/fcm/send/sub1', keys: { p256dh: 'k1', auth: 'a1' } };
+		const mockSub2 = { endpoint: 'https://fcm.googleapis.com/fcm/send/sub2', keys: { p256dh: 'k2', auth: 'a2' } };
 
 		const mockUser = {
 			_id: mockUserId,
@@ -67,7 +67,7 @@ describe('Targeted Web Push Notifications Suite (sendPushToUser)', () => {
 	});
 
 	it('accepts title, body, url as positional arguments', async () => {
-		const mockSub = { endpoint: 'https://push.service.com/sub1', keys: { p256dh: 'k1', auth: 'a1' } };
+		const mockSub = { endpoint: 'https://fcm.googleapis.com/fcm/send/sub1', keys: { p256dh: 'k1', auth: 'a1' } };
 		const mockUser = {
 			_id: mockUserId,
 			pushSubscriptions: [mockSub],
@@ -90,8 +90,8 @@ describe('Targeted Web Push Notifications Suite (sendPushToUser)', () => {
 	});
 
 	it('prunes expired 410 Gone subscriptions automatically', async () => {
-		const validSub = { endpoint: 'https://push.service.com/valid', keys: { p256dh: 'k1', auth: 'a1' } };
-		const expiredSub = { endpoint: 'https://push.service.com/expired', keys: { p256dh: 'k2', auth: 'a2' } };
+		const validSub = { endpoint: 'https://fcm.googleapis.com/fcm/send/valid', keys: { p256dh: 'k1', auth: 'a1' } };
+		const expiredSub = { endpoint: 'https://fcm.googleapis.com/fcm/send/expired', keys: { p256dh: 'k2', auth: 'a2' } };
 
 		const mockUser = {
 			_id: mockUserId,
@@ -117,7 +117,7 @@ describe('Targeted Web Push Notifications Suite (sendPushToUser)', () => {
 		expect(mockUser.save).not.toHaveBeenCalled();
 		expect(User.updateOne).toHaveBeenCalledWith(
 			{ _id: mockUserId },
-			{ $pull: { pushSubscriptions: { endpoint: { $in: ['https://push.service.com/expired'] } } } }
+			{ $pull: { pushSubscriptions: { endpoint: { $in: ['https://fcm.googleapis.com/fcm/send/expired'] } } } }
 		);
 	});
 });
