@@ -43,18 +43,18 @@ jest.mock('../utils/seedFeed', () => jest.fn());
 jest.mock('../utils/cronJobs', () => jest.fn());
 
 const MOCK_NAMES = [
-    '2026 DMV Grand Open Alpha',
-    '2026 Northern Virginia Smash Beta',
-    '2026 Capital Badminton Gamma',
-    '2026 Patriot Classic Delta',
-    '2026 Mason Shuttlers Epsilon',
-    '2026 Old Dominion Zeta',
-    '2026 Chesapeake Bay Eta',
-    '2026 Potomac River Theta',
-    '2026 Blue Ridge Iota',
-    '2026 Fairfax County Kappa',
-    '2026 Maryland State Lambda',
-    '2026 DC Championship Mu'
+    'DMV Grand Open Alpha',
+    'Northern Virginia Smash Beta',
+    'Capital Badminton Gamma',
+    'Patriot Classic Delta',
+    'Mason Shuttlers Epsilon',
+    'Old Dominion Zeta',
+    'Chesapeake Bay Eta',
+    'Potomac River Theta',
+    'Blue Ridge Iota',
+    'Fairfax County Kappa',
+    'Maryland State Lambda',
+    'DC Championship Mu'
 ];
 
 jest.mock('../utils/aiParser', () => ({
@@ -219,7 +219,7 @@ describe('Challenger 2 Empirical Adversarial Stress Test Suite', () => {
             const initialHeap = process.memoryUsage().heapUsed;
 
             // Generate 400KB HTML payload close to Axios cap (500KB)
-            const heavyHtml = '<html><head><title>2026 DMV Collegiate Badminton Open</title></head><body>' +
+            const heavyHtml = '<html><head><title>DMV Collegiate Badminton Open</title></head><body>' +
                 '<div class="event-details">' +
                 '<p>Large paragraph content detailing draw brackets, division info, and venue location in Virginia.</p>'.repeat(4000) +
                 '</div></body></html>';

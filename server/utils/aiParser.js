@@ -1,5 +1,6 @@
 const { GoogleGenAI, Type } = require('@google/genai');
 const { sanitizeScrapedTitle } = require('./sanitizeScrapedTitle');
+const { currentYear, dateWithoutYear, namesPastYear } = require('./postDates');
 const INSTAGRAM_RECAP_PATTERNS = [
     /\b(congratulat\w*|congrats|shoutout|shout\s*out|recap|photo\s*dump|last\s*weekend|placed\s*(?:1st|2nd|3rd|[0-9]+th)|won\s*gold|won\s*silver|won\s*bronze|thanks\s*for\s*coming|results:|podium|final\s*scores?|memories\s*from)\b/i
 ];
@@ -230,16 +231,25 @@ const schema = {
 
 function sanitizeParsedDate(dateStr, defaultWeeksAhead = 3) {
     if (!dateStr) return new Date(Date.now() + defaultWeeksAhead * 7 * 86400000).toISOString().split('T')[0];
-    const d = new Date(dateStr);
+    let d = new Date(dateStr);
     if (isNaN(d.getTime())) {
         return new Date(Date.now() + defaultWeeksAhead * 7 * 86400000).toISOString().split('T')[0];
     }
-    const year = d.getFullYear();
-    // Guard against historical club founding years (e.g. 2001) or far future anomalies (> 2028)
-    if (year < 2026 || year > 2028) {
-        d.setFullYear(2026);
+    // Guard against historical club founding years (e.g. 2001) or far future anomalies
+    const aYearAgo = Date.now() - 365 * 86400000;
+    if (d.getTime() < aYearAgo || d.getUTCFullYear() > currentYear() + 2) {
+        d = dateWithoutYear(d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }));
     }
     return d.toISOString().split('T')[0];
+}
+
+function yearRules(field, firstNumber) {
+    const year = currentYear();
+    return [
+        `Today is ${new Date().toISOString().split('T')[0]}. Active tournaments must be upcoming in ${year} or ${year + 1}. If the year is missing (e.g. 'Nov 14'), use the next time that date comes around.`,
+        `If the tournament already took place, including a date with no year that passed in the last three months, set ${field} to false.`,
+        `If the tournament name contains a past year (e.g. '${year - 1} Open'), set ${field} to false.`
+    ].map((rule, i) => `${firstNumber + i}. ${rule}`).join("\n");
 }
 
 /**
@@ -263,9 +273,7 @@ async function parseInstagramPost(caption) {
 CRITICAL RULES:
 1. Extract the EVENT DATE when matches will actually be played, NOT when the Instagram post was created.
 2. NEVER use club founding or establishment dates (e.g. 'Est. 2001' or 'Since 2005').
-3. Active tournaments must be upcoming in 2026 or 2027. If year is missing (e.g. 'Nov 14'), assume 2026.
-4. If the tournament already took place in past years (2025, 2024, etc.) or past months of 2026, set isTournamentPost to false.
-5. If the tournament name explicitly contains a past year (e.g. '2025 Open'), set isTournamentPost to false.
+${yearRules('isTournamentPost', 3)}
 
 Post Caption:\n${safeCaption}`,
             config: {
@@ -279,7 +287,7 @@ Post Caption:\n${safeCaption}`,
             const data = JSON.parse(text);
             if (data && data.isTournamentPost) {
                 // Reject past year in tournament name
-                if (/\b(201\d|202[0-5])\b/.test(data.tournamentName || '')) {
+                if (namesPastYear(data.tournamentName)) {
                     return null;
                 }
                 // Reject if event already ended in the past
@@ -309,7 +317,7 @@ Post Caption:\n${safeCaption}`,
 
 function fallbackRegexParser(caption) {
     // Strip historical establishment phrases (e.g. "est. 2001", "since 1998") before matching tournament dates
-    const cleaned = caption.replace(/\b(?:est\.?|established|since|founded|history|copyright|©)\s*(?:in\s*)?(?:19\d{2}|20[0-2][0-5])\b/gi, '');
+    const cleaned = caption.replace(/\b(?:est\.?|established|since|founded|history|copyright|©)\s*(?:in\s*)?(?:19|20)\d{2}\b/gi, '');
     const lower = cleaned.toLowerCase();
     if (INSTAGRAM_RECAP_PATTERNS.some(p => p.test(lower))) return null;
     if (NON_TOURNAMENT_CLUB_PATTERNS.some(p => p.test(lower)) && !EXPLICIT_TOURNAMENT_ANNOUNCEMENT_PATTERNS.some(p => p.test(lower))) return null;
@@ -322,8 +330,7 @@ function fallbackRegexParser(caption) {
         tournamentName = sanitizeScrapedTitle(nameMatch[1]) || nameMatch[1];
     }
 
-    // Reject past year in tournament name or caption
-    if (/\b(201\d|202[0-5])\b/.test(tournamentName) || /\b(201\d|202[0-5])\b/.test(cleaned)) return null;
+    if (namesPastYear(tournamentName)) return null;
 
     let skillLevels = [];
     if (/flight/i.test(lower)) {
@@ -345,8 +352,8 @@ function fallbackRegexParser(caption) {
     } else {
         const dateMatch = cleaned.match(/(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2}/i);
         if (dateMatch) {
-            const d = new Date(`${dateMatch[0]} 2026`);
-            if (!isNaN(d.getTime())) {
+            const d = dateWithoutYear(dateMatch[0]);
+            if (d) {
                 startDate = d.toISOString().split('T')[0];
                 endDate = startDate;
             }
@@ -361,8 +368,11 @@ function fallbackRegexParser(caption) {
         }
     }
 
+    // A past year in the caption means an old post, unless it also gives a full upcoming date
+    if (namesPastYear(cleaned) && !(rangeMatch && startDate)) return null;
+
     const campusVenue = identifyCampusVenue(caption);
-    console.log("[AIParser] Regex fallback successfully extracted sanitized 2026 data.");
+    console.log("[AIParser] Regex fallback successfully extracted sanitized data.");
     return {
         isTournamentPost: true,
         tournamentName,
@@ -414,9 +424,7 @@ async function parseDiscoveredWebpage(rawText, url) {
             contents: `You are an autonomous tournament discovery AI. Read the text from this webpage (${url}) and determine if it describes a badminton tournament happening in the DMV area (DC, Maryland, Virginia) or nearby (PA, NC). If yes, extract details.
 CRITICAL RULES:
 1. Extract the actual EVENT DATE when tournament matches are played, NOT club founding dates, historical records, or webpage copyrights (e.g. 'Est. 2001' or 'Founded 1999').
-2. Active tournaments must take place in upcoming dates of 2026 or 2027. If year is missing, assume 2026.
-3. If the tournament already took place in past years (e.g. 2025, 2024, etc.) or past months of 2026, set isValidDmvTournament to false.
-4. If the tournament title contains past years (e.g. '2025 Capital NE Open'), set isValidDmvTournament to false.
+${yearRules('isValidDmvTournament', 2)}
 
 Webpage Text:\n${rawText.substring(0, 5000)}`,
             config: {
@@ -433,7 +441,7 @@ Webpage Text:\n${rawText.substring(0, 5000)}`,
                     if (cleanTitle) data.tournamentName = cleanTitle;
                 }
                 // Reject past year in tournament title
-                if (/\b(201\d|202[0-5])\b/.test(data.tournamentName || '')) {
+                if (namesPastYear(data.tournamentName)) {
                     return { isValidDmvTournament: false };
                 }
                 // Reject if event already concluded in the past
@@ -493,8 +501,8 @@ function fallbackWebpageParser(rawText, url) {
     const cleanTitle = sanitizeScrapedTitle(tournamentName);
     if (cleanTitle) tournamentName = cleanTitle;
 
-    // Reject if tournament title contains an explicit past year (e.g. 2025, 2024, etc.)
-    if (/\b(201\d|202[0-5])\b/.test(tournamentName)) {
+    // Reject if tournament title contains an explicit past year
+    if (namesPastYear(tournamentName)) {
         return { isValidDmvTournament: false, reason: "Past tournament year in title" };
     }
 
@@ -523,7 +531,7 @@ function fallbackWebpageParser(rawText, url) {
     }
 
     // Extract dates, stripping historical establishment phrases first
-    const cleanedText = rawText.replace(/\b(?:est\.?|established|since|founded|history|copyright|©)\s*(?:in\s*)?(?:19\d{2}|20[0-2][0-5])\b/gi, '');
+    const cleanedText = rawText.replace(/\b(?:est\.?|established|since|founded|history|copyright|©)\s*(?:in\s*)?(?:19|20)\d{2}\b/gi, '');
     let startDate = null;
     let endDate = null;
 
@@ -548,11 +556,11 @@ function fallbackWebpageParser(rawText, url) {
                 endDate = startDate;
             }
         } else {
-            // Pattern 3: Month Day (no year, assume 2026)
+            // Pattern 3: Month Day (no year)
             const monthDayMatch = cleanedText.match(/(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})(?:\s*-\s*(\d{1,2}))?/i);
             if (monthDayMatch) {
-                const sD = new Date(`${monthDayMatch[0].split('-')[0].trim()} 2026`);
-                if (!isNaN(sD.getTime())) {
+                const sD = dateWithoutYear(monthDayMatch[0].split('-')[0].trim());
+                if (sD) {
                     startDate = sD.toISOString().split('T')[0];
                     endDate = startDate;
                 }
@@ -560,14 +568,11 @@ function fallbackWebpageParser(rawText, url) {
         }
     }
 
-    // If start date is found, verify it has not concluded in the past (< today or < 2026)
+    // If start date is found, verify it has not concluded in the past
     if (startDate) {
         const checkEnd = endDate ? new Date(endDate) : new Date(startDate);
         if (!isNaN(checkEnd.getTime()) && checkEnd.getTime() < Date.now()) {
             return { isValidDmvTournament: false, reason: `Tournament already ended on ${endDate || startDate}` };
-        }
-        if (new Date(startDate).getFullYear() < 2026) {
-            return { isValidDmvTournament: false, reason: "Tournament year is in the past" };
         }
     }
 
@@ -575,8 +580,11 @@ function fallbackWebpageParser(rawText, url) {
     const deadlineMatch = cleanedText.match(/(?:registration\s*(?:ends|deadline|closes)|deadline)[:\s]*([A-Za-z]{3,9}\s+\d{1,2}(?:,\s*\d{4})?|\d{1,2}\/\d{1,2}\/\d{4})/i);
     if (deadlineMatch) {
         const dStr = deadlineMatch[1].trim();
-        const dD = new Date(dStr.includes(',') || dStr.includes('/') ? dStr : `${dStr}, 2026`);
-        if (!isNaN(dD.getTime())) {
+        const hasYear = dStr.includes(',') || dStr.includes('/');
+        const dD = hasYear ? new Date(dStr) : dateWithoutYear(dStr);
+        if (dD && !isNaN(dD.getTime())) {
+            // Registration can't close after the event, so a deadline that lands later was last year's
+            if (!hasYear && endDate && dD > new Date(endDate)) dD.setUTCFullYear(dD.getUTCFullYear() - 1);
             registrationDeadline = dD.toISOString().split('T')[0];
         }
     }

@@ -81,7 +81,7 @@ describe('Settings - Password section in ProfileEditForm', () => {
 			'/api/auth/set-password',
 			expect.objectContaining({
 				method: 'POST',
-				body: JSON.stringify({ password: 'newsecret1' }),
+				body: JSON.stringify({ password: 'newsecret1', pushEndpoint: '' }),
 			})
 		);
 		// Transitions to Change password form after setting password
@@ -121,6 +121,8 @@ describe('Settings - Password section in ProfileEditForm', () => {
 			return { ok: true, status: 200, json: async () => ({}) };
 		});
 
+		// Which browser this is, so its notifications stay on.
+		localStorage.setItem('pushOwner', JSON.stringify({ userId: 'u1', endpoint: 'https://push/here', saved: true }));
 		renderSettings();
 
 		fireEvent.click(screen.getByRole('button', { name: /Password/i }));
@@ -146,7 +148,7 @@ describe('Settings - Password section in ProfileEditForm', () => {
 			'/api/auth/change-password',
 			expect.objectContaining({
 				method: 'POST',
-				body: JSON.stringify({ currentPassword: 'oldpass123', newPassword: 'updated123' }),
+				body: JSON.stringify({ currentPassword: 'oldpass123', newPassword: 'updated123', pushEndpoint: 'https://push/here' }),
 			})
 		);
 	});

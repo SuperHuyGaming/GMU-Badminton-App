@@ -170,7 +170,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
             const pendingProposals = [
                 {
                     _id: new mongoose.Types.ObjectId(),
-                    tournamentName: "2026 Scraped Unapproved Open",
+                    tournamentName: "Scraped Unapproved Open",
                     status: "pending",
                     confidenceScore: 88,
                     location: "RAC Gym",
@@ -178,7 +178,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
                 },
                 {
                     _id: new mongoose.Types.ObjectId(),
-                    tournamentName: "2026 Rejected Garbage Entry",
+                    tournamentName: "Rejected Garbage Entry",
                     status: "rejected",
                     confidenceScore: 40,
                     location: "Unknown",
@@ -213,7 +213,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
             const liveTournaments = [
                 {
                     _id: new mongoose.Types.ObjectId(),
-                    tournamentName: "2026 Verified GMU Badminton Open",
+                    tournamentName: "Verified GMU Badminton Open",
                     eventLocation: "Recreation Athletic Complex (RAC), Fairfax, VA",
                     startDate: new Date("2026-11-07T09:00:00.000Z"),
                     endDate: new Date("2026-11-08T18:00:00.000Z"),
@@ -234,7 +234,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
 
             expect(res.status).toBe(200);
             expect(res.body.tournaments).toHaveLength(1);
-            expect(res.body.tournaments[0].tournamentName).toBe("2026 Verified GMU Badminton Open");
+            expect(res.body.tournaments[0].tournamentName).toBe("Verified GMU Badminton Open");
             expect(res.body.tournaments[0].isOpenTournament).toBe(true);
         });
 
@@ -242,7 +242,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
             const proposalId = new mongoose.Types.ObjectId().toString();
             const mockProposal = {
                 _id: proposalId,
-                tournamentName: "2026 Mid-Atlantic Collegiate Championships",
+                tournamentName: "Mid-Atlantic Collegiate Championships",
                 location: "Capital Badminton Academy, Columbia, MD",
                 date: new Date("2026-11-21T09:00:00.000Z"),
                 registrationLink: "https://www.tournamentsoftware.com/tournament/123",
@@ -395,7 +395,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
             jest.spyOn(axios, "head").mockResolvedValueOnce({ status: 404 });
 
             const mockTourney = {
-                tournamentName: "2026 Mason Smash Open",
+                tournamentName: "Mason Smash Open",
                 hostClubHandle: "@gmu_badminton",
                 registrationUrl: "https://forms.gle/expired_gmu_form",
                 linkStatus: "unchecked",
@@ -420,7 +420,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
             // Mock AI returning a valid upcoming tournament announcement that lacks an explicit date
             const mockExtracted = {
                 isValidDmvTournament: true,
-                tournamentName: "2026 Mason Fall Badminton Open",
+                tournamentName: "Mason Fall Badminton Open",
                 hostLocation: "Recreation Athletic Complex (RAC), Fairfax, VA",
                 startDate: null, // Dateless!
                 endDate: null,
@@ -433,7 +433,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
             parseDiscoveredWebpage.mockResolvedValue(mockExtracted);
             jest.spyOn(axios, "get").mockResolvedValue({
                 status: 200,
-                data: "<html><body><h1>2026 Mason Fall Badminton Open</h1><p>Badminton open championship</p></body></html>"
+                data: "<html><body><h1>Mason Fall Badminton Open</h1><p>Badminton open championship</p></body></html>"
             });
             jest.spyOn(axios, "head").mockResolvedValue({ status: 200 });
 
@@ -462,7 +462,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
 
             expect(result.approved).toBe(1);
             expect(capturedProposal).toBeDefined();
-            expect(capturedProposal.tournamentName).toBe("2026 Mason Fall Badminton Open");
+            expect(capturedProposal.tournamentName).toBe("Mason Fall Badminton Open");
             expect(capturedProposal.date).toBeNull(); // Must be null, NOT fabricated
             expect(capturedProposal.confidenceScore).toBe(75); // Penalized confidence score for dateless events
             expect(capturedProposal.status).toBe("pending"); // Awaiting admin date confirmation
@@ -471,7 +471,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
         test("3.2 Dateless proposals appear in admin review queue with confidence 75 and display as TBD", async () => {
             const datelessProposal = {
                 _id: new mongoose.Types.ObjectId(),
-                tournamentName: "2026 UVA Invitational",
+                tournamentName: "UVA Invitational",
                 date: null,
                 location: "Memorial Gymnasium, Charlottesville, VA",
                 confidenceScore: 75,
@@ -488,7 +488,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
 
             expect(res.status).toBe(200);
             expect(res.body).toHaveLength(1);
-            expect(res.body[0].tournamentName).toBe("2026 UVA Invitational");
+            expect(res.body[0].tournamentName).toBe("UVA Invitational");
             expect(res.body[0].date).toBeNull();
             expect(res.body[0].confidenceScore).toBe(75);
         });
@@ -497,7 +497,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
             const proposalId = new mongoose.Types.ObjectId().toString();
             const mockProposal = {
                 _id: proposalId,
-                tournamentName: "2026 UVA Invitational",
+                tournamentName: "UVA Invitational",
                 date: null,
                 location: "Memorial Gymnasium",
                 confidenceScore: 75,
@@ -546,7 +546,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
         test("4.1 processDiscoveryQueue evaluates link health pre-flight and marks expired with fallback", async () => {
             const mockExtracted = {
                 isValidDmvTournament: true,
-                tournamentName: "2026 CBA Fall Classic",
+                tournamentName: "CBA Fall Classic",
                 hostLocation: "Columbia, MD",
                 startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
                 endDate: new Date(Date.now() + 31 * 24 * 60 * 60 * 1000).toISOString(),
@@ -557,7 +557,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
             parseDiscoveredWebpage.mockResolvedValue(mockExtracted);
             jest.spyOn(axios, "get").mockResolvedValue({
                 status: 200,
-                data: "<html><body><h1>2026 CBA Fall Classic</h1><p>badminton tournament</p></body></html>"
+                data: "<html><body><h1>CBA Fall Classic</h1><p>badminton tournament</p></body></html>"
             });
             // Simulate 404 response on registration link pre-flight
             jest.spyOn(axios, "head").mockResolvedValue({ status: 404 });
@@ -565,7 +565,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
             const mockQueueItem = {
                 _id: new mongoose.Types.ObjectId(),
                 sourceUrl: "https://capitalbadminton.com/news",
-                rawSnippet: "Announcing the 2026 CBA Fall Classic! Register online.",
+                rawSnippet: "Announcing the CBA Fall Classic! Register online.",
                 sourceType: "GOOGLE_SEARCH",
                 status: "PENDING_AI_REVIEW",
                 save: jest.fn().mockResolvedValue(true)
