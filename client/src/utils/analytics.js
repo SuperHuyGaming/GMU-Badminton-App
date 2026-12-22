@@ -21,9 +21,10 @@ function load() {
 				api_host: import.meta.env.VITE_POSTHOG_HOST || 'https://us.i.posthog.com',
 				autocapture: true,
 				capture_pageview: false, // SPA page views are captured manually
+				// The privacy page promises pages and buttons only, so a recording hides all text.
 				session_recording: {
-					maskAllInputs: false,
-					maskTextSelector: 'password',
+					maskAllInputs: true,
+					maskTextSelector: '*',
 				},
 			});
 			client = posthog;
