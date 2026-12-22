@@ -1,7 +1,7 @@
 // client/src/components/messages/GroupChat.jsx
 // An open group chat: header with the group's name, the conversation with each sender's name,
 // small notes for group changes, "Seen by" under the latest message, and the composer.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Alert, AvatarGroup, Avatar, Box, Button, ButtonBase, CircularProgress, IconButton, Menu, MenuItem, Snackbar, Typography } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -24,9 +24,11 @@ const idOf = (x) => String(x?._id ?? x ?? "");
 const firstName = (person) => (person?.name || "").trim().split(/\s+/)[0] || "Someone";
 const listNames = (names) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
+const UNAVAILABLE = { name: "Unavailable user" };
+
 /** Everyone but you and the sender who was in the group for the latest message and has read up to it. */
 function seenBy(messages, readBy, members, selfId) {
-	const latest = [...messages].reverse().find((m) => m.kind !== "system");
+	const latest = messages.findLast((m) => m.kind !== "system" && !m.status);
 	if (!latest) return [];
 	const at = new Date(latest.timestamp).getTime();
 	const senderId = idOf(latest.sender);
@@ -89,7 +91,12 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 	const title = chat.group ? groupTitle(chat.group, selfId) : "Group chat";
 	const seen = seenBy(chat.messages, chat.readBy, members, selfId);
 	// "Seen by" sits under the last real message, above any later notes (renamed, removed...).
-	const lastRealIndex = chat.messages.findLastIndex((m) => m.kind !== "system");
+	const lastRealIndex = chat.messages.findLastIndex((m) => m.kind !== "system" && !m.status);
+
+	// Typing redraws this screen on every key, so the bubbles get the same props each time and stay as they are.
+	const reportMessage = useCallback((m) => setReportTarget({ kind: "message", groupId, messageId: m._id }), [groupId, setReportTarget]);
+	// A photo shows through the same bubble and viewer as in one-to-one chats.
+	const bubbles = useMemo(() => chat.messages.map((m) => (m.kind === "photo" ? { ...m, content: m.photoUrl } : m)), [chat.messages]);
 
 	// Follow new messages only while at the bottom (or when I sent it), so reading back isn't yanked down.
 	const atBottom = useRef(true);
@@ -124,10 +131,9 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 		chat.loadOlder();
 	};
 
-	// Clear the box at once and put the text back if it didn't send, so Send works again on retry.
-	const send = async (text) => {
+	const send = (text) => {
 		setDraft("");
-		if (!(await chat.send(text))) setDraft(text);
+		chat.send(text);
 	};
 
 	return (
@@ -280,7 +286,7 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 						</Button>
 					</Box>
 				)}
-				{chat.messages.map((m, i) => {
+				{bubbles.map((m, i) => {
 					if (m.kind === "system") {
 						return (
 							<Typography key={m._id} variant="caption" color="text.secondary" component="p" sx={{ textAlign: "center", my: 1 }}>
@@ -296,7 +302,8 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 					// A time line before the first message and after a 15-minute pause (as in one-to-one chats).
 					const divider = needsTimeDivider(prev, m);
 					return (
-						<Box key={m._id}>
+						// The same bubble from sending to sent.
+						<Box key={m.tempId || m._id}>
 							{divider && (
 								<Typography variant="caption" color="text.secondary" component="p" sx={{ textAlign: "center", my: 1.5, fontWeight: 500 }}>
 									{formatDividerTime(m.timestamp || m.createdAt)}
@@ -308,8 +315,7 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 								</Typography>
 							)}
 							<MessageBubble
-								// A photo shows through the same bubble and viewer as in one-to-one chats.
-								message={m.kind === "photo" ? { ...m, content: m.photoUrl } : m}
+								message={m}
 								isMe={isMe}
 								isPrevSame={Boolean(sameAsPrev)}
 								isNextSame={Boolean(sameAsNext)}
@@ -317,9 +323,10 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 								isLastRead={false}
 								showSentLabel={false}
 								onOpenPhoto={openPhoto}
-								partner={m.sender || { name: "Unavailable user" }}
+								partner={m.sender || UNAVAILABLE}
 								// Long-press (or right-click) someone else's message to report it.
-								onInspect={isMe ? undefined : () => setReportTarget({ kind: "message", groupId, messageId: m._id })}
+								onRetry={chat.retryMessage}
+								onInspect={isMe ? undefined : reportMessage}
 							/>
 							{i === lastRealIndex && seen.length > 0 && (
 								<Typography variant="caption" color="text.secondary" component="p" aria-live="off" sx={{ textAlign: "right", mt: 0.5 }}>
@@ -361,7 +368,7 @@ export default function GroupChat({ groupId, selfId, onBack, onMinimize, fullScr
 					group={chat.group || settingsGroup}
 					selfId={selfId}
 					muted={Boolean((chat.group || settingsGroup)?.muted)}
-					onChanged={() => {}}
+					onChanged={chat.applyGroup}
 					onLeft={() => {
 						setSettingsOpen(false);
 						setLeaving(true);
