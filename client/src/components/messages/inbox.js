@@ -2,6 +2,7 @@
 // One inbox for one-to-one chats and group chats: each becomes the same kind of item, so the
 // desktop list and the phone inbox render rows without caring which kind it is.
 import { previewText } from "../chat/chatFormat";
+import { chatText } from "./messageUtils";
 
 const idOf = (x) => String(x?._id ?? x ?? "");
 const firstName = (person) => (person?.name || "").trim().split(/\s+/)[0] || "Someone";
@@ -26,7 +27,7 @@ function groupPreview(group, selfId) {
 	const msg = group.lastMessage;
 	if (!msg) return "Group created";
 	if (msg.kind === "system") return msg.content;
-	const body = msg.kind === "photo" ? "Photo" : msg.content;
+	const body = msg.kind === "photo" ? "Photo" : chatText(msg.content);
 	if (!msg.sender) return `Unavailable user: ${body}`;
 	const who = idOf(msg.sender) === String(selfId) ? "You" : firstName(msg.sender);
 	return `${who}: ${body}`;

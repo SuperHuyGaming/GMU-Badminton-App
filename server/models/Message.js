@@ -24,37 +24,31 @@ const { encrypt, decrypt } = require("../utils/encryption");
 
 // Encrypt before saving
 messageSchema.pre('save', function () {
-    if (this.isModified('content') && this.content) {
-        // Only encrypt if it's not already encrypted (starts with ENC:)
-        if (!this.content.startsWith('ENC:')) {
-            this.content = encrypt(this.content);
-        }
+    // Text a person typed can start with "ENC:" too, so how it looks doesn't say if it is encrypted.
+    // The only text already encrypted here is our own, left by a save that failed and is tried again.
+    if (this.isModified('content') && this.content && this.content !== this.$locals.encrypted) {
+        this.content = encrypt(this.content);
+        this.$locals.encrypted = this.content;
     }
 });
+
+// Puts the readable text on a loaded message. That is no edit, so saving the message for another reason
+// (a report, a removal) leaves the stored text as it was. Lean results are plain objects.
+const showText = (doc) => {
+    if (!doc || !doc.content || !doc.content.startsWith('ENC:')) return;
+    doc.content = decrypt(doc.content);
+    if (typeof doc.unmarkModified === 'function') doc.unmarkModified('content');
+};
 
 // Decrypt when retrieving multiple messages
 messageSchema.post('find', function (docs) {
-    if (docs) {
-        docs.forEach(doc => {
-            if (doc.content && doc.content.startsWith('ENC:')) {
-                doc.content = decrypt(doc.content);
-            }
-        });
-    }
+    if (docs) docs.forEach(showText);
 });
 
 // Decrypt when retrieving a single message
-messageSchema.post('findOne', function (doc) {
-    if (doc && doc.content && doc.content.startsWith('ENC:')) {
-        doc.content = decrypt(doc.content);
-    }
-});
+messageSchema.post('findOne', showText);
 
 // Decrypt when updating and retrieving a message
-messageSchema.post('findOneAndUpdate', function (doc) {
-    if (doc && doc.content && doc.content.startsWith('ENC:')) {
-        doc.content = decrypt(doc.content);
-    }
-});
+messageSchema.post('findOneAndUpdate', showText);
 
 module.exports = mongoose.model("Message", messageSchema);

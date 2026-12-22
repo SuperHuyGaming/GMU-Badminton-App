@@ -355,6 +355,12 @@ describe("phone notifications (#372)", () => {
 		expect(sendPushToUser).toHaveBeenCalledWith(id("ben"), expect.objectContaining({ title: "Crew", body: "Anna: Courts at 7?", url: `/messages?group=${group._id}` }));
 	});
 
+	it("shows <3 as typed on the lock screen", async () => {
+		await send("anna", group._id, "I <3 this, 5 > 4 &amp;lt;");
+		await settle();
+		expect(sendPushToUser).toHaveBeenCalledWith(id("ben"), expect.objectContaining({ body: "Anna: I <3 this, 5 > 4 &amp;lt;" }));
+	});
+
 	it("doesn't notify someone who has the group open", async () => {
 		openOn = [{ rooms: new Set(["socket-1", `open-group:${group._id}`, id("ben")]) }];
 		await send("anna", group._id, "Courts at 7?");

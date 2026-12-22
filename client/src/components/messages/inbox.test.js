@@ -39,6 +39,15 @@ describe("group titles", () => {
 });
 
 describe("one inbox for one-to-one chats and groups", () => {
+	it("shows <3 as typed in both kinds", () => {
+		const items = toInboxItems({
+			selfId: ME,
+			directChats: [direct(anna, "&lt;3", "2026-12-10T10:00:00Z")],
+			groups: [group("g1", "Crew", [me, anna], { content: "5 &gt; 4", timestamp: "2026-12-10T09:00:00Z", sender: cara })],
+		});
+		expect(items.map((i) => i.preview)).toEqual(["<3", "Cara: 5 > 4"]);
+	});
+
 	it("mixes both kinds, newest activity first", () => {
 		const items = toInboxItems({
 			selfId: ME,

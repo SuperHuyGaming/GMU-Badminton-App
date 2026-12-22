@@ -155,6 +155,13 @@ describe("chatCache", () => {
 		expect(thread.hasMore).toBe(true);
 	});
 
+	it("remembers which messages are photos, so a saved chat shows them right away", () => {
+		setThread("u1", "p1", [makeMsg("m1", "p1", "u1", { isPhoto: true }), makeMsg("m2", "p1", "u1")]);
+		const [photo, text] = getThread("u1", "p1").messages;
+		expect(photo.isPhoto).toBe(true);
+		expect(text).not.toHaveProperty("isPhoto");
+	});
+
 	it("ignores temp- unsent messages in setThread and applyMessage", () => {
 		setThread("u1", "p1", [
 			makeMsg("m1", "p1", "u1"),

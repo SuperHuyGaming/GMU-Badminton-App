@@ -1,8 +1,10 @@
 // client/src/components/messages/messageUtils.test.js
 import { describe, it, expect } from "vitest";
 import {
+	chatText,
 	parseSingleUrl,
 	isImageUrl,
+	isPhotoMessage,
 	isAttachmentUrl,
 	formatMessagePreview,
 	formatInboxPreview,
@@ -13,8 +15,25 @@ describe("URL classification in messageUtils", () => {
 	it("detects single image URLs including Cloudinary image uploads", () => {
 		expect(isImageUrl("https://res.cloudinary.com/demo/image/upload/v1234/photo.jpg")).toBe(true);
 		expect(isImageUrl("https://res.cloudinary.com/demo/image/upload/v1234/no_ext")).toBe(true);
-		expect(isImageUrl("https://example.com/court.png?width=800")).toBe(true);
-		expect(isImageUrl("  https://example.com/smash.webp  ")).toBe(true);
+		expect(isImageUrl("  https://res.cloudinary.com/demo/image/upload/v1/smash.webp  ")).toBe(true);
+	});
+
+	it("does NOT treat an image on any other site as a photo", () => {
+		expect(isImageUrl("https://example.com/court.png?width=800")).toBe(false);
+		expect(isImageUrl("https://res.cloudinary.com/demo/image/fetch/https://example.com/court.png")).toBe(false);
+		expect(formatMessagePreview("https://example.com/court.png")).toBe("Sent a link");
+	});
+
+	it("shows a picture only when the server says it is one of our own uploads", () => {
+		const content = "https://res.cloudinary.com/demo/image/upload/v1/court.jpg";
+		expect(isPhotoMessage({ content, isPhoto: true })).toBe(true);
+		expect(isPhotoMessage({ content })).toBe(false);
+		expect(isPhotoMessage({ content, isPhoto: true, isDeletedByAdmin: true })).toBe(false);
+		expect(isPhotoMessage({ content: "https://tracker.example/pixel.png", isPhoto: true })).toBe(false);
+		// Group messages carry a kind instead.
+		expect(isPhotoMessage({ content, kind: "photo" })).toBe(true);
+		expect(isPhotoMessage({ content, kind: "text" })).toBe(false);
+		expect(isPhotoMessage(null)).toBe(false);
 	});
 
 	it("does NOT treat text mentioning cloudinary.com or text containing an image URL as an image", () => {
@@ -42,6 +61,24 @@ describe("URL classification in messageUtils", () => {
 		expect(parseSingleUrl("https://recreation.gmu.edu/facilities-hours/")).not.toBeNull();
 		expect(parseSingleUrl("Check https://recreation.gmu.edu/facilities-hours/")).toBeNull();
 		expect(parseSingleUrl("javascript:alert(1)")).toBeNull();
+	});
+});
+
+describe("text the server's filter escaped", () => {
+	it("shows < and > as they were typed", () => {
+		expect(chatText("I &lt;3 this, 5 &gt; 4")).toBe("I <3 this, 5 > 4");
+		expect(chatText(undefined)).toBeUndefined();
+	});
+
+	it("decodes once and leaves everything else alone", () => {
+		expect(chatText("&amp;lt;")).toBe("&amp;lt;");
+		expect(chatText("&amp;amp;lt; &quot; &#60; & R&D")).toBe("&amp;amp;lt; &quot; &#60; & R&D");
+		for (const text of ["&&lt;lt;", "&l&lt;t;", "&lt;b&gt;"]) expect(chatText(chatText(text))).toBe(chatText(text));
+	});
+
+	it("uses the typed text in previews", () => {
+		expect(formatMessagePreview("I &lt;3 this")).toBe("I <3 this");
+		expect(formatMessagePreview({ content: "&lt;3" }, { isMine: true })).toBe("You: <3");
 	});
 });
 

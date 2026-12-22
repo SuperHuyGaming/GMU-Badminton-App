@@ -5,6 +5,7 @@ import { AuthContext, AuthProvider } from '../context/AuthContext';
 import apiFetch from '../utils/api';
 
 vi.mock('../utils/api', () => ({ default: vi.fn() }));
+vi.mock('../utils/socket', () => ({ default: { on: vi.fn(), off: vi.fn(), emit: vi.fn() } }));
 
 describe('EmailVerificationBanner', () => {
 	beforeEach(() => {
