@@ -215,10 +215,12 @@ router.get("/:userId/:friendId", authMiddleware, async (req, res, next) => {
 // POST: send message
 const xss = require("xss");
 const rateLimit = require("express-rate-limit");
+const { perUserKey } = require("../utils/perUserKey");
 
 const messageLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
 	max: 100,
+	keyGenerator: perUserKey,
 	skip: (req) => req.method === "OPTIONS",
 	message: { message: "Too many messages sent, please slow down." }
 });

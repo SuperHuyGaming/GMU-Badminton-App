@@ -8,13 +8,7 @@ const Match = require("../models/Match");
 const { sendPushToUser } = require("../utils/pushNotifications");
 const { authMiddleware, adminMiddleware } = require("../middleware/auth");
 const rateLimit = require("express-rate-limit");
-const { ipKeyGenerator } = require("express-rate-limit");
-
-// Limit per signed-in user, not per IP: many students share one campus IP address.
-const perUserKey = (req) => {
-	const uid = req.user && (req.user.id || req.user.userId || req.user._id);
-	return uid ? `user:${uid}` : ipKeyGenerator(req.ip);
-};
+const { perUserKey } = require("../utils/perUserKey");
 const xss = require("xss");
 const { analyzeContent } = require("../utils/aiModeration");
 const { evaluateSpamHeuristics } = require("../utils/spamDetector");

@@ -389,6 +389,20 @@ describe("phone notifications (#372)", () => {
 		expect(pushedTo()).toEqual([id("ben"), id("huy")].sort());
 	});
 
+	it("writes nothing for members who were notified in the last 5 minutes", async () => {
+		await send("anna", group._id, "one");
+		await settle();
+		expect(sendPushToUser).toHaveBeenCalledTimes(2);
+		const writes = jest.spyOn(GroupChat, "updateOne");
+		try {
+			await send("anna", group._id, "two");
+			await settle();
+			expect(writes).not.toHaveBeenCalled();
+		} finally {
+			writes.mockRestore();
+		}
+	});
+
 	it("skips muted members, and unmuting brings notifications back", async () => {
 		const muted = await api().put(`/api/groups/${group._id}/mute`).set(as("ben")).send({ muted: true });
 		expect(muted.status).toBe(200);

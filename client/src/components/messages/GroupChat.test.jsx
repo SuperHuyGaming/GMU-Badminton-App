@@ -296,6 +296,29 @@ describe("group chat screen", () => {
 		expect(socket.emit).toHaveBeenLastCalledWith("groupClosed", "g1");
 	});
 
+	it("doesn't say I've seen messages while the page is in the background, and does once I'm back", async () => {
+		const reads = () => apiFetch.mock.calls.filter(([url]) => url === "/api/groups/g1/read").length;
+		renderChat();
+		await screen.findByText("Courts at 7?");
+		await waitFor(() => expect(reads()).toBe(1));
+		const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+		const show = () => act(() => void document.dispatchEvent(new Event("visibilitychange")));
+		try {
+			show();
+			act(() => socket._fire("groupMessage", msg("m2", anna, "Anyone there?", "2026-12-10T10:05:00Z")));
+			expect(await screen.findByText("Anyone there?")).toBeInTheDocument();
+			expect(reads()).toBe(1);
+
+			visibility.mockReturnValue("visible");
+			show();
+			expect(reads()).toBe(2);
+			show(); // nothing new since
+			expect(reads()).toBe(2);
+		} finally {
+			visibility.mockRestore();
+		}
+	});
+
 	describe("photos", () => {
 		const PHOTO = "https://res.cloudinary.com/demo/image/upload/v1/court.jpg";
 		const pick = (container, file) => fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [file] } });

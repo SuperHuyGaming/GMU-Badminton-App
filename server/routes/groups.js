@@ -17,6 +17,7 @@ const { removeFromGroup, addNote } = require("../services/groupMembership");
 const { usersWithGroupOpen } = require("../services/openGroups");
 const { isOurPhoto } = require("../utils/ourPhoto");
 const { plainText } = require("../utils/messagePreview");
+const { perUserKey } = require("../utils/perUserKey");
 
 const router = express.Router();
 
@@ -24,6 +25,7 @@ const router = express.Router();
 const messageLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
 	max: 100,
+	keyGenerator: perUserKey,
 	skip: (req) => req.method === "OPTIONS",
 	message: { message: "Too many messages sent, please slow down." },
 });
@@ -32,6 +34,7 @@ const messageLimiter = rateLimit({
 const reportLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
 	max: 20,
+	keyGenerator: perUserKey,
 	skip: (req) => req.method === "OPTIONS",
 	message: { message: "Too many reports, please try again later." },
 });
@@ -95,7 +98,9 @@ async function notifyMembers(group, senderId, view, io) {
 	const body = `${firstName}: ${view.kind === "photo" ? "Photo" : plainText(view.content)}`.slice(0, 140);
 	const payload = { title: group.name || "Group chat", body, url: `/messages?group=${group._id}`, tag: `group-${group._id}` };
 	const reading = await usersWithGroupOpen(io, group._id);
-	const targets = group.members.filter((m) => String(m.user) !== String(senderId) && !m.muted && !reading.has(String(m.user)));
+	// `group` was read a moment ago, so whoever it says was just notified needs no database write.
+	const due = (m) => !m.lastPushAt || m.lastPushAt <= cutoff;
+	const targets = group.members.filter((m) => String(m.user) !== String(senderId) && !m.muted && due(m) && !reading.has(String(m.user)));
 	await Promise.all(
 		targets.map(async (m) => {
 			const claimed = await GroupChat.updateOne(
