@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
 import useReconnect from "../../hooks/useReconnect";
-import { PHOTO_MAX_BYTES, PHOTO_TOO_BIG } from "./photoLimit";
+import { PHOTO_MAX_BYTES, PHOTO_TOO_BIG, PHOTO_TYPES } from "./photoRules";
 
 const errorText = async (res, fallback) => {
 	const body = await res.json().catch(() => ({}));
@@ -21,18 +21,31 @@ const byTime = (a, b) => new Date(a.timestamp) - new Date(b.timestamp);
 // Join two lists of messages without repeats, oldest first.
 const mergeAll = (a, b) => b.reduce(addOnce, a).slice().sort(byTime);
 
-// The newest page joined with what's already on screen. Earlier messages stay only if the page
-// reaches back to them: after a long time offline there can be a gap, and "Load earlier" fills it.
-// A page with nothing before it is all I may see, so nothing earlier stays.
-const withNewestPage = (shown, page, pageHasMore, shownHasMore) => {
-	if (page.length === 0) return { messages: shown, hasMore: pageHasMore };
-	const at = (m) => new Date(m.timestamp).getTime();
-	const ids = new Set(page.map((m) => m._id));
-	const reaches = pageHasMore && shown.some((m) => ids.has(m._id));
-	const earlier = reaches ? shown.filter((m) => at(m) < at(page[0])) : [];
-	const live = shown.filter((m) => at(m) >= at(page.at(-1)));
-	return { messages: mergeAll([...earlier, ...page], live), hasMore: earlier.length ? shownHasMore : pageHasMore };
-};
+const at = (m) => new Date(m.timestamp).getTime();
+const MAX_CATCH_UP_PAGES = 10;
+
+async function loadPage(groupId, query = "") {
+	const res = await apiFetch(`/api/groups/${groupId}/messages${query}`);
+	if (!res.ok) throw new Error(await errorText(res, "Couldn't load messages."));
+	const page = await res.json();
+	return { messages: page.messages || [], readBy: page.readBy || [], hasMore: Boolean(page.hasMore) };
+}
+
+// The newest messages. With some already on screen (coming back after a lost connection), goes back to
+// the oldest of them: nothing in between is skipped, and what an admin removed meanwhile is gone.
+async function loadNewest(groupId, oldestShown) {
+	if (!oldestShown) return loadPage(groupId);
+	const page = await loadPage(groupId, "?limit=100");
+	for (let n = 1; n < MAX_CATCH_UP_PAGES && page.hasMore && page.messages.length && at(page.messages[0]) > at(oldestShown); n += 1) {
+		const before = await loadPage(groupId, `?limit=100&before=${page.messages[0]._id}`);
+		page.messages = [...before.messages, ...page.messages];
+		page.hasMore = before.hasMore;
+	}
+	// Leave out anything older than what was on screen, so the place I'm reading at doesn't move.
+	const from = page.messages.findIndex((m) => at(m) >= at(oldestShown));
+	if (from > 0) return { ...page, messages: page.messages.slice(from), hasMore: true };
+	return page;
+}
 
 export default function useGroupChat(groupId, selfId) {
 	const selfIdRef = useRef(selfId);
@@ -50,30 +63,30 @@ export default function useGroupChat(groupId, selfId) {
 	// A different group means a fresh start, without an extra render pass through an effect.
 	const view = state.groupId === groupId ? state : { groupId, group: null, messages: [], readBy: [], hasMore: false, error: "", gone: false, loading: true };
 
+	const shownRef = useRef([]);
+	useEffect(() => {
+		shownRef.current = view.messages;
+	}, [view.messages]);
+
 	const markRead = useCallback(() => {
 		apiFetch(`/api/groups/${groupId}/read`, { method: "PUT" }).catch(() => {});
 	}, [groupId]);
 
 	useEffect(() => {
 		let cancelled = false;
+		const shown = shownRef.current;
 		(async () => {
 			try {
-				const [groupRes, messagesRes] = await Promise.all([apiFetch(`/api/groups/${groupId}`), apiFetch(`/api/groups/${groupId}/messages`)]);
+				const [groupRes, page] = await Promise.all([apiFetch(`/api/groups/${groupId}`), loadNewest(groupId, shown[0])]);
 				if (!groupRes.ok) throw new Error(await errorText(groupRes, "Couldn't open this group."));
-				if (!messagesRes.ok) throw new Error(await errorText(messagesRes, "Couldn't load messages."));
 				const group = await groupRes.json();
-				const page = await messagesRes.json();
 				if (cancelled || removedFrom.current === groupId) return;
-				// Keep any live message that arrived while this was loading.
-				setState((s) => ({
-					groupId,
-					group,
-					...withNewestPage(s.groupId === groupId ? s.messages : [], page.messages || [], Boolean(page.hasMore), s.hasMore),
-					readBy: page.readBy || [],
-					error: "",
-					gone: false,
-					loading: false,
-				}));
+				const before = new Set(shown.map((m) => m._id));
+				setState((s) => {
+					// Keep any live message that arrived while this was loading.
+					const arrived = (s.groupId === groupId ? s.messages : []).filter((m) => !before.has(m._id) && !(at(m) < at(page.messages[0] || m)));
+					return { groupId, group, ...page, messages: mergeAll(page.messages, arrived), error: "", gone: false, loading: false };
+				});
 				markRead();
 			} catch (err) {
 				if (!cancelled && removedFrom.current !== groupId) {
@@ -179,7 +192,7 @@ export default function useGroupChat(groupId, selfId) {
 				setState((s) => ({ ...s, error: message }));
 				return false;
 			};
-			if (!file.type?.startsWith("image/")) return fail("Please pick an image file (PNG, JPG, WebP or GIF).");
+			if (!PHOTO_TYPES.includes(file.type)) return fail("Please pick an image file (PNG, JPG, WebP or GIF).");
 			if (file.size > PHOTO_MAX_BYTES) return fail(PHOTO_TOO_BIG);
 			setUploadingPhoto(true);
 			try {

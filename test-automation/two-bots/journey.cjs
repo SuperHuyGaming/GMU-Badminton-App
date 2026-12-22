@@ -715,7 +715,7 @@ async function openGroupSettings(page) {
 				makeTempPng(tempPngPath, 16, 16);
 				const attachBtn = M.getByRole("button", { name: "Attach photo or image" }).filter({ visible: true }).first();
 				if (!(await visible(attachBtn, 8000))) fail("'Attach photo or image' button not visible in group chat");
-				const fileInput = M.locator('form input[type="file"][accept="image/*"]').first();
+				const fileInput = M.locator('form input[type="file"][accept*="image/"]').first();
 
 				const uploadPromise = M.waitForResponse((r) => r.url().includes("/api/upload/image") && r.request().method() === "POST", { timeout: 20000 }).catch(() => null);
 				const msgPromise = M.waitForResponse((r) => r.url().includes(`/api/groups/${groupId}/messages`) && r.request().method() === "POST", { timeout: 20000 }).catch(() => null);

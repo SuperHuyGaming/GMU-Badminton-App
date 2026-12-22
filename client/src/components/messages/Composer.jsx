@@ -5,6 +5,7 @@ import SendIcon from "@mui/icons-material/Send";
 import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 import ThumbUpOutlinedIcon from "@mui/icons-material/ThumbUpOutlined";
 import { isComposingKey, useImeComposition } from "../../utils/ime";
+import { PHOTO_TYPES } from "./photoRules";
 
 export default function Composer({
 	value,
@@ -131,7 +132,7 @@ export default function Composer({
 					<input
 						type="file"
 						ref={fileInputRef}
-						accept="image/*"
+						accept={PHOTO_TYPES.join(",")}
 						style={{ display: "none" }}
 						onChange={handleFileChange}
 					/>

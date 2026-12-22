@@ -57,6 +57,15 @@ describe("useConversation", () => {
 		expect(apiFetch.mock.calls.some(([url]) => url === "/api/upload/image")).toBe(false);
 	});
 
+	it("only takes the photo types the server takes", async () => {
+		vi.spyOn(window, "alert").mockImplementation(() => {});
+		const { result } = setup();
+		await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+		await act(async () => { await result.current.uploadAndSendImage(new File(["x"], "IMG_1.heic", { type: "image/heic" })); });
+		expect(window.alert).toHaveBeenCalledWith("Please select a valid image file (PNG, JPG, WebP, GIF).");
+		expect(apiFetch.mock.calls.some(([url]) => url === "/api/upload/image")).toBe(false);
+	});
+
 	it("gives the server's reason when an upload is refused, not a network error", async () => {
 		vi.spyOn(window, "alert").mockImplementation(() => {});
 		handlers.upload = () => { throw Object.assign(new Error("Too many upload requests, please try again later."), { status: 429 }); };

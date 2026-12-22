@@ -21,13 +21,13 @@ const idOf = (x) => String(x?._id ?? x ?? "");
 const firstName = (person) => (person?.name || "").trim().split(/\s+/)[0] || "Someone";
 const listNames = (names) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
-/** Everyone but you and the sender whose last read is at or after the latest message. */
+/** Everyone but you and the sender who was in the group for the latest message and has read up to it. */
 function seenBy(messages, readBy, members, selfId) {
 	const latest = [...messages].reverse().find((m) => m.kind !== "system");
 	if (!latest) return [];
 	const at = new Date(latest.timestamp).getTime();
 	const senderId = idOf(latest.sender);
-	const people = new Map(members.map((m) => [idOf(m.user), m.user]));
+	const people = new Map(members.filter((m) => !(new Date(m.joinedAt).getTime() > at)).map((m) => [idOf(m.user), m.user]));
 	return readBy
 		.filter((r) => r.user !== selfId && r.user !== senderId && new Date(r.lastReadAt).getTime() >= at && people.has(r.user))
 		.map((r) => people.get(r.user));

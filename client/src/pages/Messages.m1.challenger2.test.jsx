@@ -221,7 +221,7 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
             const attachBtn = screen.getByRole('button', { name: 'Attach photo or image' });
             expect(attachBtn).toBeInTheDocument();
 
-            const fileInput = document.querySelector('input[type="file"][accept="image/*"]');
+            const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
             expect(fileInput).not.toBeNull();
             expect(fileInput.style.display).toBe('none');
 
@@ -234,7 +234,7 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
             renderMessages();
             await waitFor(() => expect(screen.getByPlaceholderText('Type a message...')).toBeInTheDocument());
 
-            const fileInput = document.querySelector('input[type="file"][accept="image/*"]');
+            const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
             const oversizedFile = new File(['a'.repeat(100)], 'huge.png', { type: 'image/png' });
             Object.defineProperty(oversizedFile, 'size', { value: 6 * 1024 * 1024 }); // 6MB
 
@@ -251,7 +251,7 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
             renderMessages();
             await waitFor(() => expect(screen.getByPlaceholderText('Type a message...')).toBeInTheDocument());
 
-            const fileInput = document.querySelector('input[type="file"][accept="image/*"]');
+            const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
             const pdfFile = new File(['content'], 'document.pdf', { type: 'application/pdf' });
             Object.defineProperty(pdfFile, 'size', { value: 1024 });
 
@@ -268,7 +268,7 @@ describe('Milestone 1 Challenger 2 Empirical Stress Tests: Messages.jsx', () => 
             renderMessages();
             await waitFor(() => expect(screen.getByPlaceholderText('Type a message...')).toBeInTheDocument());
 
-            const fileInput = document.querySelector('input[type="file"][accept="image/*"]');
+            const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
             const validFile = new File(['image-bytes'], 'racket.jpg', { type: 'image/jpeg' });
             Object.defineProperty(validFile, 'size', { value: 2 * 1024 * 1024 }); // 2MB
 

@@ -5,7 +5,7 @@ import socket from "../../utils/socket";
 import chatCache from "../../utils/chatCache";
 import { idOf, markChatVisible, mergeMessage, notifyChatRead } from "../../utils/chatState";
 import { mergeServerAndLiveMessages, prependOlderMessages } from "./messageUtils";
-import { PHOTO_MAX_BYTES, PHOTO_TOO_BIG } from "./photoLimit";
+import { PHOTO_MAX_BYTES, PHOTO_TOO_BIG, PHOTO_TYPES } from "./photoRules";
 import useReconnect from "../../hooks/useReconnect";
 
 // Messages still sending or failed, per conversation, so leaving a chat never loses one.
@@ -412,7 +412,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 		const target = activeChatRef.current;
 		if (!file || !target || target.unavailable) return false;
 
-		if (!file.type.startsWith("image/")) {
+		if (!PHOTO_TYPES.includes(file.type)) {
 			alert("Please select a valid image file (PNG, JPG, WebP, GIF).");
 			return false;
 		}

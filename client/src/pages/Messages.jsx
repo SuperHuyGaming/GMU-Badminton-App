@@ -33,6 +33,7 @@ import MediaLightbox from "../components/MediaLightbox";
 import { layout } from "../theme";
 import { isComposingKey, useImeComposition } from "../utils/ime";
 import useConversation from "../components/messages/useConversation";
+import { PHOTO_TYPES } from "../components/messages/photoRules";
 import useReconnect from "../hooks/useReconnect";
 import MobileInbox from "../components/messages/MobileInbox";
 import MobileConversation from "../components/messages/MobileConversation";
@@ -1798,7 +1799,7 @@ const Messages = () => {
 								<input
 									type="file"
 									ref={fileInputRef}
-									accept="image/*"
+									accept={PHOTO_TYPES.join(",")}
 									style={{ display: "none" }}
 									onChange={handleImageUpload}
 								/>

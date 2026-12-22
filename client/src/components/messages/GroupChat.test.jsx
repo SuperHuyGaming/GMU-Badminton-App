@@ -109,6 +109,21 @@ describe("group chat screen", () => {
 		expect(await screen.findByText("Seen by Anna and Ben")).toBeInTheDocument();
 	});
 
+	it("doesn't say someone has seen a message from before they joined", async () => {
+		server.messages = [msg("m1", me, "Courts at 7?", "2026-12-10T10:00:00Z")];
+		server.group.members = [{ user: me }, { user: anna, joinedAt: "2026-12-10T08:00:00Z" }, { user: ben, joinedAt: "2026-12-10T12:00:00Z" }];
+		server.readBy = ["a", "b"].map((user) => ({ user, lastReadAt: "2026-12-10T12:00:00Z" }));
+		renderChat();
+		expect(await screen.findByText("Seen by Anna")).toBeInTheDocument();
+	});
+
+	it("never loads a picture from an address typed as text: it stays a link", async () => {
+		server.messages = [msg("m1", anna, "https://tracker.example/pixel.png", "2026-12-10T10:00:00Z")];
+		renderChat();
+		expect(await screen.findByRole("link", { name: "https://tracker.example/pixel.png" })).toBeInTheDocument();
+		expect(screen.queryByRole("img", { name: "Shared attachment" })).toBeNull();
+	});
+
 	it("shows small notes for group changes", async () => {
 		server.messages = [msg("s1", null, "Huy created the group", "2026-12-10T08:00:00Z", "system")];
 		renderChat();
@@ -223,13 +238,36 @@ describe("group chat screen", () => {
 		it("leaves no silent gap when I missed more than one page", async () => {
 			renderChat();
 			await screen.findByText("Courts at 7?");
-			server.messages = [msg("m50", ben, "Much later", "2026-12-10T20:00:00Z")];
-			server.hasMore = true;
+			const normal = apiFetch.getMockImplementation();
+			const pages = {
+				"/api/groups/g1/messages?limit=100": { messages: [msg("m50", ben, "Much later", "2026-12-10T20:00:00Z")], hasMore: true, readBy: [] },
+				"/api/groups/g1/messages?limit=100&before=m50": { messages: [msg("m1", anna, "Courts at 7?", "2026-12-10T10:00:00Z"), msg("m2", ben, "In between", "2026-12-10T15:00:00Z")], hasMore: false, readBy: [] },
+			};
+			apiFetch.mockImplementation(async (url, opts) => (pages[url] ? ok(pages[url]) : normal(url, opts)));
 			comeBack();
 			expect(await screen.findByText("Much later")).toBeInTheDocument();
-			// The old message comes back in its place through Load earlier messages.
-			expect(screen.queryByText("Courts at 7?")).toBeNull();
-			expect(screen.getByRole("button", { name: "Load earlier messages" })).toBeInTheDocument();
+			expect(screen.getByText("In between")).toBeInTheDocument();
+			expect(screen.getAllByText("Courts at 7?")).toHaveLength(1);
+		});
+
+		it("keeps the earlier messages I had loaded, and drops one an admin removed meanwhile", async () => {
+			const early = [msg("e1", anna, "Early bird", "2026-12-10T07:00:00Z"), msg("e2", ben, "Something nasty", "2026-12-10T08:00:00Z")];
+			server.hasMore = true;
+			const normal = apiFetch.getMockImplementation();
+			let censored = false;
+			apiFetch.mockImplementation(async (url, opts) => {
+				if (url === "/api/groups/g1/messages?before=m1") return ok({ messages: early, hasMore: false, readBy: [] });
+				if (censored && url === "/api/groups/g1/messages?limit=100") return ok({ messages: [early[0], ...server.messages], hasMore: false, readBy: [] });
+				return normal(url, opts);
+			});
+			renderChat();
+			fireEvent.click(await screen.findByRole("button", { name: "Load earlier messages" }));
+			expect(await screen.findByText("Something nasty")).toBeInTheDocument();
+			censored = true;
+			comeBack();
+			await waitFor(() => expect(screen.queryByText("Something nasty")).toBeNull());
+			expect(screen.getByText("Early bird")).toBeInTheDocument();
+			expect(screen.getByText("Courts at 7?")).toBeInTheDocument();
 		});
 
 		it("closes the chat if I was removed meanwhile", async () => {
@@ -297,6 +335,8 @@ describe("group chat screen", () => {
 			expect(await screen.findByText("Upload failed.")).toBeInTheDocument();
 			pick(container, image("big.jpg", "image/jpeg", 6 * 1024 * 1024));
 			expect(await screen.findByText(/over 5 MB/)).toBeInTheDocument();
+			pick(container, image("IMG_1.heic", "image/heic")); // the server can't take it
+			expect(await screen.findByText(/pick an image file/)).toBeInTheDocument();
 			pick(container, image("notes.pdf", "application/pdf"));
 			expect(await screen.findByText(/pick an image file/)).toBeInTheDocument();
 			const box = screen.getByRole("textbox");
