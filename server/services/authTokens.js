@@ -27,8 +27,15 @@ async function consumeToken({ token, type }) {
 	return doc ? String(doc.userId) : null;
 }
 
+// The user a link was made for, used or not (until MongoDB removes it), or null.
+async function ownerOf({ token, type }) {
+	if (typeof token !== "string" || token.length === 0 || token.length > 200) return null;
+	const doc = await AuthToken.findOne({ tokenHash: hashToken(token), type });
+	return doc ? String(doc.userId) : null;
+}
+
 async function countRecentTokens({ userId, type, windowMs }) {
 	return AuthToken.countDocuments({ userId, type, createdAt: { $gt: new Date(Date.now() - windowMs) } });
 }
 
-module.exports = { hashToken, issueToken, consumeToken, countRecentTokens };
+module.exports = { hashToken, issueToken, consumeToken, countRecentTokens, ownerOf };

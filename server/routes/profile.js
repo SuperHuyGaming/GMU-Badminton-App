@@ -123,10 +123,12 @@ router.get("/:id", authMiddleware, async (req, res) => {
 
 const xss = require("xss");
 const rateLimit = require("express-rate-limit");
+const { perUserKey } = require("../utils/perUserKey");
 
 const profileLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
 	max: 20,
+	keyGenerator: perUserKey,
 	skip: (req) => req.method === "OPTIONS",
 	message: { message: "Too many profile updates, please try again later." },
 });

@@ -5,6 +5,7 @@ const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const { JWT_SECRET } = require('../config/jwtSecret');
+const { perUserKey } = require('../utils/perUserKey');
 const { findPlayers, findPosts } = require('../services/databaseSearch');
 
 const getOptionalUser = (req) => {
@@ -117,9 +118,11 @@ const filterAndSanitizeResults = async (data, req) => {
 const rateLimit = require('express-rate-limit');
 const mongoSanitize = require('express-mongo-sanitize');
 
+// The search box asks again after every pause in typing, so members get plenty, each their own.
 const searchLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 30,
+    max: (req) => (getOptionalUser(req) ? 300 : 60),
+    keyGenerator: (req) => { const user = getOptionalUser(req); return perUserKey(user ? { user } : req); },
     skip: (req) => req.method === "OPTIONS",
     message: { error: 'Too many search requests, please try again later.' },
     standardHeaders: true,

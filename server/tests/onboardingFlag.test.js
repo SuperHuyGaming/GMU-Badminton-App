@@ -30,6 +30,7 @@ describe('onboarding flag lives on the account', () => {
 
 	it('marks a brand-new sign-up as not onboarded yet and says so in the response', async () => {
 		jest.spyOn(User, 'findOne').mockResolvedValue(null);
+		jest.spyOn(User, 'find').mockResolvedValue([]);
 		let saved;
 		jest.spyOn(User.prototype, 'save').mockImplementation(function save() {
 			saved = this;

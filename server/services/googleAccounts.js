@@ -13,6 +13,7 @@
 // can then no longer set a password); Google has just proven who owns the email.
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
+const { saveNewMember } = require("./memberNumbers");
 const { signedInBeforeDeletion } = require("./deletedAccounts");
 
 class GoogleAccountConflict extends Error {}
@@ -27,12 +28,13 @@ class GoogleNoAccount extends Error {
 }
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const anyCase = (email) => new RegExp(`^${escapeRegex(email)}$`, "i");
 
 // The account for an email in any capitals. A confirmed account always wins over unconfirmed
 // look-alikes (one of those could be a squatter's); among equals the exact spelling wins; anything
 // still ambiguous is refused rather than guessed.
 async function findByEmailAnyCase(email, preloaded) {
-	const matches = preloaded || (await User.find({ email: new RegExp(`^${escapeRegex(email)}$`, "i") }));
+	const matches = preloaded || (await User.find({ email: anyCase(email) }));
 	if (!matches || matches.length === 0) return null;
 
 	const confirmed = matches.filter((u) => u.emailVerified);
@@ -84,7 +86,6 @@ async function createFromProfile(profile, email, signup = {}) {
 		firstName,
 		lastName,
 		...(signup.skillLevel ? { skillLevel: signup.skillLevel } : {}),
-		internalId: `UID-${Math.floor(10000 + Math.random() * 90000)}`,
 		email,
 		googleId: profile.sub,
 		emailVerified: true,
@@ -92,7 +93,7 @@ async function createFromProfile(profile, email, signup = {}) {
 		profilePic: profile.picture || "",
 		onboardingComplete: false,
 	});
-	await user.save();
+	await saveNewMember(user);
 	return user;
 }
 
@@ -132,6 +133,7 @@ async function findOrLinkGoogleUser(profile, { signup = null } = {}) {
 }
 
 module.exports = {
+	anyCase,
 	findOrLinkGoogleUser,
 	findByEmailAnyCase,
 	GoogleAccountConflict,

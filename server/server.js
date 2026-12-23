@@ -60,7 +60,8 @@ const mongoSanitize = require("express-mongo-sanitize");
 const rateLimit = require("express-rate-limit");
 
 const app = express();
-app.set('trust proxy', 1); // Trust the first proxy (Render's load balancer) for correct rate limiting IP detection
+app.set('trust proxy', 1);
+app.use(require("./middleware/clientIp"));
 
 // CORS Configuration - MUST precede metrics & rate-limiting middleware
 const staticAllowedOrigins = [
@@ -133,7 +134,7 @@ const RedisStore = require("rate-limit-redis").default;
 // 3. Global API Rate Limiting (Backed by Redis if available)
 const apiLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000, // 15 minutes
-	max: Number(process.env.RATE_LIMIT_MAX) || 5000, // Limit each IP to 5000 requests per `window`
+	max: Number(process.env.RATE_LIMIT_MAX) || 20000, // per address, and a whole club can share one
 	standardHeaders: true,
 	legacyHeaders: false,
 	skip: (req) => req.method === "OPTIONS", // Never rate limit CORS preflight requests

@@ -9,12 +9,13 @@ jest.mock("../services/authTokens", () => ({
 	issueToken: jest.fn(),
 	consumeToken: jest.fn(),
 	countRecentTokens: jest.fn(),
+	ownerOf: jest.fn(),
 }));
 jest.mock("../services/mailer", () => ({ sendEmail: jest.fn() }));
 
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
-const { issueToken, consumeToken, countRecentTokens } = require("../services/authTokens");
+const { issueToken, consumeToken, countRecentTokens, ownerOf } = require("../services/authTokens");
 const { sendEmail } = require("../services/mailer");
 const { JWT_SECRET } = require("../config/jwtSecret");
 const authRoutes = require("../routes/auth");
@@ -50,6 +51,7 @@ beforeEach(() => {
 	process.env.FRONTEND_URL = "https://staging.example.com";
 	issueToken.mockResolvedValue({ token: "TOKEN123", expiresAt: new Date(Date.now() + 1000) });
 	countRecentTokens.mockResolvedValue(0);
+	ownerOf.mockResolvedValue(null);
 	sendEmail.mockResolvedValue({ sent: true });
 	RefreshToken.deleteMany = jest.fn().mockResolvedValue({});
 	RefreshToken.createToken = jest.fn().mockResolvedValue("REFRESH");
@@ -75,6 +77,7 @@ describe("POST /api/auth/forgot-password", () => {
 
 	it("gives the same answer for an unknown email and sends nothing (no member lookup by outsiders)", async () => {
 		User.findOne = jest.fn().mockResolvedValue(null);
+		User.find = jest.fn().mockResolvedValue([]);
 		const res = await call("post", "/api/auth/forgot-password").send({ email: "nobody@example.com" });
 		expect(res.statusCode).toBe(200);
 		expect(res.body.message).toBe(SAME_ANSWER);
@@ -157,6 +160,24 @@ describe("email verification", () => {
 		const res = await call("post", "/api/auth/verify-email").send({ token: "nope" });
 		expect(res.statusCode).toBe(400);
 		expect(res.body.message).toBe(BAD_LINK);
+	});
+
+	it("POST /verify-email says the email is confirmed when a mail scanner opened the link first", async () => {
+		consumeToken.mockResolvedValue(null);
+		ownerOf.mockResolvedValue(USER_ID);
+		User.findById = jest.fn().mockResolvedValue(makeUser({ emailVerified: true }));
+		const res = await call("post", "/api/auth/verify-email").send({ token: "TOKEN123" });
+		expect(res.statusCode).toBe(200);
+		expect(res.body).toEqual({ message: "Your email is already confirmed.", emailVerified: true });
+		expect(ownerOf).toHaveBeenCalledWith({ token: "TOKEN123", type: "verify" });
+	});
+
+	it("POST /verify-email still refuses an old link while the email is not confirmed", async () => {
+		consumeToken.mockResolvedValue(null);
+		ownerOf.mockResolvedValue(USER_ID);
+		User.findById = jest.fn().mockResolvedValue(makeUser());
+		const res = await call("post", "/api/auth/verify-email").send({ token: "TOKEN123" });
+		expect(res.statusCode).toBe(400);
 	});
 
 	it("POST /verify-email/send needs sign-in", async () => {
@@ -358,6 +379,7 @@ describe("sign-up and sign-in changes", () => {
 
 	it("register sends a confirmation email and reports the address as not yet confirmed", async () => {
 		User.findOne = jest.fn().mockResolvedValue(null);
+		User.find = jest.fn().mockResolvedValue([]);
 		// A saved model instance: the fields given, plus an id and save().
 		User.mockImplementation((data) => ({ ...data, _id: "660000000000000000000002", save: jest.fn().mockResolvedValue(undefined) }));
 		const res = await call("post", "/api/auth/register").send({ firstName: "Sam", lastName: "Rivera", email: "sam@example.com", password: "pw-123456" });

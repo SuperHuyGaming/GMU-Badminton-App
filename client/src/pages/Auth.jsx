@@ -437,6 +437,8 @@ export default function Auth() {
 
 			const data = await response.json().catch(() => null);
 			if (!response.ok) {
+				// Show the message where the email can be changed.
+				if (data?.code === "EMAIL_TAKEN") setActiveStep(0);
 				throw new Error(
 					data?.message ||
 					(response.status >= 500

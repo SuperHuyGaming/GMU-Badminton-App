@@ -1,13 +1,15 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
-const rateLimit = require("express-rate-limit");
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
 const { validateRegistration, validateLogin } = require("../middleware/validator");
 const { authMiddleware } = require("../middleware/auth");
-const { issueToken, consumeToken, countRecentTokens } = require("../services/authTokens");
+const { issueToken, consumeToken, countRecentTokens, ownerOf } = require("../services/authTokens");
 const { sendEmail } = require("../services/mailer");
 const { resetPasswordEmail, verifyEmailEmail } = require("../services/authEmails");
+const {
+	loginLimits, googleLimiter, registerLimiter, forgotLimiter, linkLimiter, accountLimiter, verifySendLimiter, refreshLimiter,
+} = require("../middleware/authLimits");
 const { getSiteUrl } = require("../utils/siteUrl");
 const isEmail = require("../utils/isEmail");
 const { generateAccessToken, userPayload, newSession, issuedBeforeCredentialChange } = require("../services/sessions");
@@ -15,8 +17,11 @@ const { verifyGoogleCredential } = require("../services/googleIdentity");
 const { deleteAccount } = require("../services/accountDeletion");
 const { befriendInviter, rememberInviter, claimInvite } = require("../services/invites");
 const { reserveAdminDeletion, releaseAdminDeletion } = require("../services/adminDeletion");
+const { saveNewMember } = require("../services/memberNumbers");
 const {
 	findOrLinkGoogleUser,
+	findByEmailAnyCase,
+	anyCase,
 	GoogleAccountConflict,
 	GoogleEmailAmbiguous,
 	GoogleEmailUnverified,
@@ -27,18 +32,12 @@ const { testLoginAllowed } = require("../config/testLogin");
 
 const router = express.Router();
 
-const authLimiter = rateLimit({
-	windowMs: 15 * 60 * 1000,
-	max: 10,
-	skip: (req) => req.method === "OPTIONS",
-	message: { message: "Too many attempts from this IP, please try again after 15 minutes." },
-});
-
-
 const RESET_TTL_MS = 30 * 60 * 1000;
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 const EMAILS_PER_HOUR = 3;
 const HOUR_MS = 60 * 60 * 1000;
+const MAX_NAME = 50;
+const LONG_NAME = `Names must be ${MAX_NAME} characters or fewer.`;
 const MIN_PASSWORD = 6;
 // bcrypt reads only the first 72 bytes; anything longer would be silently ignored.
 const MAX_PASSWORD_BYTES = 72;
@@ -60,14 +59,26 @@ const passwordProblem = (value) => {
 };
 const hashPassword = async (password) => bcrypt.hash(password, await bcrypt.genSalt(10));
 
-// Per-account limit for "resend confirmation link" (the IP limit alone lets one account flood).
-const verifySendLimiter = rateLimit({
-	windowMs: 15 * 60 * 1000,
-	max: 5,
-	keyGenerator: (req) => `verify-send:${req.user?.userId || ""}`,
-	skip: (req) => req.method === "OPTIONS",
-	message: { message: "Please wait before asking for another link." },
-});
+const EMAIL_TAKEN = { code: "EMAIL_TAKEN", message: "An account with this email already exists." };
+const ALREADY_CONFIRMED = "Your email is already confirmed.";
+
+// The body's email without the spaces a phone keyboard adds.
+const trimEmail = (req, _res, next) => {
+	if (typeof req.body?.email === "string") req.body.email = req.body.email.trim();
+	next();
+};
+
+// The account for an email in any capitals. The exact spelling wins: older accounts may differ only in capitals.
+const findByEmail = async (email) => {
+	const exact = await User.findOne({ email });
+	if (exact) return exact;
+	try {
+		return await findByEmailAnyCase(email);
+	} catch (err) {
+		if (err instanceof GoogleEmailAmbiguous) return null;
+		throw err;
+	}
+};
 
 // Sends a confirmation link. Failures are logged, never shown: email is a convenience here.
 async function sendVerificationEmail(userId, email) {
@@ -78,28 +89,26 @@ async function sendVerificationEmail(userId, email) {
 }
 
 // POST: Register a new user
-router.post("/register", authLimiter, validateRegistration, async (req, res, next) => {
+router.post("/register", registerLimiter, trimEmail, validateRegistration, async (req, res, next) => {
 	try {
-		const { firstName, lastName, email, password, skillLevel } = req.body;
+		const { email, password, skillLevel } = req.body;
+		const [firstName, lastName] = [req.body.firstName, req.body.lastName].map((part) => (typeof part === "string" ? part.trim() : undefined));
 
-		let user = await User.findOne({ email });
-		if (user) {
-			return res.status(400).json({
-				message: "An account with this email already exists.",
-			});
-		}
+		const problem = [firstName, lastName].some((part) => part?.length > MAX_NAME) ? LONG_NAME : passwordProblem(password);
+		if (problem) return res.status(400).json({ message: problem });
+
+		const taken = (await User.findOne({ email })) || (await User.find({ email: anyCase(email) })).length > 0;
+		if (taken) return res.status(400).json(EMAIL_TAKEN);
 
 		const hashedPassword = await hashPassword(password);
 
 		const name = firstName && lastName ? `${firstName} ${lastName}` : (req.body.name || "Unknown");
-		const internalId = `UID-${Math.floor(10000 + Math.random() * 90000)}`;
 
-		user = new User({
+		const user = new User({
 			name,
 			firstName,
 			lastName,
-			internalId,
-			email,
+			email: email.toLowerCase(),
 			password: hashedPassword,
 			skillLevel: skillLevel || "D Level",
 			onboardingComplete: false,
@@ -107,7 +116,13 @@ router.post("/register", authLimiter, validateRegistration, async (req, res, nex
 		});
 		// Friends with the inviter once this email is confirmed (see /verify-email).
 		if (req.body.inviteCode) await rememberInviter(user, req.body.inviteCode);
-		await user.save();
+		try {
+			await saveNewMember(user);
+		} catch (err) {
+			// The same form sent twice at once.
+			if (err?.code === 11000 && err.keyPattern?.email) return res.status(400).json(EMAIL_TAKEN);
+			throw err;
+		}
 
 		const accessToken = generateAccessToken(user);
 		const refreshToken = await RefreshToken.createToken(user);
@@ -119,7 +134,7 @@ router.post("/register", authLimiter, validateRegistration, async (req, res, nex
 		});
 
 		// After the response: sign-up never waits on (or fails because of) the email service.
-		sendVerificationEmail(user._id, email).catch((err) =>
+		sendVerificationEmail(user._id, user.email).catch((err) =>
 			console.error("Sign-up confirmation email failed:", err?.message || err)
 		);
 	} catch (error) {
@@ -128,11 +143,11 @@ router.post("/register", authLimiter, validateRegistration, async (req, res, nex
 });
 
 // POST: Login an existing user
-router.post("/login", authLimiter, validateLogin, async (req, res, next) => {
+router.post("/login", trimEmail, loginLimits, validateLogin, async (req, res, next) => {
 	try {
 		const { email, password } = req.body;
 
-		const user = await User.findOne({ email });
+		const user = await findByEmail(email);
 		if (!user) {
 			return res
 				.status(400)
@@ -179,14 +194,12 @@ router.get("/config", (req, res) => {
 });
 
 const SKILL_LEVELS = ["D Level", "C Level", "B Level"];
-const MAX_NAME = 50;
-
 // The names and skill level from the "sign up with Google" form, or an error message.
 const googleSignupDetails = (body) => {
 	const firstName = typeof body.firstName === "string" ? body.firstName.trim() : "";
 	const lastName = typeof body.lastName === "string" ? body.lastName.trim() : "";
 	if (!firstName || !lastName) return { problem: "First and last name are required." };
-	if (firstName.length > MAX_NAME || lastName.length > MAX_NAME) return { problem: "Names must be 50 characters or fewer." };
+	if (firstName.length > MAX_NAME || lastName.length > MAX_NAME) return { problem: LONG_NAME };
 	if (!SKILL_LEVELS.includes(body.skillLevel)) return { problem: "Choose a skill level." };
 	return { signup: { firstName, lastName, skillLevel: body.skillLevel } };
 };
@@ -194,7 +207,7 @@ const googleSignupDetails = (body) => {
 // POST: Sign in with Google, or (mode "signup") create an account with Google. Signing in never
 // creates an account: an unknown Google account gets NO_ACCOUNT, and the screen moves the person
 // to sign-up with their Google name filled in.
-router.post("/google", authLimiter, async (req, res, next) => {
+router.post("/google", googleLimiter, async (req, res, next) => {
 	if (!googleEnabled()) return res.status(404).json({ message: "Not found" });
 	const body = req.body || {};
 	const credential = body.credential;
@@ -247,7 +260,7 @@ router.post("/google", authLimiter, async (req, res, next) => {
 });
 
 // POST: Email a one-time reset link. Always the same answer, so it never reveals who is a member.
-router.post("/forgot-password", authLimiter, async (req, res, next) => {
+router.post("/forgot-password", forgotLimiter, async (req, res, next) => {
 	try {
 		const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
 		if (!isEmail(email)) {
@@ -259,7 +272,7 @@ router.post("/forgot-password", authLimiter, async (req, res, next) => {
 		res.json({ message: FORGOT_ANSWER });
 
 		try {
-			const user = await User.findOne({ email });
+			const user = await findByEmail(email);
 			if (!user) return;
 			const recent = await countRecentTokens({ userId: user._id, type: "reset", windowMs: HOUR_MS });
 			if (recent >= EMAILS_PER_HOUR) return;
@@ -275,7 +288,7 @@ router.post("/forgot-password", authLimiter, async (req, res, next) => {
 });
 
 // POST: Choose a new password from an emailed link. Signs the account out everywhere.
-router.post("/reset-password", authLimiter, async (req, res, next) => {
+router.post("/reset-password", linkLimiter, async (req, res, next) => {
 	try {
 		const { token, password } = req.body || {};
 		// Check the password first: a typo must not use up the one-time link.
@@ -307,11 +320,16 @@ router.post("/reset-password", authLimiter, async (req, res, next) => {
 });
 
 // POST: Confirm an email address from an emailed link.
-router.post("/verify-email", authLimiter, async (req, res, next) => {
+router.post("/verify-email", linkLimiter, async (req, res, next) => {
 	try {
 		const userId = await consumeToken({ token: req.body?.token, type: "verify" });
 		const user = userId ? await User.findById(userId) : null;
 		if (!user) {
+			// Mail services open links to scan them, which uses the link up before the member taps it.
+			const owner = await ownerOf({ token: req.body?.token, type: "verify" });
+			if (owner && (await User.findById(owner))?.emailVerified) {
+				return res.json({ message: ALREADY_CONFIRMED, emailVerified: true });
+			}
 			return res.status(400).json({ message: BAD_LINK });
 		}
 
@@ -333,7 +351,7 @@ router.post("/verify-email/send", authMiddleware, verifySendLimiter, async (req,
 		if (!user) return res.status(404).json({ message: "Account not found." });
 
 		if (user.emailVerified) {
-			return res.json({ message: "Your email is already confirmed.", emailVerified: true });
+			return res.json({ message: ALREADY_CONFIRMED, emailVerified: true });
 		}
 
 		const recent = await countRecentTokens({ userId: user._id, type: "verify", windowMs: HOUR_MS });
@@ -378,7 +396,7 @@ const signOutEverywhere = async (user, pushEndpoint) => {
 };
 
 // POST: Add a password to an account that has none (one made with Google).
-router.post("/set-password", authMiddleware, authLimiter, async (req, res, next) => {
+router.post("/set-password", authMiddleware, accountLimiter, async (req, res, next) => {
 	try {
 		const { password } = req.body || {};
 		const problem = passwordProblem(password);
@@ -413,7 +431,7 @@ router.post("/set-password", authMiddleware, authLimiter, async (req, res, next)
 });
 
 // POST: Change the password; the current one is required.
-router.post("/change-password", authMiddleware, authLimiter, async (req, res, next) => {
+router.post("/change-password", authMiddleware, accountLimiter, async (req, res, next) => {
 	try {
 		const { currentPassword, newPassword } = req.body || {};
 		const problem = passwordProblem(newPassword);
@@ -448,7 +466,7 @@ router.post("/change-password", authMiddleware, authLimiter, async (req, res, ne
 
 // DELETE: Delete my account and everything I made. The member types their account email to
 // confirm, plus their password when the account has one.
-router.delete("/account", authMiddleware, authLimiter, async (req, res, next) => {
+router.delete("/account", authMiddleware, accountLimiter, async (req, res, next) => {
 	try {
 		const { confirmEmail, password } = req.body || {};
 
@@ -482,13 +500,6 @@ router.delete("/account", authMiddleware, authLimiter, async (req, res, next) =>
 	} catch (error) {
 		next(error);
 	}
-});
-
-const refreshLimiter = rateLimit({
-	windowMs: 15 * 60 * 1000,
-	max: 60,
-	skip: (req) => req.method === "OPTIONS",
-	message: { message: "Too many refresh token requests, please try again later." },
 });
 
 // POST: Refresh Access Token

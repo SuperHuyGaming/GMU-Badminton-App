@@ -5,12 +5,14 @@ const { parseInstagramPost } = require("../utils/aiParser");
 const { authMiddleware } = require("../middleware/auth");
 const ProposedTournament = require("../models/ProposedTournament");
 const rateLimit = require("express-rate-limit");
+const { perUserKey } = require("../utils/perUserKey");
 const xss = require("xss");
 const { toSafeHttpUrl } = require("../utils/webAddress");
 
 const scrapeLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 20,
+    keyGenerator: perUserKey,
     skip: (req) => req.method === "OPTIONS",
     message: { message: "Too many scraping requests, please try again later." }
 });

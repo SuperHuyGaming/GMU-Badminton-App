@@ -93,14 +93,14 @@ describe("ADVERSARIAL SUITE 1: Burst OPTIONS Preflight Across Real Server Routes
     });
 
     it("should still enforce rate limiting for standard (non-OPTIONS) requests", async () => {
-        // authLimiter has max: 10 per 15 minutes
+        // 10 wrong passwords for one account per 15 minutes
         let hit429 = false;
         let attempts = 0;
         for (let i = 0; i < 15; i++) {
             attempts++;
             const res = await request(app)
                 .post("/api/auth/login")
-                .send({ email: `burst_test_${i}@gmu.edu`, password: "password123" });
+                .send({ email: "burst_test@gmu.edu", password: "password123" });
             if (res.status === 429) {
                 hit429 = true;
                 break;

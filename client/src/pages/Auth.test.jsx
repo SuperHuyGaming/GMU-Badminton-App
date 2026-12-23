@@ -64,6 +64,31 @@ describe('Auth sign-up stepper', () => {
         expect(screen.getByRole('button', { name: /^Next$/i })).toBeInTheDocument();
     });
 
+    it('goes back to the email step when the email already has an account', async () => {
+        vi.stubGlobal('fetch', vi.fn(async (url) => String(url).includes('/register')
+            ? { ok: false, status: 400, json: async () => ({ code: 'EMAIL_TAKEN', message: 'An account with this email already exists.' }) }
+            : { ok: true, status: 200, json: async () => ({}) }));
+        render(
+            <AuthContext.Provider value={{ user: null, login: vi.fn() }}>
+                <MemoryRouter initialEntries={['/auth?mode=signup']}>
+                    <Auth />
+                </MemoryRouter>
+            </AuthContext.Provider>
+        );
+        const type = (name, value) => fireEvent.change(document.querySelector(`input[name="${name}"]`), { target: { name, value } });
+        type('email', 'maya@gmu.edu');
+        type('password', 'password1');
+        fireEvent.click(screen.getByRole('button', { name: /^Next$/i }));
+        type('firstName', 'Maya');
+        type('lastName', 'Chen');
+        fireEvent.click(screen.getByRole('button', { name: /^Next$/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Complete Setup/i }));
+
+        expect(await screen.findByText('An account with this email already exists.')).toBeInTheDocument();
+        expect(document.querySelector('input[name="email"]')).toHaveValue('maya@gmu.edu');
+        vi.unstubAllGlobals();
+    });
+
     it('switches between Sign Up and Login tabs cleanly', () => {
         render(
             <AuthContext.Provider value={{ user: null, login: vi.fn() }}>

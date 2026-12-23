@@ -5,6 +5,7 @@ const EquipmentListing = require("../models/EquipmentListing");
 const { authMiddleware } = require("../middleware/auth");
 const xss = require("xss");
 const rateLimit = require("express-rate-limit");
+const { perUserKey } = require("../utils/perUserKey");
 
 const ALLOWED_CONDITIONS = ["New", "Like New", "Good", "Fair", "Used"];
 const ALLOWED_CATEGORIES = ["Racket", "Shoes", "Bag", "Shuttlecocks", "Other"];
@@ -49,6 +50,7 @@ router.get("/:id", async (req, res, next) => {
 const listingLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 10,
+    keyGenerator: perUserKey,
     skip: (req) => req.method === "OPTIONS",
     message: { message: "Too many listings created, please try again later." }
 });

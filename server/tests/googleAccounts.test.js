@@ -134,7 +134,7 @@ describe("findOrLinkGoogleUser", () => {
 			onboardingComplete: false,
 		});
 		expect(data.password).toBeUndefined();
-		expect(data.internalId).toMatch(/^UID-\d{5}$/);
+		expect(result.user.internalId).toMatch(/^UID-\d{5}$/);
 		expect(result.user.save).toHaveBeenCalled();
 	});
 

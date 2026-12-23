@@ -4,11 +4,12 @@ jest.mock("../models/AuthToken", () => ({
 	create: jest.fn(),
 	updateMany: jest.fn(),
 	findOneAndUpdate: jest.fn(),
+	findOne: jest.fn(),
 	countDocuments: jest.fn(),
 }));
 
 const AuthToken = require("../models/AuthToken");
-const { hashToken, issueToken, consumeToken, countRecentTokens } = require("../services/authTokens");
+const { hashToken, issueToken, consumeToken, countRecentTokens, ownerOf } = require("../services/authTokens");
 
 const USER = "660000000000000000000001";
 const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
@@ -41,6 +42,14 @@ describe("one-time auth tokens (password reset and email verification)", () => {
 		const [filter, update] = AuthToken.updateMany.mock.calls[0];
 		expect(filter).toEqual({ userId: USER, type: "verify", usedAt: null });
 		expect(update.$set.usedAt).toBeInstanceOf(Date);
+	});
+
+	it("tells whose link it is, also after it was used", async () => {
+		AuthToken.findOne.mockResolvedValueOnce({ userId: USER }).mockResolvedValueOnce(null);
+		expect(await ownerOf({ token: "abc", type: "verify" })).toBe(USER);
+		expect(AuthToken.findOne).toHaveBeenCalledWith({ tokenHash: sha256("abc"), type: "verify" });
+		expect(await ownerOf({ token: "abc", type: "verify" })).toBeNull();
+		expect(await ownerOf({ token: { $ne: "" }, type: "verify" })).toBeNull();
 	});
 
 	it("gives two calls two different tokens", async () => {
