@@ -125,6 +125,7 @@ export const AuthProvider = ({ children }) => {
 			clearChatCache();
 			clearUserSessionData({ userId: savedDiffers ? savedUserId : userId, queryClient });
 		}
+		if (stateDiffers) socket.disconnect().connect();
 		localStorage.setItem("accessToken", accessToken);
 		localStorage.setItem("refreshToken", refreshToken);
 		localStorage.setItem("user", JSON.stringify(userData));
@@ -150,10 +151,15 @@ export const AuthProvider = ({ children }) => {
 		localStorage.removeItem("accessToken");
 		localStorage.removeItem("refreshToken");
 		localStorage.removeItem("user");
+		localStorage.removeItem("token"); // from older versions of the app
 		fetchedAccountUserRef.current = null;
 		setAccountState(null);
 		setUser(null);
-		localStorage.setItem("justLoggedOut", accountDeleted ? "deleted" : "true");
+		try {
+			localStorage.setItem("justLoggedOut", accountDeleted ? "deleted" : "true");
+		} catch {
+			// Only the goodbye message is lost.
+		}
 		await atMost(SIGN_OUT_LIMIT_MS, Promise.allSettled([telling, endLeftoverSubscription(), clearingCaches]));
 		window.location.href = "/";
 	}, [userId, queryClient]);

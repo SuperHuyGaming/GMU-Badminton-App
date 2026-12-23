@@ -19,7 +19,8 @@ export function toSafeDownloadUrl(rawUrl) {
 	if (typeof rawUrl !== "string") return null;
 	const trimmed = rawUrl.trim();
 	if (!trimmed) return null;
-	if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !/\s/.test(trimmed)) {
+	// Browsers read a backslash as a slash.
+	if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !/[\s\\]/.test(trimmed)) {
 		return trimmed;
 	}
 	return toSafeHttpUrl(trimmed);

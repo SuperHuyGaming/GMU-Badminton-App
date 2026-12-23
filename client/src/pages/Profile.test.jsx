@@ -535,8 +535,7 @@ describe('Profile cache sync after edits and error handling', () => {
 			// Saving sends only what was changed here, so the other tab's name and photo stay
 			fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
 			await waitFor(() => expect(savedPayload).not.toBeNull());
-			expect(savedPayload.bio).toBe('Unsaved draft bio');
-			for (const field of ['name', 'firstName', 'lastName', 'profilePic', 'coverPic']) expect(savedPayload).not.toHaveProperty(field);
+			expect(savedPayload).toEqual({ bio: 'Unsaved draft bio' });
 		} finally {
 			createUrlSpy.mockRestore();
 			revokeUrlSpy.mockRestore();
@@ -585,9 +584,7 @@ describe('Profile cache sync after edits and error handling', () => {
 
 		await waitFor(() => expect(savedPayload).not.toBeNull());
 		// The name wasn't edited here, so it isn't sent and the new one stays.
-		expect(savedPayload.bio).toBe('Updated bio');
-		expect(savedPayload).not.toHaveProperty('name');
-		expect(savedPayload).not.toHaveProperty('firstName');
+		expect(savedPayload).toEqual({ bio: 'Updated bio' });
 	});
 
 	it('sends the whole name when one part of it is edited', async () => {

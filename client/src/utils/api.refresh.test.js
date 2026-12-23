@@ -324,6 +324,19 @@ describe('apiFetch token refresh', () => {
 			expect(fakeLocation.href).toBe('/auth');
 		});
 
+		it('clears a draft saved while the page was still open during sign-out', async () => {
+			vi.useFakeTimers();
+			deleteCacheSpy.mockImplementation(() => new Promise(() => {}));
+			globalThis.fetch = vi.fn().mockResolvedValueOnce(res(401)).mockResolvedValueOnce(res(403));
+
+			const settled = expect(apiFetch('/api/x')).rejects.toThrow('Session expired');
+			await vi.advanceTimersByTimeAsync(500);
+			sessionStorage.setItem('mbc_community_post_draft', JSON.stringify({ content: 'Still typing' }));
+			await vi.advanceTimersByTimeAsync(1600);
+			await settled;
+			expect(sessionStorage.getItem('mbc_community_post_draft')).toBeNull();
+		});
+
 		it('still clears in-memory caches and redirects to /auth when storage and caches are unavailable', async () => {
 			const brokenStorage = {
 				getItem: vi.fn(() => { throw new Error('Storage blocked'); }),

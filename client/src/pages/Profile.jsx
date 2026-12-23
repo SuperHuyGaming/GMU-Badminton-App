@@ -51,9 +51,9 @@ const formDataFromProfile = (profile) => {
 
 // Only what was changed in the form, so saving never puts back an old name or photo from before another
 // tab changed it. The server keeps every field that isn't sent.
-const changedFields = (formData, profile) => {
+const changedFields = (formData, filledWith) => {
 	const changed = Object.fromEntries(
-		Object.entries(formData).filter(([field, value]) => field !== "name" && value !== profile?.[field]),
+		Object.entries(formData).filter(([field, value]) => field !== "name" && value !== filledWith?.[field]),
 	);
 	if ("firstName" in changed || "lastName" in changed) {
 		const { firstName, lastName } = formData;
@@ -130,7 +130,7 @@ export default function Profile() {
 		hideFromSearch: false,
 	});
 	const initializedFormForRef = useRef(null);
-	const formFilledFromRef = useRef(null); // the profile as it was when the form was filled
+	const formFilledFromRef = useRef(null); // the form as it was first filled
 	const prevActiveTabRef = useRef(activeTab);
 
 	const { data: profileQueryData, isError: isProfileError } = useQuery({
@@ -181,8 +181,8 @@ export default function Profile() {
 			setNotFound(false);
 			if (isOwnProfile && initializedFormForRef.current !== targetUserId) {
 				initializedFormForRef.current = targetUserId;
-				formFilledFromRef.current = profileQueryData;
-				setFormData(formDataFromProfile(profileQueryData));
+				formFilledFromRef.current = formDataFromProfile(profileQueryData);
+				setFormData(formFilledFromRef.current);
 			}
 		}
 		if (isProfileError) {
@@ -201,8 +201,8 @@ export default function Profile() {
 			(!profileData._id || String(profileData._id) === String(targetUserId))
 		) {
 			initializedFormForRef.current = targetUserId;
-			formFilledFromRef.current = profileData;
-			setFormData(formDataFromProfile(profileData));
+			formFilledFromRef.current = formDataFromProfile(profileData);
+			setFormData(formFilledFromRef.current);
 		}
 	}, [activeTab, isOwnProfile, profileData, targetUserId]);
 

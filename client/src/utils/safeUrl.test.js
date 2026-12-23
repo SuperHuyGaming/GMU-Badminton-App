@@ -18,6 +18,8 @@ describe("safeUrl helpers", () => {
 		expect(toSafeDownloadUrl("https://example.com/photo.jpg")).toBe("https://example.com/photo.jpg");
 		expect(toSafeDownloadUrl("/uploads/photo.jpg")).toBe("/uploads/photo.jpg");
 		expect(toSafeDownloadUrl("//example.com/photo.jpg")).toBeNull();
+		// Browsers read a backslash as a slash, so this is another site too.
+		expect(toSafeDownloadUrl("/\\example.com/photo.jpg")).toBeNull();
 		expect(toSafeDownloadUrl("data:image/png;base64,iVBORw0KGgo=")).toBeNull();
 		expect(toSafeDownloadUrl("ftp://example.com/photo.jpg")).toBeNull();
 	});
