@@ -2,6 +2,8 @@
 
 // The largest picture the upload routes take (server/routes/upload.js).
 const SERVER_MAX_BYTES = 5 * 1024 * 1024;
+// The kinds they take. Anything else a browser can open (an iPhone's HEIC, in Safari) is saved as a JPEG.
+const SERVER_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 /**
  * Compresses an image file client-side to ensure it is under the target size (default < 1MB)
@@ -80,7 +82,7 @@ export const compressImage = (file, options = {}, positionalQuality = 0.8) => {
 				let { width, height } = img;
 
 				// Fast path: already under target size and within dimensions
-				if (typeof file.size === "number" && file.size <= maxSizeBytes && width <= maxWidthOrHeight && height <= maxWidthOrHeight) {
+				if (SERVER_TYPES.includes(file.type) && typeof file.size === "number" && file.size <= maxSizeBytes && width <= maxWidthOrHeight && height <= maxWidthOrHeight) {
 					return resolve(file);
 				}
 

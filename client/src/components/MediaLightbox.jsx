@@ -114,6 +114,7 @@ export default function MediaLightbox({
 			fullScreen
 			slotProps={{
 				paper: {
+					"aria-label": title ? `Photo viewer: ${title}` : "Photo viewer",
 					sx: {
 						bgcolor: LIGHTBOX_BACKDROP,
 						boxShadow: "none",

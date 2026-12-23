@@ -11,6 +11,7 @@ import { approvePost, censorGroupMessageRequest, censorMessageRequest, dismissGr
 import { dateAndTime, people } from "./adminFormat";
 import BackToClose from "../BackToClose";
 import { chatText } from "../messages/messageUtils";
+import { useFocusAfterRemoval } from "../../utils/focusMain";
 
 const STEP = 25;
 const MOST = 100;
@@ -28,6 +29,7 @@ function ReviewQueue({ endpoint, emptyTitle, emptyType, label, renderRow, render
 	const [error, setError] = useState("");
 	const [busyId, setBusyId] = useState("");
 	const [request, setRequest] = useState(null);
+	useFocusAfterRemoval(items?.length ?? 0);
 
 	const load = useCallback(async () => {
 		setError("");

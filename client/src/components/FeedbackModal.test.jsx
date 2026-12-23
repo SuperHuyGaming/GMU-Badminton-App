@@ -319,7 +319,7 @@ describe("FeedbackModal Component", () => {
 				el.getContext = () => ({
 					drawImage: vi.fn(),
 				});
-				el.toDataURL = () => "data:image/png;base64,mockCaptureData";
+				el.toBlob = (done, type) => done(new Blob(["capture"], { type }));
 			}
 			if (tag === "video") {
 				el.play = vi.fn().mockResolvedValue();
@@ -327,6 +327,7 @@ describe("FeedbackModal Component", () => {
 			return el;
 		});
 
+		apiFetch.mockResolvedValue({ ok: true, json: async () => ({ imageUrl: "https://cdn.example.com/capture.jpg" }) });
 		renderModal();
 
 		const captureBtn = screen.getByRole("button", { name: /Capture Screen/i });
@@ -341,7 +342,7 @@ describe("FeedbackModal Component", () => {
 			expect(stopTrackMock).toHaveBeenCalled();
 			expect(screen.getByAltText("Attachment 1")).toHaveAttribute(
 				"src",
-				"data:image/png;base64,mockCaptureData"
+				"https://cdn.example.com/capture.jpg"
 			);
 		});
 
@@ -439,17 +440,17 @@ describe("FeedbackModal Component", () => {
 		});
 
 		let capturedCanvas = null;
-		const toDataUrlSpy = vi.fn((type, quality) => `data:${type};base64,mockJpegData_q${quality}`);
+		const toBlobSpy = vi.fn((done, type) => done(new Blob(["capture"], { type })));
 
 		const originalCreateElement = document.createElement.bind(document);
 		const spyCreateElement = vi.spyOn(document, "createElement").mockImplementation((tag) => {
 			const el = originalCreateElement(tag);
 			if (tag === "canvas") {
-				capturedCanvas = el;
+				capturedCanvas ??= el; // the first one is the capture
 				el.getContext = () => ({
 					drawImage: vi.fn(),
 				});
-				el.toDataURL = toDataUrlSpy;
+				el.toBlob = toBlobSpy;
 			}
 			if (tag === "video") {
 				Object.defineProperty(el, "videoWidth", { value: 2560, configurable: true });
@@ -459,19 +460,20 @@ describe("FeedbackModal Component", () => {
 			return el;
 		});
 
+		apiFetch.mockResolvedValue({ ok: true, json: async () => ({ imageUrl: "https://cdn.example.com/capture.jpg" }) });
 		renderModal();
 
 		const captureBtn = screen.getByRole("button", { name: /Capture Screen/i });
 		fireEvent.click(captureBtn);
 
 		await waitFor(() => {
-			expect(toDataUrlSpy).toHaveBeenCalledWith("image/jpeg", 0.7);
+			expect(toBlobSpy).toHaveBeenCalledWith(expect.any(Function), "image/jpeg", 0.7);
 			expect(capturedCanvas.width).toBe(1280);
 			expect(capturedCanvas.height).toBe(720); // 1440 * (1280 / 2560) = 720
 			expect(stopTrackMock).toHaveBeenCalled();
 			expect(screen.getByAltText("Attachment 1")).toHaveAttribute(
 				"src",
-				"data:image/jpeg;base64,mockJpegData_q0.7"
+				"https://cdn.example.com/capture.jpg"
 			);
 		});
 
@@ -505,7 +507,6 @@ describe("FeedbackModal Component", () => {
 				el.getContext = () => ({
 					drawImage: vi.fn(),
 				});
-				el.toDataURL = vi.fn().mockReturnValue("data:image/jpeg;base64,mockData");
 			}
 			if (tag === "video") {
 				// Video play throws an exception
@@ -532,6 +533,24 @@ describe("FeedbackModal Component", () => {
 				configurable: true,
 			});
 		}
+	});
+
+	it("uploads a captured screen like any picture, never the picture itself in the report", async () => {
+		apiFetch.mockResolvedValueOnce({ ok: false, status: 502, json: async () => ({}) });
+		renderModal();
+		const input = document.getElementById("feedback-image-upload");
+		fireEvent.change(input, { target: { files: [new File(["x"], "court.png", { type: "image/png" })] } });
+		expect(await screen.findByText(/Could not upload "court.png"/)).toBeInTheDocument();
+		expect(screen.queryByAltText("Attachment 1")).not.toBeInTheDocument();
+	});
+
+	it("opens the file picker from the keyboard too", () => {
+		renderModal();
+		const picker = vi.spyOn(document.getElementById("feedback-image-upload"), "click").mockImplementation(() => {});
+		const button = screen.getByRole("button", { name: "Upload Picture" });
+		expect(button.tagName).toBe("BUTTON"); // a real one: Enter and Space click it
+		fireEvent.click(button);
+		expect(picker).toHaveBeenCalledTimes(1);
 	});
 
 	it("ignores composing Enter in Image URL input and adds attachment on normal Enter", () => {

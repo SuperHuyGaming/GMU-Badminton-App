@@ -1,5 +1,5 @@
 // client/src/components/FeedbackModal.jsx
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
 import {
 	Dialog,
 	DialogTitle,
@@ -38,6 +38,7 @@ import apiFetch from "../utils/api";
 import { isComposingKey } from "../utils/ime";
 import { toSafeHttpUrl } from "../utils/safeUrl";
 import { compressImage } from "../utils/imageUtils";
+import { focusMain } from "../utils/focusMain";
 import PageHeader from "./layout/PageHeader";
 import { aboveBottomNav } from '../theme';
 
@@ -93,6 +94,20 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 	const [fieldErrors, setFieldErrors] = useState({});
 	const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
 	const hasInitializedRef = useRef(false);
+	const fileInputRef = useRef(null);
+	const openerRef = useRef(null);
+
+	// Before the dialog takes the focus: closing the minimized draft gives it back.
+	useLayoutEffect(() => {
+		if (isOpen) openerRef.current = document.activeElement;
+	}, [isOpen]);
+
+	const closeMinimized = () => {
+		const opener = openerRef.current;
+		closeFeedbackModal();
+		if (opener?.isConnected && opener !== document.body) opener.focus();
+		else focusMain();
+	};
 
 	// Initialize from draft or initialData when opened
 	/* eslint-disable react-hooks/set-state-in-effect */
@@ -159,12 +174,13 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 	}, [isOpen, type, severity, title, description, pageUrl, guestName, guestEmail, images, saveDraft]);
 
 	const handleFileUpload = useCallback(async (files) => {
-		if (!files || files.length === 0) return;
+		if (!files || files.length === 0) return 0;
 
+		let added = 0;
 		const remainingSlots = 4 - images.length;
 		if (remainingSlots <= 0) {
 			setErrorMessage("You can attach a maximum of 4 pictures.");
-			return;
+			return 0;
 		}
 
 		const filesToUpload = Array.from(files).slice(0, remainingSlots);
@@ -191,34 +207,17 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 					body: formData,
 				});
 
-				if (res.ok) {
-					const data = await res.json();
-					if (data.imageUrl) {
-						setImages((prev) => [...prev, data.imageUrl].slice(0, 4));
-						continue;
-					}
-				}
-
-				// Fallback to local Data URL
-				const reader = new FileReader();
-				reader.onload = (e) => {
-					if (e.target.result) {
-						setImages((prev) => [...prev, e.target.result].slice(0, 4));
-					}
-				};
-				reader.readAsDataURL(file);
+				const data = res.ok ? await res.json() : {};
+				if (!data.imageUrl) throw new Error("upload failed");
+				setImages((prev) => [...prev, data.imageUrl].slice(0, 4));
+				added += 1;
 			} catch (err) {
-				console.warn("Upload error, using local data URL fallback", err);
-				const reader = new FileReader();
-				reader.onload = (e) => {
-					if (e.target.result) {
-						setImages((prev) => [...prev, e.target.result].slice(0, 4));
-					}
-				};
-				reader.readAsDataURL(file);
+				console.warn("Could not upload the picture:", err);
+				setErrorMessage((err?.status && err.data?.message) || `Could not upload "${picked.name}". Please try again.`);
 			}
 		}
 		setUploadingImage(false);
+		return added;
 	}, [images.length]);
 
 	const handleCaptureScreen = async () => {
@@ -275,9 +274,11 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 				ctx.drawImage(video, 0, 0, targetWidth, targetHeight);
 			}
 
-			const dataUrl = canvas.toDataURL("image/jpeg", 0.7);
-			if (dataUrl && dataUrl !== "data:,") {
-				setImages((prev) => [...prev, dataUrl].slice(0, 4));
+			// Stop sharing before the upload, not after it.
+			stream.getTracks().forEach((t) => t.stop());
+			const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.7));
+			if (!blob) throw new Error("empty capture");
+			if (await handleFileUpload([new File([blob], "screen.jpg", { type: "image/jpeg" })])) {
 				toast.success("Screen captured.");
 			}
 		} catch (err) {
@@ -496,7 +497,7 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 					<IconButton
 						size="small"
 						aria-label="Close draft"
-						onClick={closeFeedbackModal}
+						onClick={closeMinimized}
 						sx={{ color: "text.secondary", minWidth: 40, minHeight: 40, "&:hover": { color: "error.main" } }}
 					>
 						<CloseIcon fontSize="small" />
@@ -655,6 +656,7 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 
 				<Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
 					<input
+						ref={fileInputRef}
 						type="file"
 						accept="image/*"
 						multiple
@@ -665,18 +667,16 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 							e.target.value = "";
 						}}
 					/>
-					<label htmlFor="feedback-image-upload">
-						<Button
-							variant="outlined"
-							component="span"
-							size="small"
-							disabled={uploadingImage || capturingScreen || images.length >= 4}
-							startIcon={uploadingImage ? <CircularProgress size={16} /> : <AddPhotoAlternateIcon />}
-							sx={{ minHeight: 40 }}
-						>
-							{uploadingImage ? "Uploading..." : "Upload Picture"}
-						</Button>
-					</label>
+					<Button
+						variant="outlined"
+						size="small"
+						onClick={() => fileInputRef.current?.click()}
+						disabled={uploadingImage || capturingScreen || images.length >= 4}
+						startIcon={uploadingImage ? <CircularProgress size={16} /> : <AddPhotoAlternateIcon />}
+						sx={{ minHeight: { xs: 44, md: 40 } }}
+					>
+						{uploadingImage ? "Uploading..." : "Upload Picture"}
+					</Button>
 
 					<Button
 						variant="outlined"
@@ -731,8 +731,8 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 								key={idx}
 								sx={{
 									position: "relative",
-									width: 76,
-									height: 76,
+									width: 88,
+									height: 88,
 									borderRadius: 1,
 									overflow: "hidden",
 									border: 1,
@@ -758,7 +758,8 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 										color: "text.primary",
 										border: 1,
 										borderColor: "divider",
-										p: 0.25,
+										width: 36,
+										height: 36,
 										"&:hover": {
 											bgcolor: "error.main",
 											color: "error.contrastText",
@@ -766,7 +767,7 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 										},
 									}}
 								>
-									<CloseIcon sx={{ fontSize: 14 }} />
+									<CloseIcon sx={{ fontSize: 18 }} />
 								</IconButton>
 							</Box>
 						))}
@@ -853,7 +854,8 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 			onClick={handleSubmit}
 			variant="contained"
 			color="primary"
-			disabled={submitting}
+			disabled={submitting || uploadingImage}
+			sx={{ minHeight: { xs: 44, md: 36 } }}
 			startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : <SendIcon fontSize="small" />}
 		>
 			{submitting ? "Sending..." : "Submit Report"}
@@ -923,6 +925,7 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 					justifyContent: "space-between",
 					alignItems: "center",
 					gap: 1,
+					pt: fullScreen ? "calc(16px + env(safe-area-inset-top))" : undefined,
 				}}
 			>
 				<Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0, flexWrap: "wrap" }}>
@@ -941,7 +944,7 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 						<IconButton
 							onClick={minimizeFeedbackModal}
 							aria-label="Minimize report form"
-							sx={{ color: "text.secondary" }}
+							sx={{ color: "text.secondary", minWidth: { xs: 44, md: 34 }, minHeight: { xs: 44, md: 34 } }}
 						>
 							<RemoveIcon fontSize="small" />
 						</IconButton>
@@ -951,7 +954,7 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 							onClick={closeFeedbackModal}
 							aria-label="Close feedback dialog"
 							edge="end"
-							sx={{ color: "text.secondary" }}
+							sx={{ color: "text.secondary", minWidth: { xs: 44, md: 34 }, minHeight: { xs: 44, md: 34 } }}
 						>
 							<CloseIcon fontSize="small" />
 						</IconButton>
@@ -961,8 +964,8 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 
 			<DialogContent dividers>{form}</DialogContent>
 
-			<DialogActions>
-				<Button onClick={closeFeedbackModal} color="inherit" disabled={submitting}>
+			<DialogActions sx={{ pb: fullScreen ? "calc(12px + env(safe-area-inset-bottom))" : undefined }}>
+				<Button onClick={closeFeedbackModal} color="inherit" disabled={submitting} sx={{ minHeight: { xs: 44, md: 36 } }}>
 					Cancel
 				</Button>
 				{submitButton}

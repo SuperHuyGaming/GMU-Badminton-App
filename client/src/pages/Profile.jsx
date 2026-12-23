@@ -17,6 +17,7 @@ import ImageCropModal from "../components/profile/ImageCropModal";
 import FriendsTab from "../components/profile/FriendsTab";
 import PostCard from "../components/PostCard";
 import BadgeShowcase from "../components/profile/BadgeShowcase";
+import toast from "react-hot-toast";
 import apiFetch from "../utils/api";
 import socket from "../utils/socket";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -481,10 +482,10 @@ export default function Profile() {
 				
 				setToastMessage("Picture updated successfully!");
 			} else {
-				setToastMessage(data.message || "Failed to save picture.");
+				toast.error(data.message || "Could not save the picture. Please try again.");
 			}
-		} catch {
-			setToastMessage("Failed to process image.");
+		} catch (err) {
+			toast.error(err?.data?.message || "Could not save the picture. Please try again.");
 		} finally {
 			setIsSaving(false);
 		}
