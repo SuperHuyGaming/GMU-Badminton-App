@@ -37,7 +37,7 @@ beforeEach(() => {
 	User.findById = jest.fn().mockResolvedValue({ _id: "690000000000000000000001", name: "Maya" });
 	jest.spyOn(User.prototype, "save").mockImplementation(async function save() { return this; });
 	RefreshToken.createToken = jest.fn().mockResolvedValue("REFRESH");
-	RefreshToken.findOne = jest.fn().mockResolvedValue({ user: "690000000000000000000001", token: "REFRESH" });
+	RefreshToken.findOne = jest.fn().mockResolvedValue({ user: "690000000000000000000001", token: "REFRESH", expiryDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) });
 	RefreshToken.verifyExpiration = jest.fn().mockReturnValue(false);
 	jest.spyOn(bcrypt, "compare").mockImplementation(async (typed) => typed === "right");
 	jest.spyOn(bcrypt, "hash").mockResolvedValue("hash");
