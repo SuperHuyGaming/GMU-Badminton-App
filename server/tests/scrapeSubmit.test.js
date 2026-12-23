@@ -80,4 +80,47 @@ describe("POST /api/scrape/submit-pending (Community Tournament Submission)", ()
         expect(res.body.proposal.registrationLink).toBe("https://example.com/register");
         expect(saveSpy).toHaveBeenCalled();
     });
+
+    it("adds https:// to bare registration, flyer, and source links before validating", async () => {
+        const saveSpy = jest.spyOn(ProposedTournament.prototype, "save").mockResolvedValue({
+            _id: "650000000000000000000998"
+        });
+
+        const res = await request(app)
+            .post("/api/scrape/submit-pending")
+            .set("Authorization", `Bearer ${userToken}`)
+            .send({
+                tournamentName: "Bare Link Submission Open",
+                registrationUrl: " forms.gle/abc ",
+                flyerImageUrl: "www.tournamentsoftware.com/t/1",
+                instagramPostUrl: "instagram.com/p/demo"
+            });
+
+        expect(res.status).toBe(201);
+        expect(res.body.proposal.registrationLink).toBe("https://forms.gle/abc");
+        expect(res.body.proposal.flyerImageUrl).toBe("https://www.tournamentsoftware.com/t/1");
+        expect(res.body.proposal.sourceUrl).toBe("https://instagram.com/p/demo");
+        expect(saveSpy).toHaveBeenCalled();
+    });
+
+    it("saves non-http(s) links as empty on community submission", async () => {
+        jest.spyOn(ProposedTournament.prototype, "save").mockResolvedValue({
+            _id: "650000000000000000000997"
+        });
+
+        const res = await request(app)
+            .post("/api/scrape/submit-pending")
+            .set("Authorization", `Bearer ${userToken}`)
+            .send({
+                tournamentName: "Bad Link Submission Open",
+                registrationUrl: "javascript:alert(1)",
+                flyerImageUrl: "ftp://example.com/flyer.png",
+                instagramPostUrl: "TBD"
+            });
+
+        expect(res.status).toBe(201);
+        expect(res.body.proposal.registrationLink).toBe("");
+        expect(res.body.proposal.flyerImageUrl).toBe("");
+        expect(res.body.proposal.sourceUrl).toBe("https://community.submission");
+    });
 });

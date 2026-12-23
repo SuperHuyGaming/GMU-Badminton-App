@@ -20,9 +20,11 @@ import DeleteOutlineOutlinedIcon from "@mui/icons-material/DeleteOutlineOutlined
 import OpenInNewOutlinedIcon from "@mui/icons-material/OpenInNewOutlined";
 import { toast } from "react-hot-toast";
 import { getConfidenceMeta, getProposalDateStatus } from "./tournamentApprovalUtils";
-import { toSafeHttpUrl } from "../../utils/safeUrl";
+import { toSafeHttpUrl, toSafeImageSrc } from "../../utils/safeUrl";
 
 const MAX_FLYER_BYTES = 5 * 1024 * 1024;
+const ALLOWED_FLYER_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const ALLOWED_FLYER_ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
 const inputFontSx = { "& input": { fontSize: { xs: 16, md: 14 } } };
 
 export default function ProposalReviewDialog({
@@ -41,6 +43,7 @@ export default function ProposalReviewDialog({
 	const confidence = getConfidenceMeta(proposal?.confidenceScore);
 	const dateStatus = getProposalDateStatus(editForm.date);
 	const rawScore = proposal?.confidenceScore ?? 0;
+	const safeFlyerSrc = toSafeImageSrc(editForm.flyerImageUrl);
 
 	const updateField = (field) => (event) => {
 		const { value } = event.target;
@@ -51,6 +54,10 @@ export default function ProposalReviewDialog({
 		const file = event.target.files?.[0];
 		event.target.value = "";
 		if (!file) return;
+		if (!ALLOWED_FLYER_TYPES.has((file.type || "").toLowerCase())) {
+			toast.error("Please upload a PNG, JPEG, WebP, or GIF image.");
+			return;
+		}
 		if (file.size > MAX_FLYER_BYTES) {
 			toast.error("Flyer image must be smaller than 5 MB.");
 			return;
@@ -58,8 +65,11 @@ export default function ProposalReviewDialog({
 		const reader = new FileReader();
 		reader.onload = (loadEvent) => {
 			const dataUrl = loadEvent.target?.result;
-			if (typeof dataUrl === "string") {
-				setEditForm((prev) => ({ ...prev, flyerImageUrl: dataUrl }));
+			const safeDataUrl = toSafeImageSrc(dataUrl);
+			if (safeDataUrl) {
+				setEditForm((prev) => ({ ...prev, flyerImageUrl: safeDataUrl }));
+			} else {
+				toast.error("Please upload a PNG, JPEG, WebP, or GIF image.");
 			}
 		};
 		reader.readAsDataURL(file);
@@ -176,10 +186,10 @@ export default function ProposalReviewDialog({
 									)}
 								</Box>
 
-								{editForm.flyerImageUrl ? (
+								{safeFlyerSrc ? (
 									<Box
 										component="img"
-										src={editForm.flyerImageUrl}
+										src={safeFlyerSrc}
 										alt="Tournament flyer"
 										sx={{
 											width: "100%",
@@ -206,7 +216,9 @@ export default function ProposalReviewDialog({
 										}}
 									>
 										<Typography variant="body2" color="text.secondary">
-											No flyer image found. Paste an image link or upload a file below.
+											{editForm.flyerImageUrl
+												? "Flyer link cannot be previewed. Use an http(s) link or upload a PNG, JPEG, WebP, or GIF image."
+												: "No flyer image found. Paste an image link or upload a file below."}
 										</Typography>
 									</Box>
 								)}
@@ -238,7 +250,7 @@ export default function ProposalReviewDialog({
 										Upload image
 										<input
 											type="file"
-											accept="image/*"
+											accept={ALLOWED_FLYER_ACCEPT}
 											hidden
 											onChange={handleFlyerUpload}
 										/>

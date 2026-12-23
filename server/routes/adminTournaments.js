@@ -13,7 +13,7 @@ const rateLimit = require('express-rate-limit');
 const { runFullAutonomousHunt, processDiscoveryQueue, wipeAndRestartTournamentSystem } = require("../utils/autonomousHunter");
 const { deduplicateTournament } = require("../utils/deduplication");
 const { runTournamentLinkHealthcheck } = require("../utils/linkHealthChecker");
-const { withHttps } = require("../utils/webAddress");
+const { toSafeHttpUrl, toSafeFlyerUrl } = require("../utils/webAddress");
 
 const adminActionLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -97,6 +97,15 @@ router.post("/approve/:id", adminActionLimiter, async (req, res) => {
 
         const sourceLinks = Array.isArray(proposed.sourceLinks) ? proposed.sourceLinks : [];
         const scrapedImageUrls = Array.isArray(proposed.scrapedImageUrls) ? proposed.scrapedImageUrls : [];
+        const safeSourceLinks = sourceLinks.map((u) => toSafeHttpUrl(u)).filter(Boolean);
+        const resolvedRegistrationUrl = [proposed.registrationLink, sourceLinks[0], proposed.sourceUrl]
+            .map((u) => toSafeHttpUrl(u))
+            .find(Boolean) || "";
+        const resolvedSourceUrl = toSafeHttpUrl(proposed.sourceUrl);
+        const resolvedFlyerUrl = [proposed.flyerImageUrl, ...scrapedImageUrls]
+            .map((u) => toSafeFlyerUrl(u))
+            .find(Boolean) || "";
+        const resolvedFallbackUrl = toSafeHttpUrl(proposed.fallbackRegistrationUrl);
 
         let existingLive = [];
         if (mongoose.connection?.readyState === 1) {
@@ -110,28 +119,32 @@ router.post("/approve/:id", adminActionLimiter, async (req, res) => {
             tournamentName: proposed.tournamentName,
             startDate: proposed.date,
             endDate: proposed.date,
-            registrationUrl: proposed.registrationLink || sourceLinks[0] || proposed.sourceUrl,
-            sourceUrl: proposed.sourceUrl,
+            registrationUrl: resolvedRegistrationUrl,
+            sourceUrl: resolvedSourceUrl,
             divisions: proposed.divisions || [],
-            sourceLinks: sourceLinks
+            sourceLinks: safeSourceLinks
         };
         const dedupLive = deduplicateTournament(candidateForDedup, existingLive, { titleThreshold: 0.85, windowHours: 48 });
 
         let tournament;
         if (dedupLive.isDuplicate && dedupLive.canonicalId) {
+            const mergedRegUrl = toSafeHttpUrl(dedupLive.mergedData.registrationUrl) || resolvedRegistrationUrl;
+            const mergedSourceLinks = (Array.isArray(dedupLive.mergedData.sourceLinks) ? dedupLive.mergedData.sourceLinks : [])
+                .map((u) => toSafeHttpUrl(u))
+                .filter(Boolean);
             tournament = await Tournament.findByIdAndUpdate(
                 dedupLive.canonicalId,
                 {
                     $set: {
                         divisions: dedupLive.mergedData.divisions,
-                        registrationUrl: dedupLive.mergedData.registrationUrl,
-                        sourceLinks: dedupLive.mergedData.sourceLinks,
-                        flyerImageUrl: proposed.flyerImageUrl || scrapedImageUrls[0] || "",
+                        registrationUrl: xss(mergedRegUrl),
+                        sourceLinks: mergedSourceLinks.map((u) => xss(u)),
+                        flyerImageUrl: xss(resolvedFlyerUrl),
                         originalCaption: proposed.rawCaption || "",
                         isOpenTournament: true,
                         linkStatus: proposed.linkStatus || "unchecked",
                         linkStatusCode: proposed.linkStatusCode,
-                        fallbackRegistrationUrl: proposed.fallbackRegistrationUrl || ""
+                        fallbackRegistrationUrl: xss(resolvedFallbackUrl)
                     }
                 },
                 { new: true }
@@ -145,15 +158,15 @@ router.post("/approve/:id", adminActionLimiter, async (req, res) => {
                 startDate: proposed.date,
                 endDate: proposed.date,
                 registrationDeadline: proposed.registrationDeadline || proposed.date,
-                registrationUrl: proposed.registrationLink || sourceLinks[0] || proposed.sourceUrl,
-                sourceUrl: proposed.sourceUrl,
-                flyerImageUrl: proposed.flyerImageUrl || scrapedImageUrls[0] || "",
+                registrationUrl: xss(resolvedRegistrationUrl),
+                sourceUrl: xss(resolvedSourceUrl),
+                flyerImageUrl: xss(resolvedFlyerUrl),
                 skillLevels: proposed.skillLevels || [],
                 originalCaption: proposed.rawCaption || "",
                 isOpenTournament: true,
                 linkStatus: proposed.linkStatus || "unchecked",
                 linkStatusCode: proposed.linkStatusCode,
-                fallbackRegistrationUrl: proposed.fallbackRegistrationUrl || "",
+                fallbackRegistrationUrl: xss(resolvedFallbackUrl),
                 rsvpCount: 0,
                 hasSentDeadlineWarning: false,
                 createdAt: new Date()
@@ -283,7 +296,16 @@ router.put("/:id", async (req, res) => {
         }
 
         if (sourceData.registrationLink !== undefined && typeof sourceData.registrationLink === "string") {
-            proposed.registrationLink = xss(withHttps(sourceData.registrationLink.trim()));
+            const trimmedReg = sourceData.registrationLink.trim();
+            if (trimmedReg) {
+                const safeReg = toSafeHttpUrl(trimmedReg);
+                if (!safeReg) {
+                    return res.status(400).json({ message: "Registration link must be an http:// or https:// URL." });
+                }
+                proposed.registrationLink = xss(safeReg);
+            } else {
+                proposed.registrationLink = "";
+            }
         }
 
         if (sourceData.skillLevels !== undefined && Array.isArray(sourceData.skillLevels)) {
@@ -316,9 +338,14 @@ router.put("/:id", async (req, res) => {
         }
 
         if (sourceData.flyerImageUrl !== undefined && typeof sourceData.flyerImageUrl === "string") {
-            const flyerUrl = xss(sourceData.flyerImageUrl.trim());
-            proposed.flyerImageUrl = flyerUrl;
-            if (flyerUrl) {
+            const trimmedFlyer = sourceData.flyerImageUrl.trim();
+            if (trimmedFlyer) {
+                const safeFlyer = toSafeFlyerUrl(trimmedFlyer);
+                if (!safeFlyer) {
+                    return res.status(400).json({ message: "Flyer image must be an http:// or https:// URL or an uploaded PNG, JPEG, WebP, or GIF image." });
+                }
+                const flyerUrl = xss(safeFlyer);
+                proposed.flyerImageUrl = flyerUrl;
                 if (!Array.isArray(proposed.scrapedImageUrls)) {
                     proposed.scrapedImageUrls = [];
                 }
@@ -326,6 +353,7 @@ router.put("/:id", async (req, res) => {
                     proposed.scrapedImageUrls = [flyerUrl, ...proposed.scrapedImageUrls];
                 }
             } else {
+                proposed.flyerImageUrl = "";
                 proposed.scrapedImageUrls = [];
             }
         }
@@ -333,7 +361,9 @@ router.put("/:id", async (req, res) => {
         if (sourceData.scrapedImageUrls !== undefined && Array.isArray(sourceData.scrapedImageUrls)) {
             proposed.scrapedImageUrls = sourceData.scrapedImageUrls
                 .filter((u) => typeof u === "string")
-                .map((u) => xss(u.trim()));
+                .map((u) => toSafeFlyerUrl(u))
+                .filter(Boolean)
+                .map((u) => xss(u));
             if (proposed.scrapedImageUrls.length > 0 && !proposed.flyerImageUrl) {
                 proposed.flyerImageUrl = proposed.scrapedImageUrls[0];
             }
@@ -423,10 +453,26 @@ router.post("/manual", async (req, res) => {
             : startDate;
 
         const regUrl = body.registrationUrl || body.registrationLink || "";
-        const sanitizedRegUrl = typeof regUrl === "string" ? xss(withHttps(regUrl.trim())) : "";
+        const rawRegUrl = typeof regUrl === "string" ? regUrl.trim() : "";
+        let sanitizedRegUrl = "";
+        if (rawRegUrl) {
+            const safeReg = toSafeHttpUrl(rawRegUrl);
+            if (!safeReg) {
+                return res.status(400).json({ message: "Registration link must be an http:// or https:// URL." });
+            }
+            sanitizedRegUrl = xss(safeReg);
+        }
 
         const flyerUrl = body.flyerImageUrl || "";
-        const sanitizedFlyerUrl = typeof flyerUrl === "string" ? xss(flyerUrl.trim()) : "";
+        const rawFlyerUrl = typeof flyerUrl === "string" ? flyerUrl.trim() : "";
+        let sanitizedFlyerUrl = "";
+        if (rawFlyerUrl) {
+            const safeFlyer = toSafeFlyerUrl(rawFlyerUrl);
+            if (!safeFlyer) {
+                return res.status(400).json({ message: "Flyer image must be an http:// or https:// URL or an uploaded PNG, JPEG, WebP, or GIF image." });
+            }
+            sanitizedFlyerUrl = xss(safeFlyer);
+        }
 
         const skillLevels = Array.isArray(body.skillLevels)
             ? body.skillLevels.filter((s) => typeof s === "string").map((s) => xss(s.trim()))
@@ -443,7 +489,7 @@ router.post("/manual", async (req, res) => {
             endDate,
             registrationDeadline,
             registrationUrl: sanitizedRegUrl,
-            sourceUrl: typeof body.sourceUrl === "string" ? xss(withHttps(body.sourceUrl.trim())) : "",
+            sourceUrl: typeof body.sourceUrl === "string" ? xss(toSafeHttpUrl(body.sourceUrl)) : "",
             flyerImageUrl: sanitizedFlyerUrl,
             skillLevels,
             originalCaption: sanitizedCaption,

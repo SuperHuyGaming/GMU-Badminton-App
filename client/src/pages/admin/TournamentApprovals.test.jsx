@@ -1237,4 +1237,44 @@ describe("TournamentApprovals Admin Page Component", () => {
 		await screen.findByText("ftp://example.com/discovered");
 		expect(screen.queryByRole("link", { name: "ftp://example.com/discovered" })).not.toBeInTheDocument();
 	});
+
+	it("filters flyer previews through toSafeImageSrc and restricts uploads to PNG, JPEG, WebP, and GIF", async () => {
+		const unsafeFlyerProposal = {
+			...buildMockProposals()[0],
+			_id: "prop-unsafe-flyer",
+			tournamentName: "Flyer Safety Open 2027",
+			flyerImageUrl: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+			scrapedImageUrls: ["data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="],
+		};
+
+		apiFetch.mockResolvedValueOnce({
+			ok: true,
+			json: async () => [unsafeFlyerProposal],
+		});
+
+		renderComponent();
+
+		await screen.findByText("Flyer Safety Open 2027");
+		fireEvent.click(screen.getByRole("button", { name: /Review Flyer Safety Open 2027/i }));
+		const dialog = await screen.findByRole("dialog");
+
+		// Unsafe SVG data URI is not rendered as an <img>
+		expect(within(dialog).queryByAltText("Tournament flyer")).not.toBeInTheDocument();
+
+		// Safe raster data URI renders as an <img>
+		const safePng = "data:image/png;base64,iVBORw0KGgo=";
+		const flyerInput = within(dialog).getByLabelText(/Flyer image link/i);
+		fireEvent.change(flyerInput, { target: { value: safePng } });
+		expect(within(dialog).getByAltText("Tournament flyer")).toHaveAttribute("src", safePng);
+
+		// File input only accepts PNG, JPEG, WebP, and GIF
+		const fileInput = dialog.querySelector('input[type="file"]');
+		expect(fileInput).toHaveAttribute("accept", "image/png,image/jpeg,image/webp,image/gif");
+
+		// Uploading an SVG file is rejected without replacing the flyer
+		const svgFile = new File(["<svg/>"], "flyer.svg", { type: "image/svg+xml" });
+		fireEvent.change(fileInput, { target: { files: [svgFile] } });
+		expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/PNG, JPEG, WebP, or GIF/i));
+		expect(flyerInput).toHaveValue(safePng);
+	});
 });

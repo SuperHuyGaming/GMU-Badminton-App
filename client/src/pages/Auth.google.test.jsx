@@ -381,6 +381,38 @@ describe('Auth Google sign-in and staging test sign-in', () => {
 		expect(alert).toHaveTextContent('Too many sign-in attempts. Please wait a moment.');
 	});
 
+	it('shows the plain offline message instead of "Network offline" when /api/auth/google returns status 0', async () => {
+		apiFetch.mockImplementation((path) => {
+			if (path === '/api/auth/config') {
+				return okJson({ googleEnabled: true, googleClientId: 'gmu-cid', testLoginEnabled: false });
+			}
+			if (path === '/api/auth/google') {
+				return Promise.resolve({
+					ok: false,
+					status: 0,
+					json: async () => ({ message: 'Network offline' }),
+				});
+			}
+			return okJson({});
+		});
+
+		const { login } = renderAuth();
+
+		await waitFor(() => {
+			expect(mockInitialize).toHaveBeenCalled();
+		});
+
+		const { callback } = mockInitialize.mock.calls[0][0];
+		act(() => {
+			callback({ credential: 'offline-signin-token' });
+		});
+
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent('You appear to be offline. Check your connection and try again.');
+		expect(alert).not.toHaveTextContent('Network offline');
+		expect(login).not.toHaveBeenCalled();
+	});
+
 	it('hides the Google button without breaking the page when the Google script fails to load', async () => {
 		apiFetch.mockImplementation((path) => {
 			if (path === '/api/auth/config') {

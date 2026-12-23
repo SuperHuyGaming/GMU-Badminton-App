@@ -41,7 +41,12 @@ import apiFetch from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import socket from '../utils/socket';
 import { asDay, dayEnd, isDayOnly } from '../utils/dateUtils';
-import { toSafeHttpUrl } from '../utils/safeUrl';
+import { toSafeHttpUrl, toSafeImageSrc } from '../utils/safeUrl';
+
+function getFlyerImageSrc(tournament) {
+    if (!tournament) return null;
+    return toSafeImageSrc(tournament.flyerImageUrl) || toSafeImageSrc(tournament.bannerUrl);
+}
 
 function getExternalTournamentUrl(tournament) {
     if (!tournament) return null;
@@ -111,21 +116,22 @@ function getTournamentStatus(tournament) {
     if (tournament.startDate && dayEnd(tournament.endDate || tournament.startDate) < now) {
         return { label: 'Completed', color: 'default' };
     }
-    if (tournament.registrationUrl) {
+    if (getExternalTournamentUrl(tournament)) {
         return { label: 'Registration Open', color: 'success' };
     }
     return { label: 'Schedule TBD', color: 'default' };
 }
 
 function TournamentMedia({ src, alt, hostName, statusInfo, height = 160, bordered = false }) {
+    const safeSrc = toSafeImageSrc(src);
     const [imgError, setImgError] = useState(false);
-    const [prevSrc, setPrevSrc] = useState(src);
-    if (prevSrc !== src) {
-        setPrevSrc(src);
+    const [prevSrc, setPrevSrc] = useState(safeSrc);
+    if (prevSrc !== safeSrc) {
+        setPrevSrc(safeSrc);
         setImgError(false);
     }
 
-    const showImage = Boolean(src) && !imgError;
+    const showImage = Boolean(safeSrc) && !imgError;
 
     return (
         <Box
@@ -147,7 +153,7 @@ function TournamentMedia({ src, alt, hostName, statusInfo, height = 160, bordere
             {showImage ? (
                 <Box
                     component="img"
-                    src={src}
+                    src={safeSrc}
                     alt={alt}
                     loading="lazy"
                     onError={() => setImgError(true)}
@@ -286,6 +292,8 @@ export default function Tournaments() {
     const [tournaments, setTournaments] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [linkedError, setLinkedError] = useState(null);
+    const [linkedRetryCount, setLinkedRetryCount] = useState(0);
     const [rsvpLoading, setRsvpLoading] = useState({});
     const [waitlistLoading, setWaitlistLoading] = useState({});
 
@@ -429,13 +437,18 @@ export default function Tournaments() {
         fetchTournaments();
     }, [fetchTournaments]);
 
+    const handleRetryLinkedTournament = useCallback(() => {
+        setLinkedError(null);
+        setLinkedRetryCount((prev) => prev + 1);
+    }, []);
+
     // Open a linked tournament (?t=<id> or ?highlight=<id>), fetching by ID if it is outside the current list.
     useEffect(() => {
         if (!linkedTournamentId) {
             handledLinkIdRef.current = null;
             return;
         }
-        if (loading || handledLinkIdRef.current === linkedTournamentId) return;
+        if (loading || error || handledLinkIdRef.current === linkedTournamentId) return;
 
         let cancelled = false;
         const openLinkedTournament = async () => {
@@ -444,6 +457,7 @@ export default function Tournaments() {
                 await Promise.resolve();
                 if (!cancelled) {
                     handledLinkIdRef.current = linkedTournamentId;
+                    setLinkedError(null);
                     setSelectedTournament(match);
                 }
                 return;
@@ -452,21 +466,41 @@ export default function Tournaments() {
                 const res = await apiFetch(`/api/tournaments/${encodeURIComponent(linkedTournamentId)}`);
                 if (cancelled) return;
                 if (!res || !res.ok) {
-                    if (res?.status === 400 || res?.status === 404) {
+                    const status = res?.status ?? 0;
+                    if (status === 400 || status === 404) {
                         handledLinkIdRef.current = linkedTournamentId;
+                        setLinkedError(null);
+                    } else if (status === 0 || status >= 500) {
+                        setLinkedError({
+                            id: linkedTournamentId,
+                            message: status === 0
+                                ? 'Unable to load the linked tournament. Check your connection and try again.'
+                                : 'Unable to load the linked tournament right now. Please try again.',
+                        });
                     }
                     return;
                 }
-                const data = await res.json();
+                const data = res.json ? await res.json().catch(() => null) : null;
+                if (cancelled) return;
+                handledLinkIdRef.current = linkedTournamentId;
+                setLinkedError(null);
                 const fetched = data?.tournament || (data?._id || data?.id ? data : null);
-                if (!cancelled && fetched) {
-                    handledLinkIdRef.current = linkedTournamentId;
+                if (fetched) {
                     setSelectedTournament(fetched);
                 }
             } catch (err) {
                 if (!cancelled) {
-                    if (err?.status === 400 || err?.status === 404) {
+                    const status = err?.status;
+                    if (status === 400 || status === 404) {
                         handledLinkIdRef.current = linkedTournamentId;
+                        setLinkedError(null);
+                    } else if (status === undefined || status === 0 || status >= 500) {
+                        setLinkedError({
+                            id: linkedTournamentId,
+                            message: !status
+                                ? 'Unable to load the linked tournament. Check your connection and try again.'
+                                : 'Unable to load the linked tournament right now. Please try again.',
+                        });
                     }
                     console.error('Error loading linked tournament:', err);
                 }
@@ -477,7 +511,7 @@ export default function Tournaments() {
         return () => {
             cancelled = true;
         };
-    }, [linkedTournamentId, loading, tournaments]);
+    }, [linkedTournamentId, loading, error, tournaments, linkedRetryCount]);
 
     // WebSocket real-time subscription for live tournament events
     useEffect(() => {
@@ -1403,6 +1437,21 @@ END:VCALENDAR`;
                 </Alert>
             )}
 
+            {/* Shared Link Error Message */}
+            {!loading && !error && linkedError && linkedError.id === linkedTournamentId && (
+                <Alert
+                    severity="error"
+                    sx={{ mb: 3 }}
+                    action={
+                        <Button color="inherit" size="small" onClick={handleRetryLinkedTournament}>
+                            Retry
+                        </Button>
+                    }
+                >
+                    {linkedError.message}
+                </Alert>
+            )}
+
             {/* Empty State */}
             {!error && !(loading && tournaments.length === 0) && filteredTournaments.length === 0 && (
                 <EmptyTournaments
@@ -1463,7 +1512,7 @@ END:VCALENDAR`;
                             >
                                 {/* Flyer or Neutral Placeholder */}
                                 <TournamentMedia
-                                    src={tournament.flyerImageUrl || tournament.bannerUrl}
+                                    src={getFlyerImageSrc(tournament)}
                                     alt={`${tournament.tournamentName} flyer`}
                                     hostName={hostName}
                                     statusInfo={statusInfo}
@@ -1819,7 +1868,8 @@ END:VCALENDAR`;
                             }
 
                             const dayTournaments = tournamentsByDate[cell.dateKey] || [];
-                            const isSelected = calendarSelectedDate === cell.dateKey;
+                            const isMultiDay = dayTournaments.length > 1;
+                            const isSelected = isMultiDay && calendarSelectedDate === cell.dateKey;
                             const isToday = todayDateKey === cell.dateKey;
                             const dayLabel = new Date(`${cell.dateKey}T00:00:00`).toLocaleDateString('en-US', {
                                 month: 'long',
@@ -1829,93 +1879,109 @@ END:VCALENDAR`;
                             const cellAriaLabel = dayTournaments.length > 0
                                 ? `${dayLabel}, ${dayTournaments.length} ${dayTournaments.length === 1 ? 'tournament' : 'tournaments'}`
                                 : dayLabel;
+                            const cellSx = {
+                                width: '100%',
+                                height: { xs: 60, sm: 92 },
+                                p: { xs: 0.5, sm: 0.75 },
+                                border: 1,
+                                borderColor: isSelected ? 'primary.main' : (isToday ? 'primary.light' : 'divider'),
+                                borderRadius: 1,
+                                bgcolor: isSelected ? 'action.selected' : 'background.paper',
+                                cursor: dayTournaments.length > 0 ? 'pointer' : 'default',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'stretch',
+                                justifyContent: 'flex-start',
+                                textAlign: 'left',
+                                minWidth: 0,
+                                transition: 'background-color 150ms, border-color 150ms',
+                                '&:hover': {
+                                    bgcolor: dayTournaments.length > 0 ? 'action.hover' : undefined
+                                }
+                            };
+                            const cellContent = (
+                                <>
+                                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <Typography
+                                            variant="caption"
+                                            sx={{
+                                                fontWeight: isToday ? 700 : 600,
+                                                width: 22,
+                                                height: 22,
+                                                borderRadius: '50%',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                bgcolor: isToday ? 'primary.main' : 'transparent',
+                                                color: isToday ? 'primary.contrastText' : 'text.primary'
+                                            }}
+                                        >
+                                            {cell.dayNumber}
+                                        </Typography>
+                                        {dayTournaments.length > 0 && (
+                                            <Badge badgeContent={dayTournaments.length} color="primary" />
+                                        )}
+                                    </Box>
+
+                                    {/* Tournament Chips inside Calendar Cell */}
+                                    <Box sx={{ mt: 0.5, overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+                                        {dayTournaments.slice(0, 2).map(t => (
+                                            <Typography
+                                                key={t._id || t.id}
+                                                variant="caption"
+                                                sx={{
+                                                    bgcolor: 'action.selected',
+                                                    color: 'primary.main',
+                                                    px: 0.5,
+                                                    py: 0.1,
+                                                    borderRadius: 0.75,
+                                                    fontSize: '0.6875rem',
+                                                    fontWeight: 600,
+                                                    whiteSpace: 'nowrap',
+                                                    overflow: 'hidden',
+                                                    textOverflow: 'ellipsis'
+                                                }}
+                                            >
+                                                {t.tournamentName}
+                                            </Typography>
+                                        ))}
+                                        {dayTournaments.length > 2 && (
+                                            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.6875rem', fontWeight: 600 }}>
+                                                +{dayTournaments.length - 2} more
+                                            </Typography>
+                                        )}
+                                    </Box>
+                                </>
+                            );
 
                             return (
                                 <Grid size={{ xs: 12 / 7 }} key={cell.dateKey}>
-                                    <ButtonBase
-                                        data-testid={`calendar-day-${cell.dateKey}`}
-                                        aria-label={cellAriaLabel}
-                                        aria-pressed={isSelected}
-                                        aria-current={isToday ? 'date' : undefined}
-                                        onClick={() => {
-                                            if (dayTournaments.length === 1) {
-                                                setSelectedTournament(dayTournaments[0]);
-                                            } else {
-                                                setCalendarSelectedDate(isSelected ? null : cell.dateKey);
-                                            }
-                                        }}
-                                        sx={{
-                                            width: '100%',
-                                            height: { xs: 60, sm: 92 },
-                                            p: { xs: 0.5, sm: 0.75 },
-                                            border: 1,
-                                            borderColor: isSelected ? 'primary.main' : (isToday ? 'primary.light' : 'divider'),
-                                            borderRadius: 1,
-                                            bgcolor: isSelected ? 'action.selected' : 'background.paper',
-                                            cursor: dayTournaments.length > 0 ? 'pointer' : 'default',
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            alignItems: 'stretch',
-                                            justifyContent: 'flex-start',
-                                            textAlign: 'left',
-                                            minWidth: 0,
-                                            transition: 'background-color 150ms, border-color 150ms',
-                                            '&:hover': {
-                                                bgcolor: dayTournaments.length > 0 ? 'action.hover' : undefined
-                                            }
-                                        }}
-                                    >
-                                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <Typography
-                                                variant="caption"
-                                                sx={{
-                                                    fontWeight: isToday ? 700 : 600,
-                                                    width: 22,
-                                                    height: 22,
-                                                    borderRadius: '50%',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    bgcolor: isToday ? 'primary.main' : 'transparent',
-                                                    color: isToday ? 'primary.contrastText' : 'text.primary'
-                                                }}
-                                            >
-                                                {cell.dayNumber}
-                                            </Typography>
-                                            {dayTournaments.length > 0 && (
-                                                <Badge badgeContent={dayTournaments.length} color="primary" />
-                                            )}
+                                    {dayTournaments.length === 0 ? (
+                                        <Box
+                                            data-testid={`calendar-day-${cell.dateKey}`}
+                                            aria-current={isToday ? 'date' : undefined}
+                                            sx={cellSx}
+                                        >
+                                            {cellContent}
                                         </Box>
-
-                                        {/* Tournament Chips inside Calendar Cell */}
-                                        <Box sx={{ mt: 0.5, overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 0.25 }}>
-                                            {dayTournaments.slice(0, 2).map(t => (
-                                                <Typography
-                                                    key={t._id || t.id}
-                                                    variant="caption"
-                                                    sx={{
-                                                        bgcolor: 'action.selected',
-                                                        color: 'primary.main',
-                                                        px: 0.5,
-                                                        py: 0.1,
-                                                        borderRadius: 0.75,
-                                                        fontSize: '0.6875rem',
-                                                        fontWeight: 600,
-                                                        whiteSpace: 'nowrap',
-                                                        overflow: 'hidden',
-                                                        textOverflow: 'ellipsis'
-                                                    }}
-                                                >
-                                                    {t.tournamentName}
-                                                </Typography>
-                                            ))}
-                                            {dayTournaments.length > 2 && (
-                                                <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.6875rem', fontWeight: 600 }}>
-                                                    +{dayTournaments.length - 2} more
-                                                </Typography>
-                                            )}
-                                        </Box>
-                                    </ButtonBase>
+                                    ) : (
+                                        <ButtonBase
+                                            data-testid={`calendar-day-${cell.dateKey}`}
+                                            aria-label={cellAriaLabel}
+                                            aria-pressed={isMultiDay ? isSelected : undefined}
+                                            aria-current={isToday ? 'date' : undefined}
+                                            onClick={() => {
+                                                if (dayTournaments.length === 1) {
+                                                    setSelectedTournament(dayTournaments[0]);
+                                                } else {
+                                                    setCalendarSelectedDate(isSelected ? null : cell.dateKey);
+                                                }
+                                            }}
+                                            sx={cellSx}
+                                        >
+                                            {cellContent}
+                                        </ButtonBase>
+                                    )}
                                 </Grid>
                             );
                         })}
@@ -2015,6 +2081,7 @@ END:VCALENDAR`;
                     const detailId = selectedTournament._id || selectedTournament.id;
                     const detailAttending = isUserAttending(selectedTournament);
                     const detailSoldOut = selectedTournament.status === 'sold_out';
+                    const detailFlyerSrc = getFlyerImageSrc(selectedTournament);
 
                     return (
                         <>
@@ -2060,10 +2127,10 @@ END:VCALENDAR`;
                             <DialogContent dividers>
                                 <Grid container spacing={3}>
                                     {/* Flyer preview (only when an image URL is available) */}
-                                    {(selectedTournament.flyerImageUrl || selectedTournament.bannerUrl) && (
+                                    {detailFlyerSrc && (
                                         <Grid size={{ xs: 12, md: 5 }}>
                                             <TournamentMedia
-                                                src={selectedTournament.flyerImageUrl || selectedTournament.bannerUrl}
+                                                src={detailFlyerSrc}
                                                 alt={`${selectedTournament.tournamentName} flyer`}
                                                 hostName={detailHost}
                                                 statusInfo={detailStatus}
@@ -2074,7 +2141,7 @@ END:VCALENDAR`;
                                     )}
 
                                     {/* Structured Sections: When, Where, Divisions, Fees, Registration */}
-                                    <Grid size={{ xs: 12, md: (selectedTournament.flyerImageUrl || selectedTournament.bannerUrl) ? 7 : 12 }}>
+                                    <Grid size={{ xs: 12, md: detailFlyerSrc ? 7 : 12 }}>
                                         <Stack spacing={2}>
                                             {/* When */}
                                             <Box>

@@ -1,5 +1,5 @@
 // client/src/hooks/useNotifications.js
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useAuth } from "../context/AuthContext";
 import apiFetch from "../utils/api";
 import socket from "../utils/socket";
@@ -9,6 +9,8 @@ import { formatMessagePreview } from "../components/messages/messageUtils";
 
 const UNKNOWN_PARTNER = "__unknown__";
 const MAX_JOIN_RETRIES = 5; // 3, 6, 12, 24 and 48 seconds
+const MAX_LOAD_RETRIES = 5; // 3, 6, 12, 24 and 48 seconds
+const WAKEUP_STATUSES = new Set([429, 502, 503, 504]);
 
 // /api/messages/recent -> { partnerId: unreadCount }
 const unreadMapFromChats = (chats) => {
@@ -30,21 +32,27 @@ export const useNotifications = () => {
 	// exactly its share of the badge immediately (before the server round-trip).
 	const [unreadByPartner, setUnreadByPartner] = useState({});
 	const [loading, setLoading] = useState(false);
+	const [error, setError] = useState(false);
+	const retryRef = useRef(null);
 
 	useEffect(() => {
 		if (!userId) {
+			retryRef.current = null;
 			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setNotifications([]);
 			setUnreadByPartner({});
 			setLoading(false);
+			setError(false);
 			return;
 		}
 
 		const token = localStorage.getItem("accessToken") || localStorage.getItem("token");
 		if (!token) {
+			retryRef.current = null;
 			setNotifications([]);
 			setUnreadByPartner({});
 			setLoading(false);
+			setError(false);
 			return;
 		}
 
@@ -75,7 +83,7 @@ export const useNotifications = () => {
 			joinRetries = 0;
 			clearTimeout(joinRetryTimer);
 			joinRoom();
-			if (missedStart) loadAll();
+			if (missedStart) loadAll({ reset: true });
 			else if (dropped) fetchUnread(); // messages that came in meanwhile
 			dropped = false;
 		};
@@ -83,6 +91,7 @@ export const useNotifications = () => {
 		socket.on("connect", handleConnect);
 		socket.on("joinUserRoomError", handleJoinError);
 		setLoading(true);
+		setError(false);
 
 		// Only the most recent unread fetch may write state (an older, slower response could
 		// otherwise resurrect a count that has since been cleared).
@@ -110,9 +119,17 @@ export const useNotifications = () => {
 			if (!e?.detail?.optimistic) fetchUnread();
 		};
 
-		// Fetch initial notifications and unread messages. When the app was opened offline this fails,
-		// and the first connection loads them.
+		// Fetch initial notifications and unread messages independently so one failure does not drop
+		// the other's response. Retry with growing waits while the server is waking up (429/502/503/504).
+		let notifsLoaded = false;
+		let chatsLoaded = false;
+		let notifsBlocked = false;
+		let chatsBlocked = false;
 		let missedStart = false;
+		let loadRetryTimer = null;
+		let loadRetries = 0;
+		let loadSeq = 0;
+
 		const fetchStartJson = async (url) => {
 			const res = await apiFetch(url);
 			if (!res || !res.ok) {
@@ -122,41 +139,110 @@ export const useNotifications = () => {
 			}
 			return res.json();
 		};
-		const shouldRetryStart = (err) => {
+		const classifyStartError = (err) => {
 			const status = err?.status;
-			// Do not loop on auth refusals (401/403) or server errors (5xx).
-			if (typeof status === "number" && status > 0) return false;
-			if (typeof err?.message === "string" && /session expired/i.test(err.message)) return false;
-			return true;
+			if (typeof err?.message === "string" && /session expired/i.test(err.message)) {
+				return "permanent";
+			}
+			if (typeof status === "number" && status > 0) {
+				return WAKEUP_STATUSES.has(status) ? "wakeup" : "permanent";
+			}
+			return "offline";
 		};
-		const loadAll = () => {
+		const loadAll = ({ reset = false } = {}) => {
+			if (isCancelled) return;
+			clearTimeout(loadRetryTimer);
+			loadRetryTimer = null;
+			if (reset) {
+				notifsBlocked = false;
+				chatsBlocked = false;
+				loadRetries = 0;
+				if (!notifsLoaded) {
+					setLoading(true);
+					setError(false);
+				}
+			}
+			const needNotifs = !notifsLoaded && !notifsBlocked;
+			const needChats = !chatsLoaded && !chatsBlocked;
+			if (!needNotifs && !needChats) {
+				setLoading(false);
+				return;
+			}
+
 			missedStart = false;
+			const runSeq = ++loadSeq;
 			const seq = unreadSeq;
-			return Promise.all([
-				fetchStartJson(`/api/forum/notifications/${userId}`),
-				fetchStartJson(`/api/messages/recent/${userId}`),
-			])
-			.then(([notifData, chatsData]) => {
-				if (isCancelled) return;
-				if (Array.isArray(notifData)) {
-					setNotifications(notifData);
+			const notifPromise = needNotifs
+				? fetchStartJson(`/api/forum/notifications/${userId}`)
+				: Promise.resolve(null);
+			const chatsPromise = needChats
+				? fetchStartJson(`/api/messages/recent/${userId}`)
+				: Promise.resolve(null);
+
+			return Promise.allSettled([notifPromise, chatsPromise]).then(([notifRes, chatsRes]) => {
+				if (isCancelled || runSeq !== loadSeq) return;
+
+				let shouldWakeupRetry = false;
+				let shouldOfflineRetry = false;
+
+				if (needNotifs) {
+					if (notifRes.status === "fulfilled") {
+						notifsLoaded = true;
+						if (Array.isArray(notifRes.value)) {
+							setNotifications(notifRes.value);
+						}
+						setError(false);
+					} else {
+						console.error(notifRes.reason);
+						const kind = classifyStartError(notifRes.reason);
+						if (kind === "wakeup") shouldWakeupRetry = true;
+						else if (kind === "offline") shouldOfflineRetry = true;
+						else notifsBlocked = true;
+					}
 				}
-				// Skip if a newer unread fetch has already been issued (e.g. a chat was read meanwhile).
-				if (Array.isArray(chatsData) && unreadSeq === seq) {
-					setUnreadByPartner(unreadMapFromChats(chatsData));
+
+				if (needChats) {
+					if (chatsRes.status === "fulfilled") {
+						chatsLoaded = true;
+						// Skip if a newer unread fetch has already been issued (e.g. a chat was read meanwhile).
+						if (Array.isArray(chatsRes.value) && unreadSeq === seq) {
+							setUnreadByPartner(unreadMapFromChats(chatsRes.value));
+						}
+					} else {
+						console.error(chatsRes.reason);
+						const kind = classifyStartError(chatsRes.reason);
+						if (kind === "wakeup") shouldWakeupRetry = true;
+						else if (kind === "offline") shouldOfflineRetry = true;
+						else chatsBlocked = true;
+					}
 				}
-			})
-			.catch((err) => {
-				if (shouldRetryStart(err)) {
+
+				if (shouldOfflineRetry) {
 					missedStart = true;
 				}
-				console.error(err);
-			})
-			.finally(() => {
-				if (!isCancelled) {
-					setLoading(false);
+
+				if (shouldWakeupRetry && loadRetries < MAX_LOAD_RETRIES) {
+					const delay = 3000 * 2 ** loadRetries;
+					loadRetries += 1;
+					loadRetryTimer = setTimeout(() => {
+						loadRetryTimer = null;
+						loadAll();
+					}, delay);
+					if (notifsLoaded || notifsBlocked) {
+						setLoading(false);
+						if (notifsBlocked) setError(true);
+					}
+					return;
+				}
+
+				setLoading(false);
+				if (!notifsLoaded) {
+					setError(true);
 				}
 			});
+		};
+		retryRef.current = () => {
+			loadAll({ reset: true });
 		};
 		loadAll();
 
@@ -246,7 +332,9 @@ export const useNotifications = () => {
 		
 		return () => {
 			isCancelled = true;
+			retryRef.current = null;
 			clearTimeout(joinRetryTimer);
+			clearTimeout(loadRetryTimer);
 			socket.off("disconnect", handleDrop);
 			socket.off("connect", handleConnect);
 			socket.off("joinUserRoomError", handleJoinError);
@@ -310,11 +398,17 @@ export const useNotifications = () => {
 		}
 	};
 
+	const retry = useCallback(() => {
+		retryRef.current?.();
+	}, []);
+
 	return {
 		notifications,
 		unreadCount,
 		unreadMessages,
 		loading,
+		error,
+		retry,
 		markAsRead,
 		markSingleAsRead,
 		clearNotifications,
