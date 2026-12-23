@@ -1302,7 +1302,7 @@ describe('Public Tournaments Page Component', () => {
             );
 
             const retryBtn = await screen.findByRole('button', { name: 'Retry' });
-            await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/tournaments/t-retry'));
+            expect(apiFetch).not.toHaveBeenCalledWith('/api/tournaments/t-retry');
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
             failOnce = false;
@@ -1337,8 +1337,11 @@ describe('Public Tournaments Page Component', () => {
             await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/tournaments/t-missing'));
 
             apiFetch.mockClear();
+            toast.success.mockClear();
             fireEvent.click(screen.getByRole('button', { name: 'Refresh Tournaments' }));
-            await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/tournaments?upcoming=true'));
+            await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Tournaments refreshed!'));
+            await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh Tournaments' })).toBeEnabled());
+            expect(apiFetch).toHaveBeenCalledWith('/api/tournaments?upcoming=true');
             expect(apiFetch).not.toHaveBeenCalledWith('/api/tournaments/t-missing');
         } finally {
             errorSpy.mockRestore();
@@ -1408,5 +1411,197 @@ describe('Public Tournaments Page Component', () => {
             'href',
             'https://reg.example.com/fallback'
         );
+    });
+
+    it('filters flyer images through toSafeImageSrc in cards and detail dialog', async () => {
+        apiFetch.mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                tournaments: [
+                    {
+                        ...mockTournaments[0],
+                        _id: 't-svg-flyer',
+                        tournamentName: 'Unsafe Flyer Open 2027',
+                        flyerImageUrl: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+                    },
+                    {
+                        ...mockTournaments[1],
+                        _id: 't-fallback-banner',
+                        tournamentName: 'Safe Banner Open 2027',
+                        flyerImageUrl: 'ftp://example.com/bad.png',
+                        bannerUrl: 'data:image/png;base64,iVBORw0KGgo=',
+                    },
+                ],
+            }),
+        });
+
+        render(
+            <MemoryRouter initialEntries={['/tournaments']}>
+                <Tournaments />
+            </MemoryRouter>
+        );
+
+        await screen.findByText('Unsafe Flyer Open 2027');
+
+        const unsafeCard = screen.getByTestId('tournament-card-t-svg-flyer');
+        expect(within(unsafeCard).queryByRole('img')).not.toBeInTheDocument();
+
+        fireEvent.click(within(unsafeCard).getByRole('button', { name: /view details/i }));
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).queryByAltText(/Unsafe Flyer Open 2027 flyer/i)).not.toBeInTheDocument();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+        const safeCard = screen.getByTestId('tournament-card-t-fallback-banner');
+        expect(within(safeCard).getByAltText(/Safe Banner Open 2027 flyer/i)).toHaveAttribute(
+            'src',
+            'data:image/png;base64,iVBORw0KGgo='
+        );
+    });
+
+    it('shows Schedule TBD instead of Registration Open when registrationUrl is not a usable link', async () => {
+        apiFetch.mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                tournaments: [
+                    {
+                        ...mockTournaments[0],
+                        _id: 't-tbd-reg',
+                        tournamentName: 'Unusable Link Open 2027',
+                        registrationUrl: 'TBD',
+                    },
+                ],
+            }),
+        });
+
+        render(
+            <MemoryRouter initialEntries={['/tournaments']}>
+                <Tournaments />
+            </MemoryRouter>
+        );
+
+        await screen.findByText('Unusable Link Open 2027');
+        const card = screen.getByTestId('tournament-card-t-tbd-reg');
+        expect(within(card).getByText('Schedule TBD')).toBeInTheDocument();
+        expect(within(card).queryByText('Registration Open')).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ['network offline', () => ({ ok: false, status: 0, json: async () => ({ message: 'Network offline' }) })],
+        ['503 server error', () => { const err = new Error('Service unavailable'); err.status = 503; throw err; }],
+    ])('shows an error with Retry when the list loads but the shared tournament link fails (%s)', async (_label, failLinked) => {
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        let shouldFail = true;
+        apiFetch.mockImplementation(async (url) => {
+            if (url === '/api/tournaments/t-linked-retry') {
+                if (shouldFail) return failLinked();
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        tournament: {
+                            _id: 't-linked-retry',
+                            tournamentName: 'Recovered Shared Open 2027',
+                            eventLocation: 'RAC Gym, Fairfax, VA',
+                            startDate: '2027-09-18T00:00:00.000Z',
+                            attendees: [],
+                        },
+                    }),
+                };
+            }
+            return { ok: true, status: 200, json: async () => ({ tournaments: mockTournaments }) };
+        });
+
+        try {
+            render(
+                <MemoryRouter initialEntries={['/tournaments?t=t-linked-retry']}>
+                    <Tournaments />
+                </MemoryRouter>
+            );
+
+            await screen.findByText('Mason Open Championships 2027');
+            const alert = await screen.findByRole('alert');
+            const retryBtn = within(alert).getByRole('button', { name: 'Retry' });
+
+            shouldFail = false;
+            fireEvent.click(retryBtn);
+
+            const dialog = await screen.findByRole('dialog');
+            expect(within(dialog).getByText('Recovered Shared Open 2027')).toBeInTheDocument();
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        } finally {
+            errorSpy.mockRestore();
+        }
+    });
+
+    it('marks a shared tournament link handled after an empty 200 body so refreshing does not refetch it', async () => {
+        apiFetch.mockImplementation(async (url) => {
+            if (url === '/api/tournaments/t-empty') {
+                return { ok: true, status: 200, json: async () => ({}) };
+            }
+            return { ok: true, status: 200, json: async () => ({ tournaments: mockTournaments }) };
+        });
+
+        render(
+            <MemoryRouter initialEntries={['/tournaments?t=t-empty']}>
+                <Tournaments />
+            </MemoryRouter>
+        );
+
+        await screen.findByText('Mason Open Championships 2027');
+        await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/tournaments/t-empty'));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+        apiFetch.mockClear();
+        toast.success.mockClear();
+        fireEvent.click(screen.getByRole('button', { name: 'Refresh Tournaments' }));
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Tournaments refreshed!'));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh Tournaments' })).toBeEnabled());
+        expect(apiFetch).not.toHaveBeenCalledWith('/api/tournaments/t-empty');
+    });
+
+    it('renders empty calendar days as non-buttons and omits aria-pressed on single-tournament days', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date(2027, 9, 10, 12, 0, 0));
+            apiFetch.mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    tournaments: [
+                        mockTournaments[0], // 2027-10-15 (single tournament)
+                        { ...mockTournaments[1], _id: 't-multi-1', startDate: '2027-10-20T00:00:00.000Z' },
+                        { ...mockTournaments[1], _id: 't-multi-2', tournamentName: 'Second Same-Day Open', startDate: '2027-10-20T00:00:00.000Z' },
+                    ],
+                }),
+            });
+
+            render(
+                <MemoryRouter initialEntries={['/tournaments?view=calendar']}>
+                    <Tournaments />
+                </MemoryRouter>
+            );
+
+            await screen.findByRole('button', { name: /next month/i });
+
+            const emptyDay = screen.getByTestId('calendar-day-2027-10-16');
+            expect(emptyDay.tagName).not.toBe('BUTTON');
+            expect(emptyDay).not.toHaveAttribute('role', 'button');
+            expect(emptyDay).not.toHaveAttribute('aria-pressed');
+
+            const singleEventDay = screen.getByTestId('calendar-day-2027-10-15');
+            expect(singleEventDay.tagName).toBe('BUTTON');
+            expect(singleEventDay).not.toHaveAttribute('aria-pressed');
+
+            const multiEventDay = screen.getByTestId('calendar-day-2027-10-20');
+            expect(multiEventDay.tagName).toBe('BUTTON');
+            expect(multiEventDay).toHaveAttribute('aria-pressed', 'false');
+            fireEvent.click(multiEventDay);
+            expect(multiEventDay).toHaveAttribute('aria-pressed', 'true');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

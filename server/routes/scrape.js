@@ -6,6 +6,7 @@ const { authMiddleware } = require("../middleware/auth");
 const ProposedTournament = require("../models/ProposedTournament");
 const rateLimit = require("express-rate-limit");
 const xss = require("xss");
+const { toSafeHttpUrl } = require("../utils/webAddress");
 
 const scrapeLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -128,23 +129,13 @@ router.post("/submit-pending", authMiddleware, scrapeLimiter, async (req, res, n
             return res.status(400).json({ message: "Tournament name cannot exceed 200 characters." });
         }
 
-        const isValidUrl = (str) => {
-            if (!str || typeof str !== "string") return false;
-            try {
-                const u = new URL(str);
-                return u.protocol === "http:" || u.protocol === "https:";
-            } catch {
-                return false;
-            }
-        };
-
         const cleanTournamentName = xss(tournamentName.trim());
         const cleanHostUniversity = (typeof hostUniversity === "string" && hostUniversity.trim()) ? xss(hostUniversity.trim().slice(0, 100)) : "Local Club";
         const cleanEventLocation = (typeof eventLocation === "string" && eventLocation.trim()) ? xss(eventLocation.trim().slice(0, 200)) : "TBD";
         const cleanCaption = (typeof originalCaption === "string") ? xss(originalCaption.trim().slice(0, 2000)) : "";
-        const cleanFlyerUrl = isValidUrl(flyerImageUrl) ? flyerImageUrl : "";
-        const cleanRegistrationUrl = isValidUrl(registrationUrl) ? registrationUrl : "";
-        const cleanSourceUrl = isValidUrl(instagramPostUrl) ? instagramPostUrl : "";
+        const cleanFlyerUrl = xss(toSafeHttpUrl(flyerImageUrl));
+        const cleanRegistrationUrl = xss(toSafeHttpUrl(registrationUrl));
+        const cleanSourceUrl = xss(toSafeHttpUrl(instagramPostUrl));
         const cleanSkillLevels = Array.isArray(skillLevels) ? skillLevels.filter(s => typeof s === "string").map(s => xss(s.trim())) : [];
         
         const newProposal = new ProposedTournament({

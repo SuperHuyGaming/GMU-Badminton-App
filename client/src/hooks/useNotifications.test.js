@@ -187,20 +187,186 @@ describe('useNotifications hook', () => {
 
 	it.each([
 		['resolved 401', () => apiFetch.mockResolvedValue({ ok: false, status: 401, json: async () => ({ message: 'Unauthorized' }) })],
+		['resolved 403', () => apiFetch.mockResolvedValue({ ok: false, status: 403, json: async () => ({ message: 'Forbidden' }) })],
+		['resolved 404', () => apiFetch.mockResolvedValue({ ok: false, status: 404, json: async () => ({ message: 'Not found' }) })],
 		['resolved 500', () => apiFetch.mockResolvedValue({ ok: false, status: 500, json: async () => ({ message: 'Server error' }) })],
-		['rejected 503', () => apiFetch.mockRejectedValue(Object.assign(new Error('Server unavailable'), { status: 503 }))],
-	])('does not retry startup load on reconnect after a %s response', async (_label, setupFailure) => {
+	])('does not retry startup load on timer or reconnect after a %s response', async (_label, setupFailure) => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		setupFailure();
 
-		const { result } = renderHook(() => useNotifications());
-		await waitFor(() => expect(result.current.loading).toBe(false));
+		vi.useFakeTimers();
+		try {
+			const { result } = renderHook(() => useNotifications());
+			await act(async () => { await Promise.resolve(); });
+			expect(result.current.loading).toBe(false);
+			expect(result.current.error).toBe(true);
 
-		apiFetch.mockClear();
-		act(() => mockSocketListeners['connect']());
-		act(() => mockSocketListeners['connect']());
+			apiFetch.mockClear();
+			await act(() => vi.advanceTimersByTimeAsync(120000));
+			act(() => mockSocketListeners['connect']());
+			act(() => mockSocketListeners['connect']());
 
-		expect(apiFetch).not.toHaveBeenCalled();
+			expect(apiFetch).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each([429, 502, 503, 504])('retries first load with growing waits on %i until the server wakes up', async (status) => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const online = apiFetch.getMockImplementation();
+		let failuresLeft = 2;
+		apiFetch.mockImplementation(async (url) => {
+			if (failuresLeft > 0) {
+				const err = new Error(`HTTP ${status}`);
+				err.status = status;
+				throw err;
+			}
+			return online(url);
+		});
+
+		vi.useFakeTimers();
+		try {
+			const { result } = renderHook(() => useNotifications());
+			await act(async () => { await Promise.resolve(); });
+			expect(result.current.loading).toBe(true);
+			expect(result.current.error).toBe(false);
+
+			// First retry after 3000ms (still fails)
+			failuresLeft = 1;
+			const callsAfterFirst = apiFetch.mock.calls.length;
+			await act(() => vi.advanceTimersByTimeAsync(2999));
+			expect(apiFetch.mock.calls.length).toBe(callsAfterFirst);
+			await act(() => vi.advanceTimersByTimeAsync(1));
+			expect(apiFetch.mock.calls.length).toBeGreaterThan(callsAfterFirst);
+			expect(result.current.loading).toBe(true);
+
+			// Second retry after 6000ms (succeeds)
+			failuresLeft = 0;
+			const callsAfterSecond = apiFetch.mock.calls.length;
+			await act(() => vi.advanceTimersByTimeAsync(5999));
+			expect(apiFetch.mock.calls.length).toBe(callsAfterSecond);
+			await act(() => vi.advanceTimersByTimeAsync(1));
+
+			expect(result.current.loading).toBe(false);
+			expect(result.current.error).toBe(false);
+			expect(result.current.notifications).toHaveLength(3);
+			expect(result.current.unreadMessages).toBe(3);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('stops after at most 5 retries on 503, marks error, and supports manual retry', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const online = apiFetch.getMockImplementation();
+		apiFetch.mockRejectedValue(Object.assign(new Error('Service Unavailable'), { status: 503 }));
+
+		vi.useFakeTimers();
+		try {
+			const { result } = renderHook(() => useNotifications());
+			await act(async () => { await Promise.resolve(); });
+
+			const notifCalls = () => apiFetch.mock.calls.filter(([url]) => url === '/api/forum/notifications/user_123').length;
+			expect(notifCalls()).toBe(1);
+
+			for (const [idx, wait] of [3000, 6000, 12000, 24000, 48000].entries()) {
+				await act(() => vi.advanceTimersByTimeAsync(wait - 1));
+				expect(notifCalls()).toBe(1 + idx);
+				await act(() => vi.advanceTimersByTimeAsync(1));
+				expect(notifCalls()).toBe(2 + idx);
+			}
+
+			// Exhausted after 5 retries (6 total attempts): no more automatic retries
+			expect(result.current.loading).toBe(false);
+			expect(result.current.error).toBe(true);
+			await act(() => vi.advanceTimersByTimeAsync(120000));
+			expect(notifCalls()).toBe(6);
+
+			// Manual retry recovers
+			apiFetch.mockImplementation(online);
+			await act(async () => {
+				result.current.retry();
+				await Promise.resolve();
+			});
+			expect(result.current.loading).toBe(false);
+			expect(result.current.error).toBe(false);
+			expect(result.current.notifications).toHaveLength(3);
+			expect(result.current.unreadMessages).toBe(3);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('keeps the answer of one startup request when the other fails', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const online = apiFetch.getMockImplementation();
+
+		// 1) Notifications succeed while recent chats fail with 503
+		let failChats = true;
+		apiFetch.mockImplementation(async (url) => {
+			if (url === '/api/messages/recent/user_123' && failChats) {
+				throw Object.assign(new Error('Service Unavailable'), { status: 503 });
+			}
+			return online(url);
+		});
+
+		vi.useFakeTimers();
+		try {
+			const { result, unmount } = renderHook(() => useNotifications());
+			await act(async () => { await Promise.resolve(); });
+
+			expect(result.current.loading).toBe(false);
+			expect(result.current.error).toBe(false);
+			expect(result.current.notifications).toHaveLength(3);
+			expect(result.current.unreadMessages).toBe(0);
+
+			// Only chats are retried after 3000ms
+			const notifCountBefore = apiFetch.mock.calls.filter(([u]) => u.includes('/notifications/')).length;
+			failChats = false;
+			await act(() => vi.advanceTimersByTimeAsync(3000));
+			expect(result.current.unreadMessages).toBe(3);
+			expect(apiFetch.mock.calls.filter(([u]) => u.includes('/notifications/')).length).toBe(notifCountBefore);
+			unmount();
+
+			// 2) Notifications fail with 404 while recent chats succeed
+			apiFetch.mockClear();
+			apiFetch.mockImplementation(async (url) => {
+				if (url === '/api/forum/notifications/user_123') {
+					return { ok: false, status: 404, json: async () => ({ message: 'Not found' }) };
+				}
+				return online(url);
+			});
+
+			const second = renderHook(() => useNotifications());
+			await act(async () => { await Promise.resolve(); });
+			expect(second.result.current.loading).toBe(false);
+			expect(second.result.current.error).toBe(true);
+			expect(second.result.current.unreadMessages).toBe(3);
+			expect(second.result.current.notifications).toHaveLength(0);
+			second.unmount();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('stops scheduled first-load retries on unmount', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		apiFetch.mockRejectedValue(Object.assign(new Error('Bad Gateway'), { status: 502 }));
+
+		vi.useFakeTimers();
+		try {
+			const { unmount } = renderHook(() => useNotifications());
+			await act(async () => { await Promise.resolve(); });
+			expect(vi.getTimerCount()).toBeGreaterThan(0);
+			const callsBeforeUnmount = apiFetch.mock.calls.length;
+
+			unmount();
+			await act(() => vi.advanceTimersByTimeAsync(120000));
+			expect(apiFetch.mock.calls.length).toBe(callsBeforeUnmount);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('handles incoming socket newNotification: prepends item, deduplicates by _id, increments unreadCount, and fires toast', async () => {

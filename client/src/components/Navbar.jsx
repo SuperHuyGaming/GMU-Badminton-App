@@ -323,7 +323,7 @@ export default function Navbar({ onBadgesChange } = {}) {
     const { openFeedbackModal } = useFeedback();
     const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
     useTranslation();
-    const { notifications, unreadCount, unreadMessages: unreadChats, markAsRead, markSingleAsRead, clearNotifications } = useNotifications();
+    const { notifications, unreadCount, unreadMessages: unreadChats, loading: notificationsLoading, error: notificationsError, retry: retryNotifications, markAsRead, markSingleAsRead, clearNotifications } = useNotifications();
     // Group chats count too (muted ones don't), so a new group message shows on the Messages badge.
     const { groups } = useGroups(user?._id || user?.id);
     const unreadMessages = unreadChats + groups.reduce((sum, g) => sum + (g.muted ? 0 : g.unread || 0), 0);
@@ -585,7 +585,20 @@ export default function Navbar({ onBadgesChange } = {}) {
 										<Tab data-testid="notif-tab-unread" value="unread" label={`Unread (${unreadCount})`} aria-label="Unread" />
 									</Tabs>
 
-									{filteredNotifications.length === 0 ? (
+									{notificationsLoading && notifications.length === 0 ? (
+										<Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
+											<CircularProgress size={24} aria-label="Loading notifications" />
+										</Box>
+									) : notificationsError && notifications.length === 0 ? (
+										<Box sx={{ py: 4, px: 2, display: "flex", flexDirection: "column", alignItems: "center", gap: 1, textAlign: "center" }}>
+											<Typography variant="body2" color="text.secondary">
+												Couldn&apos;t load notifications
+											</Typography>
+											<Button size="small" variant="outlined" onClick={retryNotifications}>
+												Retry
+											</Button>
+										</Box>
+									) : filteredNotifications.length === 0 ? (
 										<MenuItem disableRipple sx={{ py: 4, flexDirection: "column", gap: 1, cursor: "default", "&:hover": { bgcolor: "transparent" } }}>
 											<NotificationsNoneOutlinedIcon sx={{ color: "text.disabled" }} aria-hidden="true" />
 											<Typography variant="body2" color="text.secondary">

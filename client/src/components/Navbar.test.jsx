@@ -790,6 +790,50 @@ describe('Navbar Component & Global Search UI', () => {
             expect(screen.queryByText('Old read message')).not.toBeInTheDocument();
             expect(screen.getByText('All caught up')).toBeInTheDocument();
         });
+
+        it('shows loading spinner in the notifications menu while notifications are loading', () => {
+            mockNotificationState = {
+                notifications: [],
+                unreadCount: 0,
+                unreadMessages: 0,
+                loading: true,
+                error: false,
+                retry: vi.fn(),
+                markAsRead: vi.fn(),
+                markSingleAsRead: vi.fn(),
+                clearNotifications: vi.fn(),
+            };
+            renderNavbar();
+
+            fireEvent.click(screen.getByLabelText(/view notifications/i));
+
+            expect(screen.getByRole('progressbar', { name: /loading notifications/i })).toBeInTheDocument();
+            expect(screen.queryByText('No notifications')).not.toBeInTheDocument();
+        });
+
+        it('shows "Couldn\'t load notifications" with Retry when notifications fail to load', () => {
+            const retryMock = vi.fn();
+            mockNotificationState = {
+                notifications: [],
+                unreadCount: 0,
+                unreadMessages: 0,
+                loading: false,
+                error: true,
+                retry: retryMock,
+                markAsRead: vi.fn(),
+                markSingleAsRead: vi.fn(),
+                clearNotifications: vi.fn(),
+            };
+            renderNavbar();
+
+            fireEvent.click(screen.getByLabelText(/view notifications/i));
+
+            expect(screen.getByText("Couldn't load notifications")).toBeInTheDocument();
+            expect(screen.queryByText('No notifications')).not.toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+            expect(retryMock).toHaveBeenCalledTimes(1);
+        });
     });
 
     describe('Top-bar Chats dropdown (desktop) & mobile link', () => {

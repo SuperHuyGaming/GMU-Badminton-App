@@ -196,7 +196,7 @@ export default function Auth() {
 			if (err?.status === 404) {
 				setError("Google sign-in is not available right now.");
 			} else {
-				setError(err?.data?.message || err?.message || "Google sign-in failed. Please try again.");
+				setError(err?.message || err?.data?.message || "Google sign-in failed. Please try again.");
 			}
 		} finally {
 			isGoogleSubmittingRef.current = false;

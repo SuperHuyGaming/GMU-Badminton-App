@@ -72,9 +72,11 @@ describe("players", () => {
 
 	it("reads the first six different words of a long search", async () => {
 		expect(await names(people.me, "dat tran dat tran a d t n unknown")).toEqual(["Dat Tran"]);
+		// The sixth distinct word is read, so this fails if MAX_WORDS drops to 5.
+		expect(await names(people.me, "dat tran dat tran a d t unknown")).toEqual([]);
 	});
 
-	it("finds the best match for one letter however many members match", async () => {
+	it("finds the best match for one letter even when hundreds of members match", async () => {
 		await User.insertMany(Array.from({ length: 320 }, (_, i) => ({ name: `Sam Zed ${i}`, email: `zed${i}@gmu.edu`, password: "x" })));
 		await User.create({ name: "Zoe Last", email: "zoe@gmu.edu", password: "Password1!" });
 		expect((await names(people.me, "z"))[0]).toBe("Zoe Last");

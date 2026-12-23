@@ -312,6 +312,67 @@ describe("Admin Tournaments API & Proposed Tournament System", () => {
             expect(res.body.tournament.registrationUrl).toBe("https://example.com/min");
             expect(res.body.tournament.flyerImageUrl).toBe("");
         });
+
+        it("adds https:// to bare registration and flyer links on approval and keeps uploaded raster flyers", async () => {
+            const bareProposal = new ProposedTournament({
+                tournamentName: "Bare Links Approval Open",
+                registrationLink: "forms.gle/abc",
+                flyerImageUrl: "cdn.example.com/flyer.png",
+                sourceUrl: "www.tournamentsoftware.com/t/1",
+                status: "pending"
+            });
+            bareProposal.save = jest.fn().mockResolvedValue(bareProposal);
+            jest.spyOn(ProposedTournament, "findById").mockResolvedValueOnce(bareProposal);
+
+            const res = await request(app)
+                .post(`/api/admin/tournaments/approve/${sampleProposalId}`)
+                .set("Authorization", `Bearer ${adminToken}`);
+
+            expect(res.status).toBe(200);
+            expect(res.body.tournament.registrationUrl).toBe("https://forms.gle/abc");
+            expect(res.body.tournament.flyerImageUrl).toBe("https://cdn.example.com/flyer.png");
+            expect(res.body.tournament.sourceUrl).toBe("https://www.tournamentsoftware.com/t/1");
+
+            const dataFlyer = "data:image/png;base64,iVBORw0KGgo=";
+            const uploadProposal = new ProposedTournament({
+                tournamentName: "Uploaded Flyer Approval Open",
+                registrationLink: "www.tournamentsoftware.com/t/1",
+                flyerImageUrl: dataFlyer,
+                sourceUrl: "https://example.com/post",
+                status: "pending"
+            });
+            uploadProposal.save = jest.fn().mockResolvedValue(uploadProposal);
+            jest.spyOn(ProposedTournament, "findById").mockResolvedValueOnce(uploadProposal);
+
+            const res2 = await request(app)
+                .post(`/api/admin/tournaments/approve/${sampleProposalId}`)
+                .set("Authorization", `Bearer ${adminToken}`);
+
+            expect(res2.status).toBe(200);
+            expect(res2.body.tournament.registrationUrl).toBe("https://www.tournamentsoftware.com/t/1");
+            expect(res2.body.tournament.flyerImageUrl).toBe(dataFlyer);
+        });
+
+        it("does not save non-http(s) registration links or unsafe flyers on approval", async () => {
+            const unsafeProposal = new ProposedTournament({
+                tournamentName: "Unsafe Links Approval Open",
+                registrationLink: "javascript:alert(1)",
+                sourceUrl: "ftp://example.com/post",
+                flyerImageUrl: "data:image/svg+xml;base64,PHN2Zz4=",
+                scrapedImageUrls: ["ftp://example.com/flyer.png"],
+                status: "pending"
+            });
+            unsafeProposal.save = jest.fn().mockResolvedValue(unsafeProposal);
+            jest.spyOn(ProposedTournament, "findById").mockResolvedValue(unsafeProposal);
+
+            const res = await request(app)
+                .post(`/api/admin/tournaments/approve/${sampleProposalId}`)
+                .set("Authorization", `Bearer ${adminToken}`);
+
+            expect(res.status).toBe(200);
+            expect(res.body.tournament.registrationUrl).toBe("");
+            expect(res.body.tournament.flyerImageUrl).toBe("");
+        });
     });
 
     describe("4. POST /api/admin/tournaments/reject/:id", () => {
@@ -519,6 +580,69 @@ describe("Admin Tournaments API & Proposed Tournament System", () => {
             expect(proposalDoc.flyerImageUrl).toBe("https://example.com/new-flyer.png");
             expect(proposalDoc.scrapedImageUrls).toContain("https://example.com/new-flyer.png");
             expect(proposalDoc.save).toHaveBeenCalled();
+        });
+
+        it("adds https:// to bare flyer and registration links and accepts uploaded raster flyers", async () => {
+            const proposalDoc = new ProposedTournament({
+                tournamentName: "Bare Link Edit Test",
+                sourceUrl: "https://example.com/test",
+                status: "pending"
+            });
+            proposalDoc.save = jest.fn().mockResolvedValue(proposalDoc);
+            jest.spyOn(ProposedTournament, "findById").mockResolvedValue(proposalDoc);
+
+            const res = await request(app)
+                .put(`/api/admin/tournaments/${sampleProposalId}`)
+                .set("Authorization", `Bearer ${adminToken}`)
+                .send({
+                    registrationLink: "www.tournamentsoftware.com/t/1",
+                    flyerImageUrl: "cdn.example.com/flyer.jpg"
+                });
+
+            expect(res.status).toBe(200);
+            expect(proposalDoc.registrationLink).toBe("https://www.tournamentsoftware.com/t/1");
+            expect(proposalDoc.flyerImageUrl).toBe("https://cdn.example.com/flyer.jpg");
+
+            const dataFlyer = "data:image/png;base64,iVBORw0KGgo=";
+            const res2 = await request(app)
+                .put(`/api/admin/tournaments/${sampleProposalId}`)
+                .set("Authorization", `Bearer ${adminToken}`)
+                .send({ flyerImageUrl: dataFlyer });
+
+            expect(res2.status).toBe(200);
+            expect(proposalDoc.flyerImageUrl).toBe(dataFlyer);
+        });
+
+        it("returns 400 when registrationLink or flyerImageUrl is not an allowed link", async () => {
+            const proposalDoc = new ProposedTournament({
+                tournamentName: "Reject Bad Links Test",
+                sourceUrl: "https://example.com/test",
+                status: "pending"
+            });
+            proposalDoc.save = jest.fn().mockResolvedValue(proposalDoc);
+            jest.spyOn(ProposedTournament, "findById").mockResolvedValue(proposalDoc);
+
+            for (const badReg of ["javascript:alert(1)", "ftp://example.com/reg", "TBD"]) {
+                const res = await request(app)
+                    .put(`/api/admin/tournaments/${sampleProposalId}`)
+                    .set("Authorization", `Bearer ${adminToken}`)
+                    .send({ registrationLink: badReg });
+
+                expect(res.status).toBe(400);
+                expect(res.body.message).toMatch(/http/i);
+            }
+
+            for (const badFlyer of ["javascript:alert(1)", "ftp://example.com/flyer.png", "data:image/svg+xml;base64,PHN2Zz4=", "TBD"]) {
+                const res = await request(app)
+                    .put(`/api/admin/tournaments/${sampleProposalId}`)
+                    .set("Authorization", `Bearer ${adminToken}`)
+                    .send({ flyerImageUrl: badFlyer });
+
+                expect(res.status).toBe(400);
+                expect(res.body.message).toMatch(/http/i);
+            }
+
+            expect(proposalDoc.save).not.toHaveBeenCalled();
         });
     });
 
@@ -808,10 +932,44 @@ describe("Admin Tournaments API & Proposed Tournament System", () => {
             const res = await request(app)
                 .post("/api/admin/tournaments/manual")
                 .set("Authorization", `Bearer ${adminToken}`)
-                .send({ tournamentName: "Bare Link Open", registrationUrl: " forms.gle/abc " });
+                .send({ tournamentName: "Bare Link Open", registrationUrl: " forms.gle/abc ", flyerImageUrl: "cdn.example.com/flyer.webp" });
 
             expect(res.status).toBe(201);
             expect(res.body.tournament.registrationUrl).toBe("https://forms.gle/abc");
+            expect(res.body.tournament.flyerImageUrl).toBe("https://cdn.example.com/flyer.webp");
+        });
+
+        it("accepts an uploaded raster data image for flyerImageUrl on manual creation", async () => {
+            const dataFlyer = "data:image/webp;base64,UklGRh4=";
+            const res = await request(app)
+                .post("/api/admin/tournaments/manual")
+                .set("Authorization", `Bearer ${adminToken}`)
+                .send({ tournamentName: "Uploaded Flyer Open", flyerImageUrl: dataFlyer });
+
+            expect(res.status).toBe(201);
+            expect(res.body.tournament.flyerImageUrl).toBe(dataFlyer);
+        });
+
+        it("returns 400 when manual registrationUrl or flyerImageUrl is not an allowed link", async () => {
+            for (const badReg of ["javascript:alert(1)", "ftp://example.com/reg", "TBD"]) {
+                const res = await request(app)
+                    .post("/api/admin/tournaments/manual")
+                    .set("Authorization", `Bearer ${adminToken}`)
+                    .send({ tournamentName: "Bad Reg Open", registrationUrl: badReg });
+
+                expect(res.status).toBe(400);
+                expect(res.body.message).toMatch(/http/i);
+            }
+
+            for (const badFlyer of ["javascript:alert(1)", "ftp://example.com/f.png", "data:image/svg+xml;base64,PHN2Zz4=", "TBD"]) {
+                const res = await request(app)
+                    .post("/api/admin/tournaments/manual")
+                    .set("Authorization", `Bearer ${adminToken}`)
+                    .send({ tournamentName: "Bad Flyer Open", flyerImageUrl: badFlyer });
+
+                expect(res.status).toBe(400);
+                expect(res.body.message).toMatch(/http/i);
+            }
         });
 
         it("handles default fallbacks for optional fields when creating manual tournament", async () => {
