@@ -412,7 +412,7 @@ describe('Milestone 1 Challenger Empirical Stress Suite: Messages.jsx', () => {
 
             fireEvent.change(fileInput, { target: { files: [oversizedFile] } });
 
-            expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('over 5 MB'));
+            await waitFor(() => expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('over 5 MB')));
         });
 
         it('rejects non-image files upon attachment', async () => {

@@ -44,6 +44,13 @@ describe('imageUtils: compressImage', () => {
 		expect(result).toBe(gifFile);
 	});
 
+	it('keeps a GIF moving up to the 5 MB the server takes', async () => {
+		const gif = new File(['GIF89a'], 'rally.gif', { type: 'image/gif' });
+		Object.defineProperty(gif, 'size', { value: 4 * 1024 * 1024 });
+		document.createElement = vi.fn(() => { throw new Error('must not be drawn'); });
+		expect(await compressImage(gif)).toBe(gif);
+	});
+
 	it('gracefully returns original file in environments without canvas 2D or toBlob', async () => {
 		// Mock createElement to return canvas without toBlob or getContext
 		document.createElement = vi.fn((tagName) => {
@@ -72,6 +79,7 @@ describe('imageUtils: compressImage', () => {
 		// Mock canvas and 2d context
 		const mockContext = {
 			drawImage: vi.fn(),
+			fillRect: vi.fn(),
 			imageSmoothingEnabled: false,
 			imageSmoothingQuality: 'low'
 		};
@@ -120,9 +128,11 @@ describe('imageUtils: compressImage', () => {
 
 		const mockContext = {
 			drawImage: vi.fn(),
+			fillRect: vi.fn(() => { filledWith = mockContext.fillStyle; }),
 			imageSmoothingEnabled: false,
 			imageSmoothingQuality: 'low'
 		};
+		let filledWith;
 		const mockCanvas = {
 			width: 0,
 			height: 0,
@@ -164,6 +174,10 @@ describe('imageUtils: compressImage', () => {
 			expect(mockCanvas.width).toBe(1600);
 			expect(mockCanvas.height).toBe(1200); // 3024 * (1600 / 4032) = 1200
 			expect(mockContext.drawImage).toHaveBeenCalled();
+			// See-through parts of a PNG would turn black in a JPEG.
+			expect(filledWith).toBe('#fff');
+			expect(mockContext.fillRect).toHaveBeenCalledWith(0, 0, 1600, 1200);
+			expect(mockContext.fillRect.mock.invocationCallOrder[0]).toBeLessThan(mockContext.drawImage.mock.invocationCallOrder[0]);
 			expect(mockCanvas.toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.8);
 		} finally {
 			window.Image = OriginalImage;
@@ -213,6 +227,7 @@ describe('imageUtils: compressImage', () => {
 		let callCount = 0;
 		const mockContext = {
 			drawImage: vi.fn(),
+			fillRect: vi.fn(),
 			imageSmoothingEnabled: false,
 			imageSmoothingQuality: 'low'
 		};
@@ -275,6 +290,7 @@ describe('imageUtils: compressImage', () => {
 
 		const mockContext = {
 			drawImage: vi.fn(),
+			fillRect: vi.fn(),
 			imageSmoothingEnabled: false,
 			imageSmoothingQuality: 'low'
 		};
@@ -315,6 +331,7 @@ describe('imageUtils: compressImage', () => {
 
 		const mockContext = {
 			drawImage: vi.fn(),
+			fillRect: vi.fn(),
 			imageSmoothingEnabled: false,
 			imageSmoothingQuality: 'low'
 		};

@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 
+vi.mock("../../utils/imageUtils", () => ({ compressImage: vi.fn(async (file) => file) }));
 vi.mock("../../utils/api", () => ({ default: vi.fn() }));
 vi.mock("../../utils/socket", () => {
 	const handlers = {};
 	return { default: { on: vi.fn((e, fn) => { handlers[e] = fn; }), off: vi.fn(), emit: vi.fn(), _fire: (e, p) => handlers[e]?.(p) } };
 });
 
+import { compressImage } from "../../utils/imageUtils";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
 import chatCache from "../../utils/chatCache";
@@ -27,7 +29,7 @@ describe("useConversation", () => {
 		handlers = { post: async () => ok(null), upload: async () => ok({ imageUrl: "x.png" }) };
 		apiFetch.mockReset().mockImplementation(async (url, o) => {
 			if (url === "/api/messages") return handlers.post(o);
-			if (url === "/api/upload/image") return handlers.upload();
+			if (url === "/api/upload/image") return handlers.upload(o);
 			return ok({ messages: [], hasMore: false });
 		});
 	});
@@ -58,7 +60,21 @@ describe("useConversation", () => {
 		]);
 	});
 
-	it("turns away a photo over 5 MB, the server's limit, before uploading it", async () => {
+	it("shrinks a big phone photo instead of turning it away", async () => {
+		const small = new File(["small"], "IMG_1.jpg", { type: "image/jpeg" });
+		compressImage.mockResolvedValueOnce(small);
+		let sent;
+		handlers.upload = async (o) => { sent = o.body.get("image"); return ok({ imageUrl: "x.jpg" }); };
+		const { result } = setup();
+		await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+		const big = new File(["x"], "IMG_1.jpg", { type: "image/jpeg" });
+		Object.defineProperty(big, "size", { value: 9 * 1024 * 1024 });
+		await act(async () => { await result.current.uploadAndSendImage(big); });
+		expect(sent.size).toBe(small.size);
+		expect(posts()).toHaveLength(1);
+	});
+
+	it("turns away a photo that stays over 5 MB, the server's limit, before uploading it", async () => {
 		vi.spyOn(window, "alert").mockImplementation(() => {});
 		const { result } = setup();
 		await waitFor(() => expect(result.current.hasLoaded).toBe(true));
