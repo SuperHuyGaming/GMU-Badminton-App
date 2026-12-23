@@ -45,6 +45,9 @@ router.post("/instagram", authMiddleware, scrapeLimiter, async (req, res, next) 
 
         const hasApifyToken = process.env.APIFY_API_TOKEN && process.env.APIFY_API_TOKEN !== "placeholder_token";
         
+        if (!hasApifyToken && process.env.NODE_ENV === "production") {
+            return res.status(503).json({ message: "Reading Instagram posts isn't set up. Please fill in the details yourself." });
+        }
         if (!hasApifyToken) {
             console.log("[Scraper API] No Apify token found. Returning high-quality mock data for demonstration.");
             

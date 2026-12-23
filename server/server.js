@@ -5,7 +5,7 @@ const mongoose = require("mongoose");
 const http = require("http");
 const v8 = require("v8");
 const { Server } = require("socket.io");
-const { getRacStatus, getWeeklySchedule } = require("./services/scraper");
+const { getWeeklySchedule } = require("./services/scraper");
 const { trackOpenGroups } = require("./services/openGroups");
 
 const { initializeGemini } = require("./utils/aiCoach");
@@ -460,14 +460,8 @@ io.on("connection", (socket) => {
 
 const errorHandler = require("./middleware/errorHandler");
 
-app.get("/api/status", async (req, res, next) => {
-	try {
-		const statusMessage = await getRacStatus();
-		res.json({ message: statusMessage });
-	} catch (error) {
-		next(error);
-	}
-});
+// The app and Render ask this to know whether the server is awake, so it must not wait for anything.
+app.get("/api/status", (req, res) => res.json({ message: "ok" }));
 
 app.get("/api/schedule/weekly", (req, res, next) => {
 	try {

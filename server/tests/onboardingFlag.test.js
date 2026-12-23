@@ -51,6 +51,7 @@ describe('onboarding flag lives on the account', () => {
 
 	it('login sends the flag as stored, and leaves it out for older accounts that never had one', async () => {
 		jest.spyOn(bcrypt, 'compare').mockResolvedValue(true);
+		jest.spyOn(User, 'find').mockResolvedValue([]);
 		jest.spyOn(User, 'findOne')
 			.mockResolvedValueOnce({ _id: userId, name: 'Old Player', email: 'old@gmu.edu', password: 'h', role: 'user' })
 			.mockResolvedValueOnce({ _id: userId, name: 'Done Player', email: 'done@gmu.edu', password: 'h', role: 'user', onboardingComplete: true });

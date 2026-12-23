@@ -67,7 +67,7 @@ export default function SpamCheckPanel() {
 			{error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 			{report && (
 				<Typography variant="body2" color="text.secondary" sx={{ mb: 2 }} aria-live="polite">
-					{report.items.length} possible spam. {report.skippedDeleted || 0} hidden posts were skipped.
+					{report.total ?? report.items.length} possible spam{report.total > report.items.length ? `, the newest ${report.items.length} are shown` : ""}. {report.skippedDeleted || 0} hidden posts were skipped.
 				</Typography>
 			)}
 			{report?.items.length === 0 && <EmptyState compact type="no-results" title="No spam found" description="Every post, comment and reply looks fine." />}

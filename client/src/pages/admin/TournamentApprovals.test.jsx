@@ -268,6 +268,29 @@ describe("TournamentApprovals Admin Page Component", () => {
 		expect(toast.success).not.toHaveBeenCalled();
 	});
 
+	it("4c. When another admin already decided, says so and shows what is still waiting", async () => {
+		const mockProposals = buildMockProposals();
+		let decided = false;
+		apiFetch.mockImplementation(async (url) => {
+			if (url === "/api/admin/tournaments/proposed") {
+				return { ok: true, json: async () => (decided ? mockProposals.filter((p) => p._id !== "prop-high-1") : [...mockProposals]) };
+			}
+			if (url.includes("/api/admin/tournaments/approve/prop-high-1")) {
+				decided = true;
+				const message = "This tournament was already rejected.";
+				throw Object.assign(new Error(message), { status: 409, data: { message } });
+			}
+			return { ok: true, json: async () => ({}) };
+		});
+
+		renderComponent();
+		await waitFor(() => expect(screen.getByText("Mason Open 2026")).toBeInTheDocument());
+		fireEvent.click(screen.getAllByRole("button", { name: /Approve/i })[0]);
+
+		await waitFor(() => expect(toast.error).toHaveBeenCalledWith("This tournament was already rejected."));
+		await waitFor(() => expect(screen.queryByText("Mason Open 2026")).not.toBeInTheDocument());
+	});
+
 	it("5. Reject button opens ConfirmDialog, triggers POST /reject/:id, toast success, and queue removal", async () => {
 		const mockProposals = buildMockProposals();
 		apiFetch.mockImplementation(async (url) => {
@@ -614,8 +637,11 @@ describe("TournamentApprovals Admin Page Component", () => {
 					json: async () => ({
 						message: "Discovery queue processing complete",
 						result: {
-							processedCount: 3,
-							proposalsCreated: 1,
+							processed: 3,
+							approved: 1,
+							rejected: 2,
+							duplicates: 0,
+							pausedDueToHeapPressure: false,
 						},
 					}),
 				};

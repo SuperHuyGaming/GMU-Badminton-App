@@ -10,29 +10,34 @@ import {
 	Typography,
 } from "@mui/material";
 import { useAuth } from "../context/AuthContext";
+import { useServerStatus } from "../context/ServerStatusContext";
 import apiFetch from "../utils/api";
 
 const INVALID_LINK_MESSAGE = "This link is invalid or has expired.";
+const NO_ANSWER_MESSAGE = "We couldn't confirm your email just now. Please try again.";
 
 export default function VerifyEmail() {
 	const [searchParams] = useSearchParams();
 	const token = searchParams.get("token")?.trim() || "";
 	useStripTokenFromUrl();
 	const { user, refreshAccount, updateUser } = useAuth();
+	const { ready: serverReady } = useServerStatus();
 
 	const [status, setStatus] = useState(token ? "loading" : "error");
 	const [message, setMessage] = useState(token ? "" : INVALID_LINK_MESSAGE);
+	const [attempt, setAttempt] = useState(1);
+	const [canRetry, setCanRetry] = useState(false);
 
-	const submittedTokenRef = useRef(null);
+	const sentAttemptRef = useRef(null);
 	const authRef = useRef({ user, refreshAccount, updateUser });
 	useEffect(() => {
 		authRef.current = { user, refreshAccount, updateUser };
 	}, [user, refreshAccount, updateUser]);
 
 	useEffect(() => {
-		if (!token) return;
-		if (submittedTokenRef.current === token) return;
-		submittedTokenRef.current = token;
+		if (!token || !serverReady) return;
+		if (sentAttemptRef.current === attempt) return;
+		sentAttemptRef.current = attempt;
 
 		let active = true;
 		(async () => {
@@ -64,14 +69,22 @@ export default function VerifyEmail() {
 			} catch (err) {
 				if (!active) return;
 				setStatus("error");
-				setMessage(err.status === 400 ? INVALID_LINK_MESSAGE : (err.message || INVALID_LINK_MESSAGE));
+				// The address no longer has the token, so reloading can't help: only a refused link ends here.
+				setCanRetry(err.status !== 400);
+				setMessage(err.status === 400 ? INVALID_LINK_MESSAGE : err.status === 429 ? err.message : NO_ANSWER_MESSAGE);
 			}
 		})();
 
 		return () => {
 			active = false;
 		};
-	}, [token]);
+	}, [token, serverReady, attempt]);
+
+	const tryAgain = () => {
+		setStatus("loading");
+		setCanRetry(false);
+		setAttempt((n) => n + 1);
+	};
 
 	return (
 		<Box sx={{ maxWidth: 440, mx: "auto", mt: { xs: 1, md: 6 }, pb: { xs: "calc(24px + env(safe-area-inset-bottom))", md: 0 } }}>
@@ -110,6 +123,11 @@ export default function VerifyEmail() {
 						<Alert severity="error" role="alert" sx={{ mb: 2.5 }}>
 							{message || INVALID_LINK_MESSAGE}
 						</Alert>
+						{canRetry && (
+							<Button onClick={tryAgain} variant="contained" fullWidth size="large" sx={{ mb: 1.5, minHeight: { xs: 48, sm: 44 } }}>
+								Try again
+							</Button>
+						)}
 						<Button
 							component={RouterLink}
 							to={user ? "/" : "/auth"}

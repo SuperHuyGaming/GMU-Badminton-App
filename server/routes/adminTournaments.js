@@ -60,14 +60,27 @@ router.post('/ingest', async (req, res) => {
 router.use(authMiddleware);
 router.use(adminMiddleware);
 
+const PROPOSALS_SHOWN = 200;
+const DEDUP_WINDOW_MS = 48 * 60 * 60 * 1000;
+
+// Moves a waiting proposal to its decision. Only the first of two admins gets true.
+const decide = async (id, fields) => {
+    const { modifiedCount } = await ProposedTournament.updateOne({ _id: id, status: "pending" }, { $set: fields });
+    return modifiedCount === 1;
+};
+
+const alreadyDecided = (res, status) =>
+    res.status(409).json({ message: `This tournament was already ${status === "rejected" ? "rejected" : "approved"}. Refresh the list to see the latest.` });
+
 /**
  * GET /api/admin/tournaments/proposed
- * Retrieves all pending proposed tournaments sorted by confidenceScore descending.
+ * Retrieves the pending proposed tournaments sorted by confidenceScore descending.
  */
 router.get("/proposed", async (req, res) => {
     try {
         const proposals = await ProposedTournament.find({ status: "pending" })
-            .sort({ confidenceScore: -1 });
+            .sort({ confidenceScore: -1 })
+            .limit(PROPOSALS_SHOWN);
         return res.status(200).json(proposals);
     } catch (err) {
         return res.status(500).json({ message: "Server error fetching proposed tournaments", error: err.message });
@@ -80,6 +93,7 @@ router.get("/proposed", async (req, res) => {
  * transitions proposal status to approved, and records audit metadata.
  */
 router.post("/approve/:id", adminActionLimiter, async (req, res) => {
+    let claimed = "";
     try {
         const { id } = req.params;
         if (!mongoose.isValidObjectId(id)) {
@@ -91,9 +105,12 @@ router.post("/approve/:id", adminActionLimiter, async (req, res) => {
             return res.status(404).json({ message: "Proposed tournament not found." });
         }
 
-        if (proposed.status === "approved") {
-            return res.status(400).json({ message: "Tournament proposal is already approved." });
+        if (proposed.status !== "pending") return alreadyDecided(res, proposed.status);
+        const approval = { status: "approved", approvedAt: new Date(), approvedBy: req.user?.id || req.user?.userId || null };
+        if (!(await decide(id, approval))) {
+            return alreadyDecided(res, (await ProposedTournament.findById(id))?.status);
         }
+        claimed = id;
 
         const sourceLinks = Array.isArray(proposed.sourceLinks) ? proposed.sourceLinks : [];
         const scrapedImageUrls = Array.isArray(proposed.scrapedImageUrls) ? proposed.scrapedImageUrls : [];
@@ -110,7 +127,15 @@ router.post("/approve/:id", adminActionLimiter, async (req, res) => {
         let existingLive = [];
         if (mongoose.connection?.readyState === 1) {
             try {
-                existingLive = await Tournament.find({}).lean();
+                // The rest can't match: deduplicateTournament needs dates this close, or a missing one.
+                const at = proposed.date ? new Date(proposed.date).getTime() : NaN;
+                const near = Number.isNaN(at) ? {} : {
+                    $or: [
+                        { startDate: { $gte: new Date(at - DEDUP_WINDOW_MS), $lte: new Date(at + DEDUP_WINDOW_MS) } },
+                        { startDate: null }
+                    ]
+                };
+                existingLive = await Tournament.find(near).lean();
             } catch {
                 existingLive = [];
             }
@@ -139,8 +164,8 @@ router.post("/approve/:id", adminActionLimiter, async (req, res) => {
                         divisions: dedupLive.mergedData.divisions,
                         registrationUrl: xss(mergedRegUrl),
                         sourceLinks: mergedSourceLinks.map((u) => xss(u)),
-                        flyerImageUrl: xss(resolvedFlyerUrl),
-                        originalCaption: proposed.rawCaption || "",
+                        ...(resolvedFlyerUrl && { flyerImageUrl: xss(resolvedFlyerUrl) }),
+                        ...(proposed.rawCaption && { originalCaption: proposed.rawCaption }),
                         isOpenTournament: true,
                         linkStatus: proposed.linkStatus || "unchecked",
                         linkStatusCode: proposed.linkStatusCode,
@@ -149,6 +174,7 @@ router.post("/approve/:id", adminActionLimiter, async (req, res) => {
                 },
                 { new: true }
             );
+            if (!tournament) throw new Error("The matching tournament was just removed. Please try again.");
         } else {
             // Critical Invariant: isOpenTournament MUST be set to true so public feeds and calendar render it
             tournament = new Tournament({
@@ -174,6 +200,11 @@ router.post("/approve/:id", adminActionLimiter, async (req, res) => {
             await tournament.save();
         }
 
+        // Published: from here on the proposal stays approved, whatever fails.
+        claimed = "";
+        Object.assign(proposed, approval, { createdTournamentId: tournament._id });
+        await proposed.save();
+
         // Invalidate public tournaments cache
         try {
             if (typeof redis.invalidateCacheTag === 'function') {
@@ -185,12 +216,6 @@ router.post("/approve/:id", adminActionLimiter, async (req, res) => {
         } catch (cacheErr) {
             console.warn("[AdminTournaments] Cache flush error on approve:", cacheErr.message);
         }
-
-        proposed.status = "approved";
-        proposed.approvedAt = new Date();
-        proposed.approvedBy = req.user?.id || req.user?.userId || null;
-        proposed.createdTournamentId = tournament._id;
-        await proposed.save();
 
         const io = req.io || req.app?.get("io");
         if (io) {
@@ -221,6 +246,13 @@ router.post("/approve/:id", adminActionLimiter, async (req, res) => {
             proposedTournament: proposed
         });
     } catch (err) {
+        if (claimed) {
+            // Nothing was published, so it goes back to the waiting list.
+            await ProposedTournament.updateOne(
+                { _id: claimed, status: "approved" },
+                { $set: { status: "pending" }, $unset: { approvedAt: "", approvedBy: "" } }
+            ).catch((undoErr) => console.error("[AdminTournaments] Could not put the proposal back:", undoErr.message));
+        }
         return res.status(500).json({ message: "Server error approving tournament", error: err.message });
     }
 });
@@ -245,10 +277,12 @@ router.post("/reject/:id", adminActionLimiter, async (req, res) => {
             ? xss(req.body.reason.trim().slice(0, 500))
             : "Rejected by admin";
 
-        proposed.status = "rejected";
-        proposed.rejectedAt = new Date();
-        proposed.rejectionReason = reason;
-        await proposed.save();
+        if (proposed.status !== "pending") return alreadyDecided(res, proposed.status);
+        const rejection = { status: "rejected", rejectedAt: new Date(), rejectionReason: reason };
+        if (!(await decide(id, rejection))) {
+            return alreadyDecided(res, (await ProposedTournament.findById(id))?.status);
+        }
+        Object.assign(proposed, rejection);
 
         return res.status(200).json({
             message: "Tournament proposal rejected",
@@ -633,6 +667,9 @@ router.post("/discovery-queue/process", adminActionLimiter, async (req, res) => 
 router.post("/wipe-and-restart", adminActionLimiter, async (req, res) => {
     try {
         const result = await wipeAndRestartTournamentSystem();
+        if (!result?.success) {
+            return res.status(500).json({ message: "The lists could not be reset. Please try again.", error: result?.error || result?.message });
+        }
         return res.status(200).json({
             message: "Tournament system wiped and restarted successfully",
             result

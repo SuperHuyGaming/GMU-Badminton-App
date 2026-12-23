@@ -6,6 +6,7 @@ import { forgetPushChoice, syncPush } from "../utils/pushSession";
 import { atMost, endLeftoverSubscription, subscriptionOwner } from "../utils/pushUtils";
 import { clear as clearChatCache } from "../utils/chatCache";
 import { clearUserSessionData } from "../utils/sessionCleanup";
+import { SESSION_ENDED_EVENT } from "../utils/sessionEvents";
 import socket from "../utils/socket";
 import { toast } from "react-hot-toast";
 
@@ -162,6 +163,19 @@ export const AuthProvider = ({ children }) => {
 		}
 		await atMost(SIGN_OUT_LIMIT_MS, Promise.allSettled([telling, endLeftoverSubscription(), clearingCaches]));
 		window.location.href = "/";
+	}, [userId, queryClient]);
+
+	// The session ended on a page that stays open. api.js cleared what was saved; this clears what is in memory.
+	useEffect(() => {
+		const onEnded = () => {
+			clearUserSessionData({ userId, queryClient });
+			fetchedAccountUserRef.current = null;
+			setAccountState(null);
+			setUser(null);
+			socket.disconnect().connect();
+		};
+		window.addEventListener(SESSION_ENDED_EVENT, onEnded);
+		return () => window.removeEventListener(SESSION_ENDED_EVENT, onEnded);
 	}, [userId, queryClient]);
 
 	// Follow a sign-out or account switch made in another tab.

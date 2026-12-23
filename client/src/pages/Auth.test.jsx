@@ -134,6 +134,30 @@ describe('Auth sign-up stepper', () => {
             expect(screen.queryByRole('button', { name: /Almost ready/i })).not.toBeInTheDocument();
         });
 
+        it('sends nothing when Enter is pressed too early, and asks for the sign-in options again once awake', async () => {
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, status: 502, json: async () => ({}) });
+            const asked = (path) => fetchSpy.mock.calls.filter(([url]) => String(url).endsWith(path)).length;
+            const page = (ready) => (
+                <AuthContext.Provider value={{ user: null, login: vi.fn() }}>
+                    <ServerStatusContext.Provider value={{ ready }}>
+                        <MemoryRouter initialEntries={['/auth']}>
+                            <Auth />
+                        </MemoryRouter>
+                    </ServerStatusContext.Provider>
+                </AuthContext.Provider>
+            );
+            const { rerender } = render(page(false));
+            fireEvent.change(screen.getByRole('textbox', { name: /Email Address/i }), { target: { value: 'maya@gmu.edu' } });
+            const password = document.querySelector('input[name="password"]');
+            fireEvent.change(password, { target: { value: 'secret123' } });
+            fireEvent.keyDown(password, { key: 'Enter' });
+            await waitFor(() => expect(asked('/api/auth/config')).toBe(1));
+            expect(asked('/api/auth/login')).toBe(0);
+            rerender(page(true));
+            await waitFor(() => expect(asked('/api/auth/config')).toBe(2));
+            fetchSpy.mockRestore();
+        });
+
         it('lets a visitor fill in the sign-up steps while waiting (only the final step needs the server)', () => {
             renderWithServer(false, '/auth?mode=signup');
             expect(screen.getByRole('button', { name: /^Next$/i })).not.toBeDisabled();

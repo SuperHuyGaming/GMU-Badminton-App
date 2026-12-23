@@ -39,7 +39,6 @@ jest.mock('../utils/aiCoach', () => ({
 jest.mock('../utils/seedFeed', () => jest.fn());
 jest.mock('../utils/cronJobs', () => jest.fn());
 jest.mock('../services/scraper', () => ({
-    getRacStatus: jest.fn().mockResolvedValue("Open Play Active"),
     getWeeklySchedule: jest.fn().mockReturnValue([])
 }));
 

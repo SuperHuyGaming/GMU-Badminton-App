@@ -1,8 +1,12 @@
 import { clear as clearChatCache } from "./chatCache";
 import { atMost, endLeftoverSubscription } from "./pushUtils";
 import { clearUserSessionData, clearUserStorage } from "./sessionCleanup";
+import { SESSION_ENDED_EVENT } from "./sessionEvents";
 
 const FORCED_SIGN_OUT_LIMIT_MS = 2000;
+// Pages for people who aren't signed in, some with a one-time link that leaving would lose. An old session that
+// ends there is only forgotten.
+const SIGNED_OUT_PAGES = ["/auth", "/forgot-password", "/reset-password", "/verify-email"];
 
 const safeGetItem = (key) => {
 	try {
@@ -72,7 +76,8 @@ const forceSignOut = async (afterStorageCleared) => {
 	);
 	// The page was still open while we waited, and may have saved a draft again.
 	clearUserStorage(previousUserId);
-	window.location.href = "/auth";
+	if (SIGNED_OUT_PAGES.includes(window.location.pathname)) window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
+	else window.location.href = "/auth";
 };
 
 // Which sign-in this browser is on. The refresh token stays the same until someone signs out.
