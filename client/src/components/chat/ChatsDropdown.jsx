@@ -24,6 +24,7 @@ const toPerson = (conversation) => {
         _id: String(idOf(p) || ''),
         name: p.name || p.username || 'Badminton Player',
         avatarUrl: p.avatarUrl || p.profilePic || '',
+        ...(p.unavailable ? { unavailable: true } : {}),
     };
 };
 

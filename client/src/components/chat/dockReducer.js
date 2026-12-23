@@ -17,6 +17,7 @@ const toBubble = (w, extra = {}) => ({
     name: w.name,
     avatarUrl: w.avatarUrl || '',
     unreadCount: 0,
+    ...(w.unavailable ? { unavailable: true } : {}),
     ...(w.isGroup ? { isGroup: true, groupId: w.groupId } : {}),
     ...extra,
 });
@@ -39,7 +40,11 @@ const placeWindow = (state, win) => {
     const bubbles = withoutBubble(state.bubbles, win._id);
     if (state.windows.some((w) => sameId(w._id, win._id))) {
         return {
-            windows: state.windows.map((w) => (sameId(w._id, win._id) ? { ...w, lastActive: win.lastActive } : w)),
+            windows: state.windows.map((w) => (
+                sameId(w._id, win._id)
+                    ? { ...w, ...(win.unavailable ? { unavailable: true } : {}), lastActive: win.lastActive }
+                    : w
+            )),
             bubbles,
         };
     }

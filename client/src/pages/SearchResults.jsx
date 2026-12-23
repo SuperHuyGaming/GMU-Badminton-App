@@ -36,6 +36,13 @@ import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/layout/PageHeader';
 
 const DEFAULT_BIOS = new Set(["i'm ready to play!", 'ready to play!']);
+const MAX_FILTER_PAGES = 50;
+
+const SKILL_LEVEL_MAP = {
+    Beginner: ['D Level', 'E Level', 'Beginner'],
+    Intermediate: ['C Level', 'Intermediate'],
+    Advanced: ['A Level', 'B Level', 'Advanced'],
+};
 
 const UNIVERSITY_CODES = {
     'george mason university': 'GMU',
@@ -53,6 +60,22 @@ const getPlayerUniversity = (player) => (player.homeUniversity || player.univers
 const getUniversityCode = (value) => {
     if (!value) return '';
     return UNIVERSITY_CODES[value.trim().toLowerCase()] || value.trim();
+};
+
+const filterPlayerResults = (rawResults, skillLevel, homeUniversity) => {
+    let filtered = rawResults;
+    const selectedSkills = Object.keys(skillLevel).filter((k) => skillLevel[k]);
+    if (selectedSkills.length > 0) {
+        const allowedSkillLevels = selectedSkills.flatMap((v) => SKILL_LEVEL_MAP[v] || []);
+        filtered = filtered.filter((r) => allowedSkillLevels.includes(r.skillLevel));
+    }
+    const selectedUnis = Object.keys(homeUniversity).filter((k) => homeUniversity[k]);
+    if (selectedUnis.length > 0) {
+        filtered = filtered.filter((r) =>
+            selectedUnis.includes(getUniversityCode(getPlayerUniversity(r)))
+        );
+    }
+    return filtered;
 };
 
 const getDisplayBio = (bio) => {
@@ -79,8 +102,10 @@ export default function SearchResults() {
     const [error, setError] = useState(null);
     const [retryCount, setRetryCount] = useState(0);
     const [page, setPage] = useState(1);
+    const [nextPage, setNextPage] = useState(2);
     const [hasMore, setHasMore] = useState(true);
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+    const failedPageRef = useRef(1);
 
     // Filters
     const [searchType, setSearchType] = useState('players');
@@ -103,6 +128,7 @@ export default function SearchResults() {
         setResults([]);
         setError(null);
         setPage(1);
+        setNextPage(2);
         setHasMore(true);
     }
 
@@ -114,12 +140,12 @@ export default function SearchResults() {
             observer.current = new IntersectionObserver((entries) => {
                 if (entries[0].isIntersecting && hasMore) {
                     observer.current?.disconnect();
-                    setPage((prevPage) => prevPage + 1);
+                    setPage(nextPage);
                 }
             });
             if (node) observer.current.observe(node);
         },
-        [loading, hasMore]
+        [loading, hasMore, nextPage]
     );
 
     // Track search execution when query or type changes
@@ -133,61 +159,55 @@ export default function SearchResults() {
         if (!searchQuery) return;
 
         let active = true;
+        const hasPlayerFilter =
+            searchType === 'players' &&
+            (Object.values(skillLevel).some(Boolean) || Object.values(homeUniversity).some(Boolean));
+
         const fetchResults = async () => {
             setLoading(true);
             setError(null);
+            let currentPage = page;
+            let batchMatches = 0;
+            let pagesFetched = 0;
+
             try {
-                const typeParam = searchType === 'players' ? 'user' : 'post';
-                let url = `/api/search?q=${encodeURIComponent(searchQuery)}&type=${typeParam}`;
-                if (page > 1) {
-                    url += `&page=${page}`;
-                }
-                if (user?.university || user?.homeUniversity) {
-                    url += `&searcherHomeUniversity=${encodeURIComponent(user.homeUniversity || user.university)}`;
-                }
-                const res = await apiFetch(url);
-
-                if (!res || !res.ok) {
-                    const errData = res && typeof res.json === 'function' ? await res.json().catch(() => ({})) : {};
-                    throw new Error(errData.message || errData.error || 'Could not load search results.');
-                }
-
-                const data = await res.json();
-                const rawResults = data.results || [];
-                let newResults = rawResults;
-
-                if (searchType === 'players') {
-                    const selectedSkills = Object.keys(skillLevel).filter((k) => skillLevel[k]);
-                    if (selectedSkills.length > 0) {
-                        const mapSkill = (filterValue) => {
-                            switch (filterValue) {
-                                case 'Beginner':
-                                    return ['D Level', 'E Level', 'Beginner'];
-                                case 'Intermediate':
-                                    return ['C Level', 'Intermediate'];
-                                case 'Advanced':
-                                    return ['A Level', 'B Level', 'Advanced'];
-                                default:
-                                    return [];
-                            }
-                        };
-                        const allowedSkillLevels = selectedSkills.flatMap(mapSkill);
-                        newResults = newResults.filter((r) => allowedSkillLevels.includes(r.skillLevel));
+                while (active) {
+                    const typeParam = searchType === 'players' ? 'user' : 'post';
+                    let url = `/api/search?q=${encodeURIComponent(searchQuery)}&type=${typeParam}`;
+                    if (currentPage > 1) {
+                        url += `&page=${currentPage}`;
                     }
-                    const selectedUnis = Object.keys(homeUniversity).filter((k) => homeUniversity[k]);
-                    if (selectedUnis.length > 0) {
-                        newResults = newResults.filter((r) =>
-                            selectedUnis.includes(getUniversityCode(getPlayerUniversity(r)))
-                        );
+                    if (user?.university || user?.homeUniversity) {
+                        url += `&searcherHomeUniversity=${encodeURIComponent(user.homeUniversity || user.university)}`;
                     }
-                }
+                    const res = await apiFetch(url);
 
-                if (active) {
+                    if (!res || !res.ok) {
+                        const errData = res && typeof res.json === 'function' ? await res.json().catch(() => ({})) : {};
+                        throw new Error(errData.message || errData.error || 'Could not load search results.');
+                    }
+
+                    const data = await res.json();
+                    if (!active) return;
+
+                    const rawResults = data.results || [];
+                    const pageMatches =
+                        searchType === 'players'
+                            ? filterPlayerResults(rawResults, skillLevel, homeUniversity)
+                            : rawResults;
+
+                    batchMatches += pageMatches.length;
+                    pagesFetched += 1;
+
+                    const pageForUpdate = currentPage;
                     setResults((prev) => {
-                        if (page === 1) {
-                            return newResults;
+                        if (pageForUpdate === 1) {
+                            return pageMatches;
                         }
-                        const uniqueResults = [...prev, ...newResults].reduce((acc, curr) => {
+                        if (pageMatches.length === 0) {
+                            return prev;
+                        }
+                        const uniqueResults = [...prev, ...pageMatches].reduce((acc, curr) => {
                             if (!acc.find((item) => item._id === curr._id)) {
                                 acc.push(curr);
                             }
@@ -200,12 +220,20 @@ export default function SearchResults() {
                     const moreAvailable =
                         rawResults.length > 0 &&
                         typeof data.total === 'number' &&
-                        page * limit < data.total;
+                        currentPage * limit < data.total;
                     setHasMore(moreAvailable);
+                    setNextPage(currentPage + 1);
+
+                    if (hasPlayerFilter && moreAvailable && batchMatches < limit && pagesFetched < MAX_FILTER_PAGES) {
+                        currentPage += 1;
+                    } else {
+                        break;
+                    }
                 }
             } catch (err) {
                 console.error('Failed to fetch search results', err);
                 if (active) {
+                    failedPageRef.current = currentPage;
                     setError(err.message || 'Could not load search results.');
                     setHasMore(false);
                 }
@@ -226,6 +254,7 @@ export default function SearchResults() {
         setResults([]);
         setError(null);
         setPage(1);
+        setNextPage(2);
         setHasMore(true);
     };
 
@@ -237,6 +266,7 @@ export default function SearchResults() {
         setResults([]);
         setError(null);
         setPage(1);
+        setNextPage(2);
         setHasMore(true);
     };
 
@@ -248,6 +278,7 @@ export default function SearchResults() {
         setResults([]);
         setError(null);
         setPage(1);
+        setNextPage(2);
         setHasMore(true);
     };
 
@@ -285,6 +316,7 @@ export default function SearchResults() {
 
     const activeSkillCount = Object.values(skillLevel).filter(Boolean).length;
     const activeUniCount = Object.values(homeUniversity).filter(Boolean).length;
+    const hasPlayerFilter = searchType === 'players' && (activeSkillCount > 0 || activeUniCount > 0);
     const hasActiveType = searchType !== 'players';
     const activeFilterCount = activeSkillCount + activeUniCount + (hasActiveType ? 1 : 0);
     const hasActiveFilters = activeFilterCount > 0;
@@ -305,6 +337,7 @@ export default function SearchResults() {
         setResults([]);
         setError(null);
         setPage(1);
+        setNextPage(2);
         setHasMore(true);
     };
 
@@ -582,7 +615,10 @@ export default function SearchResults() {
                                     <Button
                                         color="inherit"
                                         size="small"
-                                        onClick={() => setRetryCount((c) => c + 1)}
+                                        onClick={() => {
+                                            setPage(failedPageRef.current);
+                                            setRetryCount((c) => c + 1);
+                                        }}
                                     >
                                         Retry
                                     </Button>
@@ -593,15 +629,29 @@ export default function SearchResults() {
                         )}
 
                         {!error && results.length === 0 && !loading && (
-                            <EmptyState
-                                type="no-results"
-                                title={
-                                    searchQuery
-                                        ? `No results found for "${searchQuery}".`
-                                        : 'No results'
-                                }
-                                description="Try adjusting your search keywords, checking for typos, or clearing filters."
-                            />
+                            hasMore && searchQuery ? (
+                                <EmptyState
+                                    type="no-results"
+                                    title="No matches found yet."
+                                    description="More results are available on later pages."
+                                    actionLabel="Keep searching"
+                                    onAction={() => setPage(nextPage)}
+                                />
+                            ) : (
+                                <EmptyState
+                                    type="no-results"
+                                    title={
+                                        searchQuery
+                                            ? `No results found for "${searchQuery}".`
+                                            : 'No results'
+                                    }
+                                    description={
+                                        hasPlayerFilter
+                                            ? 'No players match those filters. Try clearing a filter.'
+                                            : 'Try adjusting your search keywords, checking for typos, or clearing filters.'
+                                    }
+                                />
+                            )
                         )}
 
                         {results.map((result, index) => {

@@ -4,9 +4,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
+import chatCache from "../../utils/chatCache";
 import useReconnect from "../../hooks/useReconnect";
-import { markChatVisible } from "../../utils/chatState";
-import { chatText } from "./messageUtils";
+import { COPY_WINDOW_MS, isCopyOf, makeClientMessageId, markChatVisible } from "../../utils/chatState";
 import { compressImage } from "../../utils/imageUtils";
 import { PHOTO_MAX_BYTES, PHOTO_TOO_BIG, PHOTO_TYPES } from "./photoRules";
 
@@ -29,6 +29,35 @@ const MAX_CATCH_UP_PAGES = 10;
 // While messages pour in, the group hears that I've read them at most this often.
 const READ_GAP_MS = 3000;
 let tempCount = 0;
+
+// Messages still sending or failed, per user and group, so leaving a chat never loses one.
+const EMPTY_OUTBOX = [];
+const outboxStore = new Map(); // `${selfId}:${groupId}` -> Array<message>
+const outboxListeners = new Set();
+const notifyOutbox = () => outboxListeners.forEach((fn) => fn());
+const outboxKeyFor = (selfId, groupId) => (selfId && groupId ? `${selfId}:${groupId}` : "");
+const readOutbox = (key) => (key ? outboxStore.get(key) || EMPTY_OUTBOX : EMPTY_OUTBOX);
+const writeOutbox = (key, updater) => {
+	if (!key) return;
+	const prev = outboxStore.get(key) || EMPTY_OUTBOX;
+	const next = typeof updater === "function" ? updater(prev) : updater;
+	if (!next.length) outboxStore.delete(key);
+	else outboxStore.set(key, next);
+	notifyOutbox();
+};
+chatCache.subscribe?.((event) => {
+	if (event?.type === "clear") {
+		outboxStore.clear();
+		notifyOutbox();
+	}
+});
+
+const isFromSelf = (msg, selfId) => String(msg?.sender?._id ?? msg?.sender ?? "") === String(selfId);
+
+const pruneDeliveredFromOutbox = (key, serverMessages, selfId) => {
+	if (!key || !Array.isArray(serverMessages) || serverMessages.length === 0) return;
+	writeOutbox(key, (list) => list.filter((m) => !serverMessages.some((saved) => isCopyOf(m, saved, selfId, COPY_WINDOW_MS))));
+};
 
 async function loadPage(groupId, query = "") {
 	const res = await apiFetch(`/api/groups/${groupId}/messages${query}`);
@@ -60,8 +89,15 @@ export default function useGroupChat(groupId, selfId) {
 	}, [selfId]);
 	const [loadingOlder, setLoadingOlder] = useState(false);
 	const [state, setState] = useState({ groupId, group: null, messages: [], readBy: [], hasMore: false, error: "", gone: false, loading: true });
-	// My messages on their way ("sending") or not sent ("failed"), shown under the rest until they are.
-	const [outbox, setOutbox] = useState([]);
+	// My messages on their way ("sending") or not sent ("failed"), kept in module scope across chat switches.
+	const outboxKey = outboxKeyFor(selfId, groupId);
+	const [, bumpOutbox] = useState(0);
+	useEffect(() => {
+		const onChange = () => bumpOutbox((n) => n + 1);
+		outboxListeners.add(onChange);
+		return () => outboxListeners.delete(onChange);
+	}, []);
+	const outbox = readOutbox(outboxKey);
 	// A photo uploads on its own, so typing stays possible meanwhile.
 	const [uploadingPhoto, setUploadingPhoto] = useState(false);
 	// Set when I'm taken out of this group, so a load already on its way can't reopen it.
@@ -98,7 +134,7 @@ export default function useGroupChat(groupId, selfId) {
 	const closeUp = useCallback(
 		(error) => {
 			removedFrom.current = groupId;
-			setOutbox([]);
+			writeOutbox(outboxKeyFor(selfIdRef.current, groupId), EMPTY_OUTBOX);
 			setState((s) => (s.groupId === groupId ? { ...s, group: null, messages: [], readBy: [], hasMore: false, gone: true, loading: false, error } : s));
 		},
 		[groupId],
@@ -116,6 +152,7 @@ export default function useGroupChat(groupId, selfId) {
 				const group = await groupRes.json();
 				if (cancelled || removedFrom.current === groupId) return;
 				const before = new Set(shown.map((m) => m._id));
+				pruneDeliveredFromOutbox(outboxKeyFor(selfIdRef.current, groupId), page.messages, selfIdRef.current);
 				setState((s) => {
 					// Keep any message that arrived, or earlier ones I asked for, while this was loading.
 					const arrived = (s.groupId === groupId ? s.messages : []).filter((m) => !before.has(m._id));
@@ -141,10 +178,10 @@ export default function useGroupChat(groupId, selfId) {
 		const onMessage = (message) => {
 			if (String(message?.group) !== String(groupId) || removedFrom.current === groupId) return;
 			setState((s) => (s.groupId === groupId ? { ...s, messages: mergeAll(s.messages, [message]) } : s));
-			if (String(message.sender?._id ?? message.sender ?? "") === String(selfIdRef.current)) {
+			if (isFromSelf(message, selfIdRef.current)) {
 				// Sending already counts as reading on the server. This may get here before the reply does.
-				setOutbox((list) => {
-					const same = list.find((m) => m.status === "sending" && m.content === chatText(message.content));
+				writeOutbox(outboxKeyFor(selfIdRef.current, groupId), (list) => {
+					const same = list.find((m) => isCopyOf(m, message, selfIdRef.current));
 					return same ? list.filter((m) => m !== same) : list;
 				});
 			} else if (String(message.actor || "") !== String(selfIdRef.current)) markRead();
@@ -226,16 +263,19 @@ export default function useGroupChat(groupId, selfId) {
 	});
 
 	const post = useCallback(
-		async (body, tempId) => {
+		async (body, tempId, targetGroupId = groupId, targetKey = outboxKeyFor(selfIdRef.current, targetGroupId)) => {
 			try {
-				const res = await apiFetch(`/api/groups/${groupId}/messages`, { method: "POST", body: JSON.stringify(body) });
+				const res = await apiFetch(`/api/groups/${targetGroupId}/messages`, { method: "POST", body: JSON.stringify(body) });
 				if (!res.ok) throw await refused(res, "That didn't send. Please try again.");
 				const saved = await res.json();
-				if (removedFrom.current === groupId) return;
-				setState((s) => (s.groupId === groupId ? { ...s, messages: mergeAll(s.messages, [{ ...saved, tempId }]), error: "" } : s));
-				if (tempId) setOutbox((list) => list.filter((m) => m._id !== tempId));
+				if (tempId) writeOutbox(targetKey, (list) => list.filter((m) => m._id !== tempId));
+				if (removedFrom.current === targetGroupId) return;
+				setState((s) => (s.groupId === targetGroupId ? { ...s, messages: mergeAll(s.messages, [{ ...saved, tempId }]), error: "" } : s));
 			} catch (err) {
-				if (isGone(err)) closeUp(err.message);
+				if (isGone(err)) {
+					writeOutbox(targetKey, EMPTY_OUTBOX);
+					if (targetGroupId === groupId) closeUp(err.message);
+				}
 				throw err;
 			}
 		},
@@ -276,20 +316,34 @@ export default function useGroupChat(groupId, selfId) {
 	// The bubble shows at once. If it doesn't send it stays, to tap and try again.
 	const deliver = useCallback(
 		async (message) => {
-			setOutbox((list) => [...list.filter((m) => m._id !== message._id), { ...message, status: "sending" }]);
+			const targetGroupId = message.group || groupId;
+			const targetKey = outboxKeyFor(selfIdRef.current, targetGroupId);
+			const clientMessageId = message.clientMessageId || makeClientMessageId();
+			const entry = { ...message, group: targetGroupId, clientMessageId, status: "sending" };
+			writeOutbox(targetKey, (list) => [...list.filter((m) => m._id !== entry._id), entry]);
 			try {
-				await post({ content: message.content }, message._id);
+				await post({ content: entry.content, clientMessageId }, entry._id, targetGroupId, targetKey);
 			} catch (err) {
-				setOutbox((list) => list.map((m) => (m._id === message._id ? { ...m, status: "failed" } : m)));
-				if (err.status) showError(err.message); // offline needs no more than the bubble's own note
+				writeOutbox(targetKey, (list) => list.map((m) => (m._id === entry._id ? { ...m, status: "failed" } : m)));
+				if (err.status && targetGroupId === groupId) showError(err.message); // offline needs no more than the bubble's own note
 			}
 		},
-		[post, showError],
+		[groupId, post, showError],
 	);
 	const send = useCallback(
 		(text) => {
 			const content = text.trim();
-			if (content) deliver({ _id: `temp-${++tempCount}`, group: groupId, sender: { _id: selfId }, kind: "text", content, timestamp: new Date().toISOString() });
+			if (content) {
+				deliver({
+					_id: `temp-${++tempCount}`,
+					clientMessageId: makeClientMessageId(),
+					group: groupId,
+					sender: { _id: selfId },
+					kind: "text",
+					content,
+					timestamp: new Date().toISOString(),
+				});
+			}
 		},
 		[deliver, groupId, selfId],
 	);
@@ -323,8 +377,11 @@ export default function useGroupChat(groupId, selfId) {
 	const applyGroup = useCallback((group) => setState((s) => (s.groupId === groupId && s.group ? { ...s, group: { ...s.group, ...group } } : s)), [groupId]);
 
 	const messages = useMemo(() => {
-		const mine = outbox.filter((m) => m.group === groupId);
+		const deliveredClientIds = new Set(
+			view.messages.filter((m) => isFromSelf(m, selfId) && m.clientMessageId).map((m) => m.clientMessageId),
+		);
+		const mine = outbox.filter((m) => m.group === groupId && !(m.clientMessageId && deliveredClientIds.has(m.clientMessageId)));
 		return mine.length ? [...view.messages, ...mine] : view.messages;
-	}, [view.messages, outbox, groupId]);
+	}, [view.messages, outbox, groupId, selfId]);
 	return { ...view, messages, applyGroup, send, retryMessage: deliver, sendPhoto, uploadingPhoto, loadOlder, loadingOlder, retry };
 }

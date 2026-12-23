@@ -650,4 +650,191 @@ describe('SearchResults Page Component', () => {
             consoleErrorSpy.mockRestore();
         }
     });
+
+    it('keeps loading later pages when a skill filter has no matches on earlier pages', async () => {
+        const pageOf = (prefix, count, skillLevel, homeUniversity = 'George Mason University') =>
+            Array.from({ length: count }, (_, i) => ({
+                _id: `${prefix}-${i}`,
+                name: `${prefix} Player ${i}`,
+                skillLevel,
+                homeUniversity,
+            }));
+
+        apiFetch.mockImplementation(async (url) => {
+            if (url.includes('page=3')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        results: [
+                            { _id: 'p3-pro', name: 'Page Three Pro', skillLevel: 'A Level', homeUniversity: 'George Mason University' },
+                            ...pageOf('p3', 19, 'D Level'),
+                        ],
+                        total: 60,
+                        limit: 20,
+                    }),
+                };
+            }
+            if (url.includes('page=2')) {
+                return {
+                    ok: true,
+                    json: async () => ({ results: pageOf('p2', 20, 'C Level'), total: 60, limit: 20 }),
+                };
+            }
+            return {
+                ok: true,
+                json: async () => ({ results: pageOf('p1', 20, 'D Level'), total: 60, limit: 20 }),
+            };
+        });
+
+        renderSearchResults('Player');
+        await waitFor(() => expect(screen.getByText('p1 Player 0')).toBeInTheDocument());
+
+        fireEvent.click(screen.getByLabelText('Advanced'));
+
+        await waitFor(() => {
+            expect(screen.getByText('Page Three Pro')).toBeInTheDocument();
+        });
+        expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('&page=2'));
+        expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('&page=3'));
+        expect(screen.queryByText(/No results found/i)).not.toBeInTheDocument();
+    });
+
+    it('keeps loading later pages when a university filter matches on page 2', async () => {
+        apiFetch.mockImplementation(async (url) => {
+            if (url.includes('page=2')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        results: [{ _id: 'vt-1', name: 'Hokie Later Page', skillLevel: 'C Level', homeUniversity: 'Virginia Tech' }],
+                        total: 40,
+                        limit: 20,
+                    }),
+                };
+            }
+            return {
+                ok: true,
+                json: async () => ({
+                    results: [{ _id: 'gmu-1', name: 'Mason Page One', skillLevel: 'C Level', homeUniversity: 'George Mason University' }],
+                    total: 40,
+                    limit: 20,
+                }),
+            };
+        });
+
+        renderSearchResults('Player');
+        await waitFor(() => expect(screen.getByText('Mason Page One')).toBeInTheDocument());
+
+        fireEvent.click(screen.getByLabelText('VT'));
+
+        await waitFor(() => {
+            expect(screen.getByText('Hokie Later Page')).toBeInTheDocument();
+        });
+        expect(screen.queryByText('Mason Page One')).not.toBeInTheDocument();
+    });
+
+    it('stops after checking all pages and says plainly when no players match the filter', async () => {
+        apiFetch.mockImplementation(async (url) => {
+            if (url.includes('page=2')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        results: [{ _id: 'p2', name: 'Mason Two', skillLevel: 'C Level', homeUniversity: 'George Mason University' }],
+                        total: 40,
+                        limit: 20,
+                    }),
+                };
+            }
+            return {
+                ok: true,
+                json: async () => ({
+                    results: [{ _id: 'p1', name: 'Mason One', skillLevel: 'D Level', homeUniversity: 'George Mason University' }],
+                    total: 40,
+                    limit: 20,
+                }),
+            };
+        });
+
+        renderSearchResults('Mason');
+        await waitFor(() => expect(screen.getByText('Mason One')).toBeInTheDocument());
+        apiFetch.mockClear();
+
+        fireEvent.click(screen.getByLabelText('UVA'));
+
+        await waitFor(() => {
+            expect(screen.getByText('No results found for "Mason".')).toBeInTheDocument();
+            expect(screen.getByText(/No players match those filters/i)).toBeInTheDocument();
+        });
+        expect(apiFetch).toHaveBeenCalledTimes(2);
+        expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('&page=2'));
+    });
+
+    it('loads the next unfetched page on scroll after a multi-page filtered batch', async () => {
+        let observerCallback = null;
+        window.IntersectionObserver = vi.fn().mockImplementation(function (cb) {
+            observerCallback = cb;
+            return { observe: vi.fn(), unobserve: vi.fn(), disconnect: vi.fn() };
+        });
+
+        const makeBatch = (prefix, count, skillLevel) =>
+            Array.from({ length: count }, (_, i) => ({
+                _id: `${prefix}-${i}`,
+                name: `${prefix} Pro ${i}`,
+                skillLevel,
+                homeUniversity: 'George Mason University',
+            }));
+
+        apiFetch.mockImplementation(async (url) => {
+            if (url.includes('page=3')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        results: [{ _id: 'p3-adv', name: 'Page Three Advanced', skillLevel: 'A Level', homeUniversity: 'George Mason University' }],
+                        total: 60,
+                        limit: 20,
+                    }),
+                };
+            }
+            if (url.includes('page=2')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        results: [...makeBatch('p2-adv', 10, 'A Level'), ...makeBatch('p2-beg', 10, 'D Level')],
+                        total: 60,
+                        limit: 20,
+                    }),
+                };
+            }
+            return {
+                ok: true,
+                json: async () => ({
+                    results: [...makeBatch('p1-adv', 10, 'A Level'), ...makeBatch('p1-beg', 10, 'D Level')],
+                    total: 60,
+                    limit: 20,
+                }),
+            };
+        });
+
+        renderSearchResults('Pro');
+        await waitFor(() => expect(screen.getByText('p1-adv Pro 0')).toBeInTheDocument());
+        apiFetch.mockClear();
+
+        fireEvent.click(screen.getByLabelText('Advanced'));
+
+        // Pages 1 and 2 together yield 20 matches (>= limit), so auto-loading stops before page 3
+        await waitFor(() => {
+            expect(screen.getByText('p2-adv Pro 9')).toBeInTheDocument();
+        });
+        expect(apiFetch).toHaveBeenCalledTimes(2);
+        expect(apiFetch).not.toHaveBeenCalledWith(expect.stringContaining('&page=3'));
+
+        // Scrolling now must request page 3, not page 2 again
+        act(() => {
+            observerCallback([{ isIntersecting: true }]);
+        });
+
+        await waitFor(() => {
+            expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('&page=3'));
+            expect(screen.getByText('Page Three Advanced')).toBeInTheDocument();
+        });
+    });
 });

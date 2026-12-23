@@ -156,3 +156,50 @@ describe("message text in the database", () => {
 		expect((await Message.findById(body._id)).content).toBe("ENC: second");
 	});
 });
+
+describe("idempotent clientMessageId", () => {
+	beforeEach(async () => {
+		await Message.createIndexes();
+	});
+
+	it("returns the same saved message on repeat and concurrent sends without emitting twice", async () => {
+		const post = (clientMessageId, user = anna, to = ben) =>
+			request(app)
+				.post("/api/messages")
+				.set("Authorization", as(user))
+				.send({ receiverId: String(to._id), content: "See you at 7", clientMessageId });
+
+		const [r1, r2] = await Promise.all([post("dm-race-1"), post("dm-race-1")]);
+		expect(r1.status).toBe(200);
+		expect(r2.status).toBe(200);
+		expect(r1.body._id).toBe(r2.body._id);
+		expect(r1.body.clientMessageId).toBe("dm-race-1");
+		expect(r2.body).toEqual(r1.body);
+		expect(await Message.countDocuments({ sender: anna._id })).toBe(1);
+		// One round of socket emits (receiver + sender), not two
+		expect(emitted.filter((e) => e.event === "privateMessage")).toHaveLength(2);
+
+		// A later retry also returns the exact same saved message without re-emitting
+		emitted.length = 0;
+		const r3 = await post("dm-race-1");
+		expect(r3.status).toBe(200);
+		expect(r3.body).toEqual(r1.body);
+		expect(await Message.countDocuments({ sender: anna._id })).toBe(1);
+		expect(emitted).toHaveLength(0);
+
+		// Thread history also returns clientMessageId
+		expect((await thread()).body.messages[0].clientMessageId).toBe("dm-race-1");
+
+		// A different sender can use the same clientMessageId (unique per sender)
+		const fromBen = await post("dm-race-1", ben, anna);
+		expect(fromBen.status).toBe(200);
+		expect(fromBen.body._id).not.toBe(r1.body._id);
+
+		// Old clients with no clientMessageId can still send multiple messages
+		const old1 = await send("old one");
+		const old2 = await send("old two");
+		expect(old1.status).toBe(200);
+		expect(old2.status).toBe(200);
+		expect(old1.body._id).not.toBe(old2.body._id);
+	});
+});

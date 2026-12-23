@@ -18,6 +18,7 @@ const { usersWithGroupOpen } = require("../services/openGroups");
 const { isOurPhoto } = require("../utils/ourPhoto");
 const { plainText } = require("../utils/messagePreview");
 const { perUserKey } = require("../utils/perUserKey");
+const parseClientMessageId = require("../utils/clientMessageId");
 
 const router = express.Router();
 
@@ -43,6 +44,11 @@ const MAX_MEMBERS = 30;
 const MIN_MEMBERS = 3; // you plus at least two friends
 
 const cleanName = (name) => (typeof name === "string" ? name.trim().slice(0, 50) : "");
+
+const withClientId = (m) => ({
+	...messageView(m),
+	...(m.clientMessageId && { clientMessageId: m.clientMessageId }),
+});
 
 // What a member gets back about a group.
 
@@ -200,7 +206,7 @@ router.get("/:groupId/messages", authMiddleware, async (req, res, next) => {
 		const page = await GroupMessage.find(filter).sort({ timestamp: -1, _id: -1 }).limit(limit + 1).populate("sender", PERSON);
 		const hasMore = page.length > limit;
 		res.json({
-			messages: page.slice(0, limit).reverse().map(messageView),
+			messages: page.slice(0, limit).reverse().map(withClientId),
 			hasMore,
 			readBy: group.members.map((m) => ({ user: String(m.user), lastReadAt: m.lastReadAt })),
 		});
@@ -212,12 +218,23 @@ router.get("/:groupId/messages", authMiddleware, async (req, res, next) => {
 router.post("/:groupId/messages", authMiddleware, messageLimiter, async (req, res, next) => {
 	try {
 		const { content, photoUrl } = req.body;
+		const parsedClientId = parseClientMessageId(req.body.clientMessageId);
+		if (!parsedClientId.ok) return res.status(400).json({ message: "Invalid message ID." });
+		const clientMessageId = parsedClientId.value;
 		const isPhoto = photoUrl !== undefined;
 		if (isPhoto && !isOurPhoto(photoUrl)) return res.status(400).json({ message: "That photo couldn't be sent. Please upload it again." });
 		if (!isPhoto && (typeof content !== "string" || !content.trim())) return res.status(400).json({ message: "Message can't be empty." });
 		if (!isPhoto && content.trim().length > 2000) return res.status(400).json({ message: "Messages can be up to 2,000 characters." });
 		const found = await loadMembership(req, res);
 		if (!found) return;
+
+		if (clientMessageId) {
+			const existing = await GroupMessage.findOne({ sender: req.user.id, clientMessageId }).populate("sender", PERSON);
+			if (existing) {
+				if (String(existing.group) !== String(found.group._id)) return res.status(409).json({ message: "Duplicate message ID." });
+				return res.status(201).json(withClientId(existing));
+			}
+		}
 
 		const clean = isPhoto ? "" : xss(content.trim());
 		// A moderation outage must not stop people talking; the message just goes unchecked.
@@ -232,19 +249,35 @@ router.post("/:groupId/messages", authMiddleware, messageLimiter, async (req, re
 			{ new: true },
 		);
 		if (!group) return void (await loadMembership(req, res)); // says why: removed, or the group is gone
-		const msg = await GroupMessage.create({
-			group: group._id,
-			sender: req.user.id,
-			kind: isPhoto ? "photo" : "text",
-			content: clean,
-			photoUrl: isPhoto ? photoUrl : "",
-			timestamp: now,
-			isFlagged: Boolean(check?.isFlagged),
-			flagReason: check?.reason || "",
-			toxicityScore: check?.score || 0,
-		});
+		let msg;
+		try {
+			msg = await GroupMessage.create({
+				group: group._id,
+				sender: req.user.id,
+				kind: isPhoto ? "photo" : "text",
+				content: clean,
+				photoUrl: isPhoto ? photoUrl : "",
+				...(clientMessageId && { clientMessageId }),
+				timestamp: now,
+				isFlagged: Boolean(check?.isFlagged),
+				flagReason: check?.reason || "",
+				toxicityScore: check?.score || 0,
+			});
+		} catch (createErr) {
+			if (clientMessageId && createErr && createErr.code === 11000) {
+				const dup = await GroupMessage.findOne({ sender: req.user.id, clientMessageId }).populate("sender", PERSON);
+				if (dup) {
+					if (String(dup.group) !== String(found.group._id)) return res.status(409).json({ message: "Duplicate message ID." });
+					if (!(await GroupChat.exists({ _id: found.group._id, "members.user": req.user.id }))) {
+						return void (await loadMembership(req, res));
+					}
+					return res.status(201).json(withClientId(dup));
+				}
+			}
+			throw createErr;
+		}
 		await msg.populate("sender", PERSON);
-		const view = messageView(msg);
+		const view = withClientId(msg);
 		tell(req.app.get("io"), group.members.map((m) => m.user), "groupMessage", view);
 		res.status(201).json(view);
 		// Flagged messages never reach anyone's lock screen, as in one-to-one chats.
