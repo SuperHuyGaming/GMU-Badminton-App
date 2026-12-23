@@ -82,7 +82,7 @@ describe("admin: reported group messages", () => {
 		const markedRow = reportedMsg.closest("li");
 		expect(markedRow).toHaveAttribute("data-marked", "true");
 		expect(within(markedRow).getByText("Reported")).toBeInTheDocument();
-		expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+		await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" }));
 	});
 
 	it("opens around the reported message (however many came after it) and can show newer ones", async () => {
