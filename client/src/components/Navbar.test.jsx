@@ -69,11 +69,11 @@ describe('Navbar Component & Global Search UI', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         window.history.pushState({}, 'Test', '/');
-        window.IntersectionObserver = vi.fn().mockReturnValue({
+        window.IntersectionObserver = vi.fn().mockImplementation(function () { return {
             observe: () => null,
             unobserve: () => null,
             disconnect: () => null,
-        });
+        }; });
         mockNotificationState = {
             notifications: [],
             unreadCount: 0,

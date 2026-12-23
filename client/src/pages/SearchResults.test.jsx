@@ -27,11 +27,11 @@ describe('SearchResults Page Component', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         const mockIntersectionObserver = vi.fn();
-        mockIntersectionObserver.mockReturnValue({
+        mockIntersectionObserver.mockImplementation(function () { return {
             observe: () => null,
             unobserve: () => null,
             disconnect: () => null,
-        });
+        }; });
         window.IntersectionObserver = mockIntersectionObserver;
         
         useAuth.mockReturnValue({

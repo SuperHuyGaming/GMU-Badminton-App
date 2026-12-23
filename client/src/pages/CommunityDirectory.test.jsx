@@ -49,11 +49,11 @@ describe('CommunityDirectory Page Component', () => {
 
         // Mock IntersectionObserver
         const mockIntersectionObserver = vi.fn();
-        mockIntersectionObserver.mockReturnValue({
+        mockIntersectionObserver.mockImplementation(function () { return {
             observe: () => null,
             unobserve: () => null,
             disconnect: () => null,
-        });
+        }; });
         window.IntersectionObserver = mockIntersectionObserver;
 
         // Default API mock implementation

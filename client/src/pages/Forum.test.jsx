@@ -80,11 +80,11 @@ describe('Forum Page Component (Community Hub)', () => {
         window.location.hash = '';
         // Setup default intersection observer
         const mockIntersectionObserver = vi.fn();
-        mockIntersectionObserver.mockReturnValue({
+        mockIntersectionObserver.mockImplementation(function () { return {
             observe: () => null,
             unobserve: () => null,
             disconnect: () => null
-        });
+        }; });
         window.IntersectionObserver = mockIntersectionObserver;
         window.scrollTo = vi.fn();
     });
