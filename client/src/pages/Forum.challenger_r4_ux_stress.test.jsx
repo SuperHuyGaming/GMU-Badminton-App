@@ -65,11 +65,11 @@ describe('Challenger 2 Empirical Stress Test: Mobile UX & R4 Feed Pagination Inv
         consoleErrorSpy = vi.spyOn(console, 'error');
 
         const mockIntersectionObserver = vi.fn();
-        mockIntersectionObserver.mockReturnValue({
+        mockIntersectionObserver.mockImplementation(function () { return {
             observe: () => null,
             unobserve: () => null,
             disconnect: () => null
-        });
+        }; });
         window.IntersectionObserver = mockIntersectionObserver;
         window.scrollTo = vi.fn();
     });

@@ -125,11 +125,11 @@ describe('🤖 Comprehensive Community User Bots Simulation Sprint', () => {
 		vi.clearAllMocks();
 		window.scrollY = 0;
 		window.scrollTo = vi.fn();
-		window.IntersectionObserver = vi.fn().mockReturnValue({
+		window.IntersectionObserver = vi.fn().mockImplementation(function () { return {
 			observe: () => null,
 			unobserve: () => null,
 			disconnect: () => null,
-		});
+		}; });
 
 		apiFetch.mockResolvedValue({
 			ok: true,

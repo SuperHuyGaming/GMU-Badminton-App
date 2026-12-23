@@ -72,11 +72,11 @@ describe('Forum Pull-to-Refresh, Facebook Top Search & Admin Pin Tests', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		window.scrollY = 0;
-		window.IntersectionObserver = vi.fn().mockReturnValue({
+		window.IntersectionObserver = vi.fn().mockImplementation(function () { return {
 			observe: () => null,
 			unobserve: () => null,
 			disconnect: () => null,
-		});
+		}; });
 		window.scrollTo = vi.fn();
 		apiFetch.mockResolvedValue({
 			ok: true,
