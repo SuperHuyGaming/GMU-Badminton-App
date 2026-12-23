@@ -125,4 +125,27 @@ describe("Who's playing today card", () => {
 		renderCard();
 		await waitFor(() => expect(screen.getByText(/Couldn't load who's playing/)).toBeInTheDocument());
 	});
+
+	it("does not reload when the tab becomes hidden and reloads when it becomes visible again", async () => {
+		renderCard();
+		await screen.findByText(/Nobody yet/);
+		apiFetch.mockClear();
+
+		const originalDescriptor = Object.getOwnPropertyDescriptor(document, "visibilityState");
+		try {
+			Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+			document.dispatchEvent(new Event("visibilitychange"));
+			expect(apiFetch).not.toHaveBeenCalled();
+
+			Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+			document.dispatchEvent(new Event("visibilitychange"));
+			await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/today"));
+		} finally {
+			if (originalDescriptor) {
+				Object.defineProperty(document, "visibilityState", originalDescriptor);
+			} else {
+				delete document.visibilityState;
+			}
+		}
+	});
 });

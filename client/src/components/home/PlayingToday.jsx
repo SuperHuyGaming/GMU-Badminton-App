@@ -107,11 +107,16 @@ export default function PlayingToday() {
 
 	useEffect(() => {
 		load();
-		const timer = setInterval(load, REFRESH_MS);
-		document.addEventListener("visibilitychange", load);
+		const timer = setInterval(() => {
+			if (document.visibilityState !== "hidden") load();
+		}, REFRESH_MS);
+		const handleVisibilityChange = () => {
+			if (document.visibilityState === "visible") load();
+		};
+		document.addEventListener("visibilitychange", handleVisibilityChange);
 		return () => {
 			clearInterval(timer);
-			document.removeEventListener("visibilitychange", load);
+			document.removeEventListener("visibilitychange", handleVisibilityChange);
 		};
 	}, [load]);
 

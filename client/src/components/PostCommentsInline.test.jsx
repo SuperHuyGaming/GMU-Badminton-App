@@ -95,6 +95,7 @@ describe('PostCommentsInline Phase 8 QA Tests', () => {
 		renderComments();
 		expect(screen.getByText('3 Comments')).toBeInTheDocument();
 		expect(screen.getByTestId('comment-sort-select')).toBeInTheDocument();
+		expect(screen.getByRole('combobox', { name: /Sort comments/i })).toBeInTheDocument();
 	});
 
 	it('sorts comments by Top by default (c-1 has 3 likes + 1 reply)', () => {

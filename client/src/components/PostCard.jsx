@@ -68,9 +68,7 @@ import MemberHoverCard from "./MemberHoverCard";
 import ReactionDock from "./ReactionDock";
 import LinkPreviewCard from "./LinkPreviewCard";
 import { ensureOk, errorMessage } from "./postRequest";
-
-// In-memory cache for fetched comments to ensure instant re-rendering and prevent vanishing on re-renders
-const postCommentsMemoryCache = new Map();
+import { postCommentsMemoryCache } from "./postCommentsCache";
 import {
 	hasPopulatedComments,
 	countCommentsTotal,
@@ -1886,7 +1884,7 @@ export default function PostCard({ post, isBookmarked, onBookmarkToggle, onDelet
 										<Avatar
 											src={localPost.originalPost?.authorPic}
 											alt={localPost.originalPost?.authorName || "Original author"}
-											sx={{ width: 26, height: 26, bgcolor: "secondary.main", fontSize: "0.75rem" }}
+											sx={{ width: 26, height: 26, bgcolor: "secondary.main", color: "secondary.contrastText", fontSize: "0.75rem" }}
 										>
 											{!localPost.originalPost?.authorPic && (localPost.originalPost?.authorName?.charAt(0).toUpperCase() || "A")}
 										</Avatar>

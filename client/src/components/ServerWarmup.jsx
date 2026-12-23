@@ -3,8 +3,7 @@ import PropTypes from 'prop-types';
 import { Box, Typography, LinearProgress } from '@mui/material';
 import { AuthContext } from '../context/AuthContext';
 import { ServerStatusContext } from '../context/ServerStatusContext';
-
-const API_URL = import.meta.env.VITE_API_URL || '';
+import { getApiBaseUrl } from '../utils/apiBaseUrl';
 
 const CONNECTING_MESSAGE = 'Connecting...';
 
@@ -27,7 +26,7 @@ export default function ServerWarmup({ children }) {
 				const controller = new AbortController();
 				timeoutId = setTimeout(() => controller.abort(), 5000);
 
-				const normalizedApiUrl = API_URL.replace(/\/+$/, '');
+				const normalizedApiUrl = getApiBaseUrl();
 				const res = await fetch(`${normalizedApiUrl}/api/status`, {
 					signal: controller.signal,
 				});

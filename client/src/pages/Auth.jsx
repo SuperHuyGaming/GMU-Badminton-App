@@ -10,6 +10,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useAuth } from "../context/AuthContext";
 import { useServerStatus } from "../context/ServerStatusContext";
 import apiFetch from "../utils/api";
+import { getApiBaseUrl } from "../utils/apiBaseUrl";
 import loadGoogleIdentity from "../utils/loadGoogleIdentity";
 import { isComposingKey } from "../utils/ime";
 import { SKILL_LEVELS } from "../constants/skillLevels";
@@ -152,12 +153,20 @@ export default function Auth() {
 
 			if (!res || !res.ok) {
 				const errData = res?.json ? await res.json().catch(() => ({})) : {};
-				const err = new Error(errData.message || "Google sign-in failed. Please try again.");
+				const err = new Error(
+					res?.status === 0
+						? "You appear to be offline. Check your connection and try again."
+						: (errData.message || "Google sign-in failed. Please try again.")
+				);
 				err.status = res?.status;
+				err.data = errData;
 				throw err;
 			}
 
-			const data = await res.json();
+			const data = await res.json().catch(() => null);
+			if (!data?.user) {
+				throw new Error("Google sign-in failed. Please try again.");
+			}
 			// passwordCleared: this account was never confirmed, so for safety the server switched off
 			// its old password when linking Google (whoever signed it up might not own the email).
 			const welcomeMsg = data.isNewUser
@@ -360,7 +369,21 @@ export default function Auth() {
 					inviteCode: pendingInviteCode() || undefined,
 				}),
 			});
-			const data = await res.json();
+			if (!res || !res.ok) {
+				const errData = res?.json ? await res.json().catch(() => ({})) : {};
+				const err = new Error(
+					res?.status === 0
+						? "You appear to be offline. Check your connection and try again."
+						: (errData.message || "Could not create your account. Please try again.")
+				);
+				err.status = res?.status;
+				err.data = errData;
+				throw err;
+			}
+			const data = await res.json().catch(() => null);
+			if (!data?.user) {
+				throw new Error("Could not create your account. Please try again.");
+			}
 			if (data.isNewUser) clearInviteCode();
 			const welcomeMsg = data.isNewUser
 				? `Welcome to the courts, ${data.user.name}!`
@@ -375,8 +398,10 @@ export default function Auth() {
 				setGoogleSignup(null);
 				setActiveStep(0);
 				setError("Your Google sign-in timed out. Press Continue with Google again to finish signing up.");
+			} else if (err instanceof TypeError) {
+				setError("Could not reach the server. Check your connection and try again.");
 			} else {
-				setError(err?.data?.message || err?.message || "Could not create your account. Please try again.");
+				setError(err?.message || err?.data?.message || "Could not create your account. Please try again.");
 			}
 		} finally {
 			setIsSubmitting(false);
@@ -402,7 +427,7 @@ export default function Auth() {
 
 		try {
 			const response = await fetch(
-				`${(import.meta.env.VITE_API_URL || "").replace(/\/+$/, "")}${endpoint}`,
+				`${getApiBaseUrl()}${endpoint}`,
 				{
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
@@ -410,16 +435,29 @@ export default function Auth() {
 				},
 			);
 
-			const data = await response.json();
-			if (!response.ok)
-				throw new Error(data.message || "Something went wrong.");
+			const data = await response.json().catch(() => null);
+			if (!response.ok) {
+				throw new Error(
+					data?.message ||
+					(response.status >= 500
+						? "The server is waking up or unavailable. Please try again in a moment."
+						: "Something went wrong. Please try again.")
+				);
+			}
+			if (!data?.user) {
+				throw new Error("Unexpected response from the server. Please try again.");
+			}
 
 			if (!isLogin) clearInviteCode();
 			const welcomeMsg = isLogin ? `Welcome back, ${data.user.name}!` : `Welcome to the courts, ${data.user.name}!`;
 			login(data.user, data.accessToken, data.refreshToken, welcomeMsg);
 			navigate(getSafeReturnTo(location.state), { replace: true });
 		} catch (err) {
-			setError(err.message);
+			if (err instanceof TypeError) {
+				setError("Could not reach the server. Check your connection and try again.");
+			} else {
+				setError(err?.message || "Something went wrong. Please try again.");
+			}
 		} finally {
 			setIsSubmitting(false);
 		}

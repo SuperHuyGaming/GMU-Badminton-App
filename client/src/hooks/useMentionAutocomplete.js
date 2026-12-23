@@ -1,5 +1,6 @@
 // client/src/hooks/useMentionAutocomplete.js
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { Box } from "@mui/material";
 import apiFetch from "../utils/api";
 import { isComposingKey } from "../utils/ime";
 
@@ -106,8 +107,9 @@ export const renderContentWithMentions = (content, options = {}) => {
 
 		nodes.push(
 			React.createElement(
-				"span",
+				Box,
 				{
+					component: "span",
 					key: idx++,
 					role: "link",
 					tabIndex: 0,
@@ -115,15 +117,16 @@ export const renderContentWithMentions = (content, options = {}) => {
 					"aria-label": `Mentioned user ${displayName}`,
 					onClick: handleClick,
 					onKeyDown: handleKeyDown,
-					style: {
-						color: "#006633",
-						backgroundColor: "rgba(0, 102, 51, 0.12)",
+					sx: {
+						color: "primary.main",
+						bgcolor: "action.selected",
 						fontWeight: "bold",
-						padding: "2px 6px",
+						px: "6px",
+						py: "2px",
 						borderRadius: "6px",
 						cursor: "pointer",
 						display: "inline-block",
-						margin: "0 2px",
+						mx: "2px",
 						textDecoration: "none",
 						transition: "background-color 0.2s ease",
 					},

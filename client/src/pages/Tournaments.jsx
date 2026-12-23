@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, forwardRef, useRef } from 'react';
 import {
-    Box, Typography, Card, CardContent, CardActions, Button,
+    Box, Typography, Card, CardContent, CardActions, Button, ButtonBase,
     Alert, Grid, Dialog, DialogTitle, DialogContent, DialogActions, DialogContentText,
     ToggleButton, ToggleButtonGroup,
     Drawer, Avatar, AvatarGroup, IconButton, FormGroup, FormControlLabel, Checkbox,
@@ -41,6 +41,7 @@ import apiFetch from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import socket from '../utils/socket';
 import { asDay, dayEnd, isDayOnly } from '../utils/dateUtils';
+import { toSafeHttpUrl } from '../utils/safeUrl';
 
 const SKILL_LEVEL_OPTIONS = ['Beginner', 'Intermediate', 'Advanced', 'Open'];
 
@@ -1653,37 +1654,48 @@ END:VCALENDAR`;
                                                 View details
                                             </Button>
 
-                                            {tournament.linkStatus === 'expired' ? (
-                                                <Tooltip title="Original registration link expired. Opens host club homepage.">
+                                            {(() => {
+                                                const externalUrl = toSafeHttpUrl(
+                                                    tournament.linkStatus === 'expired'
+                                                        ? (tournament.fallbackRegistrationUrl || tournament.sourceUrl || tournament.registrationUrl)
+                                                        : tournament.registrationUrl
+                                                );
+                                                if (!externalUrl) return null;
+                                                if (tournament.linkStatus === 'expired') {
+                                                    return (
+                                                        <Tooltip title="Original registration link expired. Opens host club homepage.">
+                                                            <Button
+                                                                variant="outlined"
+                                                                color="warning"
+                                                                size="small"
+                                                                onClick={(e) => e.stopPropagation()}
+                                                                href={externalUrl}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                endIcon={<LaunchOutlinedIcon sx={{ fontSize: 15 }} />}
+                                                                sx={{ minHeight: { xs: 44, md: 40 }, whiteSpace: 'nowrap' }}
+                                                            >
+                                                                Visit host club
+                                                            </Button>
+                                                        </Tooltip>
+                                                    );
+                                                }
+                                                return (
                                                     <Button
                                                         variant="outlined"
-                                                        color="warning"
+                                                        color="inherit"
                                                         size="small"
                                                         onClick={(e) => e.stopPropagation()}
-                                                        href={tournament.fallbackRegistrationUrl || tournament.sourceUrl || tournament.registrationUrl}
+                                                        href={externalUrl}
                                                         target="_blank"
                                                         rel="noopener noreferrer"
                                                         endIcon={<LaunchOutlinedIcon sx={{ fontSize: 15 }} />}
-                                                        sx={{ minHeight: { xs: 44, md: 40 }, whiteSpace: 'nowrap' }}
+                                                        sx={{ minHeight: { xs: 44, md: 40 }, borderColor: 'divider', whiteSpace: 'nowrap' }}
                                                     >
-                                                        Visit host club
+                                                        Register
                                                     </Button>
-                                                </Tooltip>
-                                            ) : tournament.registrationUrl ? (
-                                                <Button
-                                                    variant="outlined"
-                                                    color="inherit"
-                                                    size="small"
-                                                    onClick={(e) => e.stopPropagation()}
-                                                    href={tournament.registrationUrl}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    endIcon={<LaunchOutlinedIcon sx={{ fontSize: 15 }} />}
-                                                    sx={{ minHeight: { xs: 44, md: 40 }, borderColor: 'divider', whiteSpace: 'nowrap' }}
-                                                >
-                                                    Register
-                                                </Button>
-                                            ) : null}
+                                                );
+                                            })()}
                                         </Box>
 
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
@@ -1794,11 +1806,21 @@ END:VCALENDAR`;
                             const dayTournaments = tournamentsByDate[cell.dateKey] || [];
                             const isSelected = calendarSelectedDate === cell.dateKey;
                             const isToday = todayDateKey === cell.dateKey;
+                            const dayLabel = new Date(`${cell.dateKey}T00:00:00`).toLocaleDateString('en-US', {
+                                month: 'long',
+                                day: 'numeric',
+                                year: 'numeric',
+                            });
+                            const cellAriaLabel = dayTournaments.length > 0
+                                ? `${dayLabel}, ${dayTournaments.length} ${dayTournaments.length === 1 ? 'tournament' : 'tournaments'}`
+                                : dayLabel;
 
                             return (
                                 <Grid size={{ xs: 12 / 7 }} key={cell.dateKey}>
-                                    <Box
+                                    <ButtonBase
                                         data-testid={`calendar-day-${cell.dateKey}`}
+                                        aria-label={cellAriaLabel}
+                                        aria-pressed={isSelected}
                                         aria-current={isToday ? 'date' : undefined}
                                         onClick={() => {
                                             if (dayTournaments.length === 1) {
@@ -1808,6 +1830,7 @@ END:VCALENDAR`;
                                             }
                                         }}
                                         sx={{
+                                            width: '100%',
                                             height: { xs: 60, sm: 92 },
                                             p: { xs: 0.5, sm: 0.75 },
                                             border: 1,
@@ -1817,6 +1840,9 @@ END:VCALENDAR`;
                                             cursor: dayTournaments.length > 0 ? 'pointer' : 'default',
                                             display: 'flex',
                                             flexDirection: 'column',
+                                            alignItems: 'stretch',
+                                            justifyContent: 'flex-start',
+                                            textAlign: 'left',
                                             minWidth: 0,
                                             transition: 'background-color 150ms, border-color 150ms',
                                             '&:hover': {
@@ -1874,7 +1900,7 @@ END:VCALENDAR`;
                                                 </Typography>
                                             )}
                                         </Box>
-                                    </Box>
+                                    </ButtonBase>
                                 </Grid>
                             );
                         })}
@@ -1965,7 +1991,6 @@ END:VCALENDAR`;
             <Dialog
                 open={!!selectedTournament}
                 onClose={handleCloseTournamentDetail}
-                disableRestoreFocus
                 maxWidth="md"
                 fullWidth
             >
@@ -2252,34 +2277,40 @@ END:VCALENDAR`;
                                     )
                                 )}
 
-                                {selectedTournament.registrationUrl ? (
-                                    <Button
-                                        variant="contained"
-                                        size="small"
-                                        color={selectedTournament.linkStatus === 'expired' ? 'warning' : 'primary'}
-                                        href={
-                                            selectedTournament.linkStatus === 'expired'
-                                                ? (selectedTournament.fallbackRegistrationUrl || selectedTournament.sourceUrl || selectedTournament.registrationUrl)
-                                                : selectedTournament.registrationUrl
-                                        }
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        endIcon={<LaunchOutlinedIcon fontSize="small" />}
-                                        startIcon={selectedTournament.linkStatus === 'expired' ? <WarningAmberOutlinedIcon fontSize="small" /> : null}
-                                        sx={{ minHeight: 40 }}
-                                    >
-                                        {selectedTournament.linkStatus === 'expired' ? 'Visit host club' : 'Register'}
-                                    </Button>
-                                ) : (
-                                    <Button
-                                        variant="contained"
-                                        size="small"
-                                        onClick={handleCloseTournamentDetail}
-                                        sx={{ minHeight: 40 }}
-                                    >
-                                        Close
-                                    </Button>
-                                )}
+                                {(() => {
+                                    const detailExternalUrl = toSafeHttpUrl(
+                                        selectedTournament.linkStatus === 'expired'
+                                            ? (selectedTournament.fallbackRegistrationUrl || selectedTournament.sourceUrl || selectedTournament.registrationUrl)
+                                            : selectedTournament.registrationUrl
+                                    );
+                                    if (!detailExternalUrl) {
+                                        return (
+                                            <Button
+                                                variant="contained"
+                                                size="small"
+                                                onClick={handleCloseTournamentDetail}
+                                                sx={{ minHeight: 40 }}
+                                            >
+                                                Close
+                                            </Button>
+                                        );
+                                    }
+                                    return (
+                                        <Button
+                                            variant="contained"
+                                            size="small"
+                                            color={selectedTournament.linkStatus === 'expired' ? 'warning' : 'primary'}
+                                            href={detailExternalUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            endIcon={<LaunchOutlinedIcon fontSize="small" />}
+                                            startIcon={selectedTournament.linkStatus === 'expired' ? <WarningAmberOutlinedIcon fontSize="small" /> : null}
+                                            sx={{ minHeight: 40 }}
+                                        >
+                                            {selectedTournament.linkStatus === 'expired' ? 'Visit host club' : 'Register'}
+                                        </Button>
+                                    );
+                                })()}
                             </DialogActions>
                         </>
                     );
@@ -2287,7 +2318,7 @@ END:VCALENDAR`;
             </Dialog>
 
             {/* ADVANCED FILTERS DRAWER */}
-            <Drawer anchor="right" open={filtersOpen} onClose={() => setFiltersOpen(false)} ModalProps={{ disableRestoreFocus: true }}>
+            <Drawer anchor="right" open={filtersOpen} onClose={() => setFiltersOpen(false)}>
                 <Box
                     sx={{
                         width: { xs: '80vw', sm: 320 },
@@ -2384,7 +2415,6 @@ END:VCALENDAR`;
                 onClose={() => !deleteLoading && setDeleteConfirmTournament(null)}
                 maxWidth="xs"
                 fullWidth
-                disableRestoreFocus
             >
                 <DialogTitle sx={{ color: 'error.main', display: 'flex', alignItems: 'center', gap: 1 }}>
                     <DeleteForeverOutlinedIcon fontSize="small" /> Delete Tournament?
@@ -2425,7 +2455,6 @@ END:VCALENDAR`;
                 onClose={() => !clearing && setClearDialogOpen(false)}
                 maxWidth="xs"
                 fullWidth
-                disableRestoreFocus
             >
                 <DialogTitle sx={{ color: 'error.main', display: 'flex', alignItems: 'center', gap: 1 }}>
                     <RestartAltOutlinedIcon fontSize="small" /> Reset tournament lists?
@@ -2464,7 +2493,6 @@ END:VCALENDAR`;
                 onClose={() => !submittingDiscovery && setSubmitDiscoveryOpen(false)}
                 maxWidth="sm"
                 fullWidth
-                disableRestoreFocus
             >
                 <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>

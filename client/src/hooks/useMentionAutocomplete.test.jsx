@@ -1,7 +1,9 @@
 // client/src/hooks/useMentionAutocomplete.test.jsx
 import { useRef, useState } from "react";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
+import { ThemeProvider } from "@mui/material";
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createAppTheme } from "../theme";
 import {
 	useMentionAutocomplete,
 	getMentionMatch,
@@ -83,6 +85,17 @@ describe("useMentionAutocomplete Hook & Utilities", () => {
 			const chip = screen.getByTestId("mention-chip-alex-lee");
 			fireEvent.click(chip);
 			expect(navigate).toHaveBeenCalledWith("/profile/user-123");
+		});
+
+		it("uses theme-aware primary colors so dark mode mention chips stay high contrast", () => {
+			render(
+				<ThemeProvider theme={createAppTheme("dark")}>
+					<div>{renderContentWithMentions("Nice rally @Alex Lee")}</div>
+				</ThemeProvider>
+			);
+
+			const darkChip = screen.getByTestId("mention-chip-alex-lee");
+			expect(window.getComputedStyle(darkChip).color).toBe("rgb(111, 181, 142)");
 		});
 	});
 

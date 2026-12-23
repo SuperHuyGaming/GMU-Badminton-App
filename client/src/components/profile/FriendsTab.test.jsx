@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter, Routes, Route, useParams } from 'react-router-dom';
 import FriendsTab from './FriendsTab';
@@ -179,5 +179,51 @@ describe('Friends tab', () => {
         expect(within(card).getByRole('link', { name: "Morgan Cho's profile photo" })).toHaveAttribute('href', '/profile/p9');
         expect(within(card).getByRole('link', { name: 'Morgan Cho' })).toHaveAttribute('href', '/profile/p9');
         expect(within(card).getByRole('button', { name: 'Add friend for Morgan Cho' })).toBeInTheDocument();
+    });
+
+    it('debounces friend search requests instead of fetching on every keystroke', async () => {
+        renderTab();
+        await screen.findByTestId('friend-row-f1');
+
+        vi.useFakeTimers();
+        try {
+            apiFetch.mockClear();
+            const searchInput = screen.getByLabelText('Search friends');
+
+            fireEvent.change(searchInput, { target: { value: 'A' } });
+            fireEvent.change(searchInput, { target: { value: 'Al' } });
+            fireEvent.change(searchInput, { target: { value: 'Ale' } });
+            fireEvent.change(searchInput, { target: { value: 'Alex' } });
+
+            expect(apiFetch).not.toHaveBeenCalled();
+
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(260);
+            });
+
+            const listCalls = apiFetch.mock.calls.filter(([url]) => String(url).includes('/api/friends/me1/list'));
+            expect(listCalls).toHaveLength(1);
+            expect(listCalls[0][0]).toContain('search=Alex');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('shows an alert and keeps the row when unfriending fails', async () => {
+        const defaultImpl = apiFetch.getMockImplementation();
+        apiFetch.mockImplementation((url, opts) => {
+            if (url === '/api/friends/remove') {
+                return Promise.reject(new Error('Could not reach server'));
+            }
+            return defaultImpl(url, opts);
+        });
+
+        renderTab();
+        fireEvent.click(await screen.findByRole('button', { name: 'More options for Alex Rivera' }));
+        fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Unfriend' }));
+        fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Unfriend' }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(/Could not remove friend/i);
+        expect(screen.getByTestId('friend-row-f1')).toBeInTheDocument();
     });
 });

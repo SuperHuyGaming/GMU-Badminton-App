@@ -21,6 +21,7 @@ import PasswordSettingsSection from "./PasswordSettingsSection";
 import DeleteAccountSection from "./DeleteAccountSection";
 import { SKILL_LEVELS } from "../../constants/skillLevels";
 import { SCHOOLS } from "../../constants/schools";
+import apiFetch from "../../utils/api";
 
 const SECTIONS = [
 	{ id: "general", label: "General Info", Icon: PersonOutlineOutlinedIcon },
@@ -38,6 +39,8 @@ export default function ProfileEditForm({
 	error,
 }) {
 	const [activeSection, setActiveSection] = useState("general");
+	const [exportError, setExportError] = useState("");
+	const [isExporting, setIsExporting] = useState(false);
 
 	return (
 		<Paper
@@ -321,18 +324,15 @@ export default function ProfileEditForm({
 								<Button
 									variant="outlined"
 									color="primary"
+									disabled={isExporting}
 									onClick={async () => {
+										setExportError("");
+										setIsExporting(true);
 										try {
-											const token = localStorage.getItem("accessToken");
-											let API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
-											if (API_URL && !API_URL.startsWith("http")) API_URL = "https://" + API_URL;
-											
-											const response = await fetch(`${API_URL}/api/profile/export`, {
-												headers: { 'Authorization': `Bearer ${token}` }
-											});
-											
-											if (!response.ok) throw new Error("The server could not generate your data export. Please try again later.");
-											
+											const response = await apiFetch("/api/profile/export");
+											if (!response || !response.ok) {
+												throw new Error("Could not generate your data export. Please try again later.");
+											}
 											const blob = await response.blob();
 											const url = window.URL.createObjectURL(blob);
 											const a = document.createElement('a');
@@ -344,19 +344,20 @@ export default function ProfileEditForm({
 											document.body.removeChild(a);
 										} catch (err) {
 											console.error("Export failed:", err);
-											// Show inline error instead of raw browser alert
-											const exportBox = document.getElementById("export-error");
-											if (exportBox) {
-												exportBox.textContent = err.message;
-												exportBox.style.display = "block";
-											}
+											setExportError(err?.message || "Could not generate your data export. Please try again later.");
+										} finally {
+											setIsExporting(false);
 										}
 									}}
 									sx={{ mt: 1, borderRadius: 2, fontWeight: 'bold', minHeight: 44, width: { xs: '100%', sm: 'auto' } }}
 								>
-									Request Data Export
+									{isExporting ? "Preparing Export..." : "Request Data Export"}
 								</Button>
-								<Typography id="export-error" variant="body2" color="error" sx={{ mt: 1, display: "none" }} />
+								{exportError && (
+									<Typography role="alert" variant="body2" color="error" sx={{ mt: 1 }}>
+										{exportError}
+									</Typography>
+								)}
 							</Box>
 
 							<DeleteAccountSection />

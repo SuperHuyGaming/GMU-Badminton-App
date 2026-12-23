@@ -67,4 +67,11 @@ describe("profile set-up wizard", () => {
 
 		await waitFor(() => expect(screen.getByRole("dialog", { name: "Set up your profile" })).toBeInTheDocument());
 	});
+
+	it("still asks a new account to set up their profile even when a previous user finished onboarding on this browser", async () => {
+		localStorage.setItem("onboardingComplete", "true");
+		renderHomeAs({ id: "u-next", name: "Next Player", onboardingComplete: false });
+
+		await waitFor(() => expect(screen.getByRole("dialog", { name: "Set up your profile" })).toBeInTheDocument());
+	});
 });

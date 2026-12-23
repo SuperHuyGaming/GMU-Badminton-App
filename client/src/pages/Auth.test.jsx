@@ -1,6 +1,6 @@
 // Sign-up stepper must not pass the removed MUI v9 `StepIconProps` prop to StepLabel
 // (it produced a React "unknown prop" console warning during the two-bot E2E run).
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import Auth from './Auth';
@@ -8,7 +8,10 @@ import { AuthContext } from '../context/AuthContext';
 import { ServerStatusContext } from '../context/ServerStatusContext';
 
 describe('Auth sign-up stepper', () => {
-    afterEach(() => vi.restoreAllMocks());
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.restoreAllMocks();
+    });
 
     it('renders the sign-up steps without React unknown-prop warnings', () => {
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -164,5 +167,106 @@ describe('Auth sign-up stepper', () => {
 
         fireEvent.keyDown(lastName, { key: 'Enter', keyCode: 13 });
         expect(screen.getByText('Skill level')).toBeInTheDocument();
+    });
+
+    it('prepends https:// to a schemeless VITE_API_URL on email login', async () => {
+        vi.stubEnv('VITE_API_URL', 'gmu-badminton-api.onrender.com');
+        const login = vi.fn();
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+            if (String(url).endsWith('/api/auth/login')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        user: { id: 'u1', name: 'Pat' },
+                        accessToken: 'acc',
+                        refreshToken: 'ref',
+                    }),
+                };
+            }
+            return { ok: true, status: 200, json: async () => ({}) };
+        });
+
+        render(
+            <AuthContext.Provider value={{ user: null, login }}>
+                <ServerStatusContext.Provider value={{ ready: true }}>
+                    <MemoryRouter initialEntries={['/auth']}>
+                        <Auth />
+                    </MemoryRouter>
+                </ServerStatusContext.Provider>
+            </AuthContext.Provider>
+        );
+
+        fireEvent.change(screen.getByRole('textbox', { name: /Email Address/i }), { target: { value: 'pat@gmu.edu' } });
+        fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: 'secret123' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Login$/i }));
+
+        await waitFor(() => {
+            expect(fetchSpy).toHaveBeenCalledWith(
+                'https://gmu-badminton-api.onrender.com/api/auth/login',
+                expect.objectContaining({ method: 'POST' })
+            );
+        });
+        expect(login).toHaveBeenCalled();
+    });
+
+    it('shows a plain message instead of a SyntaxError when login returns a 502 HTML page', async () => {
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+            if (String(url).endsWith('/api/auth/login')) {
+                return {
+                    ok: false,
+                    status: 502,
+                    json: async () => {
+                        throw new SyntaxError("Unexpected token '<'");
+                    },
+                };
+            }
+            return { ok: true, status: 200, json: async () => ({}) };
+        });
+
+        render(
+            <AuthContext.Provider value={{ user: null, login: vi.fn() }}>
+                <ServerStatusContext.Provider value={{ ready: true }}>
+                    <MemoryRouter initialEntries={['/auth']}>
+                        <Auth />
+                    </MemoryRouter>
+                </ServerStatusContext.Provider>
+            </AuthContext.Provider>
+        );
+
+        fireEvent.change(screen.getByRole('textbox', { name: /Email Address/i }), { target: { value: 'pat@gmu.edu' } });
+        fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: 'secret123' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Login$/i }));
+
+        const alert = await screen.findByRole('alert');
+        expect(alert.textContent).not.toMatch(/SyntaxError|Unexpected token/i);
+        expect(alert).toHaveTextContent(/try again/i);
+    });
+
+    it('shows a plain message instead of a raw TypeError when login cannot reach the server', async () => {
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+            if (String(url).endsWith('/api/auth/login')) {
+                throw new TypeError('Failed to fetch');
+            }
+            return { ok: true, status: 200, json: async () => ({}) };
+        });
+
+        render(
+            <AuthContext.Provider value={{ user: null, login: vi.fn() }}>
+                <ServerStatusContext.Provider value={{ ready: true }}>
+                    <MemoryRouter initialEntries={['/auth']}>
+                        <Auth />
+                    </MemoryRouter>
+                </ServerStatusContext.Provider>
+            </AuthContext.Provider>
+        );
+
+        fireEvent.change(screen.getByRole('textbox', { name: /Email Address/i }), { target: { value: 'pat@gmu.edu' } });
+        fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: 'secret123' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Login$/i }));
+
+        const alert = await screen.findByRole('alert');
+        expect(alert.textContent).not.toMatch(/Failed to fetch|TypeError/i);
+        expect(alert).toHaveTextContent(/connection|try again/i);
     });
 });

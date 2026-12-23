@@ -181,9 +181,9 @@ async function onboardingUI(page) {
 	await finish.click();
 	const res = await saved;
 	if (!(await gone(finish, 10000))) fail(`wizard still open after Save (PUT /api/profile -> ${res ? res.status() : "no request"})`);
-	const flag = await poll(async () => page.evaluate(() => localStorage.getItem("onboardingComplete")), 5000);
-	if (flag !== "true") fail(`wizard closed but onboardingComplete flag not stored (PUT /api/profile -> ${res ? res.status() : "none"})`);
-	return `wizard finished; PUT /api/profile -> ${res ? res.status() : "none"}; onboardingComplete=${flag}`;
+	const done = await poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem("user") || "null")?.onboardingComplete === true), 5000);
+	if (!res?.ok() || !done) fail(`wizard closed but the account is not marked as set up (PUT /api/profile -> ${res ? res.status() : "none"})`);
+	return `wizard finished; PUT /api/profile -> ${res ? res.status() : "none"}; account marked as set up`;
 }
 
 async function loginUI(page, u) {

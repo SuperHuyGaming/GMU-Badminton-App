@@ -28,6 +28,7 @@ import TravelExploreOutlinedIcon from "@mui/icons-material/TravelExploreOutlined
 import EmptyState from "../../components/EmptyState";
 import { dateAndTime } from "../../components/admin/adminFormat";
 import { formatSourceType, getDiscoveryStatusMeta } from "./tournamentApprovalUtils";
+import { toSafeHttpUrl } from "../../utils/safeUrl";
 
 const STATUS_FILTERS = [
 	{ label: "All", value: "" },
@@ -146,7 +147,8 @@ export default function DiscoveryQueuePanel({
 				sx={{ listStyle: "none", m: 0, p: 0 }}
 			>
 				{items.map((item) => {
-					const url = item.sourceUrl || item.url || "#";
+					const rawUrl = item.sourceUrl || item.url || "";
+					const safeUrl = toSafeHttpUrl(rawUrl);
 					const statusMeta = getDiscoveryStatusMeta(item.status);
 					const sourceLabel = formatSourceType(item.sourceType || item.source || "GOOGLE_SEARCH");
 					const foundAt = dateAndTime(item.discoveredAt || item.createdAt) || "—";
@@ -162,24 +164,33 @@ export default function DiscoveryQueuePanel({
 								borderColor: "divider",
 							}}
 						>
-							<Link
-								href={url}
-								target="_blank"
-								rel="noopener noreferrer"
-								underline="hover"
-								sx={{
-									fontWeight: 600,
-									fontSize: 16,
-									display: "inline-flex",
-									alignItems: "center",
-									gap: 0.5,
-									minHeight: 44,
-									overflowWrap: "anywhere",
-								}}
-							>
-								<span>{url}</span>
-								<OpenInNewOutlinedIcon fontSize="inherit" aria-hidden="true" />
-							</Link>
+							{safeUrl ? (
+								<Link
+									href={safeUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+									underline="hover"
+									sx={{
+										fontWeight: 600,
+										fontSize: 16,
+										display: "inline-flex",
+										alignItems: "center",
+										gap: 0.5,
+										minHeight: 44,
+										overflowWrap: "anywhere",
+									}}
+								>
+									<span>{safeUrl}</span>
+									<OpenInNewOutlinedIcon fontSize="inherit" aria-hidden="true" />
+								</Link>
+							) : (
+								<Typography
+									component="span"
+									sx={{ fontWeight: 600, fontSize: 16, display: "inline-block", overflowWrap: "anywhere" }}
+								>
+									{rawUrl || "—"}
+								</Typography>
+							)}
 
 							<Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mt: 0.5 }}>
 								<Chip label={sourceLabel} size="small" variant="outlined" />
@@ -226,7 +237,8 @@ export default function DiscoveryQueuePanel({
 					</TableHead>
 					<TableBody>
 						{items.map((item) => {
-							const url = item.sourceUrl || item.url || "#";
+							const rawUrl = item.sourceUrl || item.url || "";
+							const safeUrl = toSafeHttpUrl(rawUrl);
 							const statusMeta = getDiscoveryStatusMeta(item.status);
 							const sourceLabel = formatSourceType(item.sourceType || item.source || "GOOGLE_SEARCH");
 							const foundAt = dateAndTime(item.discoveredAt || item.createdAt) || "—";
@@ -234,22 +246,28 @@ export default function DiscoveryQueuePanel({
 							return (
 								<TableRow key={item._id} hover>
 									<TableCell sx={{ overflowWrap: "anywhere" }}>
-										<Link
-											href={url}
-											target="_blank"
-											rel="noopener noreferrer"
-											underline="hover"
-											sx={{
-												fontWeight: 600,
-												display: "inline-flex",
-												alignItems: "center",
-												gap: 0.5,
-												overflowWrap: "anywhere",
-											}}
-										>
-											<span>{url}</span>
-											<OpenInNewOutlinedIcon fontSize="inherit" aria-hidden="true" />
-										</Link>
+										{safeUrl ? (
+											<Link
+												href={safeUrl}
+												target="_blank"
+												rel="noopener noreferrer"
+												underline="hover"
+												sx={{
+													fontWeight: 600,
+													display: "inline-flex",
+													alignItems: "center",
+													gap: 0.5,
+													overflowWrap: "anywhere",
+												}}
+											>
+												<span>{safeUrl}</span>
+												<OpenInNewOutlinedIcon fontSize="inherit" aria-hidden="true" />
+											</Link>
+										) : (
+											<Typography component="span" variant="body2" sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
+												{rawUrl || "—"}
+											</Typography>
+										)}
 										<Typography
 											variant="body2"
 											color="text.secondary"

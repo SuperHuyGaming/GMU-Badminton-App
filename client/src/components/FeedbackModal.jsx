@@ -8,6 +8,7 @@ import {
 	Typography,
 	Box,
 	Button,
+	ButtonBase,
 	TextField,
 	Chip,
 	IconButton,
@@ -35,6 +36,7 @@ import { useAuth } from "../context/AuthContext";
 import { useFeedback } from "../context/FeedbackContext";
 import apiFetch from "../utils/api";
 import { isComposingKey } from "../utils/ime";
+import { toSafeHttpUrl } from "../utils/safeUrl";
 import PageHeader from "./layout/PageHeader";
 import { aboveBottomNav } from '../theme';
 
@@ -327,7 +329,13 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 			setErrorMessage("You can attach a maximum of 4 pictures.");
 			return;
 		}
-		setImages((prev) => [...prev, urlInput.trim()].slice(0, 4));
+		const safeUrl = toSafeHttpUrl(urlInput);
+		if (!safeUrl) {
+			setErrorMessage("Please enter a valid http:// or https:// image URL.");
+			return;
+		}
+		setErrorMessage("");
+		setImages((prev) => [...prev, safeUrl].slice(0, 4));
 		setUrlInput("");
 		setShowUrlInput(false);
 	};
@@ -425,56 +433,58 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 	if (isMinimized && !asPage) {
 		return (
 			<Paper
-				onClick={maximizeFeedbackModal}
-				role="button"
-				aria-label="Expand bug report draft"
-				tabIndex={0}
-				onKeyDown={(e) => {
-					if (e.key === "Enter" || e.key === " ") {
-						e.preventDefault();
-						maximizeFeedbackModal();
-					}
-				}}
 				sx={{
 					position: "fixed",
 					bottom: { xs: aboveBottomNav(24), md: 24 },
 					right: { xs: 16, md: 24 },
 					zIndex: 1350,
-					cursor: "pointer",
 					display: "flex",
 					alignItems: "center",
-					gap: 1.5,
+					gap: 1,
 					py: 1,
-					px: 2,
+					px: 1.5,
 					bgcolor: "background.paper",
 					border: 1,
 					borderColor: "divider",
 					boxShadow: 6,
 					maxWidth: { xs: "calc(100vw - 32px)", sm: 340 },
-					"&:hover": {
-						bgcolor: "action.hover",
-					},
 				}}
 			>
-				<ActiveCatIcon fontSize="small" sx={{ color: `${activeCat.colorKey}.main`, flexShrink: 0 }} />
-				<Box sx={{ minWidth: 0, flex: 1 }}>
-					<Typography variant="subtitle2" noWrap>
-						{title.trim() ? title.trim() : `${activeCat.label} (Draft)`}
-					</Typography>
-					<Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-						{images.length > 0
-							? `${images.length} pic${images.length > 1 ? "s" : ""} · Click to resume`
-							: "Click to resume draft"}
-					</Typography>
-				</Box>
+				<ButtonBase
+					onClick={maximizeFeedbackModal}
+					aria-label="Expand bug report draft"
+					sx={{
+						display: "flex",
+						alignItems: "center",
+						gap: 1.5,
+						minWidth: 0,
+						flex: 1,
+						textAlign: "left",
+						borderRadius: 1,
+						px: 0.5,
+						py: 0.25,
+						"&:hover": {
+							bgcolor: "action.hover",
+						},
+					}}
+				>
+					<ActiveCatIcon fontSize="small" sx={{ color: `${activeCat.colorKey}.main`, flexShrink: 0 }} />
+					<Box sx={{ minWidth: 0, flex: 1 }}>
+						<Typography variant="subtitle2" noWrap>
+							{title.trim() ? title.trim() : `${activeCat.label} (Draft)`}
+						</Typography>
+						<Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+							{images.length > 0
+								? `${images.length} pic${images.length > 1 ? "s" : ""} · Click to resume`
+								: "Click to resume draft"}
+						</Typography>
+					</Box>
+				</ButtonBase>
 				<Tooltip title="Expand form">
 					<IconButton
 						size="small"
 						aria-label="Expand form"
-						onClick={(e) => {
-							e.stopPropagation();
-							maximizeFeedbackModal();
-						}}
+						onClick={maximizeFeedbackModal}
 						sx={{ color: "text.secondary", minWidth: 40, minHeight: 40 }}
 					>
 						<OpenInFullIcon fontSize="small" />
@@ -484,10 +494,7 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 					<IconButton
 						size="small"
 						aria-label="Close draft"
-						onClick={(e) => {
-							e.stopPropagation();
-							closeFeedbackModal();
-						}}
+						onClick={closeFeedbackModal}
 						sx={{ color: "text.secondary", minWidth: 40, minHeight: 40, "&:hover": { color: "error.main" } }}
 					>
 						<CloseIcon fontSize="small" />

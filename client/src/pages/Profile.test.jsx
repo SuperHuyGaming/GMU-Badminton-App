@@ -343,3 +343,116 @@ describe('Profile Friends tab navigation wiring', () => {
 		await waitFor(() => screen.getAllByRole('tab', { selected: true }).forEach((tab) => expect(tab).toHaveTextContent(/posts/i)));
 	});
 });
+
+describe('Profile cache sync after edits and error handling', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it('keeps saved profile edits when leaving and returning within the 5-minute query cache window', async () => {
+		let serverProfile = {
+			_id: 'user-a',
+			name: 'Alice Smith',
+			firstName: 'Alice',
+			lastName: 'Smith',
+			bio: 'Old bio',
+			skillLevel: 'C Level',
+			preferredPlay: 'Doubles',
+			racket: 'Astrox 77',
+			homeUniversity: 'George Mason University',
+			friends: [],
+		};
+
+		apiFetch.mockImplementation(async (url, opts = {}) => {
+			if (url === '/api/profile' && opts.method === 'PUT') {
+				const patch = JSON.parse(opts.body);
+				serverProfile = { ...serverProfile, ...patch };
+				return { ok: true, status: 200, json: async () => ({ ...serverProfile }) };
+			}
+			if (url === '/api/profile') {
+				return { ok: true, status: 200, json: async () => ({ ...serverProfile }) };
+			}
+			if (url === '/api/forum/user/user-a') {
+				return { ok: true, status: 200, json: async () => [] };
+			}
+			return { ok: true, status: 200, json: async () => ({}) };
+		});
+
+		const qc = new QueryClient({
+			defaultOptions: { queries: { retry: false, staleTime: 1000 * 60 * 5 } },
+		});
+		const mountProfile = () =>
+			render(
+				<QueryClientProvider client={qc}>
+					<AuthContext.Provider value={{ user: currentUser, setUser: vi.fn(), setToastMessage: vi.fn() }}>
+						<MemoryRouter initialEntries={['/profile']}>
+							<Routes>
+								<Route path="/profile/:id?" element={<Profile />} />
+							</Routes>
+						</MemoryRouter>
+					</AuthContext.Provider>
+				</QueryClientProvider>
+			);
+
+		const firstMount = mountProfile();
+		expect(await screen.findByText('Old bio')).toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
+		const bioField = await screen.findByLabelText(/Bio/i);
+		fireEvent.change(bioField, { target: { value: 'Updated bio text' } });
+		fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+		await waitFor(() => expect(qc.getQueryData(['profile', 'user-a'])?.bio).toBe('Updated bio text'));
+		expect(await screen.findByText('Updated bio text', { ignore: 'textarea' })).toBeInTheDocument();
+
+		// Simulate navigating away and coming back while the 5-minute cache is still active
+		firstMount.unmount();
+		mountProfile();
+
+		expect(await screen.findByText('Updated bio text')).toBeInTheDocument();
+		fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
+		expect(await screen.findByLabelText(/Bio/i)).toHaveValue('Updated bio text');
+	});
+
+	it('shows the server error message when saving fails and clears it on retry', async () => {
+		let attempt = 0;
+		apiFetch.mockImplementation(async (url, opts = {}) => {
+			if (url === '/api/profile' && opts.method === 'PUT') {
+				attempt += 1;
+				if (attempt === 1) {
+					const err = new Error('Bio is too long.');
+					err.status = 400;
+					throw err;
+				}
+				const patch = JSON.parse(opts.body);
+				return { ok: true, status: 200, json: async () => ({ _id: 'user-a', ...patch, friends: [] }) };
+			}
+			if (url === '/api/profile') {
+				return {
+					ok: true,
+					status: 200,
+					json: async () => ({ _id: 'user-a', name: 'Alice Smith', firstName: 'Alice', lastName: 'Smith', bio: 'Hello', friends: [] }),
+				};
+			}
+			if (url === '/api/forum/user/user-a') return { ok: true, status: 200, json: async () => [] };
+			return { ok: true, status: 200, json: async () => ({}) };
+		});
+
+		renderProfile(['/profile']);
+		await screen.findByText('Hello');
+
+		fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
+		fireEvent.click(await screen.findByRole('button', { name: /Save Changes/i }));
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Bio is too long.');
+
+		fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+		await waitFor(() => {
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		});
+		// Re-open edit form to verify the error state itself was cleared
+		fireEvent.click(await screen.findByRole('button', { name: 'Edit profile' }));
+		expect(await screen.findByLabelText(/Bio/i)).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	});
+});

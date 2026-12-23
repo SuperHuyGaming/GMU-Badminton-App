@@ -15,6 +15,7 @@ import DownloadOutlinedIcon from "@mui/icons-material/DownloadOutlined";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import BackToClose from "./BackToClose";
+import { toSafeDownloadUrl, toSafeImageSrc } from "../utils/safeUrl";
 
 const LIGHTBOX_BACKDROP = "rgba(0, 0, 0, 0.9)";
 
@@ -88,6 +89,8 @@ export default function MediaLightbox({
 	if (!images || images.length === 0) return null;
 
 	const currentUrl = images[currentIndex] || "";
+	const safeDownloadUrl = toSafeDownloadUrl(currentUrl);
+	const safeCurrentImageSrc = toSafeImageSrc(currentUrl);
 
 	const controlButtonSx = {
 		width: 44,
@@ -107,7 +110,6 @@ export default function MediaLightbox({
 		<Dialog
 			open={open}
 			onClose={onClose}
-			disableRestoreFocus
 			maxWidth={false}
 			fullScreen
 			slotProps={{
@@ -188,18 +190,20 @@ export default function MediaLightbox({
 						/>
 					)}
 
-					<IconButton
-						aria-label="Download image"
-						component="a"
-						href={currentUrl}
-						download={`badminton-photo-${currentIndex + 1}.jpg`}
-						target="_blank"
-						rel="noopener noreferrer"
-						data-testid="download-photo-btn"
-						sx={controlButtonSx}
-					>
-						<DownloadOutlinedIcon fontSize="small" />
-					</IconButton>
+					{safeDownloadUrl && (
+						<IconButton
+							aria-label="Download image"
+							component="a"
+							href={safeDownloadUrl}
+							download={`badminton-photo-${currentIndex + 1}.jpg`}
+							target="_blank"
+							rel="noopener noreferrer"
+							data-testid="download-photo-btn"
+							sx={controlButtonSx}
+						>
+							<DownloadOutlinedIcon fontSize="small" />
+						</IconButton>
+					)}
 
 					<IconButton
 						aria-label="Close fullscreen gallery"
@@ -248,7 +252,7 @@ export default function MediaLightbox({
 
 				<Box
 					component="img"
-					src={currentUrl}
+					src={safeCurrentImageSrc || undefined}
 					alt={`Media attachment ${currentIndex + 1}`}
 					sx={{
 						maxHeight: total > 1 ? { xs: "70vh", md: "78vh" } : "100%",
@@ -320,7 +324,7 @@ export default function MediaLightbox({
 						>
 							<Box
 								component="img"
-								src={url}
+								src={toSafeImageSrc(url) || undefined}
 								alt={`Thumb ${idx + 1}`}
 								sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
 							/>

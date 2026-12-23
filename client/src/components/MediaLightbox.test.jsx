@@ -168,4 +168,25 @@ describe("MediaLightbox Component Tests", () => {
 		expect(screen.getByRole("button", { name: "Previous image" })).toBeInTheDocument();
 		expect(screen.getByRole("button", { name: "Next image" })).toBeInTheDocument();
 	});
+
+	it("omits the download link for non-HTTP addresses and shows it for valid HTTPS addresses", () => {
+		render(
+			<MediaLightbox
+				open={true}
+				onClose={vi.fn()}
+				images={[
+					"data:text/plain;base64,SGVsbG8=",
+					"https://example.com/badminton-safe.jpg",
+				]}
+				initialIndex={0}
+			/>
+		);
+
+		expect(screen.queryByTestId("download-photo-btn")).not.toBeInTheDocument();
+		expect(screen.queryByRole("link", { name: "Download image" })).not.toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole("button", { name: "Next image" }));
+		const downloadLink = screen.getByRole("link", { name: "Download image" });
+		expect(downloadLink).toHaveAttribute("href", "https://example.com/badminton-safe.jpg");
+	});
 });

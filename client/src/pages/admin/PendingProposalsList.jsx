@@ -30,6 +30,7 @@ import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
 import TravelExploreOutlinedIcon from "@mui/icons-material/TravelExploreOutlined";
 import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
 import EmptyState from "../../components/EmptyState";
+import { toSafeHttpUrl } from "../../utils/safeUrl";
 import {
 	extractDomain,
 	formatDateOnly,
@@ -390,22 +391,26 @@ export default function PendingProposalsList({
 												{proposal.entryFee || "Fee not listed"}
 											</span>
 											<span>{formatDateOnly(proposal.date)}</span>
-											<Link
-												href={proposal.sourceUrl || "#"}
-												target="_blank"
-												rel="noopener noreferrer"
-												underline="hover"
-												sx={{
-													display: "inline-flex",
-													alignItems: "center",
-													gap: 0.5,
-													minHeight: 44,
-													overflowWrap: "anywhere",
-												}}
-											>
+											{toSafeHttpUrl(proposal.sourceUrl) ? (
+												<Link
+													href={toSafeHttpUrl(proposal.sourceUrl)}
+													target="_blank"
+													rel="noopener noreferrer"
+													underline="hover"
+													sx={{
+														display: "inline-flex",
+														alignItems: "center",
+														gap: 0.5,
+														minHeight: 44,
+														overflowWrap: "anywhere",
+													}}
+												>
+													<span>{extractDomain(proposal.sourceUrl)}</span>
+													<OpenInNewOutlinedIcon fontSize="inherit" aria-hidden="true" />
+												</Link>
+											) : (
 												<span>{extractDomain(proposal.sourceUrl)}</span>
-												<OpenInNewOutlinedIcon fontSize="inherit" aria-hidden="true" />
-											</Link>
+											)}
 										</Box>
 
 										<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
@@ -540,21 +545,25 @@ export default function PendingProposalsList({
 												<span style={{ overflowWrap: "anywhere" }}>
 													{proposal.entryFee || "Fee not listed"}
 												</span>
-												<Link
-													href={proposal.sourceUrl || "#"}
-													target="_blank"
-													rel="noopener noreferrer"
-													underline="hover"
-													sx={{
-														display: "inline-flex",
-														alignItems: "center",
-														gap: 0.25,
-														overflowWrap: "anywhere",
-													}}
-												>
+												{toSafeHttpUrl(proposal.sourceUrl) ? (
+													<Link
+														href={toSafeHttpUrl(proposal.sourceUrl)}
+														target="_blank"
+														rel="noopener noreferrer"
+														underline="hover"
+														sx={{
+															display: "inline-flex",
+															alignItems: "center",
+															gap: 0.25,
+															overflowWrap: "anywhere",
+														}}
+													>
+														<span>{extractDomain(proposal.sourceUrl)}</span>
+														<OpenInNewOutlinedIcon fontSize="inherit" aria-hidden="true" />
+													</Link>
+												) : (
 													<span>{extractDomain(proposal.sourceUrl)}</span>
-													<OpenInNewOutlinedIcon fontSize="inherit" aria-hidden="true" />
-												</Link>
+												)}
 												{confidence.isLow && (
 													<Chip
 														icon={<WarningAmberOutlinedIcon />}
