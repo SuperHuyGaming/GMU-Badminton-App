@@ -127,4 +127,71 @@ describe("useConversation", () => {
 		await waitFor(() => expect(result.current.hasLoaded).toBe(true));
 		expect(result.current.messages).toEqual([expect.objectContaining({ content: "hello", status: "failed" })]);
 	});
+
+	it("sends the same clientMessageId on retry and a fresh one for a new bubble", async () => {
+		let fail = true;
+		handlers.post = async (o) => {
+			const body = JSON.parse(o.body);
+			if (fail) return { ok: false, status: 0, json: async () => ({}) };
+			return ok({
+				_id: `saved-${posts().length}`,
+				sender: user,
+				receiver: alice,
+				content: body.content,
+				clientMessageId: body.clientMessageId,
+				timestamp: new Date().toISOString(),
+			});
+		};
+		const { result } = setup();
+		await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+
+		await act(async () => { await result.current.sendMessage("On my way"); });
+		expect(result.current.messages[0]).toMatchObject({ content: "On my way", status: "failed" });
+
+		fail = false;
+		await act(async () => { await result.current.retryMessage(result.current.messages[0]); });
+		await act(async () => { await result.current.sendMessage("On my way"); });
+
+		const sent = posts();
+		expect(sent).toHaveLength(3);
+		expect(typeof sent[0].clientMessageId).toBe("string");
+		expect(sent[0].clientMessageId.length).toBeGreaterThan(0);
+		expect(sent[0].clientMessageId.length).toBeLessThanOrEqual(64);
+		expect(sent[1].clientMessageId).toBe(sent[0].clientMessageId);
+		expect(sent[2].clientMessageId).not.toBe(sent[0].clientMessageId);
+	});
+
+	it("drops a failed bubble from the thread and outbox when reconnect loads the saved message", async () => {
+		let sentBody = null;
+		handlers.post = async (o) => {
+			sentBody = JSON.parse(o.body);
+			return { ok: false, status: 0, json: async () => ({}) };
+		};
+		const { result, rerender } = setup();
+		await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+
+		await act(async () => { await result.current.sendMessage("Court 1?"); });
+		expect(result.current.messages[0]).toMatchObject({ content: "Court 1?", status: "failed" });
+		expect(typeof sentBody?.clientMessageId).toBe("string");
+
+		const delivered = {
+			_id: "m-delivered",
+			sender: user,
+			receiver: alice,
+			content: "Court 1?",
+			clientMessageId: sentBody.clientMessageId,
+			timestamp: new Date().toISOString(),
+		};
+		apiFetch.mockImplementation(async () => ok({ messages: [delivered], hasMore: false }));
+		act(() => { socket._fire("disconnect"); socket._fire("connect"); });
+
+		await waitFor(() => expect(result.current.messages).toEqual([expect.objectContaining({ _id: "m-delivered" })]));
+
+		// Switching away and back does not resurrect the failed bubble from outbox
+		rerender({ chat: bob });
+		await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+		rerender({ chat: alice });
+		await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+		expect(result.current.messages).toEqual([expect.objectContaining({ _id: "m-delivered" })]);
+	});
 });

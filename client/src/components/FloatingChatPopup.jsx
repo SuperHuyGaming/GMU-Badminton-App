@@ -12,12 +12,14 @@ import SendIcon from '@mui/icons-material/Send';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import AddCircleOutlineRoundedIcon from '@mui/icons-material/AddCircleOutlineRounded';
 import ThumbUpOutlinedIcon from '@mui/icons-material/ThumbUpOutlined';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import { markChatVisible, idOf } from '../utils/chatState';
 import { isComposingKey, useImeComposition } from '../utils/ime';
 import EmptyState from './EmptyState';
 import MediaLightbox from './MediaLightbox';
 import LinkedText from './messages/LinkedText';
 import { isPhotoMessage } from './messages/messageUtils';
+import { PHOTO_TYPES } from './messages/photoRules';
 import { formatDividerTime, formatSentAgo, needsTimeDivider } from './chat/chatFormat';
 
 const HEADER_BUTTON_SX = {
@@ -107,6 +109,9 @@ export default function FloatingChatPopup({
     loadingMessages = false,
     currentUserId,
     onSendMessage,
+    onRetryMessage,
+    onUploadPhoto,
+    isUploadingPhoto = false,
     onMinimize,
     onClose,
     communityMembers = [],
@@ -233,7 +238,7 @@ export default function FloatingChatPopup({
 
     const handleSend = (e) => {
         if (e) e.preventDefault();
-        if (!partnerId || draftSentRef.current) return;
+        if (!partnerId || isUnavailable || draftSentRef.current) return;
         const trimmed = ime.commitText(inputMessage).trim();
         if (!trimmed) return;
 
@@ -244,20 +249,16 @@ export default function FloatingChatPopup({
     };
 
     const handleSendQuickLike = () => {
-        if (!partnerId) return;
+        if (!partnerId || isUnavailable) return;
         onSendMessage?.(partnerId, '👍');
         setTimeout(scrollToBottom, 50);
     };
 
     const handleFileSelect = (e) => {
         const file = e.target.files?.[0];
-        if (!file || !partnerId) return;
-        if (file.type.startsWith('image/')) {
-            onSendMessage?.(partnerId, `[Image: ${file.name}]`);
-        } else {
-            onSendMessage?.(partnerId, `[File: ${file.name}]`);
-        }
         if (fileInputRef.current) fileInputRef.current.value = '';
+        if (!file || !partnerId || isUnavailable) return;
+        onUploadPhoto?.(partnerId, file);
     };
 
     return (
@@ -501,6 +502,8 @@ export default function FloatingChatPopup({
                                     const isSelf = String(senderId) === String(currentUserId);
                                     const isThumbsUp = m.content === '👍' || m.content === '👍🏻' || m.content === '👍🏼';
                                     const isImage = isPhotoMessage(m);
+                                    const isFailed = m.status === 'failed';
+                                    const isSending = m.status === 'sending';
                                     const sentAt = m.createdAt || m.timestamp;
                                     const showDivider = sentAt && needsTimeDivider(messages[idx - 1], m);
                                     const isLastAndMine = isSelf && idx === messages.length - 1;
@@ -618,6 +621,9 @@ export default function FloatingChatPopup({
                                                             borderRadius: isSelf ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
                                                             bgcolor: isSelf ? 'primary.main' : 'action.hover',
                                                             color: isSelf ? 'primary.contrastText' : 'text.primary',
+                                                            opacity: isFailed || isSending ? 0.72 : 1,
+                                                            border: isFailed ? '1px solid' : 'none',
+                                                            borderColor: isFailed ? 'error.main' : undefined,
                                                             fontSize: '0.875rem',
                                                             lineHeight: 1.45,
                                                             wordBreak: 'break-word',
@@ -628,7 +634,34 @@ export default function FloatingChatPopup({
                                                 )}
                                             </Tooltip>
                                         </Box>
-                                        {isLastAndMine && sentAt ? (
+                                        {isFailed ? (
+                                            <ButtonBase
+                                                type="button"
+                                                aria-label="Not sent. Tap to retry"
+                                                onClick={() => onRetryMessage?.(partnerId, m)}
+                                                sx={{
+                                                    alignSelf: 'flex-end',
+                                                    mt: -0.5,
+                                                    px: 0.75,
+                                                    py: 0.25,
+                                                    borderRadius: 1,
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: 0.5,
+                                                    color: 'error.main',
+                                                    '&:hover': { bgcolor: 'action.hover' },
+                                                }}
+                                            >
+                                                <ErrorOutlineIcon sx={{ fontSize: 14 }} aria-hidden="true" />
+                                                <Typography variant="caption" sx={{ color: 'error.main', fontWeight: 600 }}>
+                                                    Not sent. Tap to retry
+                                                </Typography>
+                                            </ButtonBase>
+                                        ) : isLastAndMine && isSending ? (
+                                            <Typography variant="caption" color="text.secondary" sx={{ alignSelf: 'flex-end', mt: -0.5 }}>
+                                                Sending...
+                                            </Typography>
+                                        ) : isLastAndMine && sentAt ? (
                                             <Typography variant="caption" color="text.secondary" sx={{ alignSelf: 'flex-end', mt: -0.5 }}>
                                                 {formatSentAgo(sentAt)}
                                             </Typography>
@@ -662,33 +695,38 @@ export default function FloatingChatPopup({
                                 gap: 0.75
                             }}
                         >
-                            <Tooltip title="Attach photo or file">
-                                <span>
-                                    <IconButton
-                                        size="small"
-                                        aria-label="Attach file"
-                                        onClick={() => fileInputRef.current?.click()}
-                                        disabled={!partnerId}
-                                        sx={{
-                                            color: 'primary.main',
-                                            width: 44,
-                                            height: 44,
-                                            transition: 'background-color 0.15s ease, transform 0.15s ease',
-                                            '&:hover': { bgcolor: 'action.hover', transform: 'translateY(-2px)' },
-                                            '&:active': { transform: 'scale(0.95)' },
-                                            '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
-                                        }}
-                                    >
-                                        <AddCircleOutlineRoundedIcon fontSize="small" />
-                                    </IconButton>
-                                </span>
-                            </Tooltip>
-                            <input
-                                type="file"
-                                ref={fileInputRef}
-                                style={{ display: 'none' }}
-                                onChange={handleFileSelect}
-                            />
+                            {onUploadPhoto ? (
+                                <>
+                                    <Tooltip title="Attach photo">
+                                        <span>
+                                            <IconButton
+                                                size="small"
+                                                aria-label="Attach photo"
+                                                onClick={() => fileInputRef.current?.click()}
+                                                disabled={!partnerId || isUploadingPhoto}
+                                                sx={{
+                                                    color: 'primary.main',
+                                                    width: 44,
+                                                    height: 44,
+                                                    transition: 'background-color 0.15s ease, transform 0.15s ease',
+                                                    '&:hover': { bgcolor: 'action.hover', transform: 'translateY(-2px)' },
+                                                    '&:active': { transform: 'scale(0.95)' },
+                                                    '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+                                                }}
+                                            >
+                                                {isUploadingPhoto ? <CircularProgress size={18} /> : <AddCircleOutlineRoundedIcon fontSize="small" />}
+                                            </IconButton>
+                                        </span>
+                                    </Tooltip>
+                                    <input
+                                        type="file"
+                                        accept={PHOTO_TYPES.join(',')}
+                                        ref={fileInputRef}
+                                        style={{ display: 'none' }}
+                                        onChange={handleFileSelect}
+                                    />
+                                </>
+                            ) : null}
 
                             <OutlinedInput
                                 inputRef={inputRef}
@@ -816,6 +854,9 @@ FloatingChatPopup.propTypes = {
     loadingMessages: PropTypes.bool,
     currentUserId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     onSendMessage: PropTypes.func,
+    onRetryMessage: PropTypes.func,
+    onUploadPhoto: PropTypes.func,
+    isUploadingPhoto: PropTypes.bool,
     onMinimize: PropTypes.func,
     onClose: PropTypes.func,
     communityMembers: PropTypes.arrayOf(PropTypes.object),

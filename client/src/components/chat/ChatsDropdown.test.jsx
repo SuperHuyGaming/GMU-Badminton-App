@@ -156,6 +156,26 @@ describe('Chats dropdown (top-bar message icon)', () => {
         renderDropdown();
         expect(await screen.findByText(/no chats yet/i)).toBeInTheDocument();
     });
+
+    it('preserves unavailable: true for deleted accounts when opening a floating chat', async () => {
+        apiFetch.mockImplementation(async (url) => {
+            if (url === '/api/messages/recent/me') {
+                return {
+                    ok: true,
+                    json: async () => [{
+                        friend: { _id: 'gone-1', name: 'Unavailable user', profilePic: '', unavailable: true },
+                        lastMessage: { _id: 'm9', content: 'Old text', sender: { _id: 'gone-1' }, createdAt: minutesAgo(10) },
+                        unreadCount: 0,
+                    }],
+                };
+            }
+            return { ok: true, json: async () => [] };
+        });
+
+        renderDropdown();
+        fireEvent.click(await screen.findByRole('button', { name: /chat with unavailable user/i }));
+        expect(opened).toEqual([expect.objectContaining({ _id: 'gone-1', unavailable: true })]);
+    });
 });
 
 describe('Chats dropdown: group chats (#374)', () => {

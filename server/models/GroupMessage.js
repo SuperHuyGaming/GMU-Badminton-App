@@ -11,6 +11,7 @@ const groupMessageSchema = new mongoose.Schema({
 	kind: { type: String, enum: ["text", "photo", "system"], default: "text" },
 	content: { type: String, default: "" },
 	photoUrl: { type: String, default: "" },
+	clientMessageId: { type: String, trim: true, maxlength: 64 },
 	timestamp: { type: Date, default: Date.now },
 	isFlagged: { type: Boolean, default: false },
 	flagReason: { type: String, default: "" },
@@ -34,6 +35,10 @@ const groupMessageSchema = new mongoose.Schema({
 // The same order the pages are read in, so the database doesn't have to load and sort a whole chat.
 groupMessageSchema.index({ group: 1, timestamp: -1, _id: -1 });
 groupMessageSchema.index({ isFlagged: 1, timestamp: -1, _id: -1 });
+groupMessageSchema.index(
+	{ sender: 1, clientMessageId: 1 },
+	{ unique: true, partialFilterExpression: { clientMessageId: { $type: "string" } } }
+);
 
 groupMessageSchema.pre("save", function () {
 	// Content is always readable text here (the hooks below decrypt whatever is loaded or saved), so even
