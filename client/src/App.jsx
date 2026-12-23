@@ -162,10 +162,9 @@ const getSafeReturnTo = (state) => {
 const AnimatedRoutes = () => {
 	const location = useLocation();
 	const { user } = useAuth();
+	const currentUserId = user?.id || user?._id || null;
 
-	const [onboardingDone, setOnboardingDone] = useState(() => {
-		return localStorage.getItem("onboardingComplete") === "true";
-	});
+	const [completedOnboardingUserId, setCompletedOnboardingUserId] = useState(null);
 
     useEffect(() => {
         // Track SPA pageviews for analytics and heatmaps
@@ -184,8 +183,8 @@ const AnimatedRoutes = () => {
 			}>
 				{/* Profile set-up wizard: only for accounts the server marks as not onboarded yet (new
 				    sign-ups). Older accounts have no flag and never see it, on any device or address. */}
-				{user?.onboardingComplete === false && !onboardingDone && (
-					<OnboardingWizard onComplete={() => setOnboardingDone(true)} />
+				{user?.onboardingComplete === false && completedOnboardingUserId !== currentUserId && (
+					<OnboardingWizard onComplete={() => setCompletedOnboardingUserId(currentUserId)} />
 				)}
 				<Routes location={location} key={location.pathname}>
 					<Route path="/auth" element={!user ? <Auth /> : <Navigate to={getSafeReturnTo(location.state)} replace />} />
@@ -449,7 +448,7 @@ function App() {
 				<TabPreloader />
 				<BrowserRouter>
 					<VisitTracker />
-					<FeedbackProvider>
+					<FeedbackProvider key={user?.id || user?._id || "guest"}>
 						<SkipLink />
 						<FeedbackModal />
 					<HideOnFeedbackPage>

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import PropTypes from 'prop-types';
 import { Link as RouterLink } from 'react-router-dom';
 import {
-    Avatar, Box, Button, Card, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
+    Alert, Avatar, Box, Button, Card, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
     IconButton, InputAdornment, Link, Skeleton, Tab, Tabs, TextField, Typography,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
@@ -251,17 +251,26 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
     const { user } = useAuth();
     const [subTab, setSubTab] = useState('all');
     const [searchQuery, setSearchQuery] = useState('');
+    const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
     const [friendsState, setFriendsState] = useState({ key: null, items: [], cursor: null, hasMore: false });
     const [requestsState, setRequestsState] = useState({ key: null, items: [] });
     const [confirmUnfriend, setConfirmUnfriend] = useState(null);
+    const [actionError, setActionError] = useState('');
     const observerTarget = useRef(null);
     const isLoadingMoreRef = useRef(false);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearchQuery(searchQuery);
+        }, 250);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
 
     const currentUserId = (user?.id || user?._id)?.toString();
     const activeSubTab = !isOwnProfile && subTab === 'requests' ? 'all' : subTab;
     const showingRequests = isOwnProfile && activeSubTab === 'requests';
 
-    const listQueryKey = profileId && !showingRequests ? `${profileId}:${activeSubTab}:${searchQuery}` : null;
+    const listQueryKey = profileId && !showingRequests ? `${profileId}:${activeSubTab}:${debouncedSearchQuery}` : null;
     const loading = Boolean(listQueryKey && friendsState.key !== listQueryKey);
     const friends = friendsState.key === listQueryKey ? friendsState.items : EMPTY;
     const cursor = friendsState.key === listQueryKey ? friendsState.cursor : null;
@@ -298,7 +307,7 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
 
         const loadFirstPage = async () => {
             try {
-                const url = `/api/friends/${profileId}/list?tab=${activeSubTab}&search=${encodeURIComponent(searchQuery)}`;
+                const url = `/api/friends/${profileId}/list?tab=${activeSubTab}&search=${encodeURIComponent(debouncedSearchQuery)}`;
                 const res = await apiFetch(url);
                 if (!res.ok) throw new Error('Failed to fetch friends');
                 const data = await res.json();
@@ -321,13 +330,13 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
         return () => {
             cancelled = true;
         };
-    }, [profileId, showingRequests, activeSubTab, searchQuery, listQueryKey]);
+    }, [profileId, showingRequests, activeSubTab, debouncedSearchQuery, listQueryKey]);
 
     const loadMoreFriends = useCallback(async () => {
         if (!profileId || !listQueryKey || !cursor || !hasMore || isLoadingMoreRef.current) return;
         isLoadingMoreRef.current = true;
         try {
-            const url = `/api/friends/${profileId}/list?tab=${activeSubTab}&search=${encodeURIComponent(searchQuery)}&cursor=${encodeURIComponent(cursor)}`;
+            const url = `/api/friends/${profileId}/list?tab=${activeSubTab}&search=${encodeURIComponent(debouncedSearchQuery)}&cursor=${encodeURIComponent(cursor)}`;
             const res = await apiFetch(url);
             if (!res.ok) throw new Error('Failed to fetch friends');
             const data = await res.json();
@@ -349,7 +358,7 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
         } finally {
             isLoadingMoreRef.current = false;
         }
-    }, [profileId, listQueryKey, cursor, hasMore, activeSubTab, searchQuery]);
+    }, [profileId, listQueryKey, cursor, hasMore, activeSubTab, debouncedSearchQuery]);
 
     useEffect(() => {
         if (showingRequests || !hasMore || loading) return;
@@ -401,6 +410,7 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
         const person = confirmUnfriend;
         setConfirmUnfriend(null);
         if (!person) return;
+        setActionError('');
         try {
             const res = await apiFetch('/api/friends/remove', {
                 method: 'POST',
@@ -413,6 +423,7 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
             }));
         } catch (err) {
             console.error(err);
+            setActionError('Could not remove friend. Please try again.');
         }
     };
 
@@ -510,9 +521,6 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
                                 'aria-label': 'Search friends',
                             },
                             input: {
-                                inputProps: {
-                                    'data-page-search': 'true',
-                                },
                                 startAdornment: (
                                     <InputAdornment position="start">
                                         <SearchIcon color="action" />
@@ -611,6 +619,12 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
                     {isOwnProfile ? <Tab label="Requests" value="requests" /> : null}
                 </Tabs>
             </Box>
+
+            {actionError && (
+                <Alert severity="error" onClose={() => setActionError('')} sx={{ mt: 2 }}>
+                    {actionError}
+                </Alert>
+            )}
 
             {body}
 

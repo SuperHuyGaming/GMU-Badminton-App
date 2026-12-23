@@ -1,9 +1,11 @@
 // client/src/context/AuthContext.jsx
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
 import apiFetch from "../utils/api";
 import { forgetPushChoice, syncPush } from "../utils/pushSession";
 import { atMost, endLeftoverSubscription, subscriptionOwner } from "../utils/pushUtils";
 import { clear as clearChatCache } from "../utils/chatCache";
+import { clearUserSessionData } from "../utils/sessionCleanup";
 import socket from "../utils/socket";
 import { toast } from "react-hot-toast";
 
@@ -24,6 +26,7 @@ export const AuthProvider = ({ children }) => {
 	});
 	const [accountState, setAccountState] = useState(null);
 	const fetchedAccountUserRef = useRef(null);
+	const queryClient = useContext(QueryClientContext);
 
 	const userId = user?.id || user?._id || null;
 
@@ -105,6 +108,11 @@ export const AuthProvider = ({ children }) => {
 	}, [userId]);
 
 	const login = React.useCallback((userData, accessToken, refreshToken, customMessage = null) => {
+		const nextUserId = userData?.id || userData?._id || null;
+		if (userId && String(userId) !== String(nextUserId)) {
+			clearChatCache();
+			clearUserSessionData({ userId, queryClient });
+		}
 		localStorage.setItem("accessToken", accessToken);
 		localStorage.setItem("refreshToken", refreshToken);
 		localStorage.setItem("user", JSON.stringify(userData));
@@ -112,7 +120,7 @@ export const AuthProvider = ({ children }) => {
 		setAccountState(null);
 		setUser(userData);
 		setToastMessage(customMessage || `Welcome back, ${userData.name}!`);
-	}, [setToastMessage]);
+	}, [userId, queryClient, setToastMessage]);
 
 	const logout = React.useCallback(async (options) => {
 		const accountDeleted = options?.accountDeleted === true;
@@ -125,14 +133,8 @@ export const AuthProvider = ({ children }) => {
 			: null;
 		// Signed out from here on, in every tab, even if this page is closed or reloaded now.
 		if (accountDeleted) forgetPushChoice(userId);
-		if (userId) {
-			try {
-				sessionStorage.removeItem(`emailVerificationBannerDismissed:${userId}`);
-			} catch {
-				// Ignore storage access errors
-			}
-		}
 		clearChatCache();
+		const clearingCaches = clearUserSessionData({ userId, queryClient });
 		localStorage.removeItem("accessToken");
 		localStorage.removeItem("refreshToken");
 		localStorage.removeItem("user");
@@ -140,9 +142,9 @@ export const AuthProvider = ({ children }) => {
 		setAccountState(null);
 		setUser(null);
 		localStorage.setItem("justLoggedOut", accountDeleted ? "deleted" : "true");
-		await atMost(SIGN_OUT_LIMIT_MS, Promise.allSettled([telling, endLeftoverSubscription()]));
+		await atMost(SIGN_OUT_LIMIT_MS, Promise.allSettled([telling, endLeftoverSubscription(), clearingCaches]));
 		window.location.href = "/";
-	}, [userId]);
+	}, [userId, queryClient]);
 
 	// Follow a sign-out or account switch made in another tab.
 	useEffect(() => {
@@ -157,6 +159,9 @@ export const AuthProvider = ({ children }) => {
 			}
 			if (String(nextId) === String(userId)) return;
 			clearChatCache();
+			clearUserSessionData({ userId, queryClient });
+			fetchedAccountUserRef.current = null;
+			setAccountState(null);
 			setUser(null);
 			// The server still sends this connection the old account's messages. A new one starts in nobody's
 			// room, and the server takes the old account off the online list.
@@ -165,7 +170,7 @@ export const AuthProvider = ({ children }) => {
 		};
 		window.addEventListener("storage", onStorage);
 		return () => window.removeEventListener("storage", onStorage);
-	}, [userId]);
+	}, [userId, queryClient]);
 
 	const updateUser = React.useCallback((updatedUser) => {
 		localStorage.setItem("user", JSON.stringify(updatedUser));

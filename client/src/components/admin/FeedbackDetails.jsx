@@ -18,6 +18,7 @@ import MediaLightbox from "../MediaLightbox";
 import FeedbackReply from "./FeedbackReply";
 import { dateAndTime } from "./adminFormat";
 import { quickActionsFor, SEVERITY_COLORS, STATUS_CONFIG, TYPE_CONFIG } from "./FeedbackMeta";
+import { toSafeImageSrc } from "../../utils/safeUrl";
 
 export default function FeedbackDetails({
 	selectedId,
@@ -130,7 +131,9 @@ export default function FeedbackDetails({
 	const quickActions = quickActionsFor(report.status);
 	const reporterName = report.userName || report.user?.name || "Anonymous";
 	const reporterEmail = report.userEmail || report.user?.email || "";
-	const images = Array.isArray(report.images) ? report.images : [];
+	const images = Array.isArray(report.images)
+		? report.images.map(toSafeImageSrc).filter(Boolean)
+		: [];
 
 	return (
 		<Box>

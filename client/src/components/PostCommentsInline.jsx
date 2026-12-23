@@ -496,6 +496,7 @@ export default function PostCommentsInline({
 							size="small"
 							value={sortBy}
 							onChange={(e) => setSortBy(e.target.value)}
+							inputProps={{ "aria-label": "Sort comments" }}
 							data-testid="comment-sort-select"
 							sx={{
 								fontSize: "0.8125rem",

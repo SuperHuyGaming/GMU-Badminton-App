@@ -7,7 +7,7 @@ import { toast } from "react-hot-toast";
 import {
 	Typography, Box, Paper, Chip, Dialog, DialogTitle,
 	DialogContent, DialogActions, TextField, useTheme, useMediaQuery,
-	Skeleton, CircularProgress, Avatar, Button, Select, MenuItem,
+	Skeleton, CircularProgress, Avatar, Button, ButtonBase, Select, MenuItem,
 	Checkbox, IconButton, Tooltip
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
@@ -41,6 +41,19 @@ const isTournamentUpcoming = (t, now = new Date()) => {
 
 // Same fallback look for the signed-in user's avatar everywhere on this page.
 const CURRENT_USER_AVATAR_FALLBACK_SX = {};
+
+const createImagePreviewEntry = (file) => ({
+	file,
+	previewUrl: typeof URL !== "undefined" && typeof URL.createObjectURL === "function"
+		? URL.createObjectURL(file)
+		: (file?.name || "preview"),
+});
+
+const revokeImagePreviewEntry = (entry) => {
+	if (entry?.previewUrl?.startsWith("blob:") && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+		URL.revokeObjectURL(entry.previewUrl);
+	}
+};
 
 const CATEGORY_FILTERS = [
 	{ id: "all", label: "All" },
@@ -412,6 +425,30 @@ export default function Forum() {
 	});
 
 	const [postImages, setPostImages] = useState([]);
+	const postImagesRef = useRef([]);
+	useEffect(() => {
+		postImagesRef.current = postImages;
+	}, [postImages]);
+	useEffect(() => () => {
+		postImagesRef.current.forEach(revokeImagePreviewEntry);
+	}, []);
+
+	const addPostImages = useCallback((files) => {
+		const entries = files.map(createImagePreviewEntry);
+		setPostImages((prev) => [...prev, ...entries]);
+	}, []);
+
+	const removePostImage = useCallback((entry) => {
+		revokeImagePreviewEntry(entry);
+		setPostImages((prev) => prev.filter((item) => item !== entry));
+	}, []);
+
+	const clearPostImages = useCallback(() => {
+		postImagesRef.current.forEach(revokeImagePreviewEntry);
+		postImagesRef.current = [];
+		setPostImages([]);
+	}, []);
+
 	const [isDragging, setIsDragging] = useState(false);
 	const [isUploadingImage, setIsUploadingImage] = useState(false);
 	const [uploadStage, setUploadStage] = useState('idle'); // 'idle' | 'compressing' | 'uploading' | 'submitting'
@@ -424,7 +461,7 @@ export default function Forum() {
 
 	const handleClearDraft = () => {
 		setNewPost(defaultNewPost);
-		setPostImages([]);
+		clearPostImages();
 		handleCloseMentions();
 		if (fileInputRef.current) {
 			fileInputRef.current.value = "";
@@ -879,7 +916,7 @@ export default function Forum() {
 			if (postImages.length > 0) {
 				setUploadStage("compressing");
 				const compressedFiles = await Promise.all(
-					postImages.map(file => compressImage(file, { maxSizeMB: 1.0, maxWidthOrHeight: 1600, initialQuality: 0.8 }))
+					postImages.map(({ file }) => compressImage(file, { maxSizeMB: 1.0, maxWidthOrHeight: 1600, initialQuality: 0.8 }))
 				);
 
 				setUploadStage("uploading");
@@ -935,7 +972,7 @@ export default function Forum() {
 			if (!res.ok) return toast.error(data.message || "Failed to post. Please try again.");
 
 			setNewPost(defaultNewPost);
-			setPostImages([]);
+			clearPostImages();
 			if (fileInputRef.current) {
 				fileInputRef.current.value = "";
 			}
@@ -1696,10 +1733,13 @@ export default function Forum() {
 								</Box>
 							)}
 							{displayTournaments.map(t => (
-								<Box
+								<ButtonBase
 									key={t._id}
 									onClick={() => navigate(`/tournaments?search=${encodeURIComponent(t.tournamentName)}`)}
 									sx={{
+										width: '100%',
+										display: 'block',
+										textAlign: 'left',
 										p: 1.25,
 										borderRadius: 2,
 										bgcolor: 'action.hover',
@@ -1719,7 +1759,7 @@ export default function Forum() {
 										{[t.eventLocation, t.startDate].filter(Boolean).join(' • ')}
 									</Typography>
 									<Chip label={t.badge} size="small" color={t.badgeColor} sx={{ height: 18, fontSize: '0.65rem', mt: 0.5 }} />
-								</Box>
+								</ButtonBase>
 							))}
 						</Box>
 					</Paper>
@@ -1799,7 +1839,7 @@ export default function Forum() {
 							toast.error("Only image files are allowed.");
 						}
 						if (validImages.length > 0) {
-							setPostImages(prev => [...prev, ...validImages]);
+							addPostImages(validImages);
 						}
 					}}
 					sx={{ 
@@ -2145,10 +2185,12 @@ export default function Forum() {
 								<Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: 1, borderTop: '1px dashed', borderColor: 'divider' }}>
 									<Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.5 }}>
 										<Box sx={{ flex: 1 }}>
-											<Typography variant="caption" fontWeight="bold" sx={{ mb: 0.5, display: 'block' }}>Gear Type</Typography>
+											<Typography id="gear-type-label" variant="caption" fontWeight="bold" sx={{ mb: 0.5, display: 'block' }}>Gear Type</Typography>
 											<Select
 												size="small"
 												fullWidth
+												labelId="gear-type-label"
+												inputProps={{ 'aria-label': 'Gear Type' }}
 												value={newPost.gearDetails?.gearType || 'Racket'}
 												onChange={(e) => setNewPost({
 													...newPost,
@@ -2175,10 +2217,12 @@ export default function Forum() {
 											})}
 										/>
 										<Box sx={{ flex: 1 }}>
-											<Typography variant="caption" fontWeight="bold" sx={{ mb: 0.5, display: 'block' }}>Condition</Typography>
+											<Typography id="gear-condition-label" variant="caption" fontWeight="bold" sx={{ mb: 0.5, display: 'block' }}>Condition</Typography>
 											<Select
 												size="small"
 												fullWidth
+												labelId="gear-condition-label"
+												inputProps={{ 'aria-label': 'Condition' }}
 												value={newPost.gearDetails?.condition || 'Good'}
 												onChange={(e) => setNewPost({
 													...newPost,
@@ -2194,10 +2238,12 @@ export default function Forum() {
 									</Box>
 									<Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.5 }}>
 										<Box sx={{ flex: 1 }}>
-											<Typography variant="caption" fontWeight="bold" sx={{ mb: 0.5, display: 'block' }}>Trade Type</Typography>
+											<Typography id="gear-trade-type-label" variant="caption" fontWeight="bold" sx={{ mb: 0.5, display: 'block' }}>Trade Type</Typography>
 											<Select
 												size="small"
 												fullWidth
+												labelId="gear-trade-type-label"
+												inputProps={{ 'aria-label': 'Trade Type' }}
 												value={newPost.gearDetails?.tradeType || 'For Sale'}
 												onChange={(e) => setNewPost({
 													...newPost,
@@ -2297,7 +2343,7 @@ export default function Forum() {
 										toast.error("Only image files are allowed.");
 									}
 									if (validImages.length > 0) {
-										setPostImages(prev => [...prev, ...validImages]);
+										addPostImages(validImages);
 									}
 									e.target.value = "";
 								}}
@@ -2342,9 +2388,9 @@ export default function Forum() {
 					{/* Image Thumbnails with Live Previews */}
 					{postImages.length > 0 && (
 						<Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', mt: 0.5 }} data-testid="composer-image-previews">
-							{postImages.map((file, idx) => (
+							{postImages.map((entry, idx) => (
 								<Box
-									key={idx}
+									key={`${entry.previewUrl}-${idx}`}
 									data-testid={`image-preview-thumbnail-${idx}`}
 									sx={{
 										position: 'relative',
@@ -2362,14 +2408,14 @@ export default function Forum() {
 								>
 									<Box sx={{ position: 'relative', width: '100%', height: 60 }}>
 										<img
-											src={typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : (file?.name || 'preview')}
+											src={entry.previewUrl}
 											alt={`upload preview ${idx + 1}`}
 											style={{ width: '100%', height: '100%', objectFit: 'cover' }}
 										/>
 										<IconButton
 											size="small"
 											aria-label={`Remove image ${idx + 1}`}
-											onClick={() => setPostImages(prev => prev.filter((_, i) => i !== idx))}
+											onClick={() => removePostImage(entry)}
 											sx={{
 												position: 'absolute',
 												top: 2,
@@ -2397,7 +2443,7 @@ export default function Forum() {
 											overflow: 'hidden'
 										}}
 									>
-										{file.name}
+										{entry.file.name}
 									</Typography>
 								</Box>
 							))}

@@ -20,6 +20,7 @@ import DeleteOutlineOutlinedIcon from "@mui/icons-material/DeleteOutlineOutlined
 import OpenInNewOutlinedIcon from "@mui/icons-material/OpenInNewOutlined";
 import { toast } from "react-hot-toast";
 import { getConfidenceMeta, getProposalDateStatus } from "./tournamentApprovalUtils";
+import { toSafeHttpUrl } from "../../utils/safeUrl";
 
 const MAX_FLYER_BYTES = 5 * 1024 * 1024;
 const inputFontSx = { "& input": { fontSize: { xs: 16, md: 14 } } };
@@ -68,7 +69,6 @@ export default function ProposalReviewDialog({
 		<Dialog
 			open={Boolean(proposal)}
 			onClose={onClose}
-			disableRestoreFocus
 			maxWidth="lg"
 			fullWidth
 			fullScreen={phone}
@@ -261,9 +261,9 @@ export default function ProposalReviewDialog({
 									Original link
 								</Typography>
 								<Box sx={{ mb: 2 }}>
-									{proposal.sourceUrl ? (
+									{toSafeHttpUrl(proposal.sourceUrl) ? (
 										<Link
-											href={proposal.sourceUrl}
+											href={toSafeHttpUrl(proposal.sourceUrl)}
 											target="_blank"
 											rel="noopener noreferrer"
 											underline="hover"
@@ -278,6 +278,10 @@ export default function ProposalReviewDialog({
 											{proposal.sourceUrl}
 											<OpenInNewOutlinedIcon fontSize="inherit" sx={{ flexShrink: 0 }} />
 										</Link>
+									) : proposal.sourceUrl ? (
+										<Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
+											{proposal.sourceUrl}
+										</Typography>
 									) : (
 										<Typography variant="body2" color="text.secondary">
 											No original link saved.
@@ -291,29 +295,36 @@ export default function ProposalReviewDialog({
 											Other links in the post
 										</Typography>
 										<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-											{proposal.sourceLinks.map((link, idx) => (
-												<Chip
-													key={`${link}-${idx}`}
-													label={link}
-													component="a"
-													href={link}
-													target="_blank"
-													rel="noopener noreferrer"
-													size="small"
-													variant="outlined"
-													clickable
-													sx={{
-														maxWidth: "100%",
-														height: "auto",
-														minHeight: { xs: 44, md: 24 },
-														py: { xs: 0.5, md: 0 },
-														"& .MuiChip-label": {
-															whiteSpace: "normal",
-															overflowWrap: "anywhere",
-														},
-													}}
-												/>
-											))}
+											{proposal.sourceLinks.map((link, idx) => {
+												const safeLink = toSafeHttpUrl(link);
+												return (
+													<Chip
+														key={`${link}-${idx}`}
+														label={link}
+														{...(safeLink
+															? {
+																	component: "a",
+																	href: safeLink,
+																	target: "_blank",
+																	rel: "noopener noreferrer",
+																	clickable: true,
+																}
+															: {})}
+														size="small"
+														variant="outlined"
+														sx={{
+															maxWidth: "100%",
+															height: "auto",
+															minHeight: { xs: 44, md: 24 },
+															py: { xs: 0.5, md: 0 },
+															"& .MuiChip-label": {
+																whiteSpace: "normal",
+																overflowWrap: "anywhere",
+															},
+														}}
+													/>
+												);
+											})}
 										</Box>
 									</>
 								)}

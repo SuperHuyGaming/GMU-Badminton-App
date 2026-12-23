@@ -31,6 +31,7 @@ describe('ServerWarmup', () => {
 		globalThis.fetch = originalFetch;
 		clearChatCache();
 		localStorage.clear();
+		vi.unstubAllEnvs();
 		vi.restoreAllMocks();
 	});
 
@@ -147,5 +148,17 @@ describe('ServerWarmup', () => {
 		await expect(apiFetch('/api/messages/recent/u1')).rejects.toThrow('Session expired');
 		expect(getInbox('u1')).toBeNull();
 		expect(localStorage.getItem('accessToken')).toBeNull();
+	});
+
+	it('prepends https:// when VITE_API_URL is a bare host without a scheme', () => {
+		vi.stubEnv('VITE_API_URL', 'gmu-badminton-api.onrender.com');
+		globalThis.fetch = vi.fn(() => new Promise(() => {}));
+
+		renderAs(null);
+
+		expect(globalThis.fetch).toHaveBeenCalledWith(
+			'https://gmu-badminton-api.onrender.com/api/status',
+			expect.anything()
+		);
 	});
 });

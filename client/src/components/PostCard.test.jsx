@@ -1,6 +1,8 @@
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import PostCard from './PostCard';
+import { createAppTheme } from '../theme';
 import { BrowserRouter } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import apiFetch from '../utils/api';
@@ -1426,5 +1428,34 @@ describe('PostCard Component QA Tests', () => {
 
             expect(screen.queryByText('Late comment')).not.toBeInTheDocument();
         });
+    });
+
+    it('uses secondary.contrastText on the repost quote fallback avatar for readable light-mode contrast', () => {
+        const repost = {
+            ...mockPost,
+            _id: 'post-repost-contrast',
+            sharedThought: 'Check this out',
+            originalPost: {
+                _id: 'orig-1',
+                authorName: 'Sam Lee',
+                authorPic: '',
+                title: 'Original Post',
+                content: 'Original body',
+            },
+        };
+
+        render(
+            <ThemeProvider theme={createAppTheme('light')}>
+                <AuthContext.Provider value={{ user: mockUser }}>
+                    <BrowserRouter>
+                        <PostCard post={repost} currentUser={mockUser} />
+                    </BrowserRouter>
+                </AuthContext.Provider>
+            </ThemeProvider>
+        );
+
+        const quoteCard = screen.getByTestId('post-quote-card');
+        const fallbackAvatar = within(quoteCard).getByText('S');
+        expect(window.getComputedStyle(fallbackAvatar).color).toBe('rgb(31, 26, 0)');
     });
 });

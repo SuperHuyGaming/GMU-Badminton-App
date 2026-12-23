@@ -6,6 +6,7 @@ import {
 	Box,
 	Paper,
 	Button,
+	ButtonBase,
 	Avatar,
 	Typography,
 	Divider,
@@ -159,16 +160,6 @@ export default function ProfileHeader({
 		>
 			{/* --- COVER PHOTO --- */}
 			<Box
-				role={displayCoverPic || isOwnProfile ? "button" : undefined}
-				tabIndex={displayCoverPic || isOwnProfile ? 0 : undefined}
-				aria-label={isOwnProfile ? "View cover photo or change cover" : "View cover photo"}
-				onClick={handleCoverClick}
-				onKeyDown={(e) => {
-					if ((e.key === "Enter" || e.key === " ") && (displayCoverPic || isOwnProfile)) {
-						e.preventDefault();
-						handleCoverClick(e);
-					}
-				}}
 				sx={{
 					height: { xs: 140, sm: 200, md: 240 },
 					bgcolor: displayCoverPic ? "transparent" : "action.hover",
@@ -178,22 +169,33 @@ export default function ProfileHeader({
 					backgroundSize: "cover",
 					backgroundPosition: "center",
 					position: "relative",
-					cursor:
-						displayCoverPic || isOwnProfile ? "pointer" : "default",
-
 				}}
 			>
+				{(displayCoverPic || isOwnProfile) && (
+					<ButtonBase
+						aria-label={isOwnProfile ? "View cover photo or change cover" : "View cover photo"}
+						onClick={handleCoverClick}
+						sx={{
+							position: "absolute",
+							inset: 0,
+							width: "100%",
+							height: "100%",
+							zIndex: 0,
+						}}
+					/>
+				)}
+
 				{/* EDIT COVER PHOTO BUTTON */}
 				{isOwnProfile && (
 					<Button
 						variant="contained"
 						startIcon={<CameraIcon />}
-						onClick={(e) => {
-							e.stopPropagation();
+						onClick={() => {
 							if (coverInputRef.current) coverInputRef.current.click();
 						}}
 						sx={{
 							position: 'absolute',
+							zIndex: 1,
 							top: { xs: 12, sm: 'auto' },
 							bottom: { xs: 'auto', sm: 16 },
 							right: { xs: 12, sm: 16 },
@@ -414,7 +416,6 @@ export default function ProfileHeader({
 			<Dialog
 				open={!!viewerImage}
 				onClose={() => setViewerImage(null)}
-				disableRestoreFocus
 				aria-label="Profile image preview"
 				maxWidth="lg"
 				PaperProps={{
@@ -455,7 +456,7 @@ export default function ProfileHeader({
 			</Dialog>
 
 			{/* --- QR CODE MODAL --- */}
-			<Dialog open={qrModalOpen} onClose={() => setQrModalOpen(false)} disableRestoreFocus aria-labelledby="qr-modal-title">
+			<Dialog open={qrModalOpen} onClose={() => setQrModalOpen(false)} aria-labelledby="qr-modal-title">
 				<DialogTitle id="qr-modal-title" align="center" fontWeight="bold">Scan to Connect</DialogTitle>
 				<DialogContent sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', p: 4 }}>
 					<QRCodeSVG value={window.location.href} size={200} level="H" />

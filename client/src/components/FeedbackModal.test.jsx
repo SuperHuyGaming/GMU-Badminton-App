@@ -554,4 +554,42 @@ describe("FeedbackModal Component", () => {
 		fireEvent.keyDown(urlField, { key: "Enter", keyCode: 13 });
 		expect(screen.getByAltText("Attachment 1")).toHaveAttribute("src", "https://example.com/shot.png");
 	});
+
+	it("rejects non-HTTP addresses in Add via URL", () => {
+		renderModal();
+
+		fireEvent.click(screen.getByRole("button", { name: /Add via URL/i }));
+		const urlField = screen.getByLabelText("Image URL");
+		fireEvent.change(urlField, { target: { value: "data:text/plain;base64,SGVsbG8=" } });
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+		expect(screen.queryByAltText("Attachment 1")).not.toBeInTheDocument();
+		expect(screen.getByText(/valid http:\/\/ or https:\/\//i)).toBeInTheDocument();
+
+		fireEvent.change(urlField, { target: { value: "ftp://example.com/shot.png" } });
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+		expect(screen.queryByAltText("Attachment 1")).not.toBeInTheDocument();
+	});
+
+	it("renders minimized draft controls as sibling buttons without nested interactive elements", () => {
+		renderModal({
+			isMinimized: true,
+			draft: {
+				type: "bug",
+				title: "Court timer issue",
+				description: "Timer paused",
+				images: [],
+			},
+		});
+
+		const resumeBtn = screen.getByRole("button", { name: "Expand bug report draft" });
+		const expandBtn = screen.getByRole("button", { name: "Expand form" });
+		const closeBtn = screen.getByRole("button", { name: "Close draft" });
+
+		expect(resumeBtn.contains(expandBtn)).toBe(false);
+		expect(resumeBtn.contains(closeBtn)).toBe(false);
+
+		fireEvent.click(resumeBtn);
+		expect(mockMaximizeModal).toHaveBeenCalledTimes(1);
+	});
 });

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import Forum from './Forum';
@@ -134,5 +134,56 @@ describe('Community Hub Phase 10: Accessibility (WCAG 2.1 AA) & Keyboard Navigat
 		await waitFor(() => {
 			expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('category=general'));
 		});
+	});
+
+	it('renders upcoming tournament sidebar items as keyboard-accessible buttons', async () => {
+		apiFetch.mockImplementation(async (url) => {
+			if (String(url).includes('/api/tournaments')) {
+				return {
+					ok: true,
+					json: async () => ({
+						tournaments: [
+							{
+								_id: 'tourney-side-1',
+								tournamentName: 'Mason Fall Open 2027',
+								eventLocation: 'RAC Gym',
+								startDate: '2027-11-10T00:00:00.000Z',
+							},
+						],
+					}),
+				};
+			}
+			return { ok: true, json: async () => ({ feed: [], hasMore: false, tags: [] }) };
+		});
+
+		renderWithProviders();
+
+		const rightRail = await screen.findByTestId('facebook-right-rail');
+		const sidebarBtn = await within(rightRail).findByRole('button', { name: /Mason Fall Open 2027/i, hidden: true });
+		expect(sidebarBtn.tagName).toBe('BUTTON');
+	});
+
+	it('labels the Gear & Equipment composer select controls', async () => {
+		apiFetch.mockResolvedValue({
+			ok: true,
+			json: async () => ({ feed: [], hasMore: false, tags: [] })
+		});
+
+		renderWithProviders();
+		await screen.findByTestId('facebook-composer-card');
+
+		fireEvent.click(screen.getByTestId('facebook-composer-card'));
+		const dialog = await screen.findByRole('dialog');
+
+		const categorySelect = within(dialog).getByRole('combobox', { name: /post category/i });
+		fireEvent.mouseDown(categorySelect);
+		const listbox = await screen.findByRole('listbox');
+		fireEvent.click(within(listbox).getByText('Gear exchange'));
+
+		fireEvent.click(within(dialog).getByRole('button', { name: /\+ Add Specs/i }));
+
+		expect(within(dialog).getByRole('combobox', { name: /Gear Type/i })).toBeInTheDocument();
+		expect(within(dialog).getByRole('combobox', { name: /Condition/i })).toBeInTheDocument();
+		expect(within(dialog).getByRole('combobox', { name: /Trade Type/i })).toBeInTheDocument();
 	});
 });

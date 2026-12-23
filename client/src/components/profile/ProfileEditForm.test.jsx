@@ -192,4 +192,51 @@ describe('Settings - Password section in ProfileEditForm', () => {
 		expect(screen.getByLabelText(/Home University/i)).toBeInTheDocument();
 		expect(screen.queryByLabelText(/Search Radius/i)).not.toBeInTheDocument();
 	});
+
+	it('requests data export through apiFetch and announces failures in an alert', async () => {
+		const origCreateObjectURL = window.URL.createObjectURL;
+		const origRevokeObjectURL = window.URL.revokeObjectURL;
+		window.URL.createObjectURL = vi.fn(() => 'blob:export-zip');
+		window.URL.revokeObjectURL = vi.fn();
+		const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+		let exportCalls = 0;
+		apiFetch.mockImplementation(async (url) => {
+			if (url === '/api/auth/account') {
+				return { ok: true, status: 200, json: async () => ({ email: 'maya@gmu.edu', hasPassword: true }) };
+			}
+			if (url === '/api/profile/export') {
+				exportCalls += 1;
+				if (exportCalls === 1) {
+					const err = new Error('Export service unavailable');
+					err.status = 503;
+					throw err;
+				}
+				return { ok: true, status: 200, blob: async () => new Blob(['zip-data']) };
+			}
+			return { ok: true, status: 200, json: async () => ({}) };
+		});
+
+		try {
+			renderSettings();
+			fireEvent.click(screen.getByRole('button', { name: /Data & Privacy/i }));
+
+			const exportBtn = await screen.findByRole('button', { name: /Request Data Export/i });
+			fireEvent.click(exportBtn);
+
+			expect(await screen.findByRole('alert')).toHaveTextContent('Export service unavailable');
+			expect(apiFetch).toHaveBeenCalledWith('/api/profile/export');
+
+			fireEvent.click(exportBtn);
+			await waitFor(() => {
+				expect(anchorClick).toHaveBeenCalledTimes(1);
+				expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+			});
+			expect(window.URL.revokeObjectURL).toHaveBeenCalledWith('blob:export-zip');
+		} finally {
+			anchorClick.mockRestore();
+			window.URL.createObjectURL = origCreateObjectURL;
+			window.URL.revokeObjectURL = origRevokeObjectURL;
+		}
+	});
 });

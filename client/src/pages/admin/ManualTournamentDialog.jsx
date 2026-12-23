@@ -36,7 +36,6 @@ export default function ManualTournamentDialog({
 		<Dialog
 			open={open}
 			onClose={onClose}
-			disableRestoreFocus
 			maxWidth="md"
 			fullWidth
 			fullScreen={phone}

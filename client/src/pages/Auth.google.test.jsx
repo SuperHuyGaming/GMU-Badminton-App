@@ -639,4 +639,32 @@ describe('Google sign-in for someone with no account yet', () => {
 		expect(screen.getByTestId('google-signin-button')).toBe(buttonBefore);
 		expect(buttonBefore.parentElement).toBeVisible();
 	});
+
+	it('shows a plain message instead of a TypeError when finishing Google sign-up offline', async () => {
+		apiFetch.mockImplementation((path, opts) => {
+			if (path === '/api/auth/config') return okJson({ googleEnabled: true, googleClientId: 'gmu-cid', testLoginEnabled: false });
+			if (path === '/api/auth/google') {
+				if (JSON.parse(opts.body).mode !== 'signup') return noAccount();
+				return Promise.resolve({
+					ok: false,
+					status: 0,
+					json: async () => ({ message: 'Network offline' }),
+				});
+			}
+			return okJson({});
+		});
+		const { login } = renderAuth();
+		await waitFor(() => expect(mockInitialize).toHaveBeenCalled());
+		act(() => {
+			mockInitialize.mock.calls[0][0].callback({ credential: 'offline-token' });
+		});
+
+		await screen.findByRole('heading', { name: 'Create your account' });
+		fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+		fireEvent.click(await screen.findByRole('button', { name: /C Level/i }));
+		fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+		expect(await screen.findByText('You appear to be offline. Check your connection and try again.')).toBeInTheDocument();
+		expect(login).not.toHaveBeenCalled();
+	});
 });

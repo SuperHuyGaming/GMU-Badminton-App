@@ -17,7 +17,6 @@ export default function ConfirmDeleteDialog({
 		<Dialog
 			open={open}
 			onClose={onClose}
-			disableRestoreFocus
 			maxWidth="xs"
 			fullWidth
 			aria-labelledby="confirm-delete-dialog-title"

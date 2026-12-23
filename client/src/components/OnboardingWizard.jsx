@@ -31,7 +31,6 @@ export default function OnboardingWizard({ onComplete }) {
 			if (!res.ok) throw new Error(String(res.status));
 			const updatedUser = await res.json();
 			updateUser({ ...user, ...updatedUser, onboardingComplete: true });
-			localStorage.setItem("onboardingComplete", "true");
 			setToastMessage("You're all set. Welcome!");
 			onComplete?.();
 		} catch (err) {

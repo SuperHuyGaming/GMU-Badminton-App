@@ -478,7 +478,7 @@ export default function Navbar({ onBadgesChange } = {}) {
 					</Box>
 
 					<Box sx={{ flex: 1, display: { xs: "none", md: "flex" }, justifyContent: "flex-start" }}>
-						{user && <GlobalSearch />}
+						{user && <GlobalSearch key={user.id || user._id || "member"} />}
 					</Box>
 					<Box sx={{ flex: 1, display: { xs: "block", md: "none" } }} />
 
@@ -558,7 +558,6 @@ export default function Navbar({ onBadgesChange } = {}) {
 									anchorEl={notifAnchorEl}
 									open={notifOpen}
 									onClose={handleNotifClose}
-									disableRestoreFocus
 									transformOrigin={{ horizontal: "right", vertical: "top" }}
 									anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
 									slotProps={{ paper: { sx: { mt: 1, width: { xs: 320, sm: 360 }, maxWidth: "calc(100vw - 16px)", maxHeight: 440 } }, list: { sx: { py: 0 } } }}
@@ -648,7 +647,6 @@ export default function Navbar({ onBadgesChange } = {}) {
 									anchorEl={anchorEl}
 									open={open}
 									onClose={handleMenuClose}
-									disableRestoreFocus
 									transformOrigin={{ horizontal: "right", vertical: "top" }}
 									anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
 									slotProps={{ paper: { sx: { mt: 1, minWidth: 220 } } }}
@@ -762,7 +760,6 @@ export default function Navbar({ onBadgesChange } = {}) {
 				anchor="left"
 				open={mobileOpen}
 				onClose={handleDrawerToggle}
-				ModalProps={{ disableRestoreFocus: true }}
 				sx={{
 					display: { xs: "block", md: "none" },
 					"& .MuiDrawer-paper": {
@@ -779,7 +776,7 @@ export default function Navbar({ onBadgesChange } = {}) {
 			>
 				{user && (
 					<Box sx={{ px: 0.5, pb: 1.5, flexShrink: 0 }}>
-						<GlobalSearch onCloseMobile={handleDrawerToggle} />
+						<GlobalSearch key={user.id || user._id || "member"} onCloseMobile={handleDrawerToggle} />
 					</Box>
 				)}
 				<NavList ariaLabel="Main menu" onNavigate={handleDrawerToggle} badges={{ "/messages": unreadMessages }} />

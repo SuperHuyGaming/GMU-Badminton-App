@@ -1189,4 +1189,80 @@ describe('Public Tournaments Page Component', () => {
             vi.useRealTimers();
         }
     });
+
+    it('omits external registration links when the stored address is not http or https', async () => {
+        apiFetch.mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                tournaments: [
+                    {
+                        ...mockTournaments[0],
+                        _id: 't-nonhttp',
+                        tournamentName: 'Non-HTTP Link Open 2027',
+                        registrationUrl: 'ftp://example.com/register',
+                    },
+                ],
+            }),
+        });
+
+        render(
+            <MemoryRouter initialEntries={['/tournaments']}>
+                <Tournaments />
+            </MemoryRouter>
+        );
+
+        await screen.findByText('Non-HTTP Link Open 2027');
+        expect(screen.queryByRole('link', { name: /register/i })).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /view details/i }));
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).queryByRole('link', { name: /register/i })).not.toBeInTheDocument();
+        expect(within(dialog).getByRole('button', { name: /^Close$/i })).toBeInTheDocument();
+    });
+
+    it('renders calendar day cells as keyboard-accessible buttons with date labels', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date(2027, 9, 10, 12, 0, 0));
+
+            render(
+                <MemoryRouter initialEntries={['/tournaments?view=calendar']}>
+                    <Tournaments />
+                </MemoryRouter>
+            );
+
+            await screen.findByRole('button', { name: /next month/i });
+
+            const eventDay = screen.getByTestId('calendar-day-2027-10-15');
+            expect(eventDay.tagName).toBe('BUTTON');
+            expect(eventDay).toHaveAttribute('aria-label', expect.stringMatching(/October 15, 2027.*1 tournament/i));
+
+            fireEvent.click(eventDay);
+            expect(await screen.findByRole('dialog')).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('restores keyboard focus to the trigger button after closing the tournament detail dialog', async () => {
+        render(
+            <MemoryRouter initialEntries={['/tournaments']}>
+                <Tournaments />
+            </MemoryRouter>
+        );
+
+        await screen.findByText('Mason Open Championships 2027');
+        const viewDetailsBtn = screen.getAllByRole('button', { name: /view details/i })[0];
+        viewDetailsBtn.focus();
+        expect(document.activeElement).toBe(viewDetailsBtn);
+
+        fireEvent.click(viewDetailsBtn);
+        const dialog = await screen.findByRole('dialog');
+
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+        await waitFor(() => {
+            expect(document.activeElement).toBe(viewDetailsBtn);
+        });
+    });
 });

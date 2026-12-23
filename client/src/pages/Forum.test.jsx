@@ -1665,5 +1665,54 @@ describe('Forum Page Component (Community Hub)', () => {
             fireEvent.click(within(listbox).getByText('Find players'));
             expect(within(dialog).queryByText(/include rsvp match details/i)).not.toBeInTheDocument();
         });
+
+        it('creates image preview blob URLs once per attachment and revokes them on remove and unmount', async () => {
+            const origCreate = URL.createObjectURL;
+            const origRevoke = URL.revokeObjectURL;
+            let nextId = 0;
+            const createSpy = vi.fn(() => `blob:forum-preview-${++nextId}`);
+            const revokeSpy = vi.fn();
+            URL.createObjectURL = createSpy;
+            URL.revokeObjectURL = revokeSpy;
+
+            apiFetch.mockResolvedValue({
+                ok: true,
+                json: async () => ({ feed: [], hasMore: false, tags: [], tournaments: [], onlineUserIds: [] })
+            });
+
+            try {
+                const { unmount } = renderWithProviders();
+                await screen.findByTestId('facebook-composer-card');
+
+                fireEvent.click(screen.getByTestId('facebook-composer-card'));
+                const dialog = await screen.findByRole('dialog');
+
+                const fileInput = dialog.querySelector('#post-image-upload');
+                const file1 = new File(['img1'], 'court1.png', { type: 'image/png' });
+                const file2 = new File(['img2'], 'court2.png', { type: 'image/png' });
+                fireEvent.change(fileInput, { target: { files: [file1, file2] } });
+
+                expect(createSpy).toHaveBeenCalledTimes(2);
+                expect(within(dialog).getByAltText('upload preview 1')).toHaveAttribute('src', 'blob:forum-preview-1');
+                expect(within(dialog).getByAltText('upload preview 2')).toHaveAttribute('src', 'blob:forum-preview-2');
+
+                const textarea = within(dialog).getByPlaceholderText(/What's on your mind/i);
+                fireEvent.change(textarea, { target: { value: 'H' } });
+                fireEvent.change(textarea, { target: { value: 'He' } });
+                fireEvent.change(textarea, { target: { value: 'Hello courts!' } });
+
+                // Typing must not recreate preview URLs on every keystroke
+                expect(createSpy).toHaveBeenCalledTimes(2);
+
+                fireEvent.click(within(dialog).getByRole('button', { name: 'Remove image 1' }));
+                expect(revokeSpy).toHaveBeenCalledWith('blob:forum-preview-1');
+
+                unmount();
+                expect(revokeSpy).toHaveBeenCalledWith('blob:forum-preview-2');
+            } finally {
+                URL.createObjectURL = origCreate;
+                URL.revokeObjectURL = origRevoke;
+            }
+        });
     });
 });

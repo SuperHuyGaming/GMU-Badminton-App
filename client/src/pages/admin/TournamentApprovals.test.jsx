@@ -1185,4 +1185,56 @@ describe("TournamentApprovals Admin Page Component", () => {
 		const discoveryList = screen.getByRole("list", { name: "Found online list" });
 		expect(within(discoveryList).getAllByRole("listitem")).toHaveLength(1);
 	});
+
+	it("does not turn non-HTTP source or discovery addresses into clickable links", async () => {
+		const proposalWithNonHttp = {
+			...buildMockProposals()[0],
+			_id: "prop-nonhttp",
+			tournamentName: "Checked Link Open 2027",
+			sourceUrl: "ftp://example.com/post",
+			sourceLinks: ["ftp://example.com/other", "https://masonbadminton.com/valid"],
+		};
+
+		apiFetch.mockImplementation(async (url) => {
+			if (url === "/api/admin/tournaments/proposed") {
+				return { ok: true, json: async () => [proposalWithNonHttp] };
+			}
+			if (url.startsWith("/api/admin/tournaments/discovery-queue")) {
+				return {
+					ok: true,
+					json: async () => ({
+						items: [
+							{
+								_id: "disc-nonhttp",
+								url: "ftp://example.com/discovered",
+								sourceType: "GOOGLE_SEARCH",
+								status: "PENDING_AI_REVIEW",
+								discoveredAt: "2026-10-12T10:00:00.000Z",
+							},
+						],
+						totalCount: 1,
+					}),
+				};
+			}
+			return { ok: true, json: async () => ({}) };
+		});
+
+		renderComponent();
+
+		await screen.findByText("Checked Link Open 2027");
+		expect(screen.queryByRole("link", { name: /example\.com/i })).not.toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole("button", { name: /Review Checked Link Open 2027/i }));
+		const dialog = await screen.findByRole("dialog");
+		expect(within(dialog).queryByRole("link", { name: /ftp:\/\/example\.com/i })).not.toBeInTheDocument();
+		expect(within(dialog).getByRole("link", { name: "https://masonbadminton.com/valid" })).toHaveAttribute(
+			"href",
+			"https://masonbadminton.com/valid"
+		);
+
+		fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+		fireEvent.click(await screen.findByRole("tab", { name: /Found online/i }));
+		await screen.findByText("ftp://example.com/discovered");
+		expect(screen.queryByRole("link", { name: "ftp://example.com/discovered" })).not.toBeInTheDocument();
+	});
 });

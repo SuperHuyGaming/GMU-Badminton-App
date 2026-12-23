@@ -123,7 +123,6 @@ export default function LikesModal({
 		<Dialog
 			open={open}
 			onClose={onClose}
-			disableRestoreFocus
 			aria-labelledby="likes-modal-title"
 			maxWidth="xs"
 			fullWidth

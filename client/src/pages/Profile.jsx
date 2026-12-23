@@ -19,12 +19,13 @@ import PostCard from "../components/PostCard";
 import BadgeShowcase from "../components/profile/BadgeShowcase";
 import apiFetch from "../utils/api";
 import socket from "../utils/socket";
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from "../context/AuthContext";
 import BackButton from "../components/layout/BackButton";
 
 export default function Profile() {
 	const { user, setUser, setToastMessage } = useAuth();
+	const queryClient = useQueryClient();
 	const { id } = useParams();
 	const [profileData, setProfileData] = useState(null);
 	const [error, setError] = useState(null);
@@ -167,23 +168,29 @@ export default function Profile() {
 			// Only the public card comes live. What else this page loaded (friends, my own settings) stays.
 			if (!updatedUser || String(updatedUser._id) !== String(targetUserId)) return;
 			setProfileData((prev) => (String(prev?._id) === String(targetUserId) ? { ...prev, ...updatedUser } : prev));
+			queryClient.setQueryData(['profile', targetUserId], (prev) =>
+				prev && String(prev._id) === String(targetUserId) ? { ...prev, ...updatedUser } : prev,
+			);
 		};
 		const handlePostUpdated = (updatedPost) => {
 			if (!updatedPost || !updatedPost._id) return;
-			setUserPosts((prev) =>
-				prev.map((p) => (String(p._id) === String(updatedPost._id) ? { ...p, ...updatedPost } : p)),
-			);
+			const updateList = (prev) =>
+				prev.map((p) => (String(p._id) === String(updatedPost._id) ? { ...p, ...updatedPost } : p));
+			setUserPosts(updateList);
+			queryClient.setQueryData(['posts', 'user', targetUserId], (prev) => (Array.isArray(prev) ? updateList(prev) : prev));
 		};
 		const handlePostCreated = (newPost) => {
 			if (newPost && newPost._id && String(newPost.authorId) === String(targetUserId)) {
-				setUserPosts((prev) => (prev.some((p) => String(p._id) === String(newPost._id)) ? prev : [newPost, ...prev]));
+				const addPost = (prev) => (prev.some((p) => String(p._id) === String(newPost._id)) ? prev : [newPost, ...prev]);
+				setUserPosts(addPost);
+				queryClient.setQueryData(['posts', 'user', targetUserId], (prev) => (Array.isArray(prev) ? addPost(prev) : prev));
 			}
 		};
 		const handlePostDeleted = (rawId) => {
 			const postId = rawId && typeof rawId === "object" ? (rawId.postId || rawId._id) : rawId;
 			if (!postId) return;
 			const idStr = String(postId);
-			setUserPosts((prev) =>
+			const removePost = (prev) =>
 				prev
 					.filter((p) => String(p._id) !== idStr && String(p.referenceId || "") !== idStr)
 					.map((p) => {
@@ -192,8 +199,9 @@ export default function Profile() {
 							return { ...p, originalPost: null, originalPostUnavailable: true };
 						}
 						return p;
-					}),
-			);
+					});
+			setUserPosts(removePost);
+			queryClient.setQueryData(['posts', 'user', targetUserId], (prev) => (Array.isArray(prev) ? removePost(prev) : prev));
 		};
 
 		socket.on("profileUpdated", handleProfileUpdated);
@@ -255,7 +263,7 @@ export default function Profile() {
 			socket.off("friendRequestDeclined", handleFriendRequestDeclined);
 			socket.off("friendRemoved", handleFriendRemoved);
 		};
-	}, [targetUserId]);
+	}, [targetUserId, queryClient]);
 
 	const appliedServerStatusRef = useRef(null);
 	useEffect(() => {
@@ -366,6 +374,11 @@ export default function Profile() {
 			if (res.ok && data.user) {
 				const updatedUser = data.user;
 				setProfileData(updatedUser);
+				queryClient.setQueryData(['profile', targetUserId], updatedUser);
+				if (currentUserId) {
+					queryClient.setQueryData(['profile', 'self', currentUserId], updatedUser);
+				}
+				queryClient.invalidateQueries({ queryKey: ['profile'] });
 
 				setFormData((prev) => ({ ...prev, [cropType]: updatedUser[cropType] }));
 
@@ -395,6 +408,7 @@ export default function Profile() {
 		if (!formData.firstName?.trim() || !formData.lastName?.trim()) return;
 		if (!isOwnProfile) return;
 
+		setError(null);
 		setIsSaving(true);
 		const payload = {
 			...formData,
@@ -409,6 +423,11 @@ export default function Profile() {
 
 			if (res.ok) {
 				setProfileData(updatedUser);
+				queryClient.setQueryData(['profile', targetUserId], updatedUser);
+				if (currentUserId) {
+					queryClient.setQueryData(['profile', 'self', currentUserId], updatedUser);
+				}
+				queryClient.invalidateQueries({ queryKey: ['profile'] });
 				const newLocalUser = {
 					...user,
 					name: updatedUser.name,
@@ -420,10 +439,10 @@ export default function Profile() {
 				setToastMessage("Profile updated successfully!");
 				setActiveTab("posts");
 			} else {
-				setError(updatedUser.message);
+				setError(updatedUser?.message || "Could not update profile.");
 			}
-		} catch {
-			setError("Failed to update profile.");
+		} catch (err) {
+			setError(err?.message || "Could not update profile.");
 		}
 		setIsSaving(false);
 	};
@@ -565,9 +584,12 @@ export default function Profile() {
 												return next;
 											})
 										}
-										onDelete={(deletedId) =>
-											setUserPosts((prev) => prev.filter((p) => String(p._id) !== String(deletedId)))
-										}
+										onDelete={(deletedId) => {
+											setUserPosts((prev) => prev.filter((p) => String(p._id) !== String(deletedId)));
+											queryClient.setQueryData(['posts', 'user', targetUserId], (prev) =>
+												Array.isArray(prev) ? prev.filter((p) => String(p._id) !== String(deletedId)) : prev,
+											);
+										}}
 									/>
 								</Box>
 							))

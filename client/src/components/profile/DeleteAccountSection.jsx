@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import { useAuth } from "../../context/AuthContext";
 import apiFetch from "../../utils/api";
+import { clearUserSessionData } from "../../utils/sessionCleanup";
 
 // Phone keyboards and paste can add invisible characters around the email.
 const cleanEmail = (v) => String(v || "").replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim().toLowerCase();
@@ -97,6 +98,7 @@ export default function DeleteAccountSection() {
 		try {
 			await logout({ accountDeleted: true });
 		} catch {
+			clearUserSessionData();
 			localStorage.removeItem("accessToken");
 			localStorage.removeItem("refreshToken");
 			localStorage.removeItem("user");
