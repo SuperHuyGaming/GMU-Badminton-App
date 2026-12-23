@@ -35,7 +35,7 @@ router.get("/leaderboard", async (req, res, next) => {
         const pipeline = [];
 
         // 1. $match stage: Multi-variable filtering
-        const matchStage = {};
+        const matchStage = { hideFromSearch: { $ne: true } };
         
         if (typeof university === 'string' && university.trim()) matchStage.homeUniversity = university.trim().slice(0, 100);
         if (typeof skillLevel === 'string' && skillLevel.trim()) matchStage.skillLevel = skillLevel.trim().slice(0, 50);
@@ -52,9 +52,7 @@ router.get("/leaderboard", async (req, res, next) => {
             }
         }
 
-        if (Object.keys(matchStage).length > 0) {
-            pipeline.push({ $match: matchStage });
-        }
+        pipeline.push({ $match: matchStage });
 
         // 2. $sort stage
         pipeline.push({ $sort: { [sortField]: -1, 'stats.totalMatches': -1 } });

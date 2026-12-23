@@ -281,7 +281,7 @@ router.post("/request", authMiddleware, async (req, res, next) => {
 				claim: true,
 			},
 			second: {
-				filter: { _id: requesterId, friends: { $ne: recipientId } },
+				filter: { _id: requesterId, friends: { $ne: recipientId }, friendRequests: { $ne: recipientId } },
 				update: { $addToSet: { sentFriendRequests: recipientId } },
 				requireMatch: true,
 			},
@@ -701,7 +701,7 @@ const escapeRegex = (string) => {
 	return string.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 };
 
-// GET: search users
+// GET: search users. Members who hide from search are only found by their friends.
 router.get("/search/:query", authMiddleware, async (req, res, next) => {
 	try {
 		const rawQuery = (req.params.query || "").trim();
@@ -710,7 +710,8 @@ router.get("/search/:query", authMiddleware, async (req, res, next) => {
 		}
 		const safeQuery = escapeRegex(rawQuery);
 		const users = await User.find({
-			name: { $regex: safeQuery, $options: "i" }
+			name: { $regex: safeQuery, $options: "i" },
+			$or: [{ hideFromSearch: { $ne: true } }, { friends: req.user.id || req.user.userId }]
 		}).select("_id name profilePic skillLevel").limit(10);
 		res.json(users);
 	} catch (error) {
@@ -718,7 +719,8 @@ router.get("/search/:query", authMiddleware, async (req, res, next) => {
 	}
 });
 
-// GET: paginated friends list with mutual friends count
+// GET: a member's friends, 20 at a time. ?tab= all (default), mutual (also your friends) or
+// recent (newest first); ?search= looks at names.
 router.get("/:id/list", authMiddleware, async (req, res, next) => {
 	try {
 		const targetId = req.params.id;
@@ -730,10 +732,10 @@ router.get("/:id/list", authMiddleware, async (req, res, next) => {
 		const currentUserIdObj = new mongoose.Types.ObjectId(currentUserId);
 		const targetUserIdObj = new mongoose.Types.ObjectId(targetId);
 
-		const targetUser = await User.findById(targetUserIdObj).select("friendsListVisibility").lean();
+		const targetUser = await User.findById(targetUserIdObj).select("friends friendsListVisibility").lean();
 		if (!targetUser) return res.status(404).json({ message: "User not found" });
 
-		const currentUser = await User.findById(currentUserIdObj).select("role").lean();
+		const currentUser = await User.findById(currentUserIdObj).select("role friends").lean();
 		if (!currentUser) return res.status(404).json({ message: "Current user not found" });
 
 		const isOwner = currentUserId === targetId;
@@ -751,79 +753,52 @@ router.get("/:id/list", authMiddleware, async (req, res, next) => {
 			}
 		}
 
-		const cursor = req.query.cursor;
+		const { tab } = req.query;
+		const cursor = String(req.query.cursor || "");
 		const limit = 20;
+		const myFriends = new Set((currentUser.friends || []).map(String));
 
-		const pipeline = [
-			{ $match: { _id: targetUserIdObj } },
-			{ $project: { friends: { $ifNull: ["$friends", []] } } },
-			{ $unwind: "$friends" }
-		];
-
-		if (cursor && mongoose.isValidObjectId(cursor)) {
-			pipeline.push({ $match: { friends: { $gt: new mongoose.Types.ObjectId(cursor) } } });
+		// friends is kept in the order people were added.
+		let ids = (targetUser.friends || []).map(String);
+		if (tab === "mutual") ids = ids.filter((id) => myFriends.has(id));
+		if (tab === "recent") ids.reverse();
+		else ids.sort();
+		const search = escapeRegex(req.query.search);
+		if (search) {
+			const named = await User.find({ _id: { $in: ids }, name: { $regex: search, $options: "i" } }).select("_id").lean();
+			const found = new Set(named.map((u) => String(u._id)));
+			ids = ids.filter((id) => found.has(id));
 		}
 
-		pipeline.push(
-			{ $sort: { friends: 1 } },
-			{ $limit: limit },
-			{
-				$lookup: {
-					from: "users",
-					localField: "friends",
-					foreignField: "_id",
-					as: "friendData"
-				}
-			},
-			{ $unwind: "$friendData" },
-			{
-				$lookup: {
-					from: "users",
-					let: { theirFriends: { $ifNull: ["$friendData.friends", []] } },
-					pipeline: [
-						{ $match: { _id: currentUserIdObj } },
-						{
-							$project: {
-								mutualCount: {
-									$size: {
-										$setIntersection: ["$$theirFriends", { $ifNull: ["$friends", []] }]
-									}
-								}
-							}
-						}
-					],
-					as: "currentUserInfo"
-				}
-			},
-			{ $unwind: { path: "$currentUserInfo", preserveNullAndEmptyArrays: true } },
-			{
-				$project: {
-					_id: "$friendData._id",
-					name: "$friendData.name",
-					profilePic: "$friendData.profilePic",
-					skillLevel: "$friendData.skillLevel",
-					lastActive: "$friendData.lastActive",
-					mutualFriendsCount: { $ifNull: ["$currentUserInfo.mutualCount", 0] },
-					friendshipStatus: {
-						$cond: {
-							if: { $in: [currentUserIdObj, { $ifNull: ["$friendData.friends", []] }] },
-							then: "friends",
-							else: {
-								$cond: {
-									if: { $in: [currentUserIdObj, { $ifNull: ["$friendData.friendRequests", []] }] },
-									then: "pending",
-									else: "none"
-								}
-							}
-						}
-					}
-				}
-			}
-		);
+		// Continue after the last one shown, also when that person was removed in the meantime.
+		if (cursor && tab !== "recent") ids = ids.filter((id) => id > cursor);
+		else if (cursor) ids = ids.includes(cursor) ? ids.slice(ids.indexOf(cursor) + 1) : [];
+		const page = ids.slice(0, limit);
+		const nextCursor = ids.length > limit ? page[limit - 1] : null;
 
-		const friends = await User.aggregate(pipeline);
-
-		const nextCursor = friends.length === limit ? friends[friends.length - 1]._id : null;
+		const people = await User.find({ _id: { $in: page } })
+			.select("name profilePic skillLevel lastActive friends friendRequests sentFriendRequests")
+			.lean();
+		const byId = new Map(people.map((p) => [String(p._id), p]));
+		const includesMe = (list) => safeIncludesId(list, currentUserId);
+		const friends = page
+			.map((id) => byId.get(id))
+			.filter(Boolean) // deleted accounts
+			.map((p) => ({
+				_id: p._id,
+				name: p.name,
+				profilePic: p.profilePic,
+				skillLevel: p.skillLevel,
+				lastActive: p.lastActive,
+				mutualFriendsCount: (p.friends || []).filter((id) => myFriends.has(String(id))).length,
+				friendshipStatus: includesMe(p.friends)
+					? "friends"
+					: includesMe(p.sentFriendRequests)
+						? "request_received"
+						: includesMe(p.friendRequests)
+							? "pending"
+							: "none",
+			}));
 
 		res.json({
 			friends,

@@ -6,6 +6,9 @@ const refreshTokenSchema = new mongoose.Schema({
 	expiryDate: { type: Date, required: true },
 });
 
+// Signing out everywhere, changing the password and deleting the account look sessions up by member.
+refreshTokenSchema.index({ user: 1 });
+
 refreshTokenSchema.statics.createToken = async function (user) {
 	let expiredAt = new Date();
 	expiredAt.setSeconds(

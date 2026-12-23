@@ -62,7 +62,8 @@ describe('Targeted Web Push Notifications Suite (sendPushToUser)', () => {
 		expect(webpush.sendNotification).toHaveBeenCalledTimes(2);
 		expect(webpush.sendNotification).toHaveBeenCalledWith(
 			mockSub1,
-			expect.stringContaining('Rally Confirmed!')
+			expect.stringContaining('Rally Confirmed!'),
+			expect.objectContaining({ timeout: expect.any(Number) })
 		);
 	});
 
@@ -85,7 +86,8 @@ describe('Targeted Web Push Notifications Suite (sendPushToUser)', () => {
 				title: 'Match Challenge Accepted',
 				body: 'Opponent accepted',
 				url: '/community'
-			})
+			}),
+			expect.objectContaining({ timeout: expect.any(Number) })
 		);
 	});
 
@@ -119,5 +121,47 @@ describe('Targeted Web Push Notifications Suite (sendPushToUser)', () => {
 			{ _id: mockUserId },
 			{ $pull: { pushSubscriptions: { endpoint: { $in: ['https://fcm.googleapis.com/fcm/send/expired'] } } } }
 		);
+	});
+});
+
+describe("sendPushToAllUsers", () => {
+	const member = (n) => ({ _id: `u${n}`, pushSubscriptions: [{ endpoint: `https://fcm.googleapis.com/fcm/send/${n}`, keys: {} }] });
+	let sendPushToAll;
+	let push;
+	beforeEach(() => {
+		jest.resetModules();
+		process.env.VAPID_PUBLIC_KEY = "public";
+		process.env.VAPID_PRIVATE_KEY = "private";
+		push = require("web-push");
+		const members = Array.from({ length: 45 }, (_, i) => member(i));
+		require("../models/User").find.mockReturnValue({ select: () => ({ lean: () => ({ cursor: () => members }) }) });
+		sendPushToAll = require("../utils/pushNotifications").sendPushToAllUsers;
+	});
+	afterEach(() => {
+		delete process.env.VAPID_PUBLIC_KEY;
+		delete process.env.VAPID_PRIVATE_KEY;
+	});
+
+	it("reaches every member, several at a time but never all at once, also when one fails", async () => {
+		let open = 0;
+		let most = 0;
+		push.sendNotification.mockImplementation(async (sub) => {
+			most = Math.max(most, ++open);
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			open--;
+			if (sub.endpoint.endsWith("/7")) throw new Error("no answer");
+		});
+		await sendPushToAll("Deadline", "Registration closes tonight", "/events");
+		const reached = new Set(push.sendNotification.mock.calls.map(([sub]) => sub.endpoint));
+		expect(reached.size).toBe(45);
+		expect(push.sendNotification).toHaveBeenCalledTimes(45);
+		expect(most).toBeGreaterThan(1);
+		expect(most).toBeLessThanOrEqual(20);
+	});
+
+	it("does not wait forever for a service that stops answering", async () => {
+		push.sendNotification.mockResolvedValue({ statusCode: 201 });
+		await sendPushToAll("Deadline", "Registration closes tonight");
+		expect(push.sendNotification.mock.calls[0][2].timeout).toBeLessThanOrEqual(15000);
 	});
 });

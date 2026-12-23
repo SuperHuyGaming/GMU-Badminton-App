@@ -606,6 +606,7 @@ const feedHandler = async (req, res, next) => {
 			];
 
 			if (lastDoc) {
+				let afterCursor;
 				if (isForYou) {
 					// We must recalculate the last document's exact velocityScore relative to the SAME sessionTime
 					const lastDocAgeHours = Math.max(0, (sessionTime - new Date(lastDoc.createdAt)) / (1000 * 60 * 60));
@@ -617,45 +618,30 @@ const feedHandler = async (req, res, next) => {
 					const lastDocDenominator = Math.pow(lastDocAgeHours + 2, 1.5);
 					const lastDocVelocityScore = (lastDocNumerator / lastDocDenominator) * lastDocBoost;
 
-					pipeline.push({
-						$match: {
-							$or: [
-								{ velocityScore: { $lt: lastDocVelocityScore } },
-								{ velocityScore: lastDocVelocityScore, _id: { $lt: lastDoc._id } }
-							]
-						}
-					});
+					afterCursor = {
+						$or: [
+							{ velocityScore: { $lt: lastDocVelocityScore } },
+							{ velocityScore: lastDocVelocityScore, _id: { $lt: lastDoc._id } }
+						]
+					};
 				} else {
 					// "top" tab sorts by { isPinned: -1, score: -1, createdAt: -1, _id: -1 }
 					const lastScore = lastDoc.score || 0;
 					const lastCreatedAt = lastDoc.createdAt ? new Date(lastDoc.createdAt) : new Date(0);
-					const afterScoreCursor = {
+					afterCursor = {
 						$or: [
 							{ score: { $lt: lastScore } },
 							{ score: lastScore, createdAt: { $lt: lastCreatedAt } },
 							{ score: lastScore, createdAt: lastCreatedAt, _id: { $lt: lastDoc._id } }
 						]
 					};
-					if (lastDoc.isPinned) {
-						pipeline.push({
-							$match: {
-								$or: [
-									{ isPinned: true, ...afterScoreCursor },
-									{ isPinned: { $ne: true } }
-								]
-							}
-						});
-					} else {
-						pipeline.push({
-							$match: {
-								$and: [
-									{ isPinned: { $ne: true } },
-									afterScoreCursor
-								]
-							}
-						});
-					}
 				}
+				// Both tabs list pinned posts first.
+				pipeline.push({
+					$match: lastDoc.isPinned
+						? { $or: [{ isPinned: true, ...afterCursor }, { isPinned: { $ne: true } }] }
+						: { $and: [{ isPinned: { $ne: true } }, afterCursor] }
+				});
 			}
 
 			if (isForYou) {

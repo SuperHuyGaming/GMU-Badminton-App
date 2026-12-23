@@ -685,7 +685,7 @@ describe('Suspect #10: ActivityFeed score drifts on reseed, fallback reactions, 
 		expect(res.status).toBe(200);
 		expect(feedUpdatedBeforeInvalidate).toBe(true);
 		expect(ActivityFeed.updateOne).toHaveBeenCalledWith(
-			{ referenceId: postId },
+			{ type: 'post', referenceId: postId },
 			expect.objectContaining({
 				$set: expect.objectContaining({ score: 1 }),
 			})

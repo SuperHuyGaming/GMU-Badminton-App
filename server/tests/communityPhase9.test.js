@@ -96,7 +96,7 @@ describe('Community Hub Phase 9: Admin Safety Dashboard, Moderation Queue & Feed
 			expect(res.status).toBe(200);
 			expect(ActivityFeed.findById).toHaveBeenCalledWith(validFeedId);
 			expect(ActivityFeed.updateOne).toHaveBeenCalledWith(
-				{ referenceId: validPostId },
+				{ type: 'post', referenceId: validPostId },
 				expect.objectContaining({
 					$set: expect.objectContaining({
 						reactions: expect.arrayContaining([

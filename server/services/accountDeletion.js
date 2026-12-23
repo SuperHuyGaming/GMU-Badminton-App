@@ -23,6 +23,7 @@ const CoachChat = require("../models/CoachChat");
 const Court = require("../models/Court");
 const { rememberDeletedAccount } = require("./deletedAccounts");
 const { leaveAllGroups } = require("./groupMembership");
+const { getRallyCapacity, notifyPromotedRsvps, promoteWaitlistedRsvps, syncRallyFilledFlag } = require("./rallySpots");
 const feedCache = require("../utils/feedCache");
 
 // Clean-up edits must not look like the other members changed their own documents.
@@ -45,6 +46,35 @@ const traceRemovals = (id) => [
 	[{ "playerMatchmaking.rsvpList.userId": id }, { $pull: { "playerMatchmaking.rsvpList": { userId: id } } }],
 ];
 
+const DAY = 24 * 60 * 60 * 1000;
+// A rally that is over must not tell anyone "you're in": a day after its date, or a week after it
+// was posted when it has none.
+const isRallyOver = (post) => {
+	const { rallyDate } = post.playerMatchmaking;
+	return Date.now() > (rallyDate ? new Date(rallyDate).getTime() + DAY : new Date(post.createdAt).getTime() + 7 * DAY);
+};
+
+// Other people's posts that lost something of the member's: a spot freed in a coming rally goes
+// to the first person waiting, and the post's row in the community feed is written again.
+async function refreshPosts(postIds, io) {
+	for (const postId of postIds) {
+		try {
+			let post = await Post.findById(postId).lean();
+			if (!post) continue;
+			if (post.playerMatchmaking?.rsvpList?.length && !isRallyOver(post)) {
+				const capacity = getRallyCapacity(post);
+				const promoted = await promoteWaitlistedRsvps(postId, capacity);
+				post = (await syncRallyFilledFlag(postId, capacity)) || post;
+				notifyPromotedRsvps(io, post, promoted);
+			}
+			await Post.syncFeedRow(post);
+		} catch (err) {
+			// The account must still go, even if one post's row stays out of date.
+			console.error("Account deletion: could not refresh a post:", err?.message || err);
+		}
+	}
+}
+
 async function deleteAccount(userId, { io } = {}) {
 	const id = String(userId);
 
@@ -55,13 +85,16 @@ async function deleteAccount(userId, { io } = {}) {
 		const ownPosts = await Post.find({ authorId: id }).select("_id").lean();
 		const postIds = ownPosts.map((p) => p._id);
 
-		for (const [filter, update, arrayFilters] of traceRemovals(id)) {
+		const removals = traceRemovals(id);
+		const touched = await Post.find({ authorId: { $ne: id }, $or: removals.map(([filter]) => filter) }).select("_id").lean();
+		for (const [filter, update, arrayFilters] of removals) {
 			await Post.updateMany(
 				{ ...filter, authorId: { $ne: id } },
 				update,
 				arrayFilters ? { ...QUIET, arrayFilters } : QUIET
 			);
 		}
+		await refreshPosts(touched.map((p) => p._id), io);
 
 		await Reply.deleteMany({ $or: [{ authorId: id }, { postId: { $in: postIds } }] });
 		await ActivityFeed.deleteMany({ $or: [{ authorId: id }, { referenceId: { $in: postIds } }] });
