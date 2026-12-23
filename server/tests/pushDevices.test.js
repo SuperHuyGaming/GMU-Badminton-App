@@ -3,7 +3,7 @@ const request = require("supertest");
 const express = require("express");
 const mongoose = require("mongoose");
 const jwt = require("jsonwebtoken");
-const { MongoMemoryServer } = require("mongodb-memory-server");
+const { startMongo } = require("./helpers/mongo");
 
 jest.mock("web-push", () => ({ setVapidDetails: jest.fn(), sendNotification: jest.fn() }));
 jest.mock("../utils/aiModeration", () => ({ analyzeContent: jest.fn(async () => ({ isFlagged: false, reason: "", score: 0 })) }));
@@ -35,7 +35,7 @@ let anna;
 let ben;
 jest.setTimeout(60000);
 beforeAll(async () => {
-	mongo = await MongoMemoryServer.create();
+	mongo = await startMongo();
 	// Jest cannot run the driver's dynamic import of "os", so hand it over directly.
 	await mongoose.connect(mongo.getUri(), { runtimeAdapters: { os: require("os") } });
 });

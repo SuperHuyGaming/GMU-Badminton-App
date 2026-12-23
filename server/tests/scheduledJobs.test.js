@@ -1,6 +1,6 @@
 // The scheduled jobs: each deadline reminder goes out once, by day, and jobs don't run on top of each other.
 const mongoose = require("mongoose");
-const { MongoMemoryServer } = require("mongodb-memory-server");
+const { startMongo } = require("./helpers/mongo");
 
 jest.mock("node-cron", () => ({ schedule: jest.fn() }));
 jest.mock("../utils/pushNotifications", () => ({ sendPushToAllUsers: jest.fn(async () => {}) }));
@@ -17,7 +17,7 @@ const Tournament = require("../models/Tournament");
 let mongo;
 jest.setTimeout(60000);
 beforeAll(async () => {
-	mongo = await MongoMemoryServer.create();
+	mongo = await startMongo();
 	// Jest cannot run the driver's dynamic import of "os", so hand it over directly.
 	await mongoose.connect(mongo.getUri(), { runtimeAdapters: { os: require("os") } });
 });
