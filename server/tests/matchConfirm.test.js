@@ -4,7 +4,7 @@ const request = require("supertest");
 const express = require("express");
 const mongoose = require("mongoose");
 const jwt = require("jsonwebtoken");
-const { MongoMemoryReplSet } = require("mongodb-memory-server");
+const { startMongoReplSet } = require("./helpers/mongo");
 const User = require("../models/User");
 const Match = require("../models/Match");
 const ActivityFeed = require("../models/ActivityFeed");
@@ -24,7 +24,7 @@ app.use((err, _req, res, _next) => res.status(500).json({ message: err.message }
 let mongo;
 jest.setTimeout(60000);
 beforeAll(async () => {
-	mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+	mongo = await startMongoReplSet();
 	await mongoose.connect(mongo.getUri(), { runtimeAdapters: { os: require("os") } });
 	await Promise.all([User.init(), Match.init(), ActivityFeed.init()]);
 });

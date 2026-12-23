@@ -1,6 +1,6 @@
 // Deleting an account: what other people's posts look like afterwards, in a real database.
 const mongoose = require("mongoose");
-const { MongoMemoryServer } = require("mongodb-memory-server");
+const { startMongo } = require("./helpers/mongo");
 
 jest.mock("../utils/pushNotifications", () => ({ sendPushToUser: jest.fn().mockResolvedValue({ success: true }) }));
 jest.mock("../utils/kafkaProducer", () => ({ publishEventInBackground: jest.fn() }));
@@ -14,7 +14,7 @@ const { deleteAccount } = require("../services/accountDeletion");
 let mongo;
 jest.setTimeout(60000);
 beforeAll(async () => {
-	mongo = await MongoMemoryServer.create();
+	mongo = await startMongo();
 	// Jest cannot run the driver's dynamic import of "os", so hand it over directly.
 	await mongoose.connect(mongo.getUri(), { runtimeAdapters: { os: require("os") } });
 });
