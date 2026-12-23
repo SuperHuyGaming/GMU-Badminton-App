@@ -438,3 +438,98 @@ describe("phone notifications (#372)", () => {
 		sendPushToUser.mockResolvedValue({ success: true });
 	});
 });
+
+describe("idempotent clientMessageId in group chats", () => {
+	let group;
+	const settle = () => new Promise((r) => setTimeout(r, 300));
+	beforeEach(async () => {
+		await GroupMessage.createIndexes();
+		group = (await createGroup("huy", ["anna", "ben"], "Crew")).body;
+		mockIo.to.mockClear();
+		mockIo.emit.mockClear();
+		sendPushToUser.mockClear();
+	});
+
+	it("defines a partial unique index per sender on GroupMessage", () => {
+		expect(GroupMessage.schema.indexes()).toContainEqual([
+			{ sender: 1, clientMessageId: 1 },
+			expect.objectContaining({
+				unique: true,
+				partialFilterExpression: { clientMessageId: { $type: "string" } },
+			}),
+		]);
+	});
+
+	it("validates optional clientMessageId", async () => {
+		for (const bad of ["", "   ", 42, null, {}, "x".repeat(65)]) {
+			const res = await api()
+				.post(`/api/groups/${group._id}/messages`)
+				.set(as("anna"))
+				.send({ content: "hi", clientMessageId: bad });
+			expect(res.status).toBe(400);
+		}
+		expect(await GroupMessage.countDocuments({ group: group._id })).toBe(0);
+	});
+
+	it("deduplicates concurrent and sequential repeats without emitting or pushing twice, and still works without an id", async () => {
+		const post = (who, clientMessageId, content = "Courts at 7?") =>
+			api()
+				.post(`/api/groups/${group._id}/messages`)
+				.set(as(who))
+				.send(clientMessageId === undefined ? { content } : { content, clientMessageId });
+
+		const [r1, r2] = await Promise.all([post("anna", "grp-id-1"), post("anna", "grp-id-1")]);
+		await settle();
+		expect(r1.status).toBe(201);
+		expect(r2.status).toBe(201);
+		expect(r1.body._id).toBe(r2.body._id);
+		expect(r1.body.clientMessageId).toBe("grp-id-1");
+		expect(r2.body).toEqual(r1.body);
+		expect(await GroupMessage.countDocuments({ group: group._id })).toBe(1);
+		// Emitted once to the 3 members, pushed once to Huy and Ben
+		expect(mockIo.emit.mock.calls.filter(([ev]) => ev === "groupMessage")).toHaveLength(3);
+		expect(sendPushToUser).toHaveBeenCalledTimes(2);
+
+		// Sequential retry does not create a second message, emit, or push
+		mockIo.emit.mockClear();
+		sendPushToUser.mockClear();
+		const r3 = await post("anna", "grp-id-1");
+		await settle();
+		expect(r3.status).toBe(201);
+		expect(r3.body).toEqual(r1.body);
+		expect(await GroupMessage.countDocuments({ group: group._id })).toBe(1);
+		expect(mockIo.emit).not.toHaveBeenCalled();
+		expect(sendPushToUser).not.toHaveBeenCalled();
+
+		// History returns clientMessageId
+		expect((await read("ben", group._id)).body.messages[0].clientMessageId).toBe("grp-id-1");
+
+		// Another member can use the same clientMessageId
+		const fromBen = await post("ben", "grp-id-1", "Me too");
+		expect(fromBen.status).toBe(201);
+		expect(fromBen.body._id).not.toBe(r1.body._id);
+
+		// Old clients sending no clientMessageId still work
+		const old1 = await post("anna", undefined, "no id 1");
+		const old2 = await post("anna", undefined, "no id 2");
+		expect(old1.status).toBe(201);
+		expect(old2.status).toBe(201);
+		expect(old1.body._id).not.toBe(old2.body._id);
+	});
+
+	it("still refuses a repeat from someone who is no longer a member", async () => {
+		const first = await api()
+			.post(`/api/groups/${group._id}/messages`)
+			.set(as("anna"))
+			.send({ content: "Still here", clientMessageId: "grp-left-1" });
+		expect(first.status).toBe(201);
+
+		await GroupChat.updateOne({ _id: group._id }, { $pull: { members: { user: people.anna._id } } });
+
+		const retry = await api()
+			.post(`/api/groups/${group._id}/messages`)
+			.set(as("anna"))
+			.send({ content: "Still here", clientMessageId: "grp-left-1" });
+		expect(retry.status).toBe(403);
+	});
+});

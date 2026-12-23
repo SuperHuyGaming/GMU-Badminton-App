@@ -469,17 +469,143 @@ describe("Message routes optimization & semantics", () => {
 			if (cloudBefore === undefined) delete process.env.CLOUDINARY_CLOUD_NAME;
 			else process.env.CLOUDINARY_CLOUD_NAME = cloudBefore;
 		});
+
+		it("validates optional clientMessageId (string, non-empty, max 64 chars)", async () => {
+			const { app } = buildApp();
+			User.exists = jest.fn().mockResolvedValue({ _id: USER_B });
+
+			for (const bad of ["", "   ", 123, null, {}, "x".repeat(65)]) {
+				const res = await request(app)
+					.post("/api/messages")
+					.set("Authorization", tokenFor(USER_A))
+					.send({ receiverId: USER_B, content: "Hello", clientMessageId: bad });
+				expect(res.statusCode).toBe(400);
+			}
+		});
+
+		it("returns the already-saved message on repeat clientMessageId without re-emitting or pushing", async () => {
+			const { app, emitSpy } = buildApp();
+			User.exists = jest.fn().mockResolvedValue({ _id: USER_B });
+			const existing = {
+				_id: "m-existing",
+				sender: { _id: USER_A, name: "Alice", profilePic: "" },
+				receiver: { _id: USER_B, name: "Bob", profilePic: "" },
+				content: "Court 2?",
+				clientMessageId: "cm-abc-123",
+				read: false,
+				timestamp: "2026-12-07T10:00:00.000Z",
+			};
+			Message.findOne = jest.fn(() => ({
+				populate: () => ({
+					populate: () => Promise.resolve(existing),
+				}),
+			}));
+
+			const res = await request(app)
+				.post("/api/messages")
+				.set("Authorization", tokenFor(USER_A))
+				.send({ receiverId: USER_B, content: "Court 2?", clientMessageId: "cm-abc-123" });
+
+			await flushMicrotasks();
+
+			expect(res.statusCode).toBe(200);
+			expect(res.body).toEqual(existing);
+			expect(analyzeContent).not.toHaveBeenCalled();
+			expect(emitSpy).not.toHaveBeenCalled();
+			expect(webpush.sendNotification).not.toHaveBeenCalled();
+		});
+
+		it("returns the already-saved message on concurrent E11000 race without emitting or pushing twice", async () => {
+			const { app, emitSpy } = buildApp();
+			User.exists = jest.fn().mockResolvedValue({ _id: USER_B });
+			const existing = {
+				_id: "m-raced",
+				sender: { _id: USER_A, name: "Alice", profilePic: "" },
+				receiver: { _id: USER_B, name: "Bob", profilePic: "" },
+				content: "Court 2?",
+				clientMessageId: "cm-race-1",
+				read: false,
+				timestamp: "2026-12-07T10:00:00.000Z",
+			};
+			let findOneCalls = 0;
+			Message.findOne = jest.fn(() => ({
+				populate: () => ({
+					populate: () => {
+						findOneCalls += 1;
+						return Promise.resolve(findOneCalls === 1 ? null : existing);
+					},
+				}),
+			}));
+			Message.mockImplementation(function (data) {
+				Object.assign(this, { _id: "m-dup-attempt", ...data });
+				this.save = jest.fn().mockRejectedValue(Object.assign(new Error("E11000 duplicate key"), { code: 11000 }));
+			});
+
+			const res = await request(app)
+				.post("/api/messages")
+				.set("Authorization", tokenFor(USER_A))
+				.send({ receiverId: USER_B, content: "Court 2?", clientMessageId: "cm-race-1" });
+
+			await flushMicrotasks();
+
+			expect(res.statusCode).toBe(200);
+			expect(res.body).toEqual(existing);
+			expect(emitSpy).not.toHaveBeenCalled();
+			expect(webpush.sendNotification).not.toHaveBeenCalled();
+		});
+
+		it("sends a DM push linking to /messages?userId=<senderId> with a distinct per-sender tag", async () => {
+			const { app } = buildApp();
+			const receiverDoc = {
+				_id: USER_B,
+				pushSubscriptions: [{ endpoint: "https://fcm.googleapis.com/fcm/send/sub1" }],
+				save: jest.fn().mockResolvedValue(true),
+			};
+			User.findById = jest.fn().mockResolvedValue(receiverDoc);
+			webpush.sendNotification.mockResolvedValue({});
+
+			stubSendMessage({ content: "From Alice" });
+			await request(app)
+				.post("/api/messages")
+				.set("Authorization", tokenFor(USER_A))
+				.send({ receiverId: USER_B, content: "From Alice" });
+			await flushMicrotasks();
+
+			stubSendMessage({ content: "From Carol" });
+			await request(app)
+				.post("/api/messages")
+				.set("Authorization", tokenFor(USER_C))
+				.send({ receiverId: USER_B, content: "From Carol" });
+			await flushMicrotasks();
+
+			expect(webpush.sendNotification).toHaveBeenCalledTimes(2);
+			const p1 = JSON.parse(webpush.sendNotification.mock.calls[0][1]);
+			const p2 = JSON.parse(webpush.sendNotification.mock.calls[1][1]);
+			expect(p1.url).toBe(`/messages?userId=${USER_A}`);
+			expect(p2.url).toBe(`/messages?userId=${USER_C}`);
+			expect(p1.tag).toBeTruthy();
+			expect(p2.tag).toBeTruthy();
+			expect(p1.tag).not.toBe(p2.tag);
+		});
 	});
 
 	describe("Message model indexes", () => {
 		it("defines indexes serving both conversation history and recent-inbox aggregations", () => {
 			const ActualMessage = jest.requireActual("../models/Message");
-			const indexSpecs = ActualMessage.schema.indexes().map(([spec]) => spec);
+			const indexes = ActualMessage.schema.indexes();
+			const indexSpecs = indexes.map(([spec]) => spec);
 
 			expect(indexSpecs).toContainEqual({ sender: 1, receiver: 1, timestamp: -1 });
 			expect(indexSpecs).toContainEqual({ receiver: 1, sender: 1, timestamp: -1 });
 			expect(indexSpecs).toContainEqual({ sender: 1, timestamp: -1 });
 			expect(indexSpecs).toContainEqual({ receiver: 1, timestamp: -1 });
+			expect(indexes).toContainEqual([
+				{ sender: 1, clientMessageId: 1 },
+				expect.objectContaining({
+					unique: true,
+					partialFilterExpression: { clientMessageId: { $type: "string" } },
+				}),
+			]);
 		});
 	});
 });

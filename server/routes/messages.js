@@ -11,17 +11,19 @@ const { sendPushToUser } = require("../utils/pushNotifications");
 
 const { censored } = require("../utils/censored");
 const { markPhoto } = require("../utils/ourPhoto");
+const parseClientMessageId = require("../utils/clientMessageId");
 
 // A message as the two people in the chat get it.
 const forReader = (message) => markPhoto(censored(message));
 
-const MESSAGE_SELECT = "_id sender receiver content read timestamp isFlagged flagReason toxicityScore isDeletedByAdmin";
+const MESSAGE_SELECT = "_id sender receiver content clientMessageId read timestamp isFlagged flagReason toxicityScore isDeletedByAdmin";
 
-const sendMessagePushNotification = ({ receiverId, senderName, content }) =>
+const sendMessagePushNotification = ({ receiverId, senderId, senderName, content }) =>
 	sendPushToUser(receiverId, {
 		title: `New message from ${senderName}`,
 		body: formatMessagePushBody(content, 50),
-		url: "/messages",
+		url: senderId ? `/messages?userId=${encodeURIComponent(senderId)}` : "/messages",
+		...(senderId && { tag: `dm-${senderId}` }),
 	});
 
 // GET: all recent conversations (latest message per friend)
@@ -201,6 +203,11 @@ router.post("/", authMiddleware, messageLimiter, async (req, res, next) => {
 	try {
 		const currentUserId = (req.user.id || req.user.userId).toString();
 		const { receiverId, content } = req.body;
+		const parsedClientId = parseClientMessageId(req.body.clientMessageId);
+		if (!parsedClientId.ok) {
+			return res.status(400).json({ message: "Invalid message ID." });
+		}
+		const clientMessageId = parsedClientId.value;
 		
 		if (!content || typeof content !== "string" || !content.trim()) {
 			return res.status(400).json({ message: "Message content cannot be empty." });
@@ -224,6 +231,21 @@ router.post("/", authMiddleware, messageLimiter, async (req, res, next) => {
 
 		// Strictly enforce sender is the authenticated user to prevent sender spoofing
 		const senderId = currentUserId;
+		const findSavedByClientId = () =>
+			Message.findOne({ sender: senderId, clientMessageId })
+				.populate("sender", "_id name profilePic")
+				.populate("receiver", "_id name profilePic");
+
+		if (clientMessageId) {
+			const existing = await findSavedByClientId();
+			if (existing) {
+				if (String(existing.receiver?._id ?? existing.receiver) !== String(receiverId)) {
+					return res.status(409).json({ message: "Duplicate message ID." });
+				}
+				return res.json(forReader(existing));
+			}
+		}
+
 		const cleanContent = xss(content.trim());
 		
 		const mlResult = await analyzeContent(cleanContent);
@@ -232,11 +254,25 @@ router.post("/", authMiddleware, messageLimiter, async (req, res, next) => {
 			sender: senderId,
 			receiver: receiverId,
 			content: cleanContent,
+			...(clientMessageId && { clientMessageId }),
 			isFlagged: mlResult.isFlagged,
 			flagReason: mlResult.reason,
 			toxicityScore: mlResult.score || 0
 		});
-		await msg.save();
+		try {
+			await msg.save();
+		} catch (saveErr) {
+			if (clientMessageId && saveErr && saveErr.code === 11000) {
+				const dup = await findSavedByClientId();
+				if (dup) {
+					if (String(dup.receiver?._id ?? dup.receiver) !== String(receiverId)) {
+						return res.status(409).json({ message: "Duplicate message ID." });
+					}
+					return res.json(forReader(dup));
+				}
+			}
+			throw saveErr;
+		}
 		
 		const populatedMsg = forReader(await Message.findById(msg._id).populate("sender", "_id name profilePic").populate("receiver", "_id name profilePic"));
 
@@ -253,6 +289,7 @@ router.post("/", authMiddleware, messageLimiter, async (req, res, next) => {
 		if (!msg.isFlagged) {
 			sendMessagePushNotification({
 				receiverId,
+				senderId,
 				senderName: populatedMsg?.sender?.name || "Someone",
 				content,
 			}).catch((err) => {

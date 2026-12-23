@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
 import chatCache from "../../utils/chatCache";
-import { idOf, markChatVisible, mergeMessage, notifyChatRead } from "../../utils/chatState";
+import { COPY_WINDOW_MS, idOf, isCopyOf, makeClientMessageId, markChatVisible, mergeMessage, notifyChatRead } from "../../utils/chatState";
 import { mergeServerAndLiveMessages, prependOlderMessages } from "./messageUtils";
 import { compressImage } from "../../utils/imageUtils";
 import { PHOTO_MAX_BYTES, PHOTO_TOO_BIG, PHOTO_TYPES } from "./photoRules";
@@ -21,6 +21,14 @@ const putInOutbox = (key, msg) => {
 const updateInOutbox = (key, tempId, patch) => {
 	const msg = outbox.get(key)?.get(tempId);
 	if (msg) putInOutbox(key, { ...msg, ...patch });
+};
+const pruneOutboxForMessages = (key, serverMessages, selfId) => {
+	const bucket = outbox.get(key);
+	if (!bucket || bucket.size === 0 || !Array.isArray(serverMessages) || serverMessages.length === 0) return;
+	for (const [tempId, entry] of bucket.entries()) {
+		if (serverMessages.some((m) => isCopyOf(entry, m, selfId, COPY_WINDOW_MS))) bucket.delete(tempId);
+	}
+	if (bucket.size === 0) outbox.delete(key);
 };
 
 const makeKey = (selfId, partnerId) => (selfId && partnerId ? `${selfId}:${partnerId}` : "");
@@ -41,9 +49,16 @@ const buildInitialState = (selfId, partnerId) => {
 		};
 	}
 	const cached = chatCache.getThread(selfId, partnerId);
+	const cachedMsgs = cached ? cached.messages : [];
+	const deliveredClientIds = new Set(
+		cachedMsgs.filter((m) => idOf(m.sender) === String(selfId) && m.clientMessageId).map((m) => m.clientMessageId)
+	);
+	const pendingOutbox = Array.from(outbox.get(key)?.values() || []).filter(
+		(m) => !(m.clientMessageId && deliveredClientIds.has(m.clientMessageId))
+	);
 	return {
 		key,
-		messages: [...(cached ? cached.messages : []), ...(outbox.get(key)?.values() || [])],
+		messages: [...cachedMsgs, ...pendingOutbox],
 		hasMore: cached ? Boolean(cached.hasMore) : false,
 		hasCache: Boolean(cached),
 		hasLoaded: false,
@@ -142,6 +157,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 				const liveDuringFetch = inFlightSocketMsgsRef.current.slice();
 				isFetchingRef.current = false;
 				inFlightSocketMsgsRef.current = [];
+				pruneOutboxForMessages(key, [...serverMessages, ...liveDuringFetch], selfId);
 
 				setThreadState((prev) => {
 					const base = prev.key === key ? prev : buildInitialState(selfId, partnerId);
@@ -205,6 +221,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 		if (isFetchingRef.current) {
 			inFlightSocketMsgsRef.current.push(msg);
 		}
+		pruneOutboxForMessages(key, [msg], selfId);
 
 		setThreadState((prev) => {
 			const base = prev.key === key ? prev : buildInitialState(selfId, partnerId);
@@ -292,7 +309,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 		}
 	}, [selfId, partnerId, effective.hasMore, effective.hasLoaded, effective.isLoadingMore, effective.page]);
 
-	const postMessage = useCallback(async (text, tempId, targetPartnerId, targetKey) => {
+	const postMessage = useCallback(async (text, tempId, targetPartnerId, targetKey, clientMessageId) => {
 		try {
 			const res = await apiFetch("/api/messages", {
 				method: "POST",
@@ -300,6 +317,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 					senderId: selfId,
 					receiverId: targetPartnerId,
 					content: text,
+					...(clientMessageId && { clientMessageId }),
 				}),
 			});
 			if (res && res.ok === false) {
@@ -359,8 +377,10 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 
 		const targetKey = makeKey(selfId, targetPartnerId);
 		const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+		const clientMessageId = makeClientMessageId();
 		const tempMsg = {
 			_id: tempId,
+			clientMessageId,
 			sender: { ...user, _id: selfId },
 			receiver: currentPartner,
 			content: text,
@@ -379,7 +399,7 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 		}
 		putInOutbox(targetKey, tempMsg);
 
-		return postMessage(text, tempId, targetPartnerId, targetKey);
+		return postMessage(text, tempId, targetPartnerId, targetKey, clientMessageId);
 	}, [selfId, user, postMessage]);
 
 	const sendMessage = useCallback((rawText) => sendTo(activeChatRef.current, rawText), [sendTo]);
@@ -392,7 +412,8 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 
 		const targetKey = makeKey(selfId, targetPartnerId);
 		const tempId = failedMsg._id;
-		updateInOutbox(targetKey, tempId, { status: "sending" });
+		const clientMessageId = failedMsg.clientMessageId || makeClientMessageId();
+		updateInOutbox(targetKey, tempId, { status: "sending", clientMessageId });
 
 		setThreadState((prev) => {
 			if (prev.key !== targetKey) return prev;
@@ -400,13 +421,13 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 				...prev,
 				messages: prev.messages.map((m) =>
 					m._id === tempId
-						? { ...m, status: "sending", timestamp: new Date().toISOString() }
+						? { ...m, clientMessageId, status: "sending", timestamp: new Date().toISOString() }
 						: m
 				),
 			};
 		});
 
-		return postMessage(failedMsg.content, tempId, targetPartnerId, targetKey);
+		return postMessage(failedMsg.content, tempId, targetPartnerId, targetKey, clientMessageId);
 	}, [selfId, postMessage]);
 
 	const uploadAndSendImage = useCallback(async (picked) => {

@@ -1715,4 +1715,224 @@ describe('Forum Page Component (Community Hub)', () => {
             }
         });
     });
+
+    describe('Cursor continuity after delete/hide, deduplication, and #tag live filtering', () => {
+        const mockScrollGeometry = () => {
+            const origScrollHeight = Object.getOwnPropertyDescriptor(document.documentElement, 'scrollHeight');
+            const origInnerHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+            const origScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY');
+            let scrollY = 0;
+            Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, get: () => 2000 });
+            Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => 800 });
+            Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY });
+            return {
+                scrollNearBottom: () => {
+                    scrollY = 1200;
+                    fireEvent.scroll(window);
+                },
+                restore: () => {
+                    if (origScrollHeight) Object.defineProperty(document.documentElement, 'scrollHeight', origScrollHeight);
+                    else delete document.documentElement.scrollHeight;
+                    if (origInnerHeight) Object.defineProperty(window, 'innerHeight', origInnerHeight);
+                    if (origScrollY) Object.defineProperty(window, 'scrollY', origScrollY);
+                },
+            };
+        };
+
+        it('continues scrolling from the last surviving post when the last loaded post is deleted', async () => {
+            const geom = mockScrollGeometry();
+            const feedCalls = [];
+            apiFetch.mockImplementation(async (url) => {
+                if (url.startsWith('/api/feed?')) {
+                    feedCalls.push(url);
+                    if (!url.includes('cursor=')) {
+                        return {
+                            ok: true,
+                            json: async () => ({
+                                feed: [
+                                    { _id: 'af-1', referenceId: 'p-1', type: 'post', title: 'Post One', content: 'Body 1', authorId: 'u2' },
+                                    { _id: 'af-2', referenceId: 'p-2', type: 'post', title: 'Post Two', content: 'Body 2', authorId: 'user1' },
+                                ],
+                                nextCursor: 'af-2',
+                                hasMore: true,
+                            }),
+                        };
+                    }
+                    return {
+                        ok: true,
+                        json: async () => ({
+                            feed: [
+                                { _id: 'af-3', referenceId: 'p-3', type: 'post', title: 'Post Three', content: 'Body 3', authorId: 'u3' },
+                            ],
+                            nextCursor: 'af-3',
+                            hasMore: false,
+                        }),
+                    };
+                }
+                return { ok: true, json: async () => ({ tags: [], tournaments: [], onlineUserIds: [] }) };
+            });
+
+            try {
+                renderWithProviders();
+                await screen.findByTestId('post-card-p-2');
+
+                // Delete the last loaded post (cursor post af-2 / p-2)
+                fireEvent.click(screen.getByTestId('mock-delete-p-2'));
+                await waitFor(() => expect(screen.queryByTestId('post-card-p-2')).not.toBeInTheDocument());
+
+                act(() => { geom.scrollNearBottom(); });
+
+                await screen.findByTestId('post-card-p-3');
+                const page2Url = feedCalls.find((u) => u.includes('cursor='));
+                expect(page2Url).toContain('cursor=af-1');
+                expect(page2Url).not.toContain('cursor=af-2');
+            } finally {
+                geom.restore();
+            }
+        });
+
+        it('continues scrolling from the last surviving post when the last loaded post is hidden via friendRemoved', async () => {
+            const geom = mockScrollGeometry();
+            const feedCalls = [];
+            apiFetch.mockImplementation(async (url) => {
+                if (url.startsWith('/api/feed?')) {
+                    feedCalls.push(url);
+                    if (!url.includes('cursor=')) {
+                        return {
+                            ok: true,
+                            json: async () => ({
+                                feed: [
+                                    { _id: 'af-1', referenceId: 'p-1', type: 'post', title: 'Public Post', content: 'Body 1', authorId: 'u2', visibility: 'PUBLIC' },
+                                    { _id: 'af-2', referenceId: 'p-2', type: 'post', title: 'Friends Post', content: 'Body 2', authorId: 'alice', visibility: 'FRIENDS_ONLY' },
+                                ],
+                                nextCursor: 'af-2',
+                                hasMore: true,
+                            }),
+                        };
+                    }
+                    return {
+                        ok: true,
+                        json: async () => ({
+                            feed: [
+                                { _id: 'af-3', referenceId: 'p-3', type: 'post', title: 'Older Public', content: 'Body 3', authorId: 'u3', visibility: 'PUBLIC' },
+                            ],
+                            nextCursor: 'af-3',
+                            hasMore: false,
+                        }),
+                    };
+                }
+                return { ok: true, json: async () => ({ tags: [], tournaments: [], onlineUserIds: [] }) };
+            });
+
+            try {
+                renderWithProviders();
+                await screen.findByTestId('post-card-p-2');
+
+                act(() => { socketHandlers.friendRemoved({ friendId: 'alice' }); });
+                await waitFor(() => expect(screen.queryByTestId('post-card-p-2')).not.toBeInTheDocument());
+
+                act(() => { geom.scrollNearBottom(); });
+
+                await screen.findByTestId('post-card-p-3');
+                const page2Url = feedCalls.find((u) => u.includes('cursor='));
+                expect(page2Url).toContain('cursor=af-1');
+                expect(page2Url).not.toContain('cursor=af-2');
+            } finally {
+                geom.restore();
+            }
+        });
+
+        it('never shows a new post twice when it arrives live and also appears in a fetched page', async () => {
+            const geom = mockScrollGeometry();
+            apiFetch.mockImplementation(async (url) => {
+                if (url.startsWith('/api/feed?')) {
+                    if (!url.includes('cursor=')) {
+                        return {
+                            ok: true,
+                            json: async () => ({
+                                feed: [
+                                    { _id: 'af-1', referenceId: 'p-1', type: 'post', title: 'Existing Post', content: 'Body 1', authorId: 'u2' },
+                                ],
+                                nextCursor: 'af-1',
+                                hasMore: true,
+                            }),
+                        };
+                    }
+                    // Page 2 returns the post that was also queued via postCreated (with ActivityFeed _id != Post _id)
+                    return {
+                        ok: true,
+                        json: async () => ({
+                            feed: [
+                                { _id: 'af-new', referenceId: 'p-new', type: 'post', title: 'Live Rally', content: 'Join us', authorId: 'u3' },
+                            ],
+                            nextCursor: 'af-new',
+                            hasMore: false,
+                        }),
+                    };
+                }
+                return { ok: true, json: async () => ({ tags: [], tournaments: [], onlineUserIds: [] }) };
+            });
+
+            try {
+                renderWithProviders();
+                await screen.findByTestId('post-card-p-1');
+
+                // New post arrives live into the new-posts queue
+                act(() => {
+                    socketHandlers.postCreated({
+                        _id: 'p-new',
+                        title: 'Live Rally',
+                        content: 'Join us',
+                        authorId: 'u3',
+                        category: 'general',
+                    });
+                });
+                const pill = await screen.findByRole('button', { name: 'Load new posts' });
+
+                // Scroll triggers page 2 which also returns p-new (as ActivityFeed af-new)
+                act(() => { geom.scrollNearBottom(); });
+                await screen.findByTestId('post-card-p-new');
+
+                // Clicking the pill (if still shown) must never duplicate p-new
+                if (screen.queryByRole('button', { name: 'Load new posts' })) {
+                    fireEvent.click(pill);
+                }
+
+                expect(screen.getAllByTestId('post-card-p-new')).toHaveLength(1);
+            } finally {
+                geom.restore();
+            }
+        });
+
+        it('with a #tag filter on, only offers new posts that have that tag', async () => {
+            apiFetch.mockImplementation(async (url) => {
+                if (url.startsWith('/api/feed?')) {
+                    return { ok: true, json: async () => ({ feed: [], hasMore: false }) };
+                }
+                return { ok: true, json: async () => ({ tags: [], tournaments: [], onlineUserIds: [] }) };
+            });
+
+            renderWithProviders();
+            await waitFor(() => expect(screen.getByText('#RAC')).toBeInTheDocument());
+
+            fireEvent.click(screen.getByText('#RAC'));
+            await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('tag=RAC')));
+
+            // Untagged post and differently-tagged post must not be offered
+            act(() => {
+                socketHandlers.postCreated({ _id: 'p-untagged', title: 'No Tag', content: 'Hi', authorId: 'u2', category: 'general', tags: [] });
+                socketHandlers.postCreated({ _id: 'p-other-tag', title: 'Wrong Tag', content: 'Hi', authorId: 'u2', category: 'general', tags: ['Stringing'] });
+            });
+            expect(screen.queryByRole('button', { name: 'Load new posts' })).not.toBeInTheDocument();
+
+            // Post with matching tag (case-insensitive) IS offered and shown
+            act(() => {
+                socketHandlers.postCreated({ _id: 'p-rac', title: 'RAC Session', content: 'Court 4', authorId: 'u2', category: 'general', tags: ['rac'] });
+            });
+            const pill = await screen.findByRole('button', { name: 'Load new posts' });
+            expect(pill).toHaveTextContent('1 New Post');
+            fireEvent.click(pill);
+            expect(await screen.findByTestId('post-card-p-rac')).toBeInTheDocument();
+        });
+    });
 });
