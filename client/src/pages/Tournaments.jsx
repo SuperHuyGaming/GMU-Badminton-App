@@ -306,6 +306,8 @@ export default function Tournaments() {
     const [isSearchFocused, setIsSearchFocused] = useState(false);
     const searchInputRef = useRef(null);
     const searchQuery = searchParams.get('search') || searchParams.get('q') || '';
+    const linkedTournamentId = searchParams.get('t') || searchParams.get('highlight') || '';
+    const handledLinkIdRef = useRef(null);
     const filterUpcoming = searchParams.get('upcoming') !== 'false'; // default true
     const filterWeekend = searchParams.get('weekend') === 'true';
     const selectedSkills = useMemo(() => {
@@ -347,6 +349,13 @@ export default function Tournaments() {
         });
         setSearchParams(newParams, { replace: true });
     }, [searchParams, setSearchParams]);
+
+    const handleCloseTournamentDetail = useCallback(() => {
+        setSelectedTournament(null);
+        if (searchParams.has('t') || searchParams.has('highlight')) {
+            updateFilters({ t: null, highlight: null });
+        }
+    }, [searchParams, updateFilters]);
 
     // Debounce server query and URL updates by 250ms on searchInput change
     useEffect(() => {
@@ -406,6 +415,49 @@ export default function Tournaments() {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         fetchTournaments();
     }, [fetchTournaments]);
+
+    // Open a linked tournament (?t=<id> or ?highlight=<id>), fetching by ID if it is outside the current list.
+    useEffect(() => {
+        if (!linkedTournamentId) {
+            handledLinkIdRef.current = null;
+            return;
+        }
+        if (loading || handledLinkIdRef.current === linkedTournamentId) return;
+
+        let cancelled = false;
+        const openLinkedTournament = async () => {
+            const match = tournaments.find((t) => String(t._id || t.id) === linkedTournamentId);
+            if (match) {
+                await Promise.resolve();
+                if (!cancelled) {
+                    handledLinkIdRef.current = linkedTournamentId;
+                    setSelectedTournament(match);
+                }
+                return;
+            }
+            try {
+                const res = await apiFetch(`/api/tournaments/${encodeURIComponent(linkedTournamentId)}`);
+                if (cancelled) return;
+                handledLinkIdRef.current = linkedTournamentId;
+                if (!res || !res.ok) return;
+                const data = await res.json();
+                const fetched = data?.tournament || (data?._id || data?.id ? data : null);
+                if (!cancelled && fetched) {
+                    setSelectedTournament(fetched);
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    handledLinkIdRef.current = linkedTournamentId;
+                    console.error('Error loading linked tournament:', err);
+                }
+            }
+        };
+
+        openLinkedTournament();
+        return () => {
+            cancelled = true;
+        };
+    }, [linkedTournamentId, loading, tournaments]);
 
     // WebSocket real-time subscription for live tournament events
     useEffect(() => {
@@ -658,20 +710,47 @@ export default function Tournaments() {
             }
             toast.success(data.message || (isCurrentlyGoing ? 'RSVP removed' : "You're going!"));
 
-            // Synchronize with server state
-            setTournaments(prev => prev.map(t => {
-                if ((t._id || t.id) === tournamentId) {
+            // Synchronize with server state (including waitlist fallback when full)
+            const applyServerRsvp = (t) => {
+                if ((t._id || t.id) !== tournamentId) return t;
+                if (data.isWaitlisted) {
+                    const userIdStr = String(currentUserId);
+                    const existingWaitlist = Array.isArray(t.waitlist) ? t.waitlist : [];
+                    const alreadyWaitlisted = existingWaitlist.some((w) => {
+                        const id = (typeof w === 'object' && w !== null ? (w.userId || w._id || w.id || w) : w).toString();
+                        return id === userIdStr;
+                    });
+                    const nextWaitlist = Array.isArray(data.waitlist)
+                        ? data.waitlist
+                        : alreadyWaitlisted
+                            ? existingWaitlist
+                            : [...existingWaitlist, { userId: currentUserId, registeredAt: new Date().toISOString() }];
                     return {
                         ...t,
-                        attendees: data.attendees || updatedAttendees,
-                        rsvpCount: data.rsvpCount !== undefined ? data.rsvpCount : updatedRsvpCount
+                        status: 'sold_out',
+                        attendees: data.attendees || attendees,
+                        rsvpCount: data.rsvpCount !== undefined ? data.rsvpCount : (tournament.rsvpCount || 0),
+                        waitlist: nextWaitlist,
+                        waitlistPosition: data.waitlistPosition,
                     };
                 }
-                return t;
-            }));
+                return {
+                    ...t,
+                    attendees: data.attendees || updatedAttendees,
+                    rsvpCount: data.rsvpCount !== undefined ? data.rsvpCount : updatedRsvpCount,
+                };
+            };
+
+            setTournaments(prev => prev.map(applyServerRsvp));
+            setSelectedTournament(prev => (prev ? applyServerRsvp(prev) : prev));
         } catch (err) {
             console.error('RSVP error:', err);
             toast.error(err.message || 'Could not update RSVP status.');
+            setSelectedTournament(prev => (
+                prev && (prev._id || prev.id) === tournamentId
+                    ? { ...prev, attendees, rsvpCount: tournament.rsvpCount || 0 }
+                    : prev
+            ));
             // Rollback optimistic state
             fetchTournaments();
         } finally {
@@ -742,14 +821,18 @@ END:VCALENDAR`;
 
     // Get 1-indexed position in waitlist
     const getUserWaitlistPosition = useCallback((tournament) => {
-        if (!user || !tournament || !Array.isArray(tournament.waitlist)) return null;
+        if (!user || !tournament) return null;
+        if (typeof tournament.waitlistPosition === 'number' && isUserWaitlisted(tournament)) {
+            return tournament.waitlistPosition;
+        }
+        if (!Array.isArray(tournament.waitlist)) return null;
         const currentUserId = (user._id || user.id || '').toString();
         const idx = tournament.waitlist.findIndex(w => {
             const id = (typeof w === 'object' && w !== null ? (w.userId || w._id || w.id || w) : w).toString();
             return id === currentUserId;
         });
         return idx >= 0 ? idx + 1 : null;
-    }, [user]);
+    }, [user, isUserWaitlisted]);
 
     // Handle Join Waitlist for sold out tournaments
     const handleJoinWaitlist = async (e, tournament) => {
@@ -769,9 +852,9 @@ END:VCALENDAR`;
             if (!res.ok) throw new Error(data.error || data.message || 'Failed to join waitlist');
             toast.success(data.message || 'Joined waitlist!');
             const updatedWaitlist = [...(tournament.waitlist || []), { userId: currentUserId, registeredAt: new Date().toISOString() }];
-            setTournaments(prev => prev.map(t => ((t._id || t.id) === tId ? { ...t, waitlist: updatedWaitlist } : t)));
+            setTournaments(prev => prev.map(t => ((t._id || t.id) === tId ? { ...t, waitlist: updatedWaitlist, waitlistPosition: data.waitlistPosition } : t)));
             if (selectedTournament && (selectedTournament._id || selectedTournament.id) === tId) {
-                setSelectedTournament(prev => ({ ...prev, waitlist: updatedWaitlist }));
+                setSelectedTournament(prev => ({ ...prev, waitlist: updatedWaitlist, waitlistPosition: data.waitlistPosition }));
             }
         } catch (err) {
             toast.error(err.message || 'Could not join waitlist.');
@@ -798,9 +881,9 @@ END:VCALENDAR`;
                 const id = (typeof w === 'object' && w !== null ? (w.userId || w._id || w.id || w) : w).toString();
                 return id !== currentUserId;
             };
-            setTournaments(prev => prev.map(t => ((t._id || t.id) === tId ? { ...t, waitlist: (t.waitlist || []).filter(filterOutUser) } : t)));
+            setTournaments(prev => prev.map(t => ((t._id || t.id) === tId ? { ...t, waitlist: (t.waitlist || []).filter(filterOutUser), waitlistPosition: null } : t)));
             if (selectedTournament && (selectedTournament._id || selectedTournament.id) === tId) {
-                setSelectedTournament(prev => ({ ...prev, waitlist: (prev.waitlist || []).filter(filterOutUser) }));
+                setSelectedTournament(prev => ({ ...prev, waitlist: (prev.waitlist || []).filter(filterOutUser), waitlistPosition: null }));
             }
         } catch (err) {
             toast.error(err.message || 'Could not leave waitlist.');
@@ -975,6 +1058,9 @@ END:VCALENDAR`;
         if (!calendarSelectedDate) return [];
         return tournamentsByDate[calendarSelectedDate] || [];
     }, [calendarSelectedDate, tournamentsByDate]);
+
+    const todayLocal = new Date();
+    const todayDateKey = `${todayLocal.getFullYear()}-${String(todayLocal.getMonth() + 1).padStart(2, '0')}-${String(todayLocal.getDate()).padStart(2, '0')}`;
 
     return (
         <Box sx={{ minWidth: 0, pb: { xs: 'calc(24px + env(safe-area-inset-bottom))', md: 0 } }}>
@@ -1235,7 +1321,7 @@ END:VCALENDAR`;
                     label="Upcoming Only"
                     color={filterUpcoming ? 'primary' : 'default'}
                     variant={filterUpcoming ? 'filled' : 'outlined'}
-                    onClick={() => updateFilters({ upcoming: !filterUpcoming })}
+                    onClick={() => updateFilters({ upcoming: filterUpcoming ? 'false' : null })}
                     sx={{ flexShrink: 0 }}
                 />
                 <Chip
@@ -1707,11 +1793,13 @@ END:VCALENDAR`;
 
                             const dayTournaments = tournamentsByDate[cell.dateKey] || [];
                             const isSelected = calendarSelectedDate === cell.dateKey;
-                            const isToday = new Date().toISOString().slice(0, 10) === cell.dateKey;
+                            const isToday = todayDateKey === cell.dateKey;
 
                             return (
                                 <Grid size={{ xs: 12 / 7 }} key={cell.dateKey}>
                                     <Box
+                                        data-testid={`calendar-day-${cell.dateKey}`}
+                                        aria-current={isToday ? 'date' : undefined}
                                         onClick={() => {
                                             if (dayTournaments.length === 1) {
                                                 setSelectedTournament(dayTournaments[0]);
@@ -1876,7 +1964,7 @@ END:VCALENDAR`;
             {/* TOURNAMENT DETAIL DIALOG */}
             <Dialog
                 open={!!selectedTournament}
-                onClose={() => setSelectedTournament(null)}
+                onClose={handleCloseTournamentDetail}
                 disableRestoreFocus
                 maxWidth="md"
                 fullWidth
@@ -1920,7 +2008,7 @@ END:VCALENDAR`;
                                         </Tooltip>
                                     )}
                                     <IconButton
-                                        onClick={() => setSelectedTournament(null)}
+                                        onClick={handleCloseTournamentDetail}
                                         aria-label="Close dialog"
                                         sx={{ width: 40, height: 40 }}
                                     >
@@ -2186,7 +2274,7 @@ END:VCALENDAR`;
                                     <Button
                                         variant="contained"
                                         size="small"
-                                        onClick={() => setSelectedTournament(null)}
+                                        onClick={handleCloseTournamentDetail}
                                         sx={{ minHeight: 40 }}
                                     >
                                         Close
@@ -2223,7 +2311,7 @@ END:VCALENDAR`;
                             control={
                                 <Switch
                                     checked={filterUpcoming}
-                                    onChange={(e) => updateFilters({ upcoming: e.target.checked })}
+                                    onChange={(e) => updateFilters({ upcoming: e.target.checked ? null : 'false' })}
                                 />
                             }
                             label="Upcoming events only"

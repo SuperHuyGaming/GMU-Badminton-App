@@ -238,7 +238,7 @@ const Messages = () => {
 	const routeTargetId = location.state?.targetUserId || queryUserId || "";
 	// An open group chat lives in the URL (?group=<id>), which is also where group notifications point.
 	const groupId = urlSearchParams.get("group") || "";
-	const { groups, reload: reloadGroups } = useGroups(selfId);
+	const { groups, loaded: groupsLoaded, reload: reloadGroups } = useGroups(selfId);
 	const [newGroupOpen, setNewGroupOpen] = useState(false);
 	const [groupToOpen, setGroupToOpen] = useState("");
 
@@ -743,8 +743,8 @@ const Messages = () => {
 	}, [friends, recentChats, onlineUserSet, selfId]);
 
 	const unreadChatsCount = useMemo(() => {
-		return (recentChats || []).filter((c) => (c.unreadCount || 0) > 0).length;
-	}, [recentChats]);
+		return (recentChats || []).filter((c) => (c.unreadCount || 0) > 0).length + groups.filter((g) => g.unread > 0).length;
+	}, [recentChats, groups]);
 
 	const displayedRecentChats = useMemo(() => {
 		const q = deferredSearchQuery.trim().toLowerCase();
@@ -1241,7 +1241,7 @@ const Messages = () => {
 					</>
 				) : null}
 
-				{!searchQuery && effectiveInbox.loaded && recentChats.length === 0 && groups.length === 0 ? (
+				{!searchQuery && effectiveInbox.loaded && groupsLoaded && recentChats.length === 0 && groups.length === 0 ? (
 					<EmptyState
 						type="no-messages"
 						title="No recent chats"
@@ -1953,7 +1953,7 @@ const Messages = () => {
 						extraSearchResults={extraSearchResults}
 						isSearching={isSearching}
 						hasInboxCache={effectiveInbox.hasCache}
-						inboxLoaded={effectiveInbox.loaded}
+						inboxLoaded={effectiveInbox.loaded && groupsLoaded}
 						isLoadingInbox={effectiveInbox.isLoading}
 						inboxError={effectiveInbox.error}
 						onRetryInbox={handleRetryInbox}

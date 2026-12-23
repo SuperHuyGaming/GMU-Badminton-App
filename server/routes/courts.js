@@ -59,6 +59,16 @@ function emitUpdates(req, court, match, scorePayload = null) {
 /**
  * Ensures RAC Courts 1 through 6 exist in database.
  */
+const CHECKED_IN = "recreationalOccupancy.checkedInUsers";
+
+// Takes the matching check-ins off one court. Everyone else's stay, also those made at this very moment.
+async function removeCheckIns(court, match) {
+    const updated = await Court.findOneAndUpdate({ _id: court._id }, { $pull: { [CHECKED_IN]: match } }, { new: true });
+    await Court.updateOne({ _id: court._id, [CHECKED_IN]: { $size: 0 } }, { $set: { "recreationalOccupancy.isCheckedIn": false } });
+    if (updated?.recreationalOccupancy) updated.recreationalOccupancy.isCheckedIn = updated.recreationalOccupancy.checkedInUsers.length > 0;
+    return updated;
+}
+
 async function ensureRACCourtsInitialized() {
     const courts = [];
     for (let i = 1; i <= 6; i++) {
@@ -384,12 +394,7 @@ router.get('/recreational-occupancy', async (req, res) => {
             const activeUsers = checkedInUsers.filter(u => u.expiresAt && new Date(u.expiresAt) > now);
 
             if (activeUsers.length !== checkedInUsers.length) {
-                if (!court.recreationalOccupancy) {
-                    court.recreationalOccupancy = {};
-                }
-                court.recreationalOccupancy.checkedInUsers = activeUsers;
-                court.recreationalOccupancy.isCheckedIn = activeUsers.length > 0;
-                await court.save();
+                await removeCheckIns(court, { $or: [{ expiresAt: { $lte: now } }, { expiresAt: null }] });
             }
 
             return {
@@ -397,7 +402,7 @@ router.get('/recreational-occupancy', async (req, res) => {
                 courtName: court.courtName,
                 status: court.status,
                 recreationalOccupancy: {
-                    isCheckedIn: Boolean(court.recreationalOccupancy?.isCheckedIn || activeUsers.length > 0),
+                    isCheckedIn: activeUsers.length > 0,
                     checkedInUsers: activeUsers.map(u => ({
                         userId: u.userId ? u.userId.toString() : null,
                         userName: u.userName,
@@ -484,17 +489,7 @@ router.post('/:courtNumber/check-in', authMiddleware, async (req, res) => {
             "recreationalOccupancy.checkedInUsers.userId": userId
         });
         for (const oc of otherCourts) {
-            const updatedOther = await Court.findOneAndUpdate(
-                { _id: oc._id },
-                { $pull: { "recreationalOccupancy.checkedInUsers": { userId: user._id } } },
-                { new: true }
-            );
-            if (updatedOther) {
-                await Court.updateOne(
-                    { _id: oc._id },
-                    { $set: { "recreationalOccupancy.isCheckedIn": (updatedOther.recreationalOccupancy?.checkedInUsers || []).length > 0 } }
-                );
-            }
+            await removeCheckIns(oc, { userId: user._id });
         }
 
         const now = new Date();
@@ -513,7 +508,7 @@ router.post('/:courtNumber/check-in', authMiddleware, async (req, res) => {
             }
         );
         court = await Court.findOneAndUpdate(
-            { courtNumber },
+            { courtNumber, "recreationalOccupancy.checkedInUsers.userId": { $ne: user._id } },
             {
                 $push: {
                     "recreationalOccupancy.checkedInUsers": {
@@ -527,7 +522,7 @@ router.post('/:courtNumber/check-in', authMiddleware, async (req, res) => {
                 $set: { "recreationalOccupancy.isCheckedIn": true }
             },
             { new: true }
-        );
+        ) || await Court.findOne({ courtNumber }); // a double tap: the other tap has just added them
         if (!court) {
             return res.status(404).json({ success: false, message: `Court ${courtNumber} not found` });
         }
@@ -576,7 +571,7 @@ router.post('/:courtNumber/check-out', authMiddleware, async (req, res) => {
         }
 
         const userId = req.user.id || req.user.userId;
-        const court = await Court.findOne({ courtNumber });
+        let court = await Court.findOne({ courtNumber });
         if (!court) {
             return res.status(404).json({ success: false, message: `Court ${courtNumber} not found` });
         }
@@ -603,12 +598,7 @@ router.post('/:courtNumber/check-out', authMiddleware, async (req, res) => {
         }
 
         if (isUserCheckedIn) {
-            court.recreationalOccupancy.checkedInUsers = checkedInUsers.filter(u => {
-                const uid = u.userId?._id || u.userId || u.user?._id || u.user;
-                return uid?.toString() !== userId.toString();
-            });
-            court.recreationalOccupancy.isCheckedIn = court.recreationalOccupancy.checkedInUsers.length > 0;
-            await court.save();
+            court = await removeCheckIns(court, { userId }) || court;
         }
 
         if (user) {

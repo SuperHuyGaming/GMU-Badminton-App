@@ -73,7 +73,10 @@ const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
     // Search history for specific players
     const [recentSearches, setRecentSearches] = useState(() => {
         try {
-            return JSON.parse(localStorage.getItem('navbarRecentSearches') || '[]');
+            const parsed = JSON.parse(localStorage.getItem('navbarRecentSearches') || '[]');
+            return Array.isArray(parsed)
+                ? parsed.filter((item) => item && item._index !== 'posts' && Boolean(item.name))
+                : [];
         } catch {
             return [];
         }
@@ -109,14 +112,17 @@ const GlobalSearch = ({ shouldFocus = false, onCloseMobile = null }) => {
         const timer = setTimeout(async () => {
             setLoading(true);
             try {
-                let url = `/api/search?q=${encodeURIComponent(inputValue)}`;
+                let url = `/api/search?q=${encodeURIComponent(inputValue)}&type=user`;
                 if (user?.university || user?.homeUniversity) {
                     url += `&searcherHomeUniversity=${encodeURIComponent(user.homeUniversity || user.university)}`;
                 }
                 const res = await apiFetch(url);
                 if (res.ok && active) {
                     const data = await res.json();
-                    setOptions(data.results || []);
+                    const players = (data.results || []).filter(
+                        (item) => item && item._index !== 'posts' && Boolean(item.name)
+                    );
+                    setOptions(players);
                 }
             } catch (err) {
                 console.error("Search error", err);

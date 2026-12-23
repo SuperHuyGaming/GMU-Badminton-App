@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getGymSchedule } from "./gymSchedule";
+import { fairfaxTime, getGymSchedule } from "./gymSchedule";
 
 const at = (iso) => getGymSchedule(Date.parse(iso));
 const list = (s) => s.timeSlots.map((t) => `${new Date(t.startTime).toISOString().slice(0, 16)} ${t.status}`);
@@ -38,5 +38,13 @@ describe("getGymSchedule", () => {
 		const s = at("2027-06-01T17:00:00Z");
 		expect(s.timeSlots).toEqual([]);
 		expect(s.outdated).toBe(true);
+	});
+
+	it("computes early-morning Fairfax wall times accurately on DST transition days", () => {
+		// Spring forward: 2027-03-14 05:00 EDT is UTC-4 (09:00Z)
+		expect(new Date(fairfaxTime("2027-03-14", "05:00")).toISOString()).toBe("2027-03-14T09:00:00.000Z");
+		// Fall back: 2026-11-01 05:00 EST is UTC-5 (10:00Z) and 02:30 EST is 07:30Z
+		expect(new Date(fairfaxTime("2026-11-01", "05:00")).toISOString()).toBe("2026-11-01T10:00:00.000Z");
+		expect(new Date(fairfaxTime("2026-11-01", "02:30")).toISOString()).toBe("2026-11-01T07:30:00.000Z");
 	});
 });

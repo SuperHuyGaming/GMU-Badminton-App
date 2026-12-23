@@ -5,6 +5,7 @@ const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const { JWT_SECRET } = require('../config/jwtSecret');
+const { findPlayers, findPosts } = require('../services/databaseSearch');
 
 const getOptionalUser = (req) => {
     if (req.user) return req.user;
@@ -133,9 +134,29 @@ router.get('/', searchLimiter, async (req, res) => {
         res.json(await filterAndSanitizeResults(response.data, req));
     } catch (err) {
         console.error('Search proxy error:', err.message);
-        // Fallback if search service is down
-        res.json({ results: [] });
+        await searchDatabase(req, res);
     }
 });
+
+// The search service can't be reached: look in the database. The box at the top sends no type and shows players.
+const searchDatabase = async (req, res) => {
+    const signedIn = getOptionalUser(req);
+    // A session that ran out: the app renews it and asks again.
+    if (!signedIn && req.header('Authorization')) {
+        return res.status(401).json({ message: 'Token is not valid' });
+    }
+    try {
+        const { q, type } = req.query;
+        if (type === 'post' || type === 'posts') {
+            const visible = async (posts) => (await filterAndSanitizeResults({ results: posts }, req)).results;
+            return res.json({ results: await findPosts(q, visible) });
+        }
+        // Only members can look up members.
+        res.json({ results: signedIn ? await findPlayers(q) : [] });
+    } catch (err) {
+        console.error('Database search error:', err.message);
+        res.status(500).json({ message: 'Search is not available right now.' });
+    }
+};
 
 module.exports = router;

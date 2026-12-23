@@ -10,6 +10,7 @@ import apiFetch from "../../utils/api";
 import { approvePost, censorGroupMessageRequest, censorMessageRequest, dismissGroupMessage, dismissGroupReports, dismissMessage, hidePostRequest } from "./adminActions";
 import { dateAndTime, people } from "./adminFormat";
 import BackToClose from "../BackToClose";
+import { chatText } from "../messages/messageUtils";
 
 const STEP = 25;
 const MOST = 100;
@@ -325,7 +326,7 @@ const ReportList = ({ reports = [] }) =>
 		<Box component="ul" sx={{ pl: 2.5, my: 1 }}>
 			{reports.map((r, i) => (
 				<Typography component="li" variant="body2" key={i}>
-					{`${r.by?.name || "Deleted user"}: ${r.reason || "No reason given"} (${dateAndTime(r.at)})`}
+					{`${r.by?.name || "Deleted user"}: ${chatText(r.reason) || "No reason given"} (${dateAndTime(r.at)})`}
 				</Typography>
 			))}
 		</Box>

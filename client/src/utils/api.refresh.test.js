@@ -124,4 +124,104 @@ describe('apiFetch token refresh', () => {
 			expect(subscription.unsubscribe).not.toHaveBeenCalled();
 		});
 	});
+
+	it('throws HTTP errors for requests that waited on a token refresh', async () => {
+		let releaseRefresh;
+		let resolveRefreshStarted;
+		const refreshStarted = new Promise((r) => { resolveRefreshStarted = r; });
+		let firstCalls = 0;
+		let secondCalls = 0;
+
+		globalThis.fetch = vi.fn((url) => {
+			if (url.endsWith('/api/auth/refreshtoken')) {
+				resolveRefreshStarted();
+				return new Promise((resolve) => {
+					releaseRefresh = () => resolve(res(200, { accessToken: 'new', refreshToken: 'r1' }));
+				});
+			}
+			if (url.endsWith('/api/first')) {
+				firstCalls += 1;
+				return Promise.resolve(firstCalls === 1 ? res(401) : res(200, { ok: true }));
+			}
+			if (url.endsWith('/api/second')) {
+				secondCalls += 1;
+				return Promise.resolve(secondCalls === 1 ? res(401) : res(500, { message: 'Server error' }));
+			}
+			throw new Error(`Unexpected URL: ${url}`);
+		});
+
+		const first = apiFetch('/api/first');
+		await refreshStarted;
+		const second = apiFetch('/api/second');
+		await new Promise((r) => setTimeout(r, 0));
+		releaseRefresh();
+
+		expect((await first).status).toBe(200);
+		await expect(second).rejects.toMatchObject({ message: 'Server error', status: 500 });
+	});
+
+	it('unblocks queued and later requests when a 200 refresh answer is not valid JSON', async () => {
+		let releaseRefresh;
+		let resolveRefreshStarted;
+		const refreshStarted = new Promise((r) => { resolveRefreshStarted = r; });
+
+		globalThis.fetch = vi.fn((url) => {
+			if (url.endsWith('/api/auth/refreshtoken')) {
+				resolveRefreshStarted();
+				return new Promise((resolve) => {
+					releaseRefresh = () => resolve({
+						ok: true,
+						status: 200,
+						json: async () => { throw new SyntaxError('Unexpected token <'); },
+					});
+				});
+			}
+			return Promise.resolve(res(401));
+		});
+
+		const first = apiFetch('/api/first');
+		await refreshStarted;
+		const queued = apiFetch('/api/queued');
+		await new Promise((r) => setTimeout(r, 0));
+		releaseRefresh();
+
+		await expect(first).rejects.toThrow();
+		expect((await queued).status).toBe(401);
+		expect(localStorage.getItem('refreshToken')).toBe('r1');
+
+		globalThis.fetch = vi.fn()
+			.mockResolvedValueOnce(res(401))
+			.mockResolvedValueOnce(res(200, { accessToken: 'fresh', refreshToken: 'r1' }))
+			.mockResolvedValueOnce(res(200, { ok: true }));
+
+		expect((await apiFetch('/api/after')).status).toBe(200);
+		expect(localStorage.getItem('accessToken')).toBe('fresh');
+	});
+
+	it('does not overwrite tokens or block later requests when a 200 refresh answer lacks an access token', async () => {
+		globalThis.fetch = vi.fn()
+			.mockResolvedValueOnce(res(401))
+			.mockResolvedValueOnce(res(200, {}));
+
+		await expect(apiFetch('/api/first')).rejects.toThrow();
+		expect(localStorage.getItem('accessToken')).toBe('old');
+		expect(localStorage.getItem('refreshToken')).toBe('r1');
+
+		globalThis.fetch = vi.fn()
+			.mockResolvedValueOnce(res(401))
+			.mockResolvedValueOnce(res(200, { accessToken: 'fresh', refreshToken: 'r1' }))
+			.mockResolvedValueOnce(res(200));
+
+		expect((await apiFetch('/api/after')).status).toBe(200);
+		expect(localStorage.getItem('accessToken')).toBe('fresh');
+	});
+
+	it('returns an offline response if the connection drops while retrying after refresh', async () => {
+		globalThis.fetch = vi.fn()
+			.mockResolvedValueOnce(res(401))
+			.mockResolvedValueOnce(res(200, { accessToken: 'new', refreshToken: 'r1' }))
+			.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+		expect(await apiFetch('/api/x')).toMatchObject({ ok: false, status: 0 });
+	});
 });

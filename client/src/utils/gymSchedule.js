@@ -11,11 +11,14 @@ const fairfaxParts = (ms) => {
 };
 
 // Milliseconds for a date and time in Fairfax, whatever time zone the device is in.
-const fairfaxTime = (date, time) => {
+export const fairfaxTime = (date, time) => {
 	const wanted = Date.parse(`${date}T${time}:00Z`);
-	const p = fairfaxParts(wanted);
-	const shown = Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`);
-	return wanted + (wanted - shown);
+	const diffAt = (ms) => {
+		const p = fairfaxParts(ms);
+		return wanted - Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`);
+	};
+	const guess = wanted + diffAt(wanted);
+	return guess + diffAt(guess);
 };
 
 const addDays = (date, days) => {

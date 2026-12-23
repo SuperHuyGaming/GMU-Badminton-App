@@ -77,11 +77,11 @@ describe("Milestone 3 Challenger 2: J10 Inline Mentions & J11 Viewport Prefetch 
 		socketHandlers = {};
 
 		const mockIntersectionObserver = vi.fn();
-		mockIntersectionObserver.mockReturnValue({
+		mockIntersectionObserver.mockImplementation(function () { return {
 			observe: () => null,
 			unobserve: () => null,
 			disconnect: () => null,
-		});
+		}; });
 		window.IntersectionObserver = mockIntersectionObserver;
 		window.scrollTo = vi.fn();
 	});

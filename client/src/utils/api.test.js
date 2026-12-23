@@ -4,7 +4,6 @@ import apiFetch from './api';
 
 // Mock the global fetch
 const originalFetch = global.fetch;
-const originalLocalStorage = global.localStorage;
 
 describe('apiFetch', () => {
     beforeEach(() => {
@@ -12,16 +11,16 @@ describe('apiFetch', () => {
         
         // Mock localStorage
         const storage = {};
-        global.localStorage = {
+        vi.stubGlobal('localStorage', {
             getItem: vi.fn(key => storage[key] || null),
             setItem: vi.fn((key, value) => { storage[key] = value; }),
             removeItem: vi.fn(key => { delete storage[key]; })
-        };
+        });
     });
 
     afterEach(() => {
         global.fetch = originalFetch;
-        global.localStorage = originalLocalStorage;
+        vi.unstubAllGlobals();
         vi.clearAllMocks();
     });
 

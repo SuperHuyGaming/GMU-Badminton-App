@@ -8,6 +8,7 @@ import { CHAT_READ_EVENT, idOf, isChatVisible } from "../utils/chatState";
 import { formatMessagePreview } from "../components/messages/messageUtils";
 
 const UNKNOWN_PARTNER = "__unknown__";
+const MAX_JOIN_RETRIES = 5; // 3, 6, 12, 24 and 48 seconds
 
 // /api/messages/recent -> { partnerId: unreadCount }
 const unreadMapFromChats = (chats) => {
@@ -50,28 +51,32 @@ export const useNotifications = () => {
 		let isCancelled = false;
 
 		// Join the private room with the current access token; rejoin after reconnects (rooms are
-		// dropped server-side) and retry once if the token was rejected (apiFetch may have refreshed it).
+		// dropped server-side) and try again a few times, waiting longer each time, if the token was rejected
+		// (apiFetch may have refreshed it).
 		const joinRoom = () => {
 			const freshToken = localStorage.getItem("accessToken") || localStorage.getItem("token");
 			if (freshToken) socket.emit("joinUserRoom", { userId, token: freshToken });
 		};
 		let joinRetryTimer = null;
-		let joinRetried = false;
+		let joinRetries = 0;
 		const handleJoinError = () => {
-			if (joinRetried || isCancelled) return;
-			joinRetried = true;
-			joinRetryTimer = setTimeout(joinRoom, 3000);
+			if (joinRetries >= MAX_JOIN_RETRIES || isCancelled) return;
+			clearTimeout(joinRetryTimer);
+			joinRetryTimer = setTimeout(joinRoom, 3000 * 2 ** joinRetries);
+			joinRetries += 1;
 		};
 		joinRoom();
-		// Every reconnect gets its own retry: after a long sleep the token has always expired.
+		// Every reconnect gets its own retries: after a long sleep the token has always expired.
 		let dropped = false;
 		const handleDrop = () => {
 			dropped = true;
 		};
 		const handleConnect = () => {
-			joinRetried = false;
+			joinRetries = 0;
+			clearTimeout(joinRetryTimer);
 			joinRoom();
-			if (dropped) fetchUnread(); // messages that came in meanwhile
+			if (missedStart) loadAll();
+			else if (dropped) fetchUnread(); // messages that came in meanwhile
 			dropped = false;
 		};
 		socket.on("disconnect", handleDrop);
@@ -105,27 +110,37 @@ export const useNotifications = () => {
 			if (!e?.detail?.optimistic) fetchUnread();
 		};
 
-		// Fetch initial notifications and unread messages
-		Promise.all([
-			apiFetch(`/api/forum/notifications/${userId}`).then(res => res ? res.json() : []),
-			apiFetch(`/api/messages/recent/${userId}`).then(res => res ? res.json() : [])
-		])
-		.then(([notifData, chatsData]) => {
-			if (isCancelled) return;
-			if (Array.isArray(notifData)) {
-				setNotifications(notifData);
-			}
-			// Skip if a newer unread fetch has already been issued (e.g. a chat was read meanwhile).
-			if (Array.isArray(chatsData) && unreadSeq === 0) {
-				setUnreadByPartner(unreadMapFromChats(chatsData));
-			}
-		})
-		.catch(console.error)
-		.finally(() => {
-			if (!isCancelled) {
-				setLoading(false);
-			}
-		});
+		// Fetch initial notifications and unread messages. When the app was opened offline this fails,
+		// and the first connection loads them.
+		let missedStart = false;
+		const loadAll = () => {
+			missedStart = false;
+			const seq = unreadSeq;
+			return Promise.all([
+				apiFetch(`/api/forum/notifications/${userId}`).then(res => res ? res.json() : []),
+				apiFetch(`/api/messages/recent/${userId}`).then(res => res ? res.json() : [])
+			])
+			.then(([notifData, chatsData]) => {
+				if (isCancelled) return;
+				if (Array.isArray(notifData)) {
+					setNotifications(notifData);
+				}
+				// Skip if a newer unread fetch has already been issued (e.g. a chat was read meanwhile).
+				if (Array.isArray(chatsData) && unreadSeq === seq) {
+					setUnreadByPartner(unreadMapFromChats(chatsData));
+				}
+			})
+			.catch((err) => {
+				missedStart = true;
+				console.error(err);
+			})
+			.finally(() => {
+				if (!isCancelled) {
+					setLoading(false);
+				}
+			});
+		};
+		loadAll();
 
 		window.addEventListener(CHAT_READ_EVENT, handleChatRead);
 

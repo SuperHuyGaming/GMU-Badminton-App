@@ -8,9 +8,10 @@ export default function BottomNav({ badges = {} }) {
 	const { user } = useAuth();
 	const { pathname, search, state } = useLocation();
 	if (!user) return null;
+	const query = new URLSearchParams(search);
 	const isMessagesThread =
 		(pathname === "/messages" || pathname.startsWith("/messages/")) &&
-		Boolean(new URLSearchParams(search).get("userId") || state?.targetUserId);
+		Boolean(query.get("userId") || query.get("group") || state?.targetUserId);
 	if (isMessagesThread) return null;
 	const items = visibleNav(user).filter((i) => i.bottom);
 	const current = items.find((i) => isNavActive(i, pathname));

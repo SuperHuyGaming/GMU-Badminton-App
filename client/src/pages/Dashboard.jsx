@@ -9,6 +9,7 @@ import NextTournaments from "../components/home/NextTournaments";
 import PlayingToday from "../components/home/PlayingToday";
 import LatestPosts from "../components/home/LatestPosts";
 import { CourtHours, CourtNow } from "../components/home/CourtSections";
+import { FAIRFAX_TIME_ZONE } from "../components/home/courtTimes";
 import { getGymSchedule } from "../utils/gymSchedule";
 import { useAuth } from "../context/AuthContext";
 
@@ -63,7 +64,7 @@ export default function Dashboard({ viewAs }) {
 		<Box>
 			<PageHeader
 				title={firstName ? `Hi, ${firstName}` : "Home"}
-				subtitle={new Date(now).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+				subtitle={new Date(now).toLocaleDateString("en-US", { timeZone: FAIRFAX_TIME_ZONE, weekday: "long", month: "long", day: "numeric" })}
 				actions={
 					<Button component={RouterLink} to="/matchmaking" variant="contained" startIcon={<GroupOutlinedIcon />} sx={{ display: { xs: "none", md: "inline-flex" } }}>
 						Find players

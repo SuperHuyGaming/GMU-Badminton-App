@@ -77,6 +77,7 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 	const [hasNewer, setHasNewer] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
+	const lastCursor = useRef({}); // the page to try again after an error
 	const [request, setRequest] = useState(null);
 	const scroller = useRef(null);
 	const place = useRef("end");
@@ -96,6 +97,7 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 	// `cursor` is {} for the newest messages, or { around }, { before } or { after } a message's id.
 	const load = async (id, cursor = {}) => {
 		const { before, after, around } = cursor;
+		lastCursor.current = cursor;
 		const query = before ? `?before=${before}` : after ? `?after=${after}` : around ? `?around=${around}` : "";
 		setBusy(true);
 		setError("");
@@ -154,7 +156,7 @@ export default function GroupChatViewer({ group, markedId = "", onClose, onChang
 		);
 
 	const alert = error && (
-		<Alert severity="error" sx={{ mb: 2 }} action={pass ? <Button color="inherit" size="small" onClick={() => load(pass)}>Try again</Button> : undefined}>
+		<Alert severity="error" sx={{ mb: 2 }} action={pass ? <Button color="inherit" size="small" onClick={() => load(pass, lastCursor.current)}>Try again</Button> : undefined}>
 			{error}
 		</Alert>
 	);

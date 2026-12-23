@@ -19,6 +19,7 @@ vi.mock("../../utils/socket", () => {
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
 import useGroups from "./useGroups";
+import { markChatVisible } from "../../utils/chatState";
 
 const ok = (body) => ({ ok: true, json: async () => body });
 const g = (id, at, unread = 0) => ({ _id: id, name: id, lastActivityAt: at, members: [], lastMessage: null, unread });
@@ -38,11 +39,60 @@ describe("my groups for the inbox", () => {
 		expect(apiFetch).toHaveBeenCalledTimes(1);
 	});
 
-	it("fetches the list again when an admin censors a message, so the preview drops it", async () => {
+	it("fetches the list again when an admin censors the preview or a message I haven't read, and not otherwise", async () => {
+		const preview = { _id: "m1", content: "hi", timestamp: "2026-12-10T08:00:00Z" };
+		apiFetch.mockResolvedValue(ok([{ ...g("read", "2026-12-10T08:00:00Z"), lastMessage: preview }, { ...g("unread", "2026-12-10T07:00:00Z", 2), lastMessage: { ...preview, _id: "m2" } }]));
 		const { result } = renderHook(() => useGroups("me"));
 		await waitFor(() => expect(result.current.groups).toHaveLength(2));
-		act(() => socket._fire("groupMessageRemoved", { group: "old", _id: "m1" }));
-		await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2));
+		act(() => socket._fire("groupMessageRemoved", { group: "read", _id: "older" }));
+		act(() => socket._fire("groupMessageRemoved", { group: "not-mine", _id: "m1" }));
+		expect(apiFetch).toHaveBeenCalledTimes(1);
+		act(() => socket._fire("groupMessageRemoved", { group: "read", _id: "m1" }));
+		expect(apiFetch).toHaveBeenCalledTimes(2);
+		act(() => socket._fire("groupMessageRemoved", { group: "unread", _id: "older" }));
+		expect(apiFetch).toHaveBeenCalledTimes(3);
+	});
+
+	it("applies a change to a group in place, and loads the list only for a group it doesn't have", async () => {
+		apiFetch.mockResolvedValue(ok([{ ...g("old", "2026-12-10T08:00:00Z", 2), muted: true, lastMessage: { _id: "m1", content: "hi" } }]));
+		const { result } = renderHook(() => useGroups("me"));
+		await waitFor(() => expect(result.current.groups).toHaveLength(1));
+		act(() => socket._fire("groupUpdated", { _id: "old", name: "Friday", admin: "anna", members: [{ user: { _id: "me" } }], lastActivityAt: "2026-12-10T08:00:00Z" }));
+		expect(result.current.groups[0]).toMatchObject({ name: "Friday", admin: "anna", unread: 2, muted: true, lastMessage: { content: "hi" } });
+		expect(result.current.groups[0].members).toHaveLength(1);
+		expect(apiFetch).toHaveBeenCalledTimes(1);
+		act(() => socket._fire("groupUpdated", { _id: "brand-new", name: "New" }));
+		expect(apiFetch).toHaveBeenCalledTimes(2);
+	});
+
+	it("keeps a change that arrives while the list is on its way", async () => {
+		const { result } = renderHook(() => useGroups("me"));
+		await waitFor(() => expect(result.current.groups).toHaveLength(2));
+		let answer;
+		apiFetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+		act(() => result.current.reload());
+		act(() => socket._fire("groupUpdated", { _id: "old", name: "Friday" }));
+		await act(async () => answer(ok([g("old", "2026-12-10T08:00:00Z")])));
+		expect(result.current.groups[0].name).toBe("Friday");
+	});
+
+	it("still counts a new message when a read from just before it arrives late", async () => {
+		const { result } = renderHook(() => useGroups("me"));
+		await waitFor(() => expect(result.current.groups).toHaveLength(2));
+		act(() => socket._fire("groupMessage", { _id: "m1", group: "old", sender: { _id: "anna" }, content: "hi", timestamp: "2026-12-10T09:01:00Z" }));
+		act(() => socket._fire("groupRead", { group: "old", user: "me", lastReadAt: "2026-12-10T09:00:30Z" }));
+		expect(result.current.groups[0].unread).toBe(1);
+	});
+
+	it("doesn't count a message in the group I'm looking at", async () => {
+		const { result } = renderHook(() => useGroups("me"));
+		await waitFor(() => expect(result.current.groups).toHaveLength(2));
+		const close = markChatVisible("group:old");
+		act(() => socket._fire("groupMessage", { _id: "m1", group: "old", sender: { _id: "anna" }, content: "hi", timestamp: "2026-12-10T09:01:00Z" }));
+		expect(result.current.groups[0]).toMatchObject({ unread: 0, lastMessage: { content: "hi" } });
+		close();
+		act(() => socket._fire("groupMessage", { _id: "m2", group: "old", sender: { _id: "anna" }, content: "you there?", timestamp: "2026-12-10T09:02:00Z" }));
+		expect(result.current.groups[0].unread).toBe(1);
 	});
 
 	it("loads the list again when the connection comes back, but not on a first connect", async () => {
@@ -70,7 +120,7 @@ describe("my groups for the inbox", () => {
 		await waitFor(() => expect(result.current.groups).toHaveLength(2));
 		let answer;
 		apiFetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-		act(() => socket._fire("groupUpdated", { _id: "old" }));
+		act(() => result.current.reload());
 		act(() => socket._fire("groupRemoved", { group: "old" }));
 		await act(async () => answer(ok([g("old", "2026-12-10T08:00:00Z"), g("older", "2026-12-10T07:00:00Z")])));
 		expect(result.current.groups.map((x) => x._id)).toEqual(["older"]);

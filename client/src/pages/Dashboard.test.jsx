@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import Dashboard from './Dashboard';
-import { byDay, nowAndNext } from '../components/home/courtTimes';
+import { byDay, clock, dayName, nowAndNext } from '../components/home/courtTimes';
 import { BrowserRouter } from 'react-router-dom';
 
 vi.mock('../context/AuthContext', () => ({
@@ -140,6 +140,21 @@ describe('Home page', () => {
             vi.useRealTimers();
         }
     });
+
+    it('shows the Fairfax date and labels court times in ET', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            // 2027-01-20T00:30:00Z is Tue Jan 19 at 7:30 PM EST in Fairfax (already Jan 20 in UTC).
+            vi.setSystemTime(Date.parse('2027-01-20T00:30:00Z'));
+            apiFetch.mockImplementation(async (url) => reply(url === '/api/announcements' ? [] : { tournaments: [] }));
+            open();
+            expect(screen.getByText('Tuesday, January 19')).toBeInTheDocument();
+            expect(screen.getByText(/Next: Drop-in badminton, tomorrow at 3:00\s*PM ET/)).toBeInTheDocument();
+            expect(screen.getByText(/Times are ET and can change\./)).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });
 
 describe('court times', () => {
@@ -155,5 +170,13 @@ describe('court times', () => {
         expect(nowAndNext(slots, at(8, 8))).toEqual({ active: slots[0], next: slots[1] });
         expect(nowAndNext(slots, at(8, 18))).toEqual({ active: undefined, next: slots[4] });
         expect(nowAndNext(slots.slice(0, 1), at(8, 6))).toEqual({ active: undefined, next: slots[0] });
+    });
+
+    it('format times and day boundaries in Fairfax Eastern time', () => {
+        const afternoonEt = Date.parse('2027-01-19T20:00:00Z'); // Tue Jan 19, 3:00 PM EST
+        const eveningEt = Date.parse('2027-01-20T00:00:00Z');   // Tue Jan 19, 7:00 PM EST (Jan 20 UTC)
+        expect(clock(afternoonEt)).toMatch(/^3:00\s*PM$/);
+        expect(clock(eveningEt)).toMatch(/^7:00\s*PM$/);
+        expect(dayName(eveningEt, afternoonEt)).toBe('Today');
     });
 });

@@ -331,7 +331,7 @@ export default function ChatsDropdown({ id, anchorEl, open, onClose, currentUser
             </Box>
 
             <Box sx={{ flex: 1, overflowY: 'auto', px: 1, pb: 1, minHeight: 120 }}>
-                {loading && conversations.length === 0 ? (
+                {loading && rows.length === 0 ? (
                     <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
                         <CircularProgress size={24} aria-label="Loading chats" />
                     </Box>
