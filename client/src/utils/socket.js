@@ -9,7 +9,8 @@ if (rawUrl && !rawUrl.startsWith("http")) {
 const socket = io(rawUrl || window.location.origin, {
     transports: ["websocket", "polling"],
     withCredentials: true,
-    reconnectionAttempts: 30,
+    // Never give up: after a long time offline, chat must come back without a reload.
+    reconnectionAttempts: Infinity,
     reconnectionDelay: 1000,
     reconnectionDelayMax: 10000,
     timeout: 20000,
