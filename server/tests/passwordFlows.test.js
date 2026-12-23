@@ -75,6 +75,7 @@ describe("POST /api/auth/forgot-password", () => {
 
 	it("gives the same answer for an unknown email and sends nothing (no member lookup by outsiders)", async () => {
 		User.findOne = jest.fn().mockResolvedValue(null);
+		User.find = jest.fn().mockResolvedValue([]);
 		const res = await call("post", "/api/auth/forgot-password").send({ email: "nobody@example.com" });
 		expect(res.statusCode).toBe(200);
 		expect(res.body.message).toBe(SAME_ANSWER);
@@ -358,6 +359,7 @@ describe("sign-up and sign-in changes", () => {
 
 	it("register sends a confirmation email and reports the address as not yet confirmed", async () => {
 		User.findOne = jest.fn().mockResolvedValue(null);
+		User.find = jest.fn().mockResolvedValue([]);
 		// A saved model instance: the fields given, plus an id and save().
 		User.mockImplementation((data) => ({ ...data, _id: "660000000000000000000002", save: jest.fn().mockResolvedValue(undefined) }));
 		const res = await call("post", "/api/auth/register").send({ firstName: "Sam", lastName: "Rivera", email: "sam@example.com", password: "pw-123456" });

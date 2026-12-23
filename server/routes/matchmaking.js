@@ -2,10 +2,12 @@ const express = require("express");
 const User = require("../models/User");
 const { authMiddleware } = require("../middleware/auth");
 const rateLimit = require("express-rate-limit");
+const { perUserKey } = require("../utils/perUserKey");
 
 const discoverLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 300, // Increased for live search debouncing
+    keyGenerator: perUserKey,
     skip: (req) => req.method === "OPTIONS",
     message: { message: "Too many discovery requests, please try again later." },
     standardHeaders: true,

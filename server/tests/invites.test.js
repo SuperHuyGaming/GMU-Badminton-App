@@ -38,6 +38,7 @@ beforeEach(() => {
 	jest.restoreAllMocks();
 	docs = [{ _id: INVITER, name: "Huy Ngoc Truong", firstName: "Huy", email: "huy@gmu.edu", profilePic: "huy.jpg", friends: [] }];
 	jest.spyOn(User, "findById").mockImplementation(async (id) => projected(find({ _id: id })));
+	jest.spyOn(User, "find").mockResolvedValue([]);
 	jest.spyOn(User, "findOne").mockImplementation(async (filter) => projected(find(filter)));
 	jest.spyOn(User, "updateOne").mockImplementation(async (filter, update) => {
 		const d = find(filter);

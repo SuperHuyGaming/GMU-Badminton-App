@@ -3800,6 +3800,7 @@ router.put("/:postId/comments/:commentId/accept-answer", authMiddleware, async (
 const linkPreviewLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
 	max: 30,
+	keyGenerator: perUserKey,
 	skip: (req) => req.method === "OPTIONS",
 	message: { message: "Too many link preview requests, please try again later." },
 });

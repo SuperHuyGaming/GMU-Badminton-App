@@ -12,6 +12,7 @@ describe('Auth Routes Edge Cases', () => {
     // Mocking Mongoose and User model
     beforeEach(() => {
         jest.clearAllMocks();
+        User.find = jest.fn().mockResolvedValue([]);
     });
 
     it('should reject registration if email already exists', async () => {

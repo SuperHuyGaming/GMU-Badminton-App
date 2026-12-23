@@ -84,7 +84,7 @@ The API boots and core features work without these; add only the ones you actual
 | `GOOGLE_PERSPECTIVE_API_KEY` | Extra toxicity scoring on posts/comments (`server/utils/aiModeration.js`). | Falls back to the built-in local spam/sentiment filter. |
 | `APIFY_API_TOKEN` | Automated Instagram/web tournament scraping (`server/routes/scrape.js`, `server/utils/instagramScraper.js`, `server/utils/autonomousHunter.js`). | External scraping is skipped or uses fallback behavior. |
 | `SCRAPER_SECRET` | Shared secret header (`x-scraper-secret`) protecting `POST /api/admin/tournaments/ingest` (`server/routes/adminTournaments.js`). | The endpoint refuses everyone. Nothing in production uses it today, so leaving this unset is fine. |
-| `RATE_LIMIT_MAX` | Max API requests per IP per 15 minutes (`server/server.js`). | Defaults to `5000`. |
+| `RATE_LIMIT_MAX` | Max API requests per IP per 15 minutes (`server/server.js`). | Defaults to `20000`. |
 | `HUNTER_HEAP_LIMIT_MB`, `HUNTER_HARD_HEAP_LIMIT_MB` | Memory ceilings for the background tournament scraper (`server/utils/autonomousHunter.js`). | Uses safe built-in defaults for 512 MB hosts. |
 | `SEARCH_SERVICE_URL` | External search microservice URL (`server/routes/search.js`). | Defaults to `http://localhost:5001/search`; when unreachable, `/api/search` safely returns `{ results: [] }`. |
 | `KAFKA_BROKERS`, `KAFKA_BROKER`, `KAFKA_URL`, `KAFKA_CLIENT_ID`, `KAFKA_GROUP_ID`, `KAFKA_SCRAPING_TOPIC`, `ENABLE_KAFKA_TESTS` | Optional Kafka tournament pipeline (`server/utils/kafkaProducer.js`, `server/utils/kafkaConsumer.js`). | Not needed on Render; Kafka publishing/consuming stays off. (`ENABLE_KAFKA_TESTS` is for automated tests only.) |
