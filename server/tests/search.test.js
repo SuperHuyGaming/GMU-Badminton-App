@@ -117,6 +117,17 @@ describe('Search Proxy Routes', () => {
         expect(res.body.total).toBe(1);
     });
 
+    it('leaves out players who asked not to appear in search', async () => {
+        axios.get.mockResolvedValue({
+            data: { results: [{ _id: 'u1', name: 'Ann', hideFromSearch: true }, { _id: 'u2', name: 'Anna', hideFromSearch: false }], total: 2 },
+        });
+
+        const res = await request(app).get('/api/search?q=ann&type=user').set('Authorization', member);
+
+        expect(res.body.results.map((player) => player._id)).toEqual(['u2']);
+        expect(res.body.total).toBe(1);
+    });
+
     it('asks for a new sign-in when the session has run out, without asking search-service', async () => {
         const res = await request(app)
             .get('/api/search?q=Alice&type=post')

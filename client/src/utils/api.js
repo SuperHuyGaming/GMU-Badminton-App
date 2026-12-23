@@ -1,6 +1,6 @@
 import { clear as clearChatCache } from "./chatCache";
 import { atMost, endLeftoverSubscription } from "./pushUtils";
-import { clearUserSessionData } from "./sessionCleanup";
+import { clearUserSessionData, clearUserStorage } from "./sessionCleanup";
 
 const FORCED_SIGN_OUT_LIMIT_MS = 2000;
 
@@ -70,6 +70,8 @@ const forceSignOut = async (afterStorageCleared) => {
 		FORCED_SIGN_OUT_LIMIT_MS,
 		Promise.allSettled([endLeftoverSubscription(), clearingCaches]),
 	);
+	// The page was still open while we waited, and may have saved a draft again.
+	clearUserStorage(previousUserId);
 	window.location.href = "/auth";
 };
 

@@ -91,8 +91,8 @@ const filterAndSanitizeResults = async (data, req) => {
                     continue;
                 }
             }
-        } else if (!currentUser) {
-            // Only members can look up members.
+        } else if (!currentUser || item.hideFromSearch === true) {
+            // Only members can look up members, and only those who want to be found.
             removedCount += 1;
             continue;
         }

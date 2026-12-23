@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 vi.mock("../utils/api", () => ({ default: vi.fn(async () => ({ ok: true, json: async () => ({}) })) }));
 vi.mock("react-hot-toast", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), dismiss: vi.fn() }) }));
 vi.mock("../utils/socket", () => {
-	const socket = { on: vi.fn(), off: vi.fn(), emit: vi.fn(), disconnect: () => socket, connect: () => socket };
+	const socket = { on: vi.fn(), off: vi.fn(), emit: vi.fn(), disconnect: vi.fn(() => socket), connect: vi.fn(() => socket) };
 	return { default: socket };
 });
 vi.mock("../utils/pushSession", () => ({
@@ -20,6 +20,7 @@ vi.mock("../utils/pushUtils", () => ({
 }));
 
 import { AuthProvider, useAuth } from "./AuthContext";
+import socket from "../utils/socket";
 import { postCommentsMemoryCache } from "../components/postCommentsCache";
 
 const ANNA = { id: "anna", name: "Anna" };
@@ -152,6 +153,36 @@ describe("clearing user state on sign-out and account switch", () => {
 
 		expect(screen.getByText("Ben")).toBeInTheDocument();
 		expectUserDataCleared(queryClient, deleteCacheSpy);
+		// A new connection, so the server stops sending the previous person's messages here.
+		expect(socket.disconnect).toHaveBeenCalledTimes(1);
+		expect(socket.connect).toHaveBeenCalledTimes(1);
+	});
+
+	it("finishes signing out when the browser refuses to save the goodbye message", async () => {
+		const realLocation = window.location;
+		const fakeLocation = { href: "/community" };
+		Object.defineProperty(window, "location", { configurable: true, value: fakeLocation });
+		localStorage.setItem("token", "older-sign-in");
+		const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+			throw new Error("Storage is full");
+		});
+		try {
+			render(
+				<QueryClientProvider client={queryClient}>
+					<AuthProvider>
+						<Controls />
+					</AuthProvider>
+				</QueryClientProvider>
+			);
+			await act(async () => {
+				screen.getByRole("button", { name: "Sign out" }).click();
+			});
+			expect(fakeLocation.href).toBe("/");
+			expect(localStorage.getItem("token")).toBeNull();
+		} finally {
+			setItem.mockRestore();
+			Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+		}
 	});
 
 	it("clears another account's data when a tab opened signed out signs in as someone else", async () => {
