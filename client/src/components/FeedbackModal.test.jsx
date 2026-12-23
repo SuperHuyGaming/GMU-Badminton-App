@@ -1,6 +1,6 @@
 // client/src/components/FeedbackModal.test.jsx
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import FeedbackModal from "./FeedbackModal";
 import FeedbackContext from "../context/FeedbackContext";
 import { AuthContext } from "../context/AuthContext";
@@ -15,6 +15,11 @@ vi.mock("react-hot-toast", () => ({
 		success: vi.fn(),
 		error: vi.fn(),
 	},
+}));
+
+// jsdom never loads a picture, so shrinking one would wait forever (imageUtils has its own tests).
+vi.mock("../utils/imageUtils", () => ({
+	compressImage: vi.fn(async (file) => file),
 }));
 
 describe("FeedbackModal Component", () => {
@@ -53,6 +58,10 @@ describe("FeedbackModal Component", () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
 	});
 
 	it("renders dialog with title, category chips, and inputs when open", () => {
