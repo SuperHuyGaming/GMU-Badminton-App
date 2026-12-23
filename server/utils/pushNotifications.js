@@ -26,6 +26,10 @@ function isPushService(endpoint) {
     }
 }
 
+// Give up on a push service that stops answering, so one device cannot hold up the rest.
+const SEND_OPTIONS = { timeout: 10000 };
+const MEMBERS_AT_ONCE = 20;
+
 /**
  * Sends to each of a person's devices and forgets the ones that are gone. Returns how many got it.
  */
@@ -38,7 +42,7 @@ async function sendToDevices(user, payload) {
             continue;
         }
         try {
-            await webpush.sendNotification(sub, payload);
+            await webpush.sendNotification(sub, payload, SEND_OPTIONS);
             sentCount++;
         } catch (err) {
             if (err.statusCode === 404 || err.statusCode === 410) {
@@ -79,12 +83,22 @@ async function sendPushToAllUsers(title, body, url = "/") {
         }
 
         const payload = JSON.stringify({ title, body, url });
-        const users = await User.find({ "pushSubscriptions.0": { $exists: true } });
+        const members = User.find({ "pushSubscriptions.0": { $exists: true } }).select("pushSubscriptions").lean().cursor();
 
         let sendCount = 0;
-        for (const user of users) {
-            sendCount += await sendToDevices(user, payload);
+        const sendBatch = async (batch) => {
+            const counts = await Promise.all(batch.map((user) => sendToDevices(user, payload)));
+            sendCount += counts.reduce((sum, n) => sum + n, 0);
+        };
+        let batch = [];
+        for await (const user of members) {
+            batch.push(user);
+            if (batch.length === MEMBERS_AT_ONCE) {
+                await sendBatch(batch);
+                batch = [];
+            }
         }
+        await sendBatch(batch);
         console.log(`[Push] Successfully sent ${sendCount} notifications to all users.`);
     } catch (err) {
         console.error("[Push] Global push failed:", err);

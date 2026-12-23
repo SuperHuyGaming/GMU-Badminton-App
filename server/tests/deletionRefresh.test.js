@@ -37,7 +37,7 @@ beforeEach(async () => {
 const inDays = (n) => new Date(Date.now() + n * 24 * 60 * 60 * 1000);
 const rally = (rallyDate) =>
 	Post.create({
-		title: "Doubles", content: "One spot left", authorId: id("huy"), authorName: "Huy Truong", category: "meetup_rally",
+		title: "Doubles", content: "One spot left", authorId: id("huy"), authorName: "Huy Truong", category: "meetup_rally", targetDate: "2026-12-20",
 		likedBy: [id("anna")],
 		reactions: [{ userId: id("anna"), userName: "Anna Lee", emoji: "👍" }],
 		comments: [{ authorId: id("anna"), authorName: "Anna Lee", content: "See you there" }],
