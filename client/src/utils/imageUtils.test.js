@@ -118,6 +118,55 @@ describe('imageUtils: compressImage', () => {
 		}
 	});
 
+	it('turns a small HEIC photo into a JPEG, which the server takes', async () => {
+		const fakeBlob = new Blob(['small-file'], { type: 'image/jpeg' });
+		const smallFile = new File([fakeBlob], 'IMG_1.heic', { type: 'image/heic' });
+
+		// Mock URL.createObjectURL and URL.revokeObjectURL
+		window.URL.createObjectURL = vi.fn(() => 'blob:mock-url');
+		window.URL.revokeObjectURL = vi.fn();
+
+		// Mock canvas and 2d context
+		const mockContext = {
+			drawImage: vi.fn(),
+			fillRect: vi.fn(),
+			imageSmoothingEnabled: false,
+			imageSmoothingQuality: 'low'
+		};
+		const mockCanvas = {
+			width: 0,
+			height: 0,
+			getContext: vi.fn(() => mockContext),
+			toBlob: vi.fn((done) => done(new Blob(['jpeg'], { type: 'image/jpeg' })))
+		};
+
+		document.createElement = vi.fn((tagName) => {
+			if (tagName === 'canvas') return mockCanvas;
+			return originalCreateElement(tagName);
+		});
+
+		// Mock Image class where onload fires with dimensions <= 1600
+		const OriginalImage = window.Image;
+		class MockSmallImage {
+			constructor() {
+				this.width = 800;
+				this.height = 600;
+				setTimeout(() => {
+					if (this.onload) this.onload();
+				}, 10);
+			}
+		}
+		window.Image = MockSmallImage;
+
+		try {
+			const result = await compressImage(smallFile, { maxSizeMB: 1.0, maxWidthOrHeight: 1600 });
+			expect(result.type).toBe('image/jpeg');
+			expect(result.name).toBe('IMG_1.jpg');
+		} finally {
+			window.Image = OriginalImage;
+		}
+	});
+
 	it('downscales dimensions and compresses large images to JPEG File', async () => {
 		const largeFile = new File(['very-large-raw-camera-bytes'.repeat(100)], 'camera_photo.png', {
 			type: 'image/png'

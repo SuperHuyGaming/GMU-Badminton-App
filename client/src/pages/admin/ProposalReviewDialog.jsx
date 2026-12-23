@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import {
 	Alert,
 	Box,
@@ -20,6 +21,8 @@ import DeleteOutlineOutlinedIcon from "@mui/icons-material/DeleteOutlineOutlined
 import OpenInNewOutlinedIcon from "@mui/icons-material/OpenInNewOutlined";
 import { toast } from "react-hot-toast";
 import { getConfidenceMeta, getProposalDateStatus } from "./tournamentApprovalUtils";
+import apiFetch from "../../utils/api";
+import { compressImage } from "../../utils/imageUtils";
 import { toSafeHttpUrl, toSafeImageSrc } from "../../utils/safeUrl";
 
 const MAX_FLYER_BYTES = 5 * 1024 * 1024;
@@ -50,7 +53,14 @@ export default function ProposalReviewDialog({
 		setEditForm((prev) => ({ ...prev, [field]: value }));
 	};
 
-	const handleFlyerUpload = (event) => {
+	const [uploading, setUploading] = useState(false);
+	const busy = submitting || uploading;
+	const openId = useRef(null);
+	useEffect(() => {
+		openId.current = proposal?._id;
+	}, [proposal?._id]);
+
+	const handleFlyerUpload = async (event) => {
 		const file = event.target.files?.[0];
 		event.target.value = "";
 		if (!file) return;
@@ -62,17 +72,23 @@ export default function ProposalReviewDialog({
 			toast.error("Flyer image must be smaller than 5 MB.");
 			return;
 		}
-		const reader = new FileReader();
-		reader.onload = (loadEvent) => {
-			const dataUrl = loadEvent.target?.result;
-			const safeDataUrl = toSafeImageSrc(dataUrl);
-			if (safeDataUrl) {
-				setEditForm((prev) => ({ ...prev, flyerImageUrl: safeDataUrl }));
-			} else {
-				toast.error("Please upload a PNG, JPEG, WebP, or GIF image.");
-			}
-		};
-		reader.readAsDataURL(file);
+		const id = proposal._id;
+		// Uploaded like a post's photo: the picture itself would be too big to save with the details.
+		setUploading(true);
+		try {
+			const body = new FormData();
+			body.append("image", await compressImage(file));
+			body.append("type", "postAttachment");
+			const res = await apiFetch("/api/upload/image", { method: "POST", body });
+			const url = res.ok ? toSafeImageSrc((await res.json()).imageUrl) : "";
+			if (!url) throw new Error("upload failed");
+			// Not onto another tournament opened meanwhile.
+			if (openId.current === id) setEditForm((prev) => ({ ...prev, flyerImageUrl: url }));
+		} catch (err) {
+			toast.error((err?.status && err.data?.message) || "Could not upload the flyer. Please try again.");
+		} finally {
+			setUploading(false);
+		}
 	};
 
 	return (
@@ -244,10 +260,11 @@ export default function ProposalReviewDialog({
 										component="label"
 										variant="outlined"
 										size="small"
+										disabled={busy}
 										startIcon={<CloudUploadOutlinedIcon />}
 										sx={{ whiteSpace: "nowrap", minHeight: { xs: 44, md: 40 } }}
 									>
-										Upload image
+										{uploading ? "Uploading…" : "Upload image"}
 										<input
 											type="file"
 											accept={ALLOWED_FLYER_ACCEPT}
@@ -541,7 +558,7 @@ export default function ProposalReviewDialog({
 							variant="outlined"
 							color="primary"
 							onClick={onSave}
-							disabled={submitting}
+							disabled={busy}
 							sx={{ minHeight: { xs: 44, md: 40 } }}
 						>
 							{submitting ? "Saving…" : "Save changes"}
@@ -551,7 +568,7 @@ export default function ProposalReviewDialog({
 								variant="outlined"
 								color="error"
 								onClick={() => onReject(proposal._id)}
-								disabled={submitting}
+								disabled={busy}
 								sx={{ minHeight: { xs: 44, md: 40 } }}
 							>
 								Reject
@@ -560,7 +577,7 @@ export default function ProposalReviewDialog({
 								variant="contained"
 								color="primary"
 								onClick={() => onApprove(proposal._id)}
-								disabled={submitting}
+								disabled={busy}
 								sx={{ minHeight: { xs: 44, md: 40 } }}
 							>
 								{submitting ? "Approving…" : "Approve and publish"}

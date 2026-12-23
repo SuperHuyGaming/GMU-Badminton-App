@@ -35,6 +35,9 @@ export default async function getCroppedImg(
 	const ctx = canvas.getContext("2d");
 	if (!ctx) return null;
 
+	// A JPEG has no see-through parts: without this they turn black.
+	ctx.fillStyle = "#fff";
+	ctx.fillRect(0, 0, width, height);
 	ctx.imageSmoothingQuality = "high";
 	ctx.drawImage(image, pixelCrop.x, pixelCrop.y, pixelCrop.width, pixelCrop.height, 0, 0, width, height);
 

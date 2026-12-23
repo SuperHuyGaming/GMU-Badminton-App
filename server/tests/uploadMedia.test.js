@@ -295,3 +295,66 @@ describe("Media Upload Routes (Disk-Storage Video & Audio Streaming)", () => {
 		});
 	});
 });
+
+describe("Photo uploads that fail halfway", () => {
+	const { PassThrough } = require("stream");
+	const User = require("../models/User");
+	const png = { filename: "me.png", contentType: "image/png" };
+	// Answers each upload in turn: an address, or an error.
+	const uploadsAnswer = (...answers) =>
+		jest.spyOn(cloudinary.uploader, "upload_stream").mockImplementation((options, done) => {
+			const answer = answers.shift();
+			const stream = new PassThrough();
+			stream.on("finish", () => (answer instanceof Error ? done(answer) : done(undefined, answer)));
+			stream.resume();
+			return stream;
+		});
+	let destroy;
+
+	beforeEach(() => {
+		destroy = jest.spyOn(cloudinary.uploader, "destroy").mockResolvedValue({ result: "ok" });
+	});
+	afterEach(() => jest.restoreAllMocks());
+
+	it("answers, and takes the photo back, when the account can't be saved", async () => {
+		uploadsAnswer({ secure_url: "https://res.cloudinary.com/x/a.png", public_id: "a" });
+		jest.spyOn(User, "findByIdAndUpdate").mockReturnValue({ select: () => Promise.reject(new Error("connection lost")) });
+		const res = await request(app)
+			.post("/api/upload/image")
+			.set("Authorization", `Bearer ${testUserToken}`)
+			.field("type", "profilePic")
+			.attach("image", Buffer.from("x"), png);
+		expect(res.status).toBe(500);
+		expect(destroy).toHaveBeenCalledWith("a");
+	});
+
+	it("keeps none of several photos when one fails", async () => {
+		uploadsAnswer({ secure_url: "https://res.cloudinary.com/x/a.png", public_id: "a" }, new Error("too busy"));
+		const res = await request(app)
+			.post("/api/upload/images")
+			.set("Authorization", `Bearer ${testUserToken}`)
+			.attach("images", Buffer.from("x"), png)
+			.attach("images", Buffer.from("y"), png);
+		expect(res.status).toBe(500);
+		expect(destroy.mock.calls).toEqual([["a"]]);
+	});
+
+	it("never answers with a stand-in video or audio address on the live server", async () => {
+		const saved = { env: process.env.NODE_ENV, cloud: process.env.CLOUDINARY_CLOUD_NAME };
+		process.env.NODE_ENV = "production";
+		process.env.CLOUDINARY_CLOUD_NAME = "mock_cloud";
+		try {
+			for (const [kind, name, contentType] of [["video", "a.mp4", "video/mp4"], ["audio", "a.mp3", "audio/mpeg"]]) {
+				const res = await request(app)
+					.post(`/api/upload/${kind}`)
+					.set("Authorization", `Bearer ${testUserToken}`)
+					.attach(kind, Buffer.from("x"), { filename: name, contentType });
+				expect(res.status).toBe(503);
+			}
+		} finally {
+			process.env.NODE_ENV = saved.env;
+			if (saved.cloud === undefined) delete process.env.CLOUDINARY_CLOUD_NAME;
+			else process.env.CLOUDINARY_CLOUD_NAME = saved.cloud;
+		}
+	});
+});

@@ -127,9 +127,9 @@ router.post(
 						},
 						(error, result) => {
 							if (error) {
-								console.error("Cloudinary upload failed, falling back to data URL:", error);
-								const fallbackDataUrl = `data:${req.file.mimetype};base64,${req.file.buffer.toString("base64")}`;
-								return res.json({ success: true, imageUrl: fallbackDataUrl });
+								// Not the picture itself instead: a report with it would be too big to send.
+								console.error("Cloudinary upload failed:", error);
+								return res.status(502).json({ message: "Could not upload the picture. Please try again." });
 							}
 							return res.json({ success: true, imageUrl: result.secure_url });
 						}

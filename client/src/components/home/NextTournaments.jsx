@@ -3,17 +3,29 @@ import { Link as RouterLink } from "react-router-dom";
 import { Button, ButtonBase, Typography } from "@mui/material";
 import HomeCard from "./HomeCard";
 import apiFetch from "../../utils/api";
+import { isDayOnly } from "../../utils/dateUtils";
 
-// A tournament day is saved as midnight UTC, so it is read in UTC, or the US sees the day before.
+const FAIRFAX = "America/New_York";
+
+// A tournament day is saved as midnight UTC, so it is read in UTC, or the US sees the day before. A value
+// with a time of day is a moment, on the day it is in Fairfax.
+const zoneOf = (date) => (isDayOnly(date) ? "UTC" : FAIRFAX);
+
+// "2027-01-16", which also sorts by date.
+const isoDay = (date, timeZone) => new Date(date).toLocaleDateString("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+const today = () => isoDay(Date.now(), FAIRFAX);
+
 const day = (date) => {
-	const d = new Date(date);
-	const options = { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" };
-	if (d.getUTCFullYear() !== new Date().getFullYear()) options.year = "numeric";
-	return d.toLocaleDateString("en-US", options);
+	const timeZone = zoneOf(date);
+	const options = { timeZone, weekday: "short", month: "short", day: "numeric" };
+	if (isoDay(date, timeZone).slice(0, 4) !== today().slice(0, 4)) options.year = "numeric";
+	return new Date(date).toLocaleDateString("en-US", options);
 };
 
-// That day ends in Fairfax up to 29 hours after the saved midnight.
-const notOver = (t) => new Date(t.endDate || t.startDate).getTime() > Date.now() - 29 * 60 * 60 * 1000;
+const notOver = (t) => {
+	const last = t.endDate || t.startDate;
+	return isoDay(last, zoneOf(last)) >= today();
+};
 
 // The next tournaments. Nothing at all when there are none, or they can't load: it's an extra.
 export default function NextTournaments() {

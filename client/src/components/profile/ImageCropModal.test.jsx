@@ -48,6 +48,29 @@ describe("ImageCropModal", () => {
 		expect(root).not.toHaveClass("ReactCrop--circular-crop");
 	});
 
+	it("says so when a photo can't be opened, and doesn't save the frame of the one before", async () => {
+		const { rerender } = renderModal();
+		loadPreview();
+		await waitFor(() => expect(screen.getByRole("button", { name: /save photo/i })).toBeEnabled());
+		rerender(<ImageCropModal open imageSrc="blob:heic" onClose={() => {}} onCropComplete={() => {}} />);
+		fireEvent.error(screen.getByAltText("Crop preview"));
+		expect(screen.getByRole("alert")).toHaveTextContent("Try a JPEG or PNG");
+		expect(screen.getByRole("button", { name: /save photo/i })).toBeDisabled();
+	});
+
+	it("says so when cropping fails", async () => {
+		const onCropComplete = vi.fn();
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		vi.mocked(getCroppedImg).mockRejectedValueOnce(new Error("Canvas is empty"));
+		renderModal({ onCropComplete });
+		loadPreview();
+		const save = screen.getByRole("button", { name: /save photo/i });
+		await waitFor(() => expect(save).toBeEnabled());
+		fireEvent.click(save);
+		expect(await screen.findByRole("alert")).toHaveTextContent("Could not crop this photo");
+		expect(onCropComplete).not.toHaveBeenCalled();
+	});
+
 	it("starts with a centred frame ready to save, and saves it in the photo's real pixels", async () => {
 		const onCropComplete = vi.fn();
 		renderModal({ variant: "cover", onCropComplete });

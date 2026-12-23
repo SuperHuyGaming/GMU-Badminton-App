@@ -17,6 +17,19 @@ cloudinary.config({
 	api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
+const cloudinaryReady = () => Boolean(
+	process.env.CLOUDINARY_CLOUD_NAME &&
+	process.env.CLOUDINARY_CLOUD_NAME !== "mock_cloud" &&
+	process.env.CLOUDINARY_API_KEY &&
+	process.env.CLOUDINARY_API_SECRET
+);
+const isMocked = (fn) => typeof jest !== "undefined" && jest.isMockFunction(fn);
+
+// Takes back a file nothing points to, because the rest of its request failed.
+const discard = (result) => {
+	if (result?.public_id) Promise.resolve(cloudinary.uploader.destroy(result.public_id)).catch(() => {});
+};
+
 const storage = multer.memoryStorage();
 const upload = multer({
 	storage,
@@ -137,14 +150,7 @@ router.post(
 
 			// No Cloudinary keys (the local test site): a chat or post photo gets a stand-in address so
 			// the rest of the app can be tested; never in production, and never for a profile photo.
-			const cloudinaryReady = Boolean(
-				process.env.CLOUDINARY_CLOUD_NAME &&
-				process.env.CLOUDINARY_CLOUD_NAME !== "mock_cloud" &&
-				process.env.CLOUDINARY_API_KEY &&
-				process.env.CLOUDINARY_API_SECRET
-			);
-			const isMocked = typeof jest !== "undefined" && jest.isMockFunction(cloudinary.uploader.upload_stream);
-			if (!cloudinaryReady && !isMocked) {
+			if (!cloudinaryReady() && !isMocked(cloudinary.uploader.upload_stream)) {
 				if (imageType === "postAttachment" && process.env.NODE_ENV !== "production") {
 					return res.json({
 						message: "Image uploaded successfully",
@@ -179,12 +185,19 @@ router.post(
 							});
 						}
 
-						// Use the precise ID to find the user
-						const updatedUser = await User.findByIdAndUpdate(
-							targetUserId,
-							{ [imageType]: imageUrl },
-							{ new: true },
-						).select("-password -pushSubscriptions");
+						// This runs after the route has returned, so its errors have to be caught here.
+						let updatedUser;
+						try {
+							updatedUser = await User.findByIdAndUpdate(
+								targetUserId,
+								{ [imageType]: imageUrl },
+								{ new: true },
+							).select("-password -pushSubscriptions");
+						} catch (err) {
+							console.error("Could not save the new photo:", err);
+							discard(result);
+							return res.status(500).json({ message: "Could not save the photo. Please try again." });
+						}
 
 						// If user doesn't exist, stop safely instead of crashing React
 						if (!updatedUser) {
@@ -192,6 +205,7 @@ router.post(
 								"❌ MONGODB ERROR: User not found for ID:",
 								targetUserId,
 							);
+							discard(result);
 							return res.status(404).json({
 								message:
 									"Database update failed: User not found.",
@@ -221,6 +235,9 @@ router.post(
 		try {
 			if (!req.files || req.files.length === 0)
 				return res.status(400).json({ message: "No images provided" });
+			if (!cloudinaryReady() && !isMocked(cloudinary.uploader.upload_stream)) {
+				return res.status(503).json({ message: "Photo uploads aren't set up on this server." });
+			}
 
 			const uploadPromises = req.files.map((file) => {
 				return new Promise((resolve, reject) => {
@@ -233,15 +250,20 @@ router.post(
 						},
 						(error, result) => {
 							if (error) reject(error);
-							else resolve(result.secure_url);
+							else resolve(result);
 						}
 					);
 					stream.end(file.buffer);
 				});
 			});
 
-			const imageUrls = await Promise.all(uploadPromises);
-			res.json({ message: "Images uploaded successfully", imageUrls });
+			const uploads = await Promise.allSettled(uploadPromises);
+			const failed = uploads.find((u) => u.status === "rejected");
+			if (failed) {
+				uploads.forEach((u) => discard(u.value));
+				throw failed.reason;
+			}
+			res.json({ message: "Images uploaded successfully", imageUrls: uploads.map((u) => u.value.secure_url) });
 		} catch (error) {
 			console.error("MULTIPLE UPLOAD ERROR:", error);
 			res.status(500).json({ message: "Server error during multiple upload" });
@@ -261,15 +283,10 @@ router.post(
 				return res.status(400).json({ message: "No video provided" });
 			}
 
-			const isMocked = typeof jest !== "undefined" && jest.isMockFunction(cloudinary.uploader.upload);
-			const isCloudinaryConfigured = Boolean(
-				process.env.CLOUDINARY_CLOUD_NAME &&
-				process.env.CLOUDINARY_CLOUD_NAME !== "mock_cloud" &&
-				process.env.CLOUDINARY_API_KEY &&
-				process.env.CLOUDINARY_API_SECRET
-			);
-
-			if (!isMocked && !isCloudinaryConfigured) {
+			if (!cloudinaryReady() && !isMocked(cloudinary.uploader.upload)) {
+				if (process.env.NODE_ENV === "production") {
+					return res.status(503).json({ message: "Video uploads aren't set up on this server." });
+				}
 				return res.json({
 					message: "Video uploaded successfully",
 					videoUrl: `https://res.cloudinary.com/mock_cloud/video/upload/v1/videos/${req.file.filename}`,
@@ -317,15 +334,10 @@ router.post(
 				return res.status(400).json({ message: "No audio provided" });
 			}
 
-			const isMocked = typeof jest !== "undefined" && jest.isMockFunction(cloudinary.uploader.upload);
-			const isCloudinaryConfigured = Boolean(
-				process.env.CLOUDINARY_CLOUD_NAME &&
-				process.env.CLOUDINARY_CLOUD_NAME !== "mock_cloud" &&
-				process.env.CLOUDINARY_API_KEY &&
-				process.env.CLOUDINARY_API_SECRET
-			);
-
-			if (!isMocked && !isCloudinaryConfigured) {
+			if (!cloudinaryReady() && !isMocked(cloudinary.uploader.upload)) {
+				if (process.env.NODE_ENV === "production") {
+					return res.status(503).json({ message: "Audio uploads aren't set up on this server." });
+				}
 				return res.json({
 					message: "Audio uploaded successfully",
 					audioUrl: `https://res.cloudinary.com/mock_cloud/video/upload/v1/audio/${req.file.filename}`,

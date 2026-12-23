@@ -1,7 +1,7 @@
 import { useState, useRef } from "react";
 import ReactCrop, { centerCrop, convertToPixelCrop, makeAspectCrop } from "react-image-crop";
 import "react-image-crop/dist/ReactCrop.css";
-import { Dialog, DialogTitle, DialogContent, DialogActions, Button } from "@mui/material";
+import { Alert, Dialog, DialogTitle, DialogContent, DialogActions, Button, useMediaQuery, useTheme } from "@mui/material";
 import getCroppedImg from "../../utils/cropImage";
 
 // Each photo has one fixed shape, so the frame matches where it is shown, and one output size,
@@ -26,7 +26,18 @@ export default function ImageCropModal({ open, imageSrc, onClose, onCropComplete
 	const [crop, setCrop] = useState();
 	const [completedCrop, setCompletedCrop] = useState(null);
 	const [saving, setSaving] = useState(false);
+	const [error, setError] = useState("");
 	const imgRef = useRef(null);
+	const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
+
+	// Another photo starts over, or the last one's frame would still count.
+	const [shownSrc, setShownSrc] = useState(imageSrc);
+	if (shownSrc !== imageSrc) {
+		setShownSrc(imageSrc);
+		setCrop(undefined);
+		setCompletedCrop(null);
+		setError("");
+	}
 
 	const onImageLoad = (e) => {
 		const { width, height } = e.currentTarget;
@@ -48,11 +59,14 @@ export default function ImageCropModal({ open, imageSrc, onClose, onCropComplete
 			height: completedCrop.height * scaleY,
 		};
 		setSaving(true);
+		setError("");
 		try {
 			const blob = await getCroppedImg(imageSrc, pixelCrop, output);
+			if (!blob) throw new Error("no canvas");
 			onCropComplete(blob);
 		} catch (e) {
 			console.error(e);
+			setError("Could not crop this photo. Try another one.");
 		} finally {
 			setSaving(false);
 		}
@@ -65,19 +79,22 @@ export default function ImageCropModal({ open, imageSrc, onClose, onCropComplete
 			aria-labelledby="crop-image-dialog-title"
 			maxWidth="md"
 			fullWidth
-			PaperProps={{ sx: { bgcolor: "background.paper", borderRadius: 4, overflow: "hidden" } }}
+			fullScreen={phone}
+			PaperProps={{ sx: { bgcolor: "background.paper", borderRadius: phone ? 0 : 4, overflow: "hidden" } }}
 		>
-			<DialogTitle id="crop-image-dialog-title" sx={{ fontWeight: 900, textAlign: "center", py: 3 }}>
+			<DialogTitle id="crop-image-dialog-title" sx={{ fontWeight: 900, textAlign: "center", py: { xs: 2, sm: 3 }, pt: phone ? "calc(16px + env(safe-area-inset-top))" : undefined }}>
 				{title}
 			</DialogTitle>
+			{error && <Alert severity="error" sx={{ borderRadius: 0 }}>{error}</Alert>}
 			<DialogContent
 				sx={{
 					display: "flex",
 					justifyContent: "center",
 					alignItems: "center",
 					bgcolor: "grey.900",
-					minHeight: 320,
-					p: 2,
+					minHeight: { xs: 200, sm: 320 },
+					p: { xs: 1, sm: 2 },
+					overflowY: "auto",
 					// A calm, solid frame: no moving dashes, soft handles.
 					"& .ReactCrop--no-animate .ReactCrop__crop-selection": {
 						outline: "2px solid #fff",
@@ -106,6 +123,7 @@ export default function ImageCropModal({ open, imageSrc, onClose, onCropComplete
 							ref={imgRef}
 							src={imageSrc}
 							onLoad={onImageLoad}
+							onError={() => setError("This photo can't be opened here. Try a JPEG or PNG.")}
 							decoding="async"
 							draggable={false}
 							style={{ maxHeight: "60vh", maxWidth: "100%", display: "block", objectFit: "contain" }}
@@ -114,10 +132,10 @@ export default function ImageCropModal({ open, imageSrc, onClose, onCropComplete
 					</ReactCrop>
 				)}
 			</DialogContent>
-			<DialogActions sx={{ p: 3, display: "flex", justifyContent: "space-between", bgcolor: "background.paper" }}>
+			<DialogActions sx={{ p: { xs: 2, sm: 3 }, pb: phone ? "calc(16px + env(safe-area-inset-bottom))" : undefined, display: "flex", justifyContent: "space-between", bgcolor: "background.paper" }}>
 				<Button
 					onClick={onClose}
-					sx={{ borderRadius: 3, textTransform: "none", fontWeight: "bold", color: "text.primary", px: 3 }}
+					sx={{ borderRadius: 3, textTransform: "none", fontWeight: "bold", color: "text.primary", px: 3, minHeight: 44 }}
 				>
 					Cancel
 				</Button>
@@ -125,8 +143,8 @@ export default function ImageCropModal({ open, imageSrc, onClose, onCropComplete
 					onClick={handleSave}
 					variant="contained"
 					color="primary"
-					sx={{ borderRadius: 3, textTransform: "none", fontWeight: "bold", px: 4, py: 1 }}
-					disabled={saving || !completedCrop?.width || !completedCrop?.height}
+					sx={{ borderRadius: 3, textTransform: "none", fontWeight: "bold", px: 4, py: 1, minHeight: 44 }}
+					disabled={saving || Boolean(error && !crop) || !completedCrop?.width || !completedCrop?.height}
 				>
 					{saving ? "Saving…" : "Save Photo"}
 				</Button>

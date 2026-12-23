@@ -1304,3 +1304,24 @@ describe("TournamentApprovals Admin Page Component", () => {
 		expect(flyerInput).toHaveValue(safePng);
 	});
 });
+
+describe("ProposalReviewDialog flyer upload", () => {
+	it("uploads the flyer and keeps only its address", async () => {
+		const proposal = { ...buildMockProposals()[0], _id: "prop-flyer", tournamentName: "Flyer Open 2027" };
+		const uploaded = "https://res.cloudinary.com/x/flyer.jpg";
+		apiFetch.mockImplementation(async (url) => {
+			if (url === "/api/admin/tournaments/proposed") return { ok: true, json: async () => [proposal] };
+			if (url === "/api/upload/image") return { ok: true, json: async () => ({ imageUrl: uploaded }) };
+			return { ok: true, json: async () => ({}) };
+		});
+		render(<MemoryRouter><TournamentApprovals /></MemoryRouter>);
+		await screen.findByText("Flyer Open 2027");
+		fireEvent.click(screen.getByRole("button", { name: /Review Flyer Open 2027/i }));
+		const dialog = await screen.findByRole("dialog");
+		const file = new File(["x"], "flyer.png", { type: "image/png" });
+		fireEvent.change(dialog.querySelector('input[type="file"]'), { target: { files: [file] } });
+		await waitFor(() => expect(within(dialog).getByLabelText(/Flyer image link/i)).toHaveValue(uploaded));
+		const [, options] = apiFetch.mock.calls.find(([url]) => url === "/api/upload/image");
+		expect(options.body.get("type")).toBe("postAttachment");
+	});
+});

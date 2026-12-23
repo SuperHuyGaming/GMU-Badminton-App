@@ -30,6 +30,7 @@ import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
 import TravelExploreOutlinedIcon from "@mui/icons-material/TravelExploreOutlined";
 import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
 import EmptyState from "../../components/EmptyState";
+import { useFocusAfterRemoval } from "../../utils/focusMain";
 import { toSafeHttpUrl } from "../../utils/safeUrl";
 import {
 	extractDomain,
@@ -69,6 +70,8 @@ export default function PendingProposalsList({
 	const theme = useTheme();
 	const rows = useMediaQuery(theme.breakpoints.down("lg"));
 	const phone = useMediaQuery(theme.breakpoints.down("md"));
+
+	useFocusAfterRemoval(proposals.length);
 
 	const sorted = useMemo(() => sortProposals(proposals), [proposals]);
 	const hasLowConfidence = useMemo(
