@@ -15,6 +15,15 @@ export const AuthContext = createContext(null);
 // How long signing out may hold the page for a server that may be asleep. The request goes on without us.
 const SIGN_OUT_LIMIT_MS = 2000;
 
+const readSavedUserId = () => {
+	try {
+		const saved = JSON.parse(localStorage.getItem("user"));
+		return saved?.id || saved?._id || null;
+	} catch {
+		return null;
+	}
+};
+
 export const AuthProvider = ({ children }) => {
 	const [user, setUser] = useState(() => {
 		try {
@@ -109,9 +118,12 @@ export const AuthProvider = ({ children }) => {
 
 	const login = React.useCallback((userData, accessToken, refreshToken, customMessage = null) => {
 		const nextUserId = userData?.id || userData?._id || null;
-		if (userId && String(userId) !== String(nextUserId)) {
+		const savedUserId = readSavedUserId();
+		const stateDiffers = Boolean(userId && String(userId) !== String(nextUserId));
+		const savedDiffers = Boolean(savedUserId && String(savedUserId) !== String(nextUserId));
+		if (stateDiffers || savedDiffers) {
 			clearChatCache();
-			clearUserSessionData({ userId, queryClient });
+			clearUserSessionData({ userId: savedDiffers ? savedUserId : userId, queryClient });
 		}
 		localStorage.setItem("accessToken", accessToken);
 		localStorage.setItem("refreshToken", refreshToken);

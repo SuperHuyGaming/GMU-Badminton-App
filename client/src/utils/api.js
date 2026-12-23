@@ -1,5 +1,44 @@
 import { clear as clearChatCache } from "./chatCache";
-import { endLeftoverSubscription } from "./pushUtils";
+import { atMost, endLeftoverSubscription } from "./pushUtils";
+import { clearUserSessionData } from "./sessionCleanup";
+
+const FORCED_SIGN_OUT_LIMIT_MS = 2000;
+
+const safeGetItem = (key) => {
+	try {
+		return localStorage.getItem(key);
+	} catch {
+		return null;
+	}
+};
+
+const safeSetItem = (key, value) => {
+	try {
+		localStorage.setItem(key, value);
+	} catch {
+		// Ignore storage access errors
+	}
+};
+
+const readSavedUserId = () => {
+	try {
+		const saved = JSON.parse(localStorage.getItem("user"));
+		return saved?.id || saved?._id || null;
+	} catch {
+		return null;
+	}
+};
+
+const clearAuthStorage = () => {
+	try {
+		localStorage.removeItem("accessToken");
+		localStorage.removeItem("refreshToken");
+		localStorage.removeItem("user");
+		localStorage.removeItem("token");
+	} catch {
+		// Ignore storage access errors
+	}
+};
 
 let API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 if (API_URL && !API_URL.startsWith("http")) {
@@ -20,17 +59,25 @@ const processQueue = (error, token = null) => {
 	refreshQueue = [];
 };
 
-// The session is over, so this browser must stop showing that account's notifications before the page changes.
-const toSignIn = async () => {
-	await endLeftoverSubscription();
+// The session is over, so clear this account's data and stop its notifications before moving to sign-in.
+const forceSignOut = async (afterStorageCleared) => {
+	const previousUserId = readSavedUserId();
+	clearChatCache();
+	const clearingCaches = clearUserSessionData({ userId: previousUserId });
+	clearAuthStorage();
+	if (typeof afterStorageCleared === "function") afterStorageCleared();
+	await atMost(
+		FORCED_SIGN_OUT_LIMIT_MS,
+		Promise.allSettled([endLeftoverSubscription(), clearingCaches]),
+	);
 	window.location.href = "/auth";
 };
 
 // Which sign-in this browser is on. The refresh token stays the same until someone signs out.
-const currentSession = () => localStorage.getItem("refreshToken") || localStorage.getItem("accessToken");
+const currentSession = () => safeGetItem("refreshToken") || safeGetItem("accessToken");
 
 const apiFetch = async (endpoint, options = {}) => {
-	let token = localStorage.getItem("accessToken");
+	let token = safeGetItem("accessToken");
 	const session = currentSession();
 
 	const headers = {
@@ -62,7 +109,7 @@ const apiFetch = async (endpoint, options = {}) => {
 	// If someone signed out or in meanwhile, in any tab, this answer is about a session that is gone. It must
 	// not renew, end or be repeated on the new one, so the caller just gets the refusal.
 	if (response.status === 401 && currentSession() === session) {
-		const refreshToken = localStorage.getItem("refreshToken");
+		const refreshToken = safeGetItem("refreshToken");
 		if (refreshToken) {
 			if (isRefreshing) {
 				let newToken;
@@ -128,9 +175,9 @@ const apiFetch = async (endpoint, options = {}) => {
 					}
 
 					if (data && typeof data.accessToken === "string" && data.accessToken) {
-						localStorage.setItem("accessToken", data.accessToken);
+						safeSetItem("accessToken", data.accessToken);
 						if (typeof data.refreshToken === "string" && data.refreshToken) {
-							localStorage.setItem("refreshToken", data.refreshToken);
+							safeSetItem("refreshToken", data.refreshToken);
 						}
 						refreshedToken = data.accessToken;
 						finishRefresh(null, data.accessToken);
@@ -139,15 +186,7 @@ const apiFetch = async (endpoint, options = {}) => {
 						finishRefresh(err);
 						throw err;
 					} else if (refreshResponse.status === 401 || refreshResponse.status === 403) {
-						clearChatCache();
-						localStorage.removeItem("accessToken");
-						localStorage.removeItem("refreshToken");
-						localStorage.removeItem("user");
-						localStorage.removeItem("token");
-
-						finishRefresh(new Error("Failed to refresh token"));
-
-						await toSignIn();
+						await forceSignOut(() => finishRefresh(new Error("Failed to refresh token")));
 						throw new Error("Session expired, please log in again.");
 					} else {
 						// Transient 5xx (e.g. server waking up): keep the session intact.
@@ -173,12 +212,7 @@ const apiFetch = async (endpoint, options = {}) => {
 			}
 		} else {
 			// If we got 401 and there's no refreshToken at all (e.g., legacy token user), log them out immediately
-			clearChatCache();
-			localStorage.removeItem("accessToken");
-			localStorage.removeItem("refreshToken");
-			localStorage.removeItem("user");
-			localStorage.removeItem("token"); // clear legacy token too
-			await toSignIn();
+			await forceSignOut();
 			throw new Error("Session expired, please log in again.");
 		}
 	}

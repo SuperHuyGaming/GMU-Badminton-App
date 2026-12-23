@@ -165,6 +165,44 @@ describe('useNotifications hook', () => {
 		expect(result.current.notifications).toHaveLength(3);
 	});
 
+	it('retries initial load on connect when apiFetch resolves with an offline response ({ ok: false, status: 0 })', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const online = apiFetch.getMockImplementation();
+		apiFetch.mockResolvedValue({
+			ok: false,
+			status: 0,
+			json: async () => ({ message: 'Network offline' }),
+		});
+
+		const { result } = renderHook(() => useNotifications());
+		await waitFor(() => expect(result.current.loading).toBe(false));
+		expect(result.current.notifications).toHaveLength(0);
+
+		apiFetch.mockImplementation(online);
+		act(() => mockSocketListeners['connect']());
+
+		await waitFor(() => expect(result.current.unreadMessages).toBe(3));
+		expect(result.current.notifications).toHaveLength(3);
+	});
+
+	it.each([
+		['resolved 401', () => apiFetch.mockResolvedValue({ ok: false, status: 401, json: async () => ({ message: 'Unauthorized' }) })],
+		['resolved 500', () => apiFetch.mockResolvedValue({ ok: false, status: 500, json: async () => ({ message: 'Server error' }) })],
+		['rejected 503', () => apiFetch.mockRejectedValue(Object.assign(new Error('Server unavailable'), { status: 503 }))],
+	])('does not retry startup load on reconnect after a %s response', async (_label, setupFailure) => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		setupFailure();
+
+		const { result } = renderHook(() => useNotifications());
+		await waitFor(() => expect(result.current.loading).toBe(false));
+
+		apiFetch.mockClear();
+		act(() => mockSocketListeners['connect']());
+		act(() => mockSocketListeners['connect']());
+
+		expect(apiFetch).not.toHaveBeenCalled();
+	});
+
 	it('handles incoming socket newNotification: prepends item, deduplicates by _id, increments unreadCount, and fires toast', async () => {
 		const { result } = renderHook(() => useNotifications());
 

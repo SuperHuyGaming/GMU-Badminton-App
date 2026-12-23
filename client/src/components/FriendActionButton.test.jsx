@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import FriendActionButton from './FriendActionButton';
 import apiFetch from '../utils/api';
@@ -394,5 +395,63 @@ describe('FriendActionButton Component', () => {
       expect(screen.getByRole('button')).toHaveTextContent('Accept Request');
       expect(toast.error).toHaveBeenCalledWith('Network disconnected');
     });
+  });
+
+  it('updates and invalidates cached ["profile", id] entries after adding, accepting, and cancelling a friend request', async () => {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 1000 * 60 * 5 } },
+    });
+    qc.setQueryData(['profile', 'target_user_456'], {
+      _id: 'target_user_456',
+      name: 'Bob',
+      friendshipStatus: 'none',
+    });
+
+    apiFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ message: 'Friend request sent' }) });
+    const { unmount } = render(
+      <QueryClientProvider client={qc}>
+        <AuthContext.Provider value={{ user: mockUser }}>
+          <FriendActionButton targetUserId="target_user_456" targetUserName="Bob" initialStatus="none" />
+        </AuthContext.Provider>
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /add friend for bob/i }));
+    await waitFor(() => {
+      expect(qc.getQueryData(['profile', 'target_user_456'])?.friendshipStatus).toBe('request_sent');
+    });
+    expect(qc.getQueryState(['profile', 'target_user_456'])?.isInvalidated).toBe(true);
+    unmount();
+
+    apiFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ message: 'Friend request cancelled' }) });
+    const cancelView = render(
+      <QueryClientProvider client={qc}>
+        <AuthContext.Provider value={{ user: mockUser }}>
+          <FriendActionButton targetUserId="target_user_456" targetUserName="Bob" initialStatus="pending" />
+        </AuthContext.Provider>
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /cancel friend request to bob/i }));
+    await waitFor(() => {
+      expect(qc.getQueryData(['profile', 'target_user_456'])?.friendshipStatus).toBe('none');
+    });
+    expect(qc.getQueryState(['profile', 'target_user_456'])?.isInvalidated).toBe(true);
+    cancelView.unmount();
+
+    apiFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ message: 'Friend request accepted' }) });
+    render(
+      <QueryClientProvider client={qc}>
+        <AuthContext.Provider value={{ user: mockUser }}>
+          <FriendActionButton targetUserId="target_user_456" targetUserName="Bob" initialStatus="request_received" />
+        </AuthContext.Provider>
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /accept request for bob/i }));
+    await waitFor(() => {
+      expect(qc.getQueryData(['profile', 'target_user_456'])?.friendshipStatus).toBe('friends');
+    });
+    expect(qc.getQueryState(['profile', 'target_user_456'])?.isInvalidated).toBe(true);
   });
 });

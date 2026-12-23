@@ -90,7 +90,7 @@ export const useNotifications = () => {
 		const fetchUnread = () => {
 			if (!userId || isCancelled) return;
 			const seq = ++unreadSeq;
-			apiFetch(`/api/messages/recent/${userId}`).then(res => res ? res.json() : null)
+			apiFetch(`/api/messages/recent/${userId}`).then(res => (res && res.ok ? res.json() : null))
 			.then(chatsData => {
 				if (isCancelled || seq !== unreadSeq || !Array.isArray(chatsData)) return;
 				setUnreadByPartner(unreadMapFromChats(chatsData));
@@ -113,12 +113,28 @@ export const useNotifications = () => {
 		// Fetch initial notifications and unread messages. When the app was opened offline this fails,
 		// and the first connection loads them.
 		let missedStart = false;
+		const fetchStartJson = async (url) => {
+			const res = await apiFetch(url);
+			if (!res || !res.ok) {
+				const err = new Error(`Request failed (${res?.status ?? 0})`);
+				err.status = res?.status ?? 0;
+				throw err;
+			}
+			return res.json();
+		};
+		const shouldRetryStart = (err) => {
+			const status = err?.status;
+			// Do not loop on auth refusals (401/403) or server errors (5xx).
+			if (typeof status === "number" && status > 0) return false;
+			if (typeof err?.message === "string" && /session expired/i.test(err.message)) return false;
+			return true;
+		};
 		const loadAll = () => {
 			missedStart = false;
 			const seq = unreadSeq;
 			return Promise.all([
-				apiFetch(`/api/forum/notifications/${userId}`).then(res => res ? res.json() : []),
-				apiFetch(`/api/messages/recent/${userId}`).then(res => res ? res.json() : [])
+				fetchStartJson(`/api/forum/notifications/${userId}`),
+				fetchStartJson(`/api/messages/recent/${userId}`),
 			])
 			.then(([notifData, chatsData]) => {
 				if (isCancelled) return;
@@ -131,7 +147,9 @@ export const useNotifications = () => {
 				}
 			})
 			.catch((err) => {
-				missedStart = true;
+				if (shouldRetryStart(err)) {
+					missedStart = true;
+				}
 				console.error(err);
 			})
 			.finally(() => {

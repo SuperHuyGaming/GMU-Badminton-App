@@ -31,6 +31,7 @@ function Controls() {
 		<>
 			<p>{user?.name || "Signed out"}</p>
 			<button type="button" onClick={() => logout()}>Sign out</button>
+			<button type="button" onClick={() => login(ANNA, "token-anna-2", "refresh-anna-2")}>Sign in as Anna</button>
 			<button type="button" onClick={() => login(BEN, "token-ben", "refresh-ben")}>Switch to Ben</button>
 		</>
 	);
@@ -151,5 +152,56 @@ describe("clearing user state on sign-out and account switch", () => {
 
 		expect(screen.getByText("Ben")).toBeInTheDocument();
 		expectUserDataCleared(queryClient, deleteCacheSpy);
+	});
+
+	it("clears another account's data when a tab opened signed out signs in as someone else", async () => {
+		localStorage.clear();
+		sessionStorage.clear();
+		postCommentsMemoryCache.clear();
+		queryClient.clear();
+
+		render(
+			<QueryClientProvider client={queryClient}>
+				<AuthProvider>
+					<Controls />
+				</AuthProvider>
+			</QueryClientProvider>
+		);
+		expect(screen.getByText("Signed out")).toBeInTheDocument();
+
+		// Anna's account and data are saved in storage (e.g. from another tab) while this tab's state is still signed out.
+		seedUserData(queryClient);
+
+		await act(async () => {
+			screen.getByRole("button", { name: "Switch to Ben" }).click();
+		});
+
+		expect(screen.getByText("Ben")).toBeInTheDocument();
+		expectUserDataCleared(queryClient, deleteCacheSpy);
+	});
+
+	it("keeps the person's unsent post draft when signing in again to the same account", async () => {
+		localStorage.clear();
+		sessionStorage.clear();
+
+		render(
+			<QueryClientProvider client={queryClient}>
+				<AuthProvider>
+					<Controls />
+				</AuthProvider>
+			</QueryClientProvider>
+		);
+
+		seedUserData(queryClient);
+
+		await act(async () => {
+			screen.getByRole("button", { name: "Sign in as Anna" }).click();
+		});
+
+		expect(screen.getByText("Anna")).toBeInTheDocument();
+		expect(sessionStorage.getItem("mbc_community_post_draft")).toBe(
+			JSON.stringify({ content: "Private note", visibility: "ONLY_ME" })
+		);
+		expect(deleteCacheSpy).not.toHaveBeenCalled();
 	});
 });

@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, useContext } from 'react';
 import PropTypes from 'prop-types';
 import { Link as RouterLink } from 'react-router-dom';
+import { QueryClientContext } from '@tanstack/react-query';
 import {
     Alert, Avatar, Box, Button, Card, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
     IconButton, InputAdornment, Link, Skeleton, Tab, Tabs, TextField, Typography,
@@ -12,6 +13,7 @@ import apiFetch from '../../utils/api';
 import FriendActionButton from '../FriendActionButton';
 import { useAuth } from '../../context/AuthContext';
 import { getOptimizedAvatar } from '../../utils/image';
+import { syncFriendProfileCache } from '../../utils/profileCache';
 import FriendRow from './FriendRow';
 
 const EMPTY = [];
@@ -249,6 +251,7 @@ const RowsSkeleton = () => (
 
 export default function FriendsTab({ profileId, isOwnProfile }) {
     const { user } = useAuth();
+    const queryClient = useContext(QueryClientContext);
     const [subTab, setSubTab] = useState('all');
     const [searchQuery, setSearchQuery] = useState('');
     const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
@@ -421,6 +424,11 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
                 ...prev,
                 items: prev.items.filter(f => f._id !== person._id),
             }));
+            syncFriendProfileCache(queryClient, {
+                targetUserId: person._id,
+                currentUserId: currentUserId || profileId,
+                status: 'none',
+            });
         } catch (err) {
             console.error(err);
             setActionError('Could not remove friend. Please try again.');
@@ -482,7 +490,7 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
         body = (
             <Box sx={{ mt: { xs: 2, md: 4 }, textAlign: 'center' }}>
                 <Typography variant="body1" color="text.secondary" sx={{ fontWeight: 500 }}>
-                    {searchQuery.trim() ? 'No matching friends.' : 'No friends yet'}
+                    {debouncedSearchQuery.trim() ? 'No matching friends.' : 'No friends yet'}
                 </Typography>
                 <PeopleYouMayKnow user={user} />
             </Box>

@@ -22,6 +22,59 @@ import socket from "../utils/socket";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from "../context/AuthContext";
 import BackButton from "../components/layout/BackButton";
+import { syncBookmarkProfileCache, syncFriendProfileCache } from "../utils/profileCache";
+
+const splitFullName = (fullName = "") => {
+	const trimmed = fullName.trim();
+	if (!trimmed) return { firstName: "", lastName: "" };
+	const parts = trimmed.split(/\s+/);
+	return {
+		firstName: parts[0] || "",
+		lastName: parts.slice(1).join(" "),
+	};
+};
+
+const formDataFromProfile = (profile) => {
+	const split = splitFullName(profile?.name || "");
+	return {
+		name: profile?.name || "",
+		firstName: profile?.firstName || split.firstName,
+		lastName: profile?.lastName || split.lastName,
+		skillLevel: profile?.skillLevel || "D Level",
+		bio: profile?.bio || "",
+		preferredPlay: profile?.preferredPlay || "Any",
+		racket: profile?.racket || "",
+		homeUniversity: profile?.homeUniversity || "",
+		hideFromSearch: profile?.hideFromSearch || false,
+	};
+};
+
+// Only what was changed in the form, so saving never puts back an old name or photo from before another
+// tab changed it. The server keeps every field that isn't sent.
+const changedFields = (formData, profile) => {
+	const changed = Object.fromEntries(
+		Object.entries(formData).filter(([field, value]) => field !== "name" && value !== profile?.[field]),
+	);
+	if ("firstName" in changed || "lastName" in changed) {
+		const { firstName, lastName } = formData;
+		Object.assign(changed, { firstName, lastName, name: `${firstName} ${lastName}` });
+	}
+	return changed;
+};
+
+const mergeProfileUpdate = (prev, updatedUser) => {
+	if (!prev || String(prev._id) !== String(updatedUser._id)) return prev;
+	const merged = { ...prev, ...updatedUser };
+	const nameChanged = typeof updatedUser.name === "string" && updatedUser.name !== prev.name;
+	const hasFirst = typeof updatedUser.firstName === "string" && updatedUser.firstName.trim() !== "";
+	const hasLast = typeof updatedUser.lastName === "string" && updatedUser.lastName.trim() !== "";
+	if (nameChanged && !hasFirst && !hasLast) {
+		const { firstName, lastName } = splitFullName(updatedUser.name);
+		merged.firstName = firstName;
+		merged.lastName = lastName;
+	}
+	return merged;
+};
 
 export default function Profile() {
 	const { user, setUser, setToastMessage } = useAuth();
@@ -67,15 +120,18 @@ export default function Profile() {
 
 	const [formData, setFormData] = useState({
 		name: "",
+		firstName: "",
+		lastName: "",
 		skillLevel: "",
 		bio: "",
 		preferredPlay: "",
 		racket: "",
-		profilePic: "",
-		coverPic: "",
 		homeUniversity: "",
 		hideFromSearch: false,
 	});
+	const initializedFormForRef = useRef(null);
+	const formFilledFromRef = useRef(null); // the profile as it was when the form was filled
+	const prevActiveTabRef = useRef(activeTab);
 
 	const { data: profileQueryData, isError: isProfileError } = useQuery({
 		queryKey: ['profile', targetUserId],
@@ -114,29 +170,41 @@ export default function Profile() {
 	});
 
 	useEffect(() => {
+		if (!isOwnProfile) {
+			initializedFormForRef.current = null;
+		}
+	}, [isOwnProfile, targetUserId]);
+
+	useEffect(() => {
 		if (profileQueryData) {
 			setProfileData(profileQueryData);
-			if (isOwnProfile) {
-				const nameParts = (profileQueryData.name || "").split(" ");
-				setFormData({
-					name: profileQueryData.name || "",
-					firstName: profileQueryData.firstName || nameParts[0] || "",
-					lastName: profileQueryData.lastName || nameParts.slice(1).join(" ") || "",
-					skillLevel: profileQueryData.skillLevel || "D Level",
-					bio: profileQueryData.bio || "",
-					preferredPlay: profileQueryData.preferredPlay || "Any",
-					racket: profileQueryData.racket || "",
-					profilePic: profileQueryData.profilePic || "",
-					coverPic: profileQueryData.coverPic || "",
-					homeUniversity: profileQueryData.homeUniversity || "",
-					hideFromSearch: profileQueryData.hideFromSearch || false,
-				});
+			setNotFound(false);
+			if (isOwnProfile && initializedFormForRef.current !== targetUserId) {
+				initializedFormForRef.current = targetUserId;
+				formFilledFromRef.current = profileQueryData;
+				setFormData(formDataFromProfile(profileQueryData));
 			}
 		}
 		if (isProfileError) {
 			setNotFound(true);
 		}
-	}, [profileQueryData, isOwnProfile, isProfileError]);
+	}, [profileQueryData, isOwnProfile, isProfileError, targetUserId]);
+
+	useEffect(() => {
+		const wasEditing = prevActiveTabRef.current === "about";
+		prevActiveTabRef.current = activeTab;
+		if (
+			isOwnProfile &&
+			activeTab === "about" &&
+			!wasEditing &&
+			profileData &&
+			(!profileData._id || String(profileData._id) === String(targetUserId))
+		) {
+			initializedFormForRef.current = targetUserId;
+			formFilledFromRef.current = profileData;
+			setFormData(formDataFromProfile(profileData));
+		}
+	}, [activeTab, isOwnProfile, profileData, targetUserId]);
 
 	useEffect(() => {
 		const viewerProfile = isOwnProfile ? profileQueryData : ownProfileQueryData;
@@ -167,10 +235,11 @@ export default function Profile() {
 		const handleProfileUpdated = (updatedUser) => {
 			// Only the public card comes live. What else this page loaded (friends, my own settings) stays.
 			if (!updatedUser || String(updatedUser._id) !== String(targetUserId)) return;
-			setProfileData((prev) => (String(prev?._id) === String(targetUserId) ? { ...prev, ...updatedUser } : prev));
-			queryClient.setQueryData(['profile', targetUserId], (prev) =>
-				prev && String(prev._id) === String(targetUserId) ? { ...prev, ...updatedUser } : prev,
-			);
+			setProfileData((prev) => mergeProfileUpdate(prev, updatedUser));
+			queryClient.setQueryData(['profile', targetUserId], (prev) => mergeProfileUpdate(prev, updatedUser));
+			if (currentUserId && String(updatedUser._id) === String(currentUserId)) {
+				queryClient.setQueryData(['profile', 'self', currentUserId], (prev) => mergeProfileUpdate(prev, updatedUser));
+			}
 		};
 		const handlePostUpdated = (updatedPost) => {
 			if (!updatedPost || !updatedPost._id) return;
@@ -214,35 +283,51 @@ export default function Profile() {
 		};
 		socket.on("onlineUsersUpdate", handleOnlineUsers);
 
-		const handleFriendRequestReceived = ({ requesterId }) => {
-			if (requesterId === targetUserId) {
+		const handleFriendRequestReceived = ({ requesterId } = {}) => {
+			if (!requesterId) return;
+			if (String(requesterId) === String(targetUserId)) {
 				setFriendStatus("request_received");
 			}
+			syncFriendProfileCache(queryClient, { targetUserId: requesterId, currentUserId, status: "request_received" });
 		};
 
-		const handleFriendRequestAccepted = ({ userId }) => {
-			if (userId === targetUserId) {
+		const handleFriendRequestAccepted = ({ userId } = {}) => {
+			if (!userId) return;
+			if (String(userId) === String(targetUserId)) {
 				setFriendStatus("friends");
 			}
+			syncFriendProfileCache(queryClient, { targetUserId: userId, currentUserId, status: "friends" });
 		};
 
-		const handleFriendRequestDeclined = ({ userId }) => {
-			if (userId === targetUserId) {
+		const handleFriendRequestDeclined = ({ userId } = {}) => {
+			if (!userId) return;
+			if (String(userId) === String(targetUserId)) {
 				setFriendStatus("none");
 			}
+			syncFriendProfileCache(queryClient, { targetUserId: userId, currentUserId, status: "none" });
 		};
 
-		const handleFriendRemoved = ({ friendId }) => {
-			if (friendId === targetUserId) {
+		const handleFriendRemoved = ({ friendId } = {}) => {
+			if (!friendId) return;
+			if (String(friendId) === String(targetUserId)) {
 				setFriendStatus("none");
 			}
+			syncFriendProfileCache(queryClient, { targetUserId: friendId, currentUserId, status: "none" });
 		};
 
 		// A pending request between us was cancelled (from either side, or from another tab).
 		const handleFriendRequestCancelled = ({ requesterId, recipientId } = {}) => {
-			if (requesterId === targetUserId || recipientId === targetUserId) {
+			if (
+				(requesterId && String(requesterId) === String(targetUserId)) ||
+				(recipientId && String(recipientId) === String(targetUserId))
+			) {
 				setFriendStatus("none");
 			}
+			[requesterId, recipientId]
+				.filter((uid) => uid && String(uid) !== String(currentUserId))
+				.forEach((uid) => {
+					syncFriendProfileCache(queryClient, { targetUserId: uid, currentUserId, status: "none" });
+				});
 		};
 
 		socket.on("friendRequestReceived", handleFriendRequestReceived);
@@ -263,7 +348,7 @@ export default function Profile() {
 			socket.off("friendRequestDeclined", handleFriendRequestDeclined);
 			socket.off("friendRemoved", handleFriendRemoved);
 		};
-	}, [targetUserId, queryClient]);
+	}, [targetUserId, currentUserId, queryClient]);
 
 	const appliedServerStatusRef = useRef(null);
 	useEffect(() => {
@@ -311,6 +396,7 @@ export default function Profile() {
 					body: JSON.stringify({ requesterId: user.id, recipientId: id })
 				});
 				setFriendStatus("request_sent");
+				syncFriendProfileCache(queryClient, { targetUserId: id, currentUserId, status: "pending" });
 				setToastMessage("Friend request sent!");
 			} else if (friendStatus === "request_received") {
 				await apiFetch(`/api/friends/accept`, {
@@ -318,6 +404,7 @@ export default function Profile() {
 					body: JSON.stringify({ userId: user.id, requesterId: id })
 				});
 				setFriendStatus("friends");
+				syncFriendProfileCache(queryClient, { targetUserId: id, currentUserId, status: "friends" });
 				setToastMessage("Friend request accepted!");
 			} else if (friendStatus === "request_sent" || friendStatus === "friends") {
 				const endpoint = friendStatus === "friends" ? "/api/friends/remove" : "/api/friends/reject";
@@ -327,6 +414,7 @@ export default function Profile() {
 					body: JSON.stringify(payload)
 				});
 				setFriendStatus("none");
+				syncFriendProfileCache(queryClient, { targetUserId: id, currentUserId, status: "none" });
 				setToastMessage(friendStatus === "friends" ? "Friend removed" : "Request cancelled");
 			}
 		} catch (error) {
@@ -373,14 +461,13 @@ export default function Profile() {
 
 			if (res.ok && data.user) {
 				const updatedUser = data.user;
-				setProfileData(updatedUser);
-				queryClient.setQueryData(['profile', targetUserId], updatedUser);
+				const mergeUploaded = (prev) => (prev ? { ...prev, ...updatedUser } : updatedUser);
+				setProfileData(mergeUploaded);
+				queryClient.setQueryData(['profile', targetUserId], mergeUploaded);
 				if (currentUserId) {
-					queryClient.setQueryData(['profile', 'self', currentUserId], updatedUser);
+					queryClient.setQueryData(['profile', 'self', currentUserId], mergeUploaded);
 				}
 				queryClient.invalidateQueries({ queryKey: ['profile'] });
-
-				setFormData((prev) => ({ ...prev, [cropType]: updatedUser[cropType] }));
 
 				// ALWAYS update AuthContext so Navbar stays in sync, regardless of crop type
 				const newLocalUser = {
@@ -410,10 +497,7 @@ export default function Profile() {
 
 		setError(null);
 		setIsSaving(true);
-		const payload = {
-			...formData,
-			name: formData.firstName && formData.lastName ? `${formData.firstName} ${formData.lastName}` : formData.name,
-		};
+		const payload = changedFields(formData, formFilledFromRef.current);
 		try {
 			const res = await apiFetch("/api/profile", {
 				method: "PUT",
@@ -458,9 +542,7 @@ export default function Profile() {
 			<ProfileSkeleton />
 		);
 
-	const displayProfilePic = isOwnProfile
-		? formData.profilePic
-		: profileData.profilePic;
+	const displayProfilePic = profileData.profilePic;
 
 	return (
 		<Box
@@ -477,9 +559,7 @@ export default function Profile() {
 				isOwnProfile={isOwnProfile}
 				viewerIsAdmin={user?.role === "admin"}
 				displayProfilePic={displayProfilePic}
-				displayCoverPic={
-					isOwnProfile ? formData.coverPic : profileData.coverPic
-				}
+				displayCoverPic={profileData.coverPic}
 				handleImageUpload={handleImageUpload}
 				activeTab={activeTab}
 				setActiveTab={setActiveTab}
@@ -575,15 +655,16 @@ export default function Profile() {
 										post={post}
 										currentUser={user}
 										isBookmarked={bookmarkedPosts.has(String(post._id))}
-										onBookmarkToggle={(saved) =>
+										onBookmarkToggle={(saved) => {
+											const pid = String(post._id);
 											setBookmarkedPosts((prev) => {
 												const next = new Set(prev);
-												const pid = String(post._id);
 												if (saved) next.add(pid);
 												else next.delete(pid);
 												return next;
-											})
-										}
+											});
+											syncBookmarkProfileCache(queryClient, { currentUserId, postId: pid, saved });
+										}}
 										onDelete={(deletedId) => {
 											setUserPosts((prev) => prev.filter((p) => String(p._id) !== String(deletedId)));
 											queryClient.setQueryData(['posts', 'user', targetUserId], (prev) =>
