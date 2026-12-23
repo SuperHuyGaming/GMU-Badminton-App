@@ -14,10 +14,11 @@ const limit = (max, options = {}) => rateLimit({
 
 const typedEmail = (req) => String(req.body?.email || "").trim().toLowerCase().slice(0, 254);
 
-// Signing in: wrong tries only.
+// Signing in: wrong tries only. The account's own limit comes first: tries it already refused must not use up
+// the ones left for everyone else on the same address.
 const loginLimits = [
-	limit(100, { skipSuccessfulRequests: true }),
 	limit(10, { skipSuccessfulRequests: true, keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${typedEmail(req)}` }),
+	limit(100, { skipSuccessfulRequests: true }),
 ];
 const googleLimiter = limit(100, { skipSuccessfulRequests: true });
 const registerLimiter = limit(60);

@@ -109,3 +109,25 @@ describe("guessing", () => {
 		expect((await login("198.51.100.6", "one-more@gmu.edu")).status).toBe(429);
 	});
 });
+
+it("tries on a locked account don't use up the tries of everyone else on the network", async () => {
+	const login = (email, password) => from(request(app).post("/api/auth/login"), "198.51.100.7").send({ email, password });
+	expect(await statuses(110, () => login("maya@gmu.edu", "wrong"))).toEqual([400, 429]);
+	expect((await login("ben@gmu.edu", "right")).status).toBe(200);
+});
+
+describe("two older accounts that differ only in capitals", () => {
+	const account = (id, email, emailVerified) => ({ _id: id, name: "Maya", email, emailVerified, password: id });
+
+	it("sign in to the confirmed one, whichever way the email is typed", async () => {
+		const confirmed = account("690000000000000000000001", "Maya@gmu.edu", true);
+		const other = account("690000000000000000000002", "maya@gmu.edu", false);
+		User.find = jest.fn().mockResolvedValue([other, confirmed]);
+		User.findOne = jest.fn(async ({ email }) => [other, confirmed].find((u) => u.email === email) || null);
+		bcrypt.compare.mockImplementation(async (typed, hash) => typed === "right" && hash === confirmed._id);
+		for (const email of ["maya@gmu.edu", "Maya@gmu.edu", "MAYA@gmu.edu"]) {
+			const res = await from(request(app).post("/api/auth/login"), "198.51.100.8").send({ email, password: "right" });
+			expect([email, res.status]).toEqual([email, 200]);
+		}
+	});
+});

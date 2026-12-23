@@ -68,14 +68,15 @@ const trimEmail = (req, _res, next) => {
 	next();
 };
 
-// The account for an email in any capitals. The exact spelling wins: older accounts may differ only in capitals.
+// The account for an email in any capitals. Older accounts may differ only in capitals: a confirmed one wins, as
+// with Google, then the exact spelling.
 const findByEmail = async (email) => {
 	const exact = await User.findOne({ email });
-	if (exact) return exact;
+	if (exact?.emailVerified) return exact;
 	try {
-		return await findByEmailAnyCase(email);
+		return (await findByEmailAnyCase(email)) || exact;
 	} catch (err) {
-		if (err instanceof GoogleEmailAmbiguous) return null;
+		if (err instanceof GoogleEmailAmbiguous) return exact;
 		throw err;
 	}
 };
@@ -235,6 +236,7 @@ router.post("/google", googleLimiter, async (req, res, next) => {
 		const { user, isNewUser, passwordCleared } = await findOrLinkGoogleUser(profile, { signup });
 		if (isNewUser && body.inviteCode) await befriendInviter(user, body.inviteCode, req.app.get("io"));
 		res.json({ ...(await newSession(user)), user: userPayload(user), isNewUser, passwordCleared: Boolean(passwordCleared) });
+		if (passwordCleared) dropLiveConnections(req, user._id);
 	} catch (err) {
 		if (err instanceof GoogleNoAccount) {
 			return res.status(404).json({
@@ -287,6 +289,10 @@ router.post("/forgot-password", forgotLimiter, async (req, res, next) => {
 	}
 });
 
+// Closes the account's live connections, which would go on receiving its messages after the sessions ended. Do it
+// after the answer: this device connects again with the new session in it.
+const dropLiveConnections = (req, userId) => req.app.get("io")?.in(String(userId)).disconnectSockets(true);
+
 // POST: Choose a new password from an emailed link. Signs the account out everywhere.
 router.post("/reset-password", linkLimiter, async (req, res, next) => {
 	try {
@@ -314,6 +320,7 @@ router.post("/reset-password", linkLimiter, async (req, res, next) => {
 		await claimInvite(user._id, req.app.get("io"));
 
 		res.json({ message: "Password updated. Please sign in." });
+		dropLiveConnections(req, user._id);
 	} catch (error) {
 		next(error);
 	}
@@ -425,6 +432,7 @@ router.post("/set-password", authMiddleware, accountLimiter, async (req, res, ne
 		// A new way in was added: sign out every other device, keep this one.
 		await signOutEverywhere(user, req.body?.pushEndpoint);
 		res.json({ message: "Password set.", hasPassword: true, ...(await newSession(user)) });
+		dropLiveConnections(req, user._id);
 	} catch (error) {
 		next(error);
 	}
@@ -459,6 +467,7 @@ router.post("/change-password", authMiddleware, accountLimiter, async (req, res,
 		// Sign out every other device (someone else may know the old password); keep this one.
 		await signOutEverywhere(user, req.body?.pushEndpoint);
 		res.json({ message: "Password changed.", ...(await newSession(user)) });
+		dropLiveConnections(req, user._id);
 	} catch (error) {
 		next(error);
 	}

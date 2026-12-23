@@ -59,6 +59,9 @@ export default function ResetPassword() {
 				throw err;
 			}
 			setSuccessMessage(data.message || "Password updated. Please sign in.");
+			// If this browser was signed in to the same account, that session just ended: find out now, so that
+			// "Sign in" opens the sign-in page.
+			if (localStorage.getItem("user")) apiFetch("/api/auth/account").catch(() => {});
 		} catch (err) {
 			// Only a refused LINK ends the form; a refused password keeps it (the link was not used up).
 			if (/invalid or has expired/i.test(err.message || "")) {

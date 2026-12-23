@@ -30,4 +30,10 @@ socket.on("connect_error", (error) => {
     }
 });
 
+// The server ends connections when a password changes. The library doesn't reconnect after that by itself. The
+// short wait lets the new session be saved first.
+socket.on("disconnect", (reason) => {
+    if (reason === "io server disconnect") setTimeout(() => socket.connect(), 1000);
+});
+
 export default socket;
