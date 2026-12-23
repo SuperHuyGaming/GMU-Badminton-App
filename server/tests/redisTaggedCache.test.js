@@ -287,6 +287,7 @@ describe("Problem 7: Atomic Redis Tagged Invalidation Engine", () => {
             save: jest.fn().mockResolvedValue(true)
         };
         jest.spyOn(ProposedTournament, "findById").mockResolvedValue(mockProposed);
+        jest.spyOn(ProposedTournament, "updateOne").mockResolvedValue({ modifiedCount: 1 });
         jest.spyOn(Tournament, "findOne").mockResolvedValue(null);
         jest.spyOn(Tournament.prototype, "save").mockResolvedValue(true);
 

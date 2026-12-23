@@ -124,3 +124,22 @@ describe("POST /api/scrape/submit-pending (Community Tournament Submission)", ()
         expect(res.body.proposal.sourceUrl).toBe("https://community.submission");
     });
 });
+
+describe("POST /api/scrape/instagram without a key", () => {
+    it("says so on the live server instead of answering with an example", async () => {
+        const { NODE_ENV, APIFY_API_TOKEN } = process.env;
+        process.env.NODE_ENV = "production";
+        delete process.env.APIFY_API_TOKEN;
+        try {
+            const res = await request(app)
+                .post("/api/scrape/instagram")
+                .set("Authorization", `Bearer ${userToken}`)
+                .send({ url: "https://www.instagram.com/p/abc/" });
+            expect(res.status).toBe(503);
+            expect(res.body.tournamentName).toBeUndefined();
+        } finally {
+            process.env.NODE_ENV = NODE_ENV;
+            if (APIFY_API_TOKEN !== undefined) process.env.APIFY_API_TOKEN = APIFY_API_TOKEN;
+        }
+    });
+});

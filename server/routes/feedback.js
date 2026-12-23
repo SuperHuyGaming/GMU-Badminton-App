@@ -419,6 +419,8 @@ router.post("/admin/:id/reply", authMiddleware, adminMiddleware, async (req, res
 		await feedback.save();
 		const io = req.io || req.app?.get("io");
 		if (io) io.to(String(feedback.user)).emit("newNotification", notification);
+		// Another admin with the same report open sees it is answered.
+		await notifyAdmins(io, "feedbackUpdated", toListRow(feedback));
 
 		res.json({ reply: feedback.reply, repliedAt: feedback.repliedAt });
 	} catch (err) {

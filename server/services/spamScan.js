@@ -11,6 +11,8 @@ const isoDate = (value) => {
 	return Number.isNaN(date.getTime()) ? "" : date.toISOString();
 };
 
+const ITEMS_SHOWN = 300; // the newest; checking again after hiding some shows the next ones
+
 const unique = (list) => [...new Set(list)];
 
 async function* iterateLean(query) {
@@ -124,7 +126,7 @@ async function scanForSpam({ User, Post, Reply }) {
 	items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 	accounts.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-	return { items, accounts, skippedDeleted };
+	return { items: items.slice(0, ITEMS_SHOWN), total: items.length, accounts, skippedDeleted };
 }
 
 module.exports = { scanForSpam, excerpt, isoDate };

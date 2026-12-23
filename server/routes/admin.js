@@ -201,9 +201,10 @@ router.delete("/users/:id", async (req, res) => {
 
 router.get("/spam-report", async (req, res) => {
 	try {
-		const { items, skippedDeleted } = await scanForSpam({ User, Post, Reply });
+		const { items, total, skippedDeleted } = await scanForSpam({ User, Post, Reply });
 		res.json({
 			items,
+			total,
 			skippedDeleted,
 			scannedAt: new Date().toISOString(),
 		});
@@ -241,13 +242,16 @@ router.put("/flagged/:id/approve", async (req, res) => {
 
 		const post = await Post.findById(req.params.id);
 		if (!post) return res.status(404).json({ message: "Post not found" });
+		if (post.status === "deleted") {
+			// Another admin hid it meanwhile. Showing it again is a decision of its own (posts/:id/restore).
+			return res.status(409).json({ message: "Another admin already hid this post. Restore it from the hidden posts if that was a mistake." });
+		}
 
 		post.isFlagged = false;
 		post.status = "active";
 		post.reportCount = 0;
 		post.reports = [];
 		post.spamReasons = [];
-		// Another admin may have hidden it meanwhile; why is for admins only.
 		post.hiddenAt = null;
 		post.hiddenBy = "";
 		post.hiddenReason = "";
