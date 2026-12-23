@@ -259,6 +259,7 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
     const [requestsState, setRequestsState] = useState({ key: null, items: [] });
     const [confirmUnfriend, setConfirmUnfriend] = useState(null);
     const [actionError, setActionError] = useState('');
+    const [reloads, setReloads] = useState(0);
     const observerTarget = useRef(null);
     const isLoadingMoreRef = useRef(false);
 
@@ -270,7 +271,8 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
     }, [searchQuery]);
 
     const currentUserId = (user?.id || user?._id)?.toString();
-    const activeSubTab = !isOwnProfile && subTab === 'requests' ? 'all' : subTab;
+    // Requests are only on your own profile, friends in common only on other people's.
+    const activeSubTab = subTab === (isOwnProfile ? 'mutual' : 'requests') ? 'all' : subTab;
     const showingRequests = isOwnProfile && activeSubTab === 'requests';
 
     const listQueryKey = profileId && !showingRequests ? `${profileId}:${activeSubTab}:${debouncedSearchQuery}` : null;
@@ -278,6 +280,7 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
     const friends = friendsState.key === listQueryKey ? friendsState.items : EMPTY;
     const cursor = friendsState.key === listQueryKey ? friendsState.cursor : null;
     const hasMore = friendsState.key === listQueryKey ? friendsState.hasMore : false;
+    const failed = friendsState.key === listQueryKey && Boolean(friendsState.failed);
 
     const requestsLoading = Boolean(showingRequests && profileId && requestsState.key !== profileId);
     const requests = requestsState.key === profileId ? requestsState.items : EMPTY;
@@ -324,7 +327,7 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
             } catch (err) {
                 console.error(err);
                 if (!cancelled) {
-                    setFriendsState({ key: listQueryKey, items: [], cursor: null, hasMore: false });
+                    setFriendsState({ key: listQueryKey, items: [], cursor: null, hasMore: false, failed: true });
                 }
             }
         };
@@ -333,7 +336,7 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
         return () => {
             cancelled = true;
         };
-    }, [profileId, showingRequests, activeSubTab, debouncedSearchQuery, listQueryKey]);
+    }, [profileId, showingRequests, activeSubTab, debouncedSearchQuery, listQueryKey, reloads]);
 
     const loadMoreFriends = useCallback(async () => {
         if (!profileId || !listQueryKey || !cursor || !hasMore || isLoadingMoreRef.current) return;
@@ -441,6 +444,10 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
         return q ? requests.filter(r => (r.name || '').toLowerCase().includes(q)) : requests;
     }, [requests, searchQuery]);
 
+    let emptyText = 'No friends yet';
+    if (activeSubTab === 'mutual') emptyText = 'No friends in common yet';
+    if (debouncedSearchQuery.trim()) emptyText = 'No matching friends.';
+
     let body;
     if (showingRequests) {
         if (requestsLoading && requests.length === 0) body = <RowsSkeleton />;
@@ -486,11 +493,18 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
                 <div ref={observerTarget} style={{ height: 20, gridColumn: '1 / -1' }} />
             </Box>
         );
+    } else if (failed) {
+        body = (
+            <Box sx={{ mt: { xs: 2, md: 4 }, textAlign: 'center' }} role="alert">
+                <Typography variant="body1" color="text.secondary">{"Couldn't load friends."}</Typography>
+                <Button onClick={() => setReloads((n) => n + 1)} sx={{ mt: 1 }}>Try again</Button>
+            </Box>
+        );
     } else {
         body = (
             <Box sx={{ mt: { xs: 2, md: 4 }, textAlign: 'center' }}>
                 <Typography variant="body1" color="text.secondary" sx={{ fontWeight: 500 }}>
-                    {debouncedSearchQuery.trim() ? 'No matching friends.' : 'No friends yet'}
+                    {emptyText}
                 </Typography>
                 <PeopleYouMayKnow user={user} />
             </Box>
@@ -622,7 +636,7 @@ export default function FriendsTab({ profileId, isOwnProfile }) {
                     }}
                 >
                     <Tab label="All Friends" value="all" />
-                    <Tab label="Mutual Friends" value="mutual" />
+                    {isOwnProfile ? null : <Tab label="Mutual Friends" value="mutual" />}
                     <Tab label="Recently Added" value="recent" />
                     {isOwnProfile ? <Tab label="Requests" value="requests" /> : null}
                 </Tabs>
