@@ -3,7 +3,7 @@ const request = require("supertest");
 const express = require("express");
 const mongoose = require("mongoose");
 const jwt = require("jsonwebtoken");
-const { MongoMemoryServer } = require("mongodb-memory-server");
+const { startMongo } = require("./helpers/mongo");
 
 jest.mock("axios");
 
@@ -26,7 +26,7 @@ const names = async (as, q) => (await search(as, { q, type: "user" }).expect(200
 const titles = async (as, q) => (await search(as, { q, type: "post" }).expect(200)).body.results.map((r) => r.title);
 
 beforeAll(async () => {
-	mongo = await MongoMemoryServer.create();
+	mongo = await startMongo();
 	await mongoose.connect(mongo.getUri(), { runtimeAdapters: { os: require("os") } });
 	const add = (name, more) => User.create({ name, email: `${Math.random().toString(36).slice(2)}@gmu.edu`, password: "Password1!", ...more });
 	people = {
@@ -68,6 +68,19 @@ describe("players", () => {
 	it("reads symbols as plain text", async () => {
 		expect(await names(people.me, "a.j. (")).toEqual(["A.J. (Test)"]);
 		expect(await names(people.me, ".*")).toEqual([]);
+	});
+
+	it("reads the first six different words of a long search", async () => {
+		expect(await names(people.me, "dat tran dat tran a d t n unknown")).toEqual(["Dat Tran"]);
+		// The sixth distinct word is read, so this fails if MAX_WORDS drops to 5.
+		expect(await names(people.me, "dat tran dat tran a d t unknown")).toEqual([]);
+	});
+
+	it("finds the best match for one letter even when hundreds of members match", async () => {
+		await User.insertMany(Array.from({ length: 320 }, (_, i) => ({ name: `Sam Zed ${i}`, email: `zed${i}@gmu.edu`, password: "x" })));
+		await User.create({ name: "Zoe Last", email: "zoe@gmu.edu", password: "Password1!" });
+		expect((await names(people.me, "z"))[0]).toBe("Zoe Last");
+		await User.deleteMany({ name: /^(Sam Zed|Zoe)/ });
 	});
 
 	it("sends only what a result shows", async () => {

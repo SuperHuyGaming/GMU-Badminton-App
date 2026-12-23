@@ -5,6 +5,7 @@ const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const { JWT_SECRET } = require('../config/jwtSecret');
+const { perUserKey } = require('../utils/perUserKey');
 const { findPlayers, findPosts } = require('../services/databaseSearch');
 
 const getOptionalUser = (req) => {
@@ -91,6 +92,10 @@ const filterAndSanitizeResults = async (data, req) => {
                     continue;
                 }
             }
+        } else if (!currentUser || item.hideFromSearch === true) {
+            // Only members can look up members, and only those who want to be found.
+            removedCount += 1;
+            continue;
         }
 
         const sanitized = { ...item };
@@ -113,9 +118,11 @@ const filterAndSanitizeResults = async (data, req) => {
 const rateLimit = require('express-rate-limit');
 const mongoSanitize = require('express-mongo-sanitize');
 
+// The search box asks again after every pause in typing, so members get plenty, each their own.
 const searchLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 30,
+    max: (req) => (getOptionalUser(req) ? 300 : 60),
+    keyGenerator: (req) => { const user = getOptionalUser(req); return perUserKey(user ? { user } : req); },
     skip: (req) => req.method === "OPTIONS",
     message: { error: 'Too many search requests, please try again later.' },
     standardHeaders: true,
@@ -124,6 +131,10 @@ const searchLimiter = rateLimit({
 
 router.get('/', searchLimiter, async (req, res) => {
     mongoSanitize.sanitize(req.query, { replaceWith: '_' });
+    // A session that ran out: the app renews it and asks again.
+    if (req.header('Authorization') && !getOptionalUser(req)) {
+        return res.status(401).json({ message: 'Token is not valid' });
+    }
     try {
         const searchServiceUrl = process.env.SEARCH_SERVICE_URL || 'http://localhost:5001/search';
         // Proxy to search-service with 5s timeout to prevent thread starvation
@@ -140,11 +151,6 @@ router.get('/', searchLimiter, async (req, res) => {
 
 // The search service can't be reached: look in the database. The box at the top sends no type and shows players.
 const searchDatabase = async (req, res) => {
-    const signedIn = getOptionalUser(req);
-    // A session that ran out: the app renews it and asks again.
-    if (!signedIn && req.header('Authorization')) {
-        return res.status(401).json({ message: 'Token is not valid' });
-    }
     try {
         const { q, type } = req.query;
         if (type === 'post' || type === 'posts') {
@@ -152,7 +158,7 @@ const searchDatabase = async (req, res) => {
             return res.json({ results: await findPosts(q, visible) });
         }
         // Only members can look up members.
-        res.json({ results: signedIn ? await findPlayers(q) : [] });
+        res.json({ results: getOptionalUser(req) ? await findPlayers(q) : [] });
     } catch (err) {
         console.error('Database search error:', err.message);
         res.status(500).json({ message: 'Search is not available right now.' });
