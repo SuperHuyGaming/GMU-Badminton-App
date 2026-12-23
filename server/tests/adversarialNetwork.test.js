@@ -16,6 +16,7 @@ jest.mock('mongoose', () => {
 
 jest.mock('../models/User', () => ({
     findOne: jest.fn().mockResolvedValue(null),
+    find: jest.fn().mockResolvedValue([]),
     findById: jest.fn().mockResolvedValue(null),
     findByIdAndUpdate: jest.fn().mockResolvedValue(null)
 }));
@@ -105,6 +106,7 @@ describe("ADVERSARIAL SUITE 1: Burst OPTIONS Preflight Across Real Server Routes
                 hit429 = true;
                 break;
             }
+            expect(res.status).toBe(400);
         }
         expect(hit429).toBe(true);
         expect(attempts).toBeLessThanOrEqual(12);

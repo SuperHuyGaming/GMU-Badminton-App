@@ -3,7 +3,7 @@ const request = require("supertest");
 const express = require("express");
 const mongoose = require("mongoose");
 const jwt = require("jsonwebtoken");
-const { MongoMemoryServer } = require("mongodb-memory-server");
+const { startMongo } = require("./helpers/mongo");
 
 jest.mock("axios");
 
@@ -26,7 +26,7 @@ const names = async (as, q) => (await search(as, { q, type: "user" }).expect(200
 const titles = async (as, q) => (await search(as, { q, type: "post" }).expect(200)).body.results.map((r) => r.title);
 
 beforeAll(async () => {
-	mongo = await MongoMemoryServer.create();
+	mongo = await startMongo();
 	await mongoose.connect(mongo.getUri(), { runtimeAdapters: { os: require("os") } });
 	const add = (name, more) => User.create({ name, email: `${Math.random().toString(36).slice(2)}@gmu.edu`, password: "Password1!", ...more });
 	people = {
