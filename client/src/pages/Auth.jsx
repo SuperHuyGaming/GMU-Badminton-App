@@ -85,7 +85,10 @@ export default function Auth() {
 		if (isLogin) setGoogleSignup(null);
 	}, [isLogin]);
 
+	// Asked again once a sleeping server is up: the first answer may have been its error page.
+	const configLoadedRef = useRef(false);
 	useEffect(() => {
+		if (configLoadedRef.current) return;
 		let active = true;
 		apiFetch("/api/auth/config")
 			.then(async (res) => {
@@ -94,6 +97,7 @@ export default function Auth() {
 			})
 			.then((data) => {
 				if (!active || !data) return;
+				configLoadedRef.current = true;
 				setAuthConfig({
 					googleEnabled: Boolean(data.googleEnabled),
 					googleClientId: typeof data.googleClientId === "string" && data.googleClientId ? data.googleClientId : null,
@@ -106,7 +110,7 @@ export default function Auth() {
 		return () => {
 			active = false;
 		};
-	}, []);
+	}, [serverReady]);
 
 	const googleConfigured = Boolean(authConfig.googleEnabled && authConfig.googleClientId);
 	const showGoogleSignIn = googleConfigured && googleReady && !googleScriptFailed;
@@ -410,7 +414,8 @@ export default function Auth() {
 
 	const handleSubmit = async (e) => {
 		if (e) e.preventDefault();
-		if (isSubmitting || isGoogleSubmitting || isSubmittingRef.current) return;
+		// Enter sends the form even while its button is disabled.
+		if (!serverReady || isSubmitting || isGoogleSubmitting || isSubmittingRef.current) return;
 		if (!isLogin && googleSignup) {
 			isSubmittingRef.current = true;
 			try {

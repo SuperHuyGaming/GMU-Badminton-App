@@ -105,7 +105,7 @@ Also check **Redirects/Rewrites** on **`GMU-Badminton-OpenPlaySchedule`**:
 
 ### Step D: Health Check & Free-Plan Cold Starts
 
-- **Health check URL:** `GET /api/status` (for example, `https://<your-api-name>.onrender.com/api/status`). Configure this as the Health Check Path in Render's service settings; it returns HTTP `200` with JSON court status when the API is healthy.
+- **Health check URL:** `GET /api/status` (for example, `https://<your-api-name>.onrender.com/api/status`). Configure this as the Health Check Path in Render's service settings; it returns HTTP `200` as soon as the API is awake.
 - **Free-plan sleep behavior:** On Render's Free Web Service plan, the API goes to sleep after ~15 minutes with no traffic. The **first request after sleep takes about 50 seconds (up to a minute)** to wake up. The frontend's `ServerWarmup` component polls `/api/status` and shows *"Waking up the server, this can take up to a minute"* until the API responds.
 
 ---

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import apiFetch from './api';
+import { SESSION_ENDED_EVENT } from './sessionEvents';
 import { setInbox, getInbox, clear as clearChatCache } from './chatCache';
 import { postCommentsMemoryCache } from '../components/postCommentsCache';
 
@@ -48,6 +49,19 @@ describe('apiFetch token refresh', () => {
 			delete navigator.serviceWorker;
 			delete window.PushManager;
 			delete window.Notification;
+		});
+
+		it('leaves a page with a one-time link open, and only forgets the old session', async () => {
+			window.history.replaceState(null, '', '/reset-password');
+			const ended = vi.fn();
+			window.addEventListener(SESSION_ENDED_EVENT, ended);
+			globalThis.fetch = vi.fn().mockResolvedValueOnce(res(401)).mockResolvedValueOnce(res(403));
+			await expect(apiFetch('/api/auth/account')).rejects.toThrow('Session expired');
+			expect(ended).toHaveBeenCalledTimes(1);
+			expect(localStorage.getItem('user')).toBeNull();
+			expect(console.error).not.toHaveBeenCalled(); // jsdom reports every attempt to open another page
+			window.removeEventListener(SESSION_ENDED_EVENT, ended);
+			window.history.replaceState(null, '', '/');
 		});
 
 		it.each([

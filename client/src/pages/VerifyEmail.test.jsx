@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import VerifyEmail from './VerifyEmail';
 import { AuthContext } from '../context/AuthContext';
+import { ServerStatusContext } from '../context/ServerStatusContext';
 import apiFetch from '../utils/api';
 
 vi.mock('../utils/api', () => ({ default: vi.fn() }));
@@ -59,6 +60,30 @@ describe('VerifyEmail page', () => {
 			expect(refreshAccount).toHaveBeenCalledTimes(1);
 		});
 		expect(updateUser).toHaveBeenCalledWith(expect.objectContaining({ id: 'u1', emailVerified: true }));
+	});
+
+	it('waits for a sleeping server, and can be tried again without the link', async () => {
+		const page = (ready) => (
+			<AuthContext.Provider value={{ user: null }}>
+				<ServerStatusContext.Provider value={{ ready }}>
+					<MemoryRouter initialEntries={['/verify-email?token=tok']}>
+						<VerifyEmail />
+					</MemoryRouter>
+				</ServerStatusContext.Provider>
+			</AuthContext.Provider>
+		);
+		const { rerender } = render(page(false));
+		expect(screen.getByText(/Confirming your email/i)).toBeInTheDocument();
+		expect(apiFetch).not.toHaveBeenCalled();
+
+		apiFetch.mockResolvedValueOnce({ ok: false, status: 0, json: async () => ({ message: 'Network offline' }) });
+		rerender(page(true));
+		const again = await screen.findByRole('button', { name: 'Try again' });
+
+		apiFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ message: 'Email confirmed.' }) });
+		fireEvent.click(again);
+		expect(await screen.findByText('Email confirmed.')).toBeInTheDocument();
+		expect(apiFetch).toHaveBeenCalledTimes(2);
 	});
 
 	it('shows the invalid/expired message when the server returns 400', async () => {
