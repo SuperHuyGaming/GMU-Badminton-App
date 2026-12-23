@@ -532,6 +532,7 @@ router.post("/refreshtoken", refreshLimiter, async (req, res, next) => {
 			await RefreshToken.findByIdAndDelete(refreshToken._id);
 			return res.status(403).json({ message: "User belonging to this token no longer exists" });
 		}
+		await RefreshToken.extend(refreshToken);
 		let newAccessToken = generateAccessToken(user);
 
 		return res.status(200).json({
