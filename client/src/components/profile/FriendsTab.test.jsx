@@ -1,4 +1,5 @@
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter, Routes, Route, useParams } from 'react-router-dom';
 import FriendsTab from './FriendsTab';
@@ -225,5 +226,68 @@ describe('Friends tab', () => {
 
         expect(await screen.findByRole('alert')).toHaveTextContent(/Could not remove friend/i);
         expect(screen.getByTestId('friend-row-f1')).toBeInTheDocument();
+    });
+
+    it('updates and invalidates cached ["profile", id] when unfriending from the friends list', async () => {
+        const qc = new QueryClient({
+            defaultOptions: { queries: { retry: false, staleTime: 1000 * 60 * 5 } },
+        });
+        qc.setQueryData(['profile', 'f1'], { _id: 'f1', name: 'Alex Rivera', friendshipStatus: 'friends', friends: ['me1'] });
+        qc.setQueryData(['profile', 'me1'], { _id: 'me1', name: 'Me', friends: ['f1', 'f2'] });
+
+        render(
+            <QueryClientProvider client={qc}>
+                <AuthContext.Provider value={{ user: me }}>
+                    <MemoryRouter initialEntries={['/profile/me1']}>
+                        <Routes>
+                            <Route path="/profile/:id" element={<FriendsTab profileId="me1" isOwnProfile />} />
+                        </Routes>
+                    </MemoryRouter>
+                </AuthContext.Provider>
+            </QueryClientProvider>
+        );
+
+        fireEvent.click(await screen.findByRole('button', { name: 'More options for Alex Rivera' }));
+        fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Unfriend' }));
+        fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Unfriend' }));
+
+        await waitFor(() => expect(screen.queryByTestId('friend-row-f1')).not.toBeInTheDocument());
+        expect(qc.getQueryData(['profile', 'f1'])?.friendshipStatus).toBe('none');
+        expect(qc.getQueryState(['profile', 'f1'])?.isInvalidated).toBe(true);
+        expect(qc.getQueryData(['profile', 'me1'])?.friends).toEqual(['f2']);
+    });
+
+    it('does not flash "No friends yet" while clearing a search that returned no matches', async () => {
+        apiFetch.mockImplementation((url) => {
+            if (url.includes('search=zzzz')) return ok({ friends: [], nextCursor: null });
+            if (url.startsWith('/api/friends/me1/list')) return ok({ friends: [alex, sam], nextCursor: null });
+            if (url.startsWith('/api/matchmaking/discover')) return ok({ recommended: [] });
+            return ok({});
+        });
+
+        renderTab();
+        await screen.findByTestId('friend-row-f1');
+
+        vi.useFakeTimers();
+        try {
+            const searchInput = screen.getByLabelText('Search friends');
+            fireEvent.change(searchInput, { target: { value: 'zzzz' } });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(260);
+            });
+            expect(screen.getByText('No matching friends.')).toBeInTheDocument();
+
+            // Clear the box: before the debounce fires, empty state must still reflect the debounced search.
+            fireEvent.change(searchInput, { target: { value: '' } });
+            expect(screen.queryByText('No friends yet')).not.toBeInTheDocument();
+            expect(screen.getByText('No matching friends.')).toBeInTheDocument();
+
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(260);
+            });
+            expect(screen.getByTestId('friend-row-f1')).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

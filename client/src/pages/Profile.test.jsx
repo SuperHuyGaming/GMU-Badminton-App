@@ -28,14 +28,33 @@ vi.mock('../utils/socket', () => ({
 }));
 
 vi.mock('../components/PostCard', () => ({
-	default: ({ post, onDelete }) => (
+	default: ({ post, isBookmarked, onBookmarkToggle, onDelete }) => (
 		<div data-testid={`profile-post-${post._id}`}>
 			<span>{post.title}</span>
+			<button
+				type="button"
+				data-testid={`profile-bookmark-${post._id}`}
+				onClick={() => onBookmarkToggle && onBookmarkToggle(!isBookmarked)}
+			>
+				{isBookmarked ? 'Unsave Post' : 'Save Post'}
+			</button>
 			<button type="button" data-testid={`profile-delete-${post._id}`} onClick={() => onDelete && onDelete(post._id)}>
 				Delete
 			</button>
 		</div>
 	)
+}));
+
+vi.mock('../components/profile/ImageCropModal', () => ({
+	default: ({ open, onCropComplete }) =>
+		open ? (
+			<button
+				type="button"
+				onClick={() => onCropComplete(new Blob(['fake-image'], { type: 'image/jpeg' }))}
+			>
+				Apply cropped photo
+			</button>
+		) : null
 }));
 
 const emitSocket = (event, payload) => {
@@ -454,5 +473,200 @@ describe('Profile cache sync after edits and error handling', () => {
 		fireEvent.click(await screen.findByRole('button', { name: 'Edit profile' }));
 		expect(await screen.findByLabelText(/Bio/i)).toBeInTheDocument();
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	});
+
+	it('keeps unsaved edits in the form when uploading a photo or receiving a live profileUpdated event', async () => {
+		const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-avatar');
+		const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+		let savedPayload = null;
+		let serverProfile = {
+			_id: 'user-a',
+			name: 'Alice Smith',
+			firstName: 'Alice',
+			lastName: 'Smith',
+			bio: 'Original bio',
+			profilePic: 'https://cdn.example/old.jpg',
+			coverPic: 'https://cdn.example/cover.jpg',
+			friends: [],
+		};
+
+		apiFetch.mockImplementation(async (url, opts = {}) => {
+			if (url === '/api/upload/image' && opts.method === 'POST') {
+				serverProfile = { ...serverProfile, profilePic: 'https://cdn.example/new-avatar.jpg' };
+				return { ok: true, status: 200, json: async () => ({ user: { ...serverProfile } }) };
+			}
+			if (url === '/api/profile' && opts.method === 'PUT') {
+				savedPayload = JSON.parse(opts.body);
+				serverProfile = { ...serverProfile, ...savedPayload };
+				return { ok: true, status: 200, json: async () => ({ ...serverProfile }) };
+			}
+			if (url === '/api/profile') {
+				return { ok: true, status: 200, json: async () => ({ ...serverProfile }) };
+			}
+			if (url === '/api/forum/user/user-a') return { ok: true, status: 200, json: async () => [] };
+			return { ok: true, status: 200, json: async () => ({}) };
+		});
+
+		try {
+			const { container } = renderProfile(['/profile']);
+			await screen.findByText('Original bio');
+
+			fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
+			const bioField = await screen.findByLabelText(/Bio/i);
+			fireEvent.change(bioField, { target: { value: 'Unsaved draft bio' } });
+
+			// Upload a new profile picture while editing
+			const fileInputs = container.querySelectorAll('input[type="file"]');
+			const profileFileInput = fileInputs[fileInputs.length - 1];
+			fireEvent.change(profileFileInput, {
+				target: { files: [new File(['img'], 'avatar.jpg', { type: 'image/jpeg' })] },
+			});
+			fireEvent.click(await screen.findByRole('button', { name: 'Apply cropped photo' }));
+
+			await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/upload/image', expect.objectContaining({ method: 'POST' })));
+			expect(screen.getByLabelText(/Bio/i)).toHaveValue('Unsaved draft bio');
+
+			// Another tab changes the name, the photo and the bio while this form is still open
+			act(() => {
+				emitSocket('profileUpdated', { _id: 'user-a', name: 'Alicia Jones', profilePic: 'https://cdn.example/other-tab.jpg', bio: 'Remote change' });
+			});
+			expect(screen.getByLabelText(/Bio/i)).toHaveValue('Unsaved draft bio');
+
+			// Saving sends only what was changed here, so the other tab's name and photo stay
+			fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+			await waitFor(() => expect(savedPayload).not.toBeNull());
+			expect(savedPayload.bio).toBe('Unsaved draft bio');
+			for (const field of ['name', 'firstName', 'lastName', 'profilePic', 'coverPic']) expect(savedPayload).not.toHaveProperty(field);
+		} finally {
+			createUrlSpy.mockRestore();
+			revokeUrlSpy.mockRestore();
+		}
+	});
+
+	it('updates firstName and lastName when a live profileUpdated carries a new name without them', async () => {
+		let savedPayload = null;
+		apiFetch.mockImplementation(async (url, opts = {}) => {
+			if (url === '/api/profile' && opts.method === 'PUT') {
+				savedPayload = JSON.parse(opts.body);
+				return { ok: true, status: 200, json: async () => ({ _id: 'user-a', ...savedPayload, friends: [] }) };
+			}
+			if (url === '/api/profile') {
+				return {
+					ok: true,
+					status: 200,
+					json: async () => ({
+						_id: 'user-a',
+						name: 'Alice Smith',
+						firstName: 'Alice',
+						lastName: 'Smith',
+						bio: 'Old bio',
+						friends: [],
+					}),
+				};
+			}
+			if (url === '/api/forum/user/user-a') return { ok: true, status: 200, json: async () => [] };
+			return { ok: true, status: 200, json: async () => ({}) };
+		});
+
+		renderProfile(['/profile']);
+		await screen.findByText('Old bio');
+
+		// Public broadcast updates name without private firstName/lastName fields
+		act(() => {
+			emitSocket('profileUpdated', { _id: 'user-a', name: 'Alicia Jones' });
+		});
+
+		fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
+		expect(await screen.findByLabelText(/First Name/i)).toHaveValue('Alicia');
+		expect(screen.getByLabelText(/Last Name/i)).toHaveValue('Jones');
+
+		fireEvent.change(screen.getByLabelText(/Bio/i), { target: { value: 'Updated bio' } });
+		fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+		await waitFor(() => expect(savedPayload).not.toBeNull());
+		// The name wasn't edited here, so it isn't sent and the new one stays.
+		expect(savedPayload.bio).toBe('Updated bio');
+		expect(savedPayload).not.toHaveProperty('name');
+		expect(savedPayload).not.toHaveProperty('firstName');
+	});
+
+	it('sends the whole name when one part of it is edited', async () => {
+		let savedPayload = null;
+		const alice = { _id: 'user-a', name: 'Alice Smith', firstName: 'Alice', lastName: 'Smith', bio: 'Old bio', skillLevel: 'C Level', preferredPlay: 'Any', racket: '', homeUniversity: '', hideFromSearch: false, friends: [] };
+		apiFetch.mockImplementation(async (url, opts = {}) => {
+			if (url === '/api/profile' && opts.method === 'PUT') savedPayload = JSON.parse(opts.body);
+			if (url === '/api/profile') return { ok: true, status: 200, json: async () => ({ ...alice, ...savedPayload }) };
+			return { ok: true, status: 200, json: async () => [] };
+		});
+
+		renderProfile(['/profile']);
+		await screen.findByText('Old bio');
+		fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
+		fireEvent.change(await screen.findByLabelText(/Last Name/i), { target: { value: 'Jones' } });
+		fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+		await waitFor(() => expect(savedPayload).toEqual({ firstName: 'Alice', lastName: 'Jones', name: 'Alice Jones' }));
+	});
+
+	it('keeps friend button and bookmarks up to date when returning within the 5-minute query cache window', async () => {
+		let bobServerStatus = 'none';
+		let aliceBookmarks = [];
+		apiFetch.mockImplementation(async (url, opts = {}) => {
+			if (url === '/api/friends/request' && opts.method === 'POST') {
+				bobServerStatus = 'request_sent';
+				return { ok: true, status: 200, json: async () => ({ message: 'Friend request sent' }) };
+			}
+			if (url === '/api/profile/user-b') {
+				return { ok: true, status: 200, json: async () => ({ _id: 'user-b', name: 'Bob', friendshipStatus: bobServerStatus, friends: [] }) };
+			}
+			if (url === '/api/profile') {
+				return { ok: true, status: 200, json: async () => ({ _id: 'user-a', name: 'Alice', friends: [], bookmarkedPosts: [...aliceBookmarks], savedPosts: [...aliceBookmarks] }) };
+			}
+			if (url === '/api/forum/user/user-b') {
+				return { ok: true, status: 200, json: async () => [{ _id: 'bp1', authorId: 'user-b', title: 'Bob Post' }] };
+			}
+			return { ok: true, status: 200, json: async () => ({}) };
+		});
+
+		const qc = new QueryClient({
+			defaultOptions: { queries: { retry: false, staleTime: 1000 * 60 * 5 } },
+		});
+		const mountBob = () =>
+			render(
+				<QueryClientProvider client={qc}>
+					<AuthContext.Provider value={{ user: currentUser, setUser: vi.fn(), setToastMessage: vi.fn() }}>
+						<MemoryRouter initialEntries={['/profile/user-b']}>
+							<Routes>
+								<Route path="/profile/:id?" element={<Profile />} />
+							</Routes>
+						</MemoryRouter>
+					</AuthContext.Provider>
+				</QueryClientProvider>
+			);
+
+		// 1. Add friend via button, then leave and return within 5 minutes
+		const first = mountBob();
+		fireEvent.click(await screen.findByRole('button', { name: 'Add friend for Bob' }));
+		expect(await screen.findByRole('button', { name: 'Request Sent, tap to cancel friend request to Bob' })).toBeInTheDocument();
+		await waitFor(() => expect(qc.getQueryData(['profile', 'user-b'])?.friendshipStatus).toBe('request_sent'));
+
+		// 2. Toggle bookmark on Bob's post
+		aliceBookmarks = ['bp1'];
+		fireEvent.click(screen.getByTestId('profile-bookmark-bp1'));
+		expect(screen.getByTestId('profile-bookmark-bp1')).toHaveTextContent('Unsave Post');
+
+		// 3. Receive live friendRequestAccepted event, then leave and return within 5 minutes
+		bobServerStatus = 'friends';
+		act(() => {
+			emitSocket('friendRequestAccepted', { userId: 'user-b' });
+		});
+		expect(await screen.findByRole('button', { name: 'Friends for Bob' })).toBeInTheDocument();
+
+		first.unmount();
+
+		// Returning within 5 minutes must reflect both the friend status and bookmark state
+		mountBob();
+		expect(await screen.findByRole('button', { name: 'Friends for Bob' })).toBeInTheDocument();
+		expect(await screen.findByTestId('profile-bookmark-bp1')).toHaveTextContent('Unsave Post');
 	});
 });

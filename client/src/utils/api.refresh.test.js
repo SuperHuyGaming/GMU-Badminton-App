@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import apiFetch from './api';
+import { setInbox, getInbox, clear as clearChatCache } from './chatCache';
+import { postCommentsMemoryCache } from '../components/postCommentsCache';
 
 const res = (status, body = {}) => ({ ok: status < 400, status, json: async () => body });
 
@@ -223,5 +225,141 @@ describe('apiFetch token refresh', () => {
 			.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 
 		expect(await apiFetch('/api/x')).toMatchObject({ ok: false, status: 0 });
+	});
+
+	describe('forced sign-out session cleanup', () => {
+		let deleteCacheSpy;
+		let originalCaches;
+		let realLocation;
+		let fakeLocation;
+
+		const seedAnnaBrowserData = () => {
+			localStorage.setItem('user', JSON.stringify({ id: 'anna', name: 'Anna' }));
+			localStorage.setItem('accessToken', 'old');
+			localStorage.setItem('refreshToken', 'r1');
+			localStorage.setItem('token', 'legacy');
+			localStorage.setItem('onboardingComplete', 'true');
+			localStorage.setItem('navbarRecentSearches', JSON.stringify([{ _id: 'p1', name: 'Sam' }]));
+			localStorage.setItem('matchmaking_recent_searches', JSON.stringify(['Sam']));
+			sessionStorage.setItem('mbc_community_post_draft', JSON.stringify({ content: 'Private draft' }));
+			sessionStorage.setItem('mbc_feedback_draft_v1', JSON.stringify({ title: 'Bug draft' }));
+			sessionStorage.setItem('emailVerificationBannerDismissed:anna', 'true');
+			postCommentsMemoryCache.set('post-1', [{ _id: 'c1', content: 'Hi' }]);
+			setInbox('anna', [{ friend: { _id: 'ben', name: 'Ben' }, lastMessage: null, unreadCount: 1 }]);
+		};
+
+		beforeEach(() => {
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			sessionStorage.clear();
+			postCommentsMemoryCache.clear();
+			clearChatCache();
+			originalCaches = globalThis.caches;
+			deleteCacheSpy = vi.fn(async () => true);
+			Object.defineProperty(globalThis, 'caches', {
+				configurable: true,
+				value: { delete: deleteCacheSpy },
+			});
+			realLocation = window.location;
+			fakeLocation = { href: '/community' };
+			Object.defineProperty(window, 'location', { configurable: true, value: fakeLocation });
+			seedAnnaBrowserData();
+		});
+
+		afterEach(() => {
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+			Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
+			if (originalCaches === undefined) {
+				delete globalThis.caches;
+			} else {
+				Object.defineProperty(globalThis, 'caches', { configurable: true, value: originalCaches });
+			}
+			sessionStorage.clear();
+			postCommentsMemoryCache.clear();
+			clearChatCache();
+		});
+
+		it.each([
+			['refresh is refused', true],
+			['there is no refresh token', false],
+		])('clears the same per-user storage, caches, and comments as logout when %s', async (_name, hasRefresh) => {
+			if (!hasRefresh) localStorage.removeItem('refreshToken');
+			globalThis.fetch = vi.fn().mockResolvedValueOnce(res(401)).mockResolvedValueOnce(res(403));
+
+			await expect(apiFetch('/api/x')).rejects.toThrow('Session expired');
+
+			expect(localStorage.getItem('accessToken')).toBeNull();
+			expect(localStorage.getItem('refreshToken')).toBeNull();
+			expect(localStorage.getItem('user')).toBeNull();
+			expect(localStorage.getItem('token')).toBeNull();
+			expect(localStorage.getItem('onboardingComplete')).toBeNull();
+			expect(localStorage.getItem('navbarRecentSearches')).toBeNull();
+			expect(localStorage.getItem('matchmaking_recent_searches')).toBeNull();
+			expect(sessionStorage.getItem('mbc_community_post_draft')).toBeNull();
+			expect(sessionStorage.getItem('mbc_feedback_draft_v1')).toBeNull();
+			expect(sessionStorage.getItem('emailVerificationBannerDismissed:anna')).toBeNull();
+			expect(postCommentsMemoryCache.size).toBe(0);
+			expect(getInbox('anna')).toBeNull();
+			expect(deleteCacheSpy).toHaveBeenCalledWith('feed-cache');
+			expect(deleteCacheSpy).toHaveBeenCalledWith('user-profile-cache');
+			expect(deleteCacheSpy).toHaveBeenCalledWith('api-cache');
+			expect(deleteCacheSpy).toHaveBeenCalledWith('tournaments-cache');
+			expect(deleteCacheSpy).toHaveBeenCalledWith('courts-cache');
+			expect(fakeLocation.href).toBe('/auth');
+		});
+
+		it('waits briefly for cache deletion before redirecting and still redirects if caches hang', async () => {
+			vi.useFakeTimers();
+			deleteCacheSpy.mockImplementation(() => new Promise(() => {}));
+			globalThis.fetch = vi.fn().mockResolvedValueOnce(res(401)).mockResolvedValueOnce(res(403));
+
+			const req = apiFetch('/api/x');
+			const settled = expect(req).rejects.toThrow('Session expired');
+
+			await vi.advanceTimersByTimeAsync(500);
+			expect(fakeLocation.href).toBe('/community');
+
+			await vi.advanceTimersByTimeAsync(1600);
+			await settled;
+			expect(fakeLocation.href).toBe('/auth');
+		});
+
+		it('still clears in-memory caches and redirects to /auth when storage and caches are unavailable', async () => {
+			const brokenStorage = {
+				getItem: vi.fn(() => { throw new Error('Storage blocked'); }),
+				setItem: vi.fn(() => { throw new Error('Storage blocked'); }),
+				removeItem: vi.fn(() => { throw new Error('Storage blocked'); }),
+				key: vi.fn(() => { throw new Error('Storage blocked'); }),
+				length: 0,
+			};
+			vi.stubGlobal('localStorage', brokenStorage);
+			vi.stubGlobal('sessionStorage', brokenStorage);
+			Object.defineProperty(globalThis, 'caches', {
+				configurable: true,
+				get() { throw new Error('Caches blocked'); },
+			});
+			globalThis.fetch = vi.fn().mockResolvedValueOnce(res(401));
+
+			await expect(apiFetch('/api/x')).rejects.toThrow('Session expired');
+			expect(postCommentsMemoryCache.size).toBe(0);
+			expect(fakeLocation.href).toBe('/auth');
+		});
+
+		it('does not clear any user data on a network failure during request or token refresh', async () => {
+			globalThis.fetch = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'));
+			expect(await apiFetch('/api/x')).toMatchObject({ ok: false, status: 0 });
+
+			globalThis.fetch = vi.fn()
+				.mockResolvedValueOnce(res(401))
+				.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+			expect(await apiFetch('/api/x')).toMatchObject({ ok: false, status: 0 });
+
+			expect(localStorage.getItem('user')).toContain('anna');
+			expect(localStorage.getItem('onboardingComplete')).toBe('true');
+			expect(sessionStorage.getItem('mbc_community_post_draft')).toContain('Private draft');
+			expect(postCommentsMemoryCache.size).toBe(1);
+			expect(deleteCacheSpy).not.toHaveBeenCalled();
+			expect(fakeLocation.href).toBe('/community');
+		});
 	});
 });

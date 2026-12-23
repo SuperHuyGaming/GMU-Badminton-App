@@ -30,10 +30,12 @@ export function clearUserStorage(userId = null) {
 		if (userId) {
 			sessionStorage.removeItem(`emailVerificationBannerDismissed:${userId}`);
 		}
-		for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
-			const key = sessionStorage.key(i);
-			if (key && key.startsWith("emailVerificationBannerDismissed:")) {
-				sessionStorage.removeItem(key);
+		if (typeof sessionStorage.length === "number" && typeof sessionStorage.key === "function") {
+			for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+				const key = sessionStorage.key(i);
+				if (key && key.startsWith("emailVerificationBannerDismissed:")) {
+					sessionStorage.removeItem(key);
+				}
 			}
 		}
 	} catch {
@@ -42,10 +44,20 @@ export function clearUserStorage(userId = null) {
 }
 
 export function clearApiCaches() {
-	if (typeof caches === "undefined" || typeof caches.delete !== "function") {
+	let cacheStorage;
+	try {
+		cacheStorage = typeof caches !== "undefined" ? caches : null;
+	} catch {
 		return Promise.resolve();
 	}
-	return Promise.allSettled(API_CACHE_NAMES.map((name) => caches.delete(name)));
+	if (!cacheStorage || typeof cacheStorage.delete !== "function") {
+		return Promise.resolve();
+	}
+	return Promise.allSettled(
+		API_CACHE_NAMES.map((name) =>
+			Promise.resolve().then(() => cacheStorage.delete(name))
+		)
+	);
 }
 
 export function clearUserSessionData({ userId = null, queryClient = null } = {}) {

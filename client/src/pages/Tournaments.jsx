@@ -43,6 +43,18 @@ import socket from '../utils/socket';
 import { asDay, dayEnd, isDayOnly } from '../utils/dateUtils';
 import { toSafeHttpUrl } from '../utils/safeUrl';
 
+function getExternalTournamentUrl(tournament) {
+    if (!tournament) return null;
+    const candidates = tournament.linkStatus === 'expired'
+        ? [tournament.fallbackRegistrationUrl, tournament.sourceUrl, tournament.registrationUrl]
+        : [tournament.registrationUrl];
+    for (const candidate of candidates) {
+        const safe = toSafeHttpUrl(candidate);
+        if (safe) return safe;
+    }
+    return null;
+}
+
 const SKILL_LEVEL_OPTIONS = ['Beginner', 'Intermediate', 'Advanced', 'Open'];
 
 const BADMINTON_SYNONYMS = {
@@ -439,16 +451,23 @@ export default function Tournaments() {
             try {
                 const res = await apiFetch(`/api/tournaments/${encodeURIComponent(linkedTournamentId)}`);
                 if (cancelled) return;
-                handledLinkIdRef.current = linkedTournamentId;
-                if (!res || !res.ok) return;
+                if (!res || !res.ok) {
+                    if (res?.status === 400 || res?.status === 404) {
+                        handledLinkIdRef.current = linkedTournamentId;
+                    }
+                    return;
+                }
                 const data = await res.json();
                 const fetched = data?.tournament || (data?._id || data?.id ? data : null);
                 if (!cancelled && fetched) {
+                    handledLinkIdRef.current = linkedTournamentId;
                     setSelectedTournament(fetched);
                 }
             } catch (err) {
                 if (!cancelled) {
-                    handledLinkIdRef.current = linkedTournamentId;
+                    if (err?.status === 400 || err?.status === 404) {
+                        handledLinkIdRef.current = linkedTournamentId;
+                    }
                     console.error('Error loading linked tournament:', err);
                 }
             }
@@ -1655,11 +1674,7 @@ END:VCALENDAR`;
                                             </Button>
 
                                             {(() => {
-                                                const externalUrl = toSafeHttpUrl(
-                                                    tournament.linkStatus === 'expired'
-                                                        ? (tournament.fallbackRegistrationUrl || tournament.sourceUrl || tournament.registrationUrl)
-                                                        : tournament.registrationUrl
-                                                );
+                                                const externalUrl = getExternalTournamentUrl(tournament);
                                                 if (!externalUrl) return null;
                                                 if (tournament.linkStatus === 'expired') {
                                                     return (
@@ -2278,11 +2293,7 @@ END:VCALENDAR`;
                                 )}
 
                                 {(() => {
-                                    const detailExternalUrl = toSafeHttpUrl(
-                                        selectedTournament.linkStatus === 'expired'
-                                            ? (selectedTournament.fallbackRegistrationUrl || selectedTournament.sourceUrl || selectedTournament.registrationUrl)
-                                            : selectedTournament.registrationUrl
-                                    );
+                                    const detailExternalUrl = getExternalTournamentUrl(selectedTournament);
                                     if (!detailExternalUrl) {
                                         return (
                                             <Button

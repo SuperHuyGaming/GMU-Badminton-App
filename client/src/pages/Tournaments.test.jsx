@@ -1265,4 +1265,148 @@ describe('Public Tournaments Page Component', () => {
             expect(document.activeElement).toBe(viewDetailsBtn);
         });
     });
+
+    it.each([
+        ['network offline', () => ({ ok: false, status: 0, json: async () => ({ message: 'Network offline' }) })],
+        ['503 server error', () => { const err = new Error('Service unavailable'); err.status = 503; throw err; }],
+    ])('opens a shared tournament link on Retry after an initial %s failure', async (_label, failRequest) => {
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        let failOnce = true;
+        apiFetch.mockImplementation(async (url) => {
+            if (failOnce) {
+                return failRequest(url);
+            }
+            if (url === '/api/tournaments/t-retry') {
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        tournament: {
+                            _id: 't-retry',
+                            tournamentName: 'Retried Shared Open 2027',
+                            eventLocation: 'RAC Gym, Fairfax, VA',
+                            startDate: '2027-09-18T00:00:00.000Z',
+                            attendees: [],
+                        },
+                    }),
+                };
+            }
+            return { ok: true, status: 200, json: async () => ({ tournaments: mockTournaments }) };
+        });
+
+        try {
+            render(
+                <MemoryRouter initialEntries={['/tournaments?t=t-retry']}>
+                    <Tournaments />
+                </MemoryRouter>
+            );
+
+            const retryBtn = await screen.findByRole('button', { name: 'Retry' });
+            await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/tournaments/t-retry'));
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+            failOnce = false;
+            fireEvent.click(retryBtn);
+
+            const dialog = await screen.findByRole('dialog');
+            expect(within(dialog).getByText('Retried Shared Open 2027')).toBeInTheDocument();
+        } finally {
+            errorSpy.mockRestore();
+        }
+    });
+
+    it.each([400, 404])('marks a shared tournament link handled after a real %i so refreshing does not refetch it', async (status) => {
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        apiFetch.mockImplementation(async (url) => {
+            if (url === '/api/tournaments/t-missing') {
+                const err = new Error(`HTTP ${status}`);
+                err.status = status;
+                throw err;
+            }
+            return { ok: true, status: 200, json: async () => ({ tournaments: mockTournaments }) };
+        });
+
+        try {
+            render(
+                <MemoryRouter initialEntries={['/tournaments?t=t-missing']}>
+                    <Tournaments />
+                </MemoryRouter>
+            );
+
+            await screen.findByText('Mason Open Championships 2027');
+            await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/tournaments/t-missing'));
+
+            apiFetch.mockClear();
+            fireEvent.click(screen.getByRole('button', { name: 'Refresh Tournaments' }));
+            await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/tournaments?upcoming=true'));
+            expect(apiFetch).not.toHaveBeenCalledWith('/api/tournaments/t-missing');
+        } finally {
+            errorSpy.mockRestore();
+        }
+    });
+
+    it('falls through unsafe candidate URLs to the first safe http/https URL in both card and details dialog', async () => {
+        apiFetch.mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                tournaments: [
+                    {
+                        ...mockTournaments[0],
+                        _id: 't-expired-source',
+                        tournamentName: 'Fallback Source Open 2027',
+                        linkStatus: 'expired',
+                        fallbackRegistrationUrl: 'ftp://unsafe.example/old',
+                        sourceUrl: 'https://hostclub.example.com/events',
+                        registrationUrl: 'https://reg.example.com/expired',
+                    },
+                    {
+                        ...mockTournaments[1],
+                        _id: 't-expired-reg',
+                        tournamentName: 'Fallback Registration Open 2027',
+                        linkStatus: 'expired',
+                        fallbackRegistrationUrl: 'ftp://unsafe.example/old',
+                        sourceUrl: 'mailto:host@example.com',
+                        registrationUrl: 'https://reg.example.com/fallback',
+                    },
+                ],
+            }),
+        });
+
+        render(
+            <MemoryRouter initialEntries={['/tournaments']}>
+                <Tournaments />
+            </MemoryRouter>
+        );
+
+        await screen.findByText('Fallback Source Open 2027');
+
+        // 1. Unsafe fallbackRegistrationUrl -> falls through to safe sourceUrl
+        const sourceCard = screen.getByTestId('tournament-card-t-expired-source');
+        const sourceCardLink = within(sourceCard).getByRole('link');
+        expect(sourceCardLink).toHaveTextContent('Visit host club');
+        expect(sourceCardLink).toHaveAttribute('href', 'https://hostclub.example.com/events');
+
+        fireEvent.click(within(sourceCard).getByRole('button', { name: /view details/i }));
+        let dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByRole('link', { name: /visit host club/i })).toHaveAttribute(
+            'href',
+            'https://hostclub.example.com/events'
+        );
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+        // 2. Unsafe fallbackRegistrationUrl and unsafe sourceUrl -> falls through to safe registrationUrl
+        const regCard = screen.getByTestId('tournament-card-t-expired-reg');
+        const regCardLink = within(regCard).getByRole('link');
+        expect(regCardLink).toHaveTextContent('Visit host club');
+        expect(regCardLink).toHaveAttribute('href', 'https://reg.example.com/fallback');
+
+        fireEvent.click(within(regCard).getByRole('button', { name: /view details/i }));
+        dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByRole('link', { name: /visit host club/i })).toHaveAttribute(
+            'href',
+            'https://reg.example.com/fallback'
+        );
+    });
 });

@@ -1,4 +1,5 @@
 import { useState, useContext, useRef } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { Button, CircularProgress } from '@mui/material';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import CheckIcon from '@mui/icons-material/Check';
@@ -6,6 +7,7 @@ import HowToRegIcon from '@mui/icons-material/HowToReg';
 import { toast } from 'react-hot-toast';
 import apiFetch from '../utils/api';
 import { AuthContext } from '../context/AuthContext';
+import { syncFriendProfileCache } from '../utils/profileCache';
 
 const CANCEL_GRACE_MS = 800;
 
@@ -22,6 +24,7 @@ export default function FriendActionButton({
   disabled = false,
 }) {
   const authContext = useContext(AuthContext);
+  const queryClient = useContext(QueryClientContext);
   const user = authContext?.user;
 
   const normalizeStatus = (s) => {
@@ -43,6 +46,13 @@ export default function FriendActionButton({
   }
 
   const effectiveCurrentUserId = currentUserId || user?.id || user?._id;
+  const syncCache = (nextStatus) => {
+    syncFriendProfileCache(queryClient, {
+      targetUserId,
+      currentUserId: effectiveCurrentUserId,
+      status: nextStatus,
+    });
+  };
   if (
     effectiveCurrentUserId &&
     targetUserId &&
@@ -104,7 +114,10 @@ export default function FriendActionButton({
         if (/accepted automatically/i.test(body.message || '')) {
           setStatus('friends');
           if (onStatusChange) onStatusChange('friends', targetUserId);
+          syncCache('friends');
           toast.success(`You and ${targetUserName} are now friends!`, { id: toastId });
+        } else {
+          syncCache('pending');
         }
       } catch (err) {
         // Rollback on failure
@@ -115,9 +128,11 @@ export default function FriendActionButton({
         if (err.message === 'Request already sent') {
            setStatus('pending');
            if (onStatusChange) onStatusChange('pending', targetUserId);
+           syncCache('pending');
         } else if (err.message === 'Already friends') {
            setStatus('friends');
            if (onStatusChange) onStatusChange('friends', targetUserId);
+           syncCache('friends');
            toast.success(`You and ${targetUserName} are already friends.`, { id: toastId });
         } else {
            toast.error(err.message || 'Failed to send friend request', { id: toastId });
@@ -157,17 +172,20 @@ export default function FriendActionButton({
           throw new Error(errData?.message || 'Failed to accept friend request');
         }
 
+        syncCache('friends');
         toast.success(`You and ${targetUserName} are now friends!`);
       } catch (err) {
         if (err.message === 'Already friends') {
           // Accepted already (another tab, or they sent one back): show the truth.
           setStatus('friends');
           if (onStatusChange) onStatusChange('friends', targetUserId);
+          syncCache('friends');
           toast.success(`You and ${targetUserName} are already friends.`);
         } else if (err.message === 'No pending friend request from this user') {
           // Gone a moment ago (cancelled, or declined elsewhere): nothing left to accept.
           setStatus('none');
           if (onStatusChange) onStatusChange('none', targetUserId);
+          syncCache('none');
           toast.success('That friend request is no longer pending.');
         } else {
           // Rollback on failure
@@ -208,15 +226,18 @@ export default function FriendActionButton({
           throw new Error(errData?.message || 'Failed to cancel friend request');
         }
 
+        syncCache('none');
         toast.success(`Friend request to ${targetUserName} cancelled.`, { id: toastId });
       } catch (err) {
         if (err.message === 'Already friends') {
           // They accepted a moment before the cancel arrived.
           setStatus('friends');
           if (onStatusChange) onStatusChange('friends', targetUserId);
+          syncCache('friends');
           toast.success(`${targetUserName} accepted just before you cancelled. You are now friends.`, { id: toastId });
         } else if (err.message === 'No pending request to cancel.') {
           // Already gone (declined, accepted elsewhere or cancelled in another tab): nothing to undo.
+          syncCache('none');
           toast.success(`The request to ${targetUserName} is no longer pending.`, { id: toastId });
         } else {
           // Rollback on failure
