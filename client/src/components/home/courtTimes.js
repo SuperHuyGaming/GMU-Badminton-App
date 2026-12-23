@@ -1,16 +1,42 @@
-const sameDay = (a, b) => a.toDateString() === b.toDateString();
+export const FAIRFAX_TIME_ZONE = "America/New_York";
 
-// "Today", "Tomorrow" or "Thu, Dec 10".
-export const dayName = (ms, now) => {
-	const day = new Date(ms);
-	const tomorrow = new Date(now);
-	tomorrow.setDate(tomorrow.getDate() + 1);
-	if (sameDay(day, new Date(now))) return "Today";
-	if (sameDay(day, tomorrow)) return "Tomorrow";
-	return day.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+const fairfaxDayKey = (ms) => {
+	const parts = new Intl.DateTimeFormat("en-US", {
+		timeZone: FAIRFAX_TIME_ZONE,
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+	}).formatToParts(new Date(ms));
+	const p = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+	return `${p.year}-${p.month}-${p.day}`;
 };
 
-export const clock = (ms) => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const nextDayKey = (dayKey) => {
+	const d = new Date(`${dayKey}T12:00:00Z`);
+	d.setUTCDate(d.getUTCDate() + 1);
+	return d.toISOString().slice(0, 10);
+};
+
+// "Today", "Tomorrow" or "Thu, Dec 10" in Fairfax time.
+export const dayName = (ms, now) => {
+	const dayKey = fairfaxDayKey(ms);
+	const todayKey = fairfaxDayKey(now);
+	if (dayKey === todayKey) return "Today";
+	if (dayKey === nextDayKey(todayKey)) return "Tomorrow";
+	return new Date(ms).toLocaleDateString("en-US", {
+		timeZone: FAIRFAX_TIME_ZONE,
+		weekday: "short",
+		month: "short",
+		day: "numeric",
+	});
+};
+
+export const clock = (ms) =>
+	new Date(ms).toLocaleTimeString("en-US", {
+		timeZone: FAIRFAX_TIME_ZONE,
+		hour: "numeric",
+		minute: "2-digit",
+	});
 
 // Sessions in order, as [{ day: "Today", slots: [...] }].
 export const byDay = (slots, now) => {

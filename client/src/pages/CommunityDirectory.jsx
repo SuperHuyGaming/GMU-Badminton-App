@@ -426,6 +426,7 @@ export default function CommunityDirectory() {
     const [recommended, setRecommended] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [retryCount, setRetryCount] = useState(0);
 
     // Search state
     const [searchQuery, setSearchQuery] = useState('');
@@ -491,17 +492,8 @@ export default function CommunityDirectory() {
 
     useEffect(() => {
         if (!searchQuery.trim()) return;
-        const delay = setTimeout(async () => {
-            try {
-                const res = await apiFetch(
-                    `/api/matchmaking/discover?search=${encodeURIComponent(searchQuery)}`
-                );
-                const data = await res.json();
-                setSuggestions(data.matches?.slice(0, 5) || []);
-                setSubmittedQuery(searchQuery);
-            } catch (e) {
-                console.error('Live search failed', e);
-            }
+        const delay = setTimeout(() => {
+            setSubmittedQuery(searchQuery);
         }, 250);
         return () => clearTimeout(delay);
     }, [searchQuery]);
@@ -535,22 +527,31 @@ export default function CommunityDirectory() {
 
         const fetchInitialData = async () => {
             setLoading(true);
+            setError(null);
             try {
                 let url = `/api/matchmaking/discover?`;
                 if (submittedQuery) url += `search=${encodeURIComponent(submittedQuery)}&`;
                 if (skillFilter !== 'All') url += `skill=${encodeURIComponent(skillFilter)}&`;
 
                 const response = await apiFetch(url);
+                if (!response || !response.ok) {
+                    const errData = response && typeof response.json === 'function'
+                        ? await response.json().catch(() => ({}))
+                        : {};
+                    throw new Error(errData.message || errData.error || 'Failed to fetch players');
+                }
                 const data = await response.json();
 
                 if (isCancelled) return;
 
-                setMatches(data.matches || []);
+                const nextMatches = data.matches || [];
+                setMatches(nextMatches);
                 setRecommended(data.recommended || []);
+                setSuggestions(submittedQuery.trim() ? nextMatches.slice(0, 5) : []);
 
-                if (data.matches && data.matches.length > 0) {
-                    setCursor(data.matches[data.matches.length - 1]._id);
-                    setHasMore(data.matches.length === 50);
+                if (nextMatches.length > 0) {
+                    setCursor(nextMatches[nextMatches.length - 1]._id);
+                    setHasMore(nextMatches.length === 50);
                 } else {
                     setCursor(null);
                     setHasMore(false);
@@ -568,34 +569,47 @@ export default function CommunityDirectory() {
         return () => {
             isCancelled = true;
         };
-    }, [skillFilter, submittedQuery]);
+    }, [skillFilter, submittedQuery, retryCount]);
 
     useEffect(() => {
         if (!hasMore || loading || !cursor) return;
+        let isCancelled = false;
+        let isLoadingMore = false;
 
         const observer = new IntersectionObserver(
             async (entries) => {
-                if (entries[0].isIntersecting && hasMore && !loading && cursor) {
-                    try {
-                        let url = `/api/matchmaking/discover?`;
-                        if (submittedQuery) url += `search=${encodeURIComponent(submittedQuery)}&`;
-                        if (skillFilter !== 'All') url += `skill=${encodeURIComponent(skillFilter)}&`;
-                        url += `cursor=${encodeURIComponent(cursor)}&`;
+                if (!entries[0].isIntersecting || !hasMore || loading || !cursor || isLoadingMore) {
+                    return;
+                }
+                isLoadingMore = true;
+                try {
+                    let url = `/api/matchmaking/discover?`;
+                    if (submittedQuery) url += `search=${encodeURIComponent(submittedQuery)}&`;
+                    if (skillFilter !== 'All') url += `skill=${encodeURIComponent(skillFilter)}&`;
+                    url += `cursor=${encodeURIComponent(cursor)}&`;
 
-                        const response = await apiFetch(url);
-                        const data = await response.json();
+                    const response = await apiFetch(url);
+                    if (!response || !response.ok) return;
+                    const data = await response.json();
+                    if (isCancelled) return;
 
-                        setMatches((prev) => [...prev, ...(data.matches || [])]);
+                    const nextMatches = data.matches || [];
+                    setMatches((prev) => {
+                        const seen = new Set(prev.map((p) => p._id));
+                        const unique = nextMatches.filter((p) => p && !seen.has(p._id));
+                        return unique.length > 0 ? [...prev, ...unique] : prev;
+                    });
 
-                        if (data.matches && data.matches.length > 0) {
-                            setCursor(data.matches[data.matches.length - 1]._id);
-                            setHasMore(data.matches.length === 50);
-                        } else {
-                            setHasMore(false);
-                        }
-                    } catch (err) {
-                        console.error('Failed to load more players', err);
+                    if (nextMatches.length > 0) {
+                        setCursor(nextMatches[nextMatches.length - 1]._id);
+                        setHasMore(nextMatches.length === 50);
+                    } else {
+                        setHasMore(false);
                     }
+                } catch (err) {
+                    console.error('Failed to load more players', err);
+                } finally {
+                    isLoadingMore = false;
                 }
             },
             { threshold: 0.1 }
@@ -607,6 +621,7 @@ export default function CommunityDirectory() {
         }
 
         return () => {
+            isCancelled = true;
             if (currentTarget) observer.unobserve(currentTarget);
             observer.disconnect();
         };
@@ -733,10 +748,6 @@ export default function CommunityDirectory() {
             ))}
         </Grid>
     );
-
-    if (error) {
-        return <Alert severity="error">{error}</Alert>;
-    }
 
     return (
         <Box>
@@ -960,7 +971,25 @@ export default function CommunityDirectory() {
                 </Stack>
             </PageHeader>
 
-            {!searchQuery && skillFilter === 'All' && (
+            {error && !loading && (
+                <Alert
+                    severity="error"
+                    sx={{ mb: 3 }}
+                    action={
+                        <Button
+                            color="inherit"
+                            size="small"
+                            onClick={() => setRetryCount((c) => c + 1)}
+                        >
+                            Retry
+                        </Button>
+                    }
+                >
+                    {error}
+                </Alert>
+            )}
+
+            {!error && !searchQuery && skillFilter === 'All' && (
                 <Box component="section" sx={{ mb: 4 }}>
                     <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
                         People You May Know
@@ -1095,58 +1124,60 @@ export default function CommunityDirectory() {
                 </Box>
             )}
 
-            <Box component="section">
-                <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
-                    {submittedQuery || skillFilter !== 'All' ? 'Search Results' : 'All Players'}
-                </Typography>
+            {!error && (
+                <Box component="section">
+                    <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
+                        {submittedQuery || skillFilter !== 'All' ? 'Search Results' : 'All Players'}
+                    </Typography>
 
-                {loading ? (
-                    renderSkeletons()
-                ) : matches.length === 0 ? (
-                    <EmptyState
-                        type="no-players"
-                        title="No players found"
-                        description="Try a different skill level or search term."
-                        actionLabel="Clear filters"
-                        onAction={() => {
-                            setSearchQuery('');
-                            setSubmittedQuery('');
-                            setSkillFilter('All');
-                        }}
-                    />
-                ) : submittedQuery.trim() ? (
-                    <Stack spacing={1.5} sx={{ width: '100%' }}>
-                        {matches.map((player) => (
-                            <PlayerSearchRow
-                                key={`match-${player._id}`}
-                                player={player}
-                                isRequested={requestedFriends.has(player._id)}
-                                onStatusChange={rememberFriendStatus}
-                                onOpenMessage={handleOpenMessage}
-                            />
-                        ))}
-                    </Stack>
-                ) : (
-                    <Grid container spacing={2}>
-                        {matches.map((player) => (
-                            <Grid size={{ xs: 12, sm: 6, md: 4 }} key={`match-${player._id}`}>
-                                <PlayerCard
+                    {loading ? (
+                        renderSkeletons()
+                    ) : matches.length === 0 ? (
+                        <EmptyState
+                            type="no-players"
+                            title="No players found"
+                            description="Try a different skill level or search term."
+                            actionLabel="Clear filters"
+                            onAction={() => {
+                                setSearchQuery('');
+                                setSubmittedQuery('');
+                                setSkillFilter('All');
+                            }}
+                        />
+                    ) : submittedQuery.trim() ? (
+                        <Stack spacing={1.5} sx={{ width: '100%' }}>
+                            {matches.map((player) => (
+                                <PlayerSearchRow
+                                    key={`match-${player._id}`}
                                     player={player}
                                     isRequested={requestedFriends.has(player._id)}
                                     onStatusChange={rememberFriendStatus}
                                     onOpenMessage={handleOpenMessage}
                                 />
-                            </Grid>
-                        ))}
-                    </Grid>
-                )}
+                            ))}
+                        </Stack>
+                    ) : (
+                        <Grid container spacing={2}>
+                            {matches.map((player) => (
+                                <Grid size={{ xs: 12, sm: 6, md: 4 }} key={`match-${player._id}`}>
+                                    <PlayerCard
+                                        player={player}
+                                        isRequested={requestedFriends.has(player._id)}
+                                        onStatusChange={rememberFriendStatus}
+                                        onOpenMessage={handleOpenMessage}
+                                    />
+                                </Grid>
+                            ))}
+                        </Grid>
+                    )}
 
-                {hasMore && matches.length > 0 && (
-                    <Box ref={observerTarget} sx={{ py: 3, display: 'flex', justifyContent: 'center' }}>
-                        <Skeleton variant="circular" width={36} height={36} />
-                    </Box>
-                )}
-            </Box>
+                    {hasMore && matches.length > 0 && (
+                        <Box ref={observerTarget} sx={{ py: 3, display: 'flex', justifyContent: 'center' }}>
+                            <Skeleton variant="circular" width={36} height={36} />
+                        </Box>
+                    )}
+                </Box>
+            )}
         </Box>
     );
 }

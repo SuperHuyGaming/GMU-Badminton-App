@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, Link as RouterLink } from 'react-router-dom';
 import {
+    Alert,
     Box,
     Typography,
     Card,
@@ -36,6 +37,24 @@ import PageHeader from '../components/layout/PageHeader';
 
 const DEFAULT_BIOS = new Set(["i'm ready to play!", 'ready to play!']);
 
+const UNIVERSITY_CODES = {
+    'george mason university': 'GMU',
+    gmu: 'GMU',
+    'virginia tech': 'VT',
+    vt: 'VT',
+    'virginia commonwealth university': 'VCU',
+    vcu: 'VCU',
+    'university of virginia': 'UVA',
+    uva: 'UVA',
+};
+
+const getPlayerUniversity = (player) => (player.homeUniversity || player.university || '').trim();
+
+const getUniversityCode = (value) => {
+    if (!value) return '';
+    return UNIVERSITY_CODES[value.trim().toLowerCase()] || value.trim();
+};
+
 const getDisplayBio = (bio) => {
     const trimmed = typeof bio === 'string' ? bio.trim() : '';
     if (!trimmed || DEFAULT_BIOS.has(trimmed.toLowerCase())) return '';
@@ -57,6 +76,8 @@ export default function SearchResults() {
     const [localSearchInput, setLocalSearchInput] = useState(searchQuery);
     const [results, setResults] = useState([]);
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState(null);
+    const [retryCount, setRetryCount] = useState(0);
     const [page, setPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -80,6 +101,7 @@ export default function SearchResults() {
         setPrevQuery(searchQuery);
         setLocalSearchInput(searchQuery);
         setResults([]);
+        setError(null);
         setPage(1);
         setHasMore(true);
     }
@@ -91,6 +113,7 @@ export default function SearchResults() {
             if (observer.current) observer.current.disconnect();
             observer.current = new IntersectionObserver((entries) => {
                 if (entries[0].isIntersecting && hasMore) {
+                    observer.current?.disconnect();
                     setPage((prevPage) => prevPage + 1);
                 }
             });
@@ -112,42 +135,50 @@ export default function SearchResults() {
         let active = true;
         const fetchResults = async () => {
             setLoading(true);
+            setError(null);
             try {
-                let newResults = [];
-
                 const typeParam = searchType === 'players' ? 'user' : 'post';
                 let url = `/api/search?q=${encodeURIComponent(searchQuery)}&type=${typeParam}`;
+                if (page > 1) {
+                    url += `&page=${page}`;
+                }
                 if (user?.university || user?.homeUniversity) {
                     url += `&searcherHomeUniversity=${encodeURIComponent(user.homeUniversity || user.university)}`;
                 }
                 const res = await apiFetch(url);
 
-                if (res.ok) {
-                    const data = await res.json();
-                    newResults = data.results || [];
+                if (!res || !res.ok) {
+                    const errData = res && typeof res.json === 'function' ? await res.json().catch(() => ({})) : {};
+                    throw new Error(errData.message || errData.error || 'Could not load search results.');
+                }
 
-                    if (searchType === 'players') {
-                        const selectedSkills = Object.keys(skillLevel).filter((k) => skillLevel[k]);
-                        if (selectedSkills.length > 0) {
-                            const mapSkill = (filterValue) => {
-                                switch (filterValue) {
-                                    case 'Beginner':
-                                        return ['D Level', 'E Level', 'Beginner'];
-                                    case 'Intermediate':
-                                        return ['C Level', 'Intermediate'];
-                                    case 'Advanced':
-                                        return ['A Level', 'B Level', 'Advanced'];
-                                    default:
-                                        return [];
-                                }
-                            };
-                            const allowedSkillLevels = selectedSkills.flatMap(mapSkill);
-                            newResults = newResults.filter((r) => allowedSkillLevels.includes(r.skillLevel));
-                        }
-                        const selectedUnis = Object.keys(homeUniversity).filter((k) => homeUniversity[k]);
-                        if (selectedUnis.length > 0) {
-                            newResults = newResults.filter((r) => selectedUnis.includes(r.university));
-                        }
+                const data = await res.json();
+                const rawResults = data.results || [];
+                let newResults = rawResults;
+
+                if (searchType === 'players') {
+                    const selectedSkills = Object.keys(skillLevel).filter((k) => skillLevel[k]);
+                    if (selectedSkills.length > 0) {
+                        const mapSkill = (filterValue) => {
+                            switch (filterValue) {
+                                case 'Beginner':
+                                    return ['D Level', 'E Level', 'Beginner'];
+                                case 'Intermediate':
+                                    return ['C Level', 'Intermediate'];
+                                case 'Advanced':
+                                    return ['A Level', 'B Level', 'Advanced'];
+                                default:
+                                    return [];
+                            }
+                        };
+                        const allowedSkillLevels = selectedSkills.flatMap(mapSkill);
+                        newResults = newResults.filter((r) => allowedSkillLevels.includes(r.skillLevel));
+                    }
+                    const selectedUnis = Object.keys(homeUniversity).filter((k) => homeUniversity[k]);
+                    if (selectedUnis.length > 0) {
+                        newResults = newResults.filter((r) =>
+                            selectedUnis.includes(getUniversityCode(getPlayerUniversity(r)))
+                        );
                     }
                 }
 
@@ -165,12 +196,19 @@ export default function SearchResults() {
                         return uniqueResults;
                     });
 
-                    if (newResults.length === 0 || page >= 3) {
-                        setHasMore(false);
-                    }
+                    const limit = data.limit || rawResults.length || 20;
+                    const moreAvailable =
+                        rawResults.length > 0 &&
+                        typeof data.total === 'number' &&
+                        page * limit < data.total;
+                    setHasMore(moreAvailable);
                 }
             } catch (err) {
                 console.error('Failed to fetch search results', err);
+                if (active) {
+                    setError(err.message || 'Could not load search results.');
+                    setHasMore(false);
+                }
             } finally {
                 if (active) setLoading(false);
             }
@@ -181,11 +219,12 @@ export default function SearchResults() {
         return () => {
             active = false;
         };
-    }, [searchQuery, searchType, skillLevel, homeUniversity, page, user]);
+    }, [searchQuery, searchType, skillLevel, homeUniversity, page, user, retryCount]);
 
     const handleTypeChange = (newType) => {
         setSearchType(newType);
         setResults([]);
+        setError(null);
         setPage(1);
         setHasMore(true);
     };
@@ -196,6 +235,7 @@ export default function SearchResults() {
             [event.target.name]: event.target.checked,
         }));
         setResults([]);
+        setError(null);
         setPage(1);
         setHasMore(true);
     };
@@ -206,6 +246,7 @@ export default function SearchResults() {
             [event.target.name]: event.target.checked,
         }));
         setResults([]);
+        setError(null);
         setPage(1);
         setHasMore(true);
     };
@@ -262,6 +303,7 @@ export default function SearchResults() {
             UVA: false,
         });
         setResults([]);
+        setError(null);
         setPage(1);
         setHasMore(true);
     };
@@ -533,7 +575,24 @@ export default function SearchResults() {
                     )}
 
                     <Stack spacing={1.5} aria-live="polite" aria-atomic="false">
-                        {results.length === 0 && !loading && (
+                        {error && !loading && (
+                            <Alert
+                                severity="error"
+                                action={
+                                    <Button
+                                        color="inherit"
+                                        size="small"
+                                        onClick={() => setRetryCount((c) => c + 1)}
+                                    >
+                                        Retry
+                                    </Button>
+                                }
+                            >
+                                {error}
+                            </Alert>
+                        )}
+
+                        {!error && results.length === 0 && !loading && (
                             <EmptyState
                                 type="no-results"
                                 title={
@@ -550,12 +609,14 @@ export default function SearchResults() {
 
                             if (searchType === 'players') {
                                 const displayBio = getDisplayBio(result.bio);
+                                const playerUniversity = getPlayerUniversity(result);
+                                const metaParts = [result.skillLevel || 'Unrated', playerUniversity].filter(Boolean);
                                 return (
                                     <Card
                                         key={result._id}
                                         ref={isLast ? lastResultElementRef : null}
                                         component="article"
-                                        aria-label={`Player: ${result.name}, ${result.skillLevel || 'Unrated'}, ${result.university || 'GMU'}`}
+                                        aria-label={`Player: ${result.name}, ${metaParts.join(', ')}`}
                                         onClick={() => navigate(`/profile/${result._id}`)}
                                         sx={{
                                             p: 1.5,
@@ -612,7 +673,7 @@ export default function SearchResults() {
                                                     color="text.secondary"
                                                     sx={{ display: 'block' }}
                                                 >
-                                                    {result.skillLevel || 'Unrated'} • {result.university || 'GMU'}
+                                                    {metaParts.join(' • ')}
                                                 </Typography>
                                                 {displayBio && (
                                                     <Typography

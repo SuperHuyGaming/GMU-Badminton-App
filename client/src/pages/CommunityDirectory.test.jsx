@@ -322,4 +322,155 @@ describe('CommunityDirectory Page Component', () => {
         fireEvent.keyDown(searchInput, { key: 'Enter', keyCode: 13 });
         expect(JSON.parse(localStorage.getItem('matchmaking_recent_searches'))).toEqual(['sài gòn']);
     });
+
+    it('keeps the page header visible on fetch errors and recovers when clicking Retry', async () => {
+        apiFetch.mockRejectedValueOnce(new Error('Could not reach server'));
+
+        renderCommunityDirectory();
+
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Could not reach server');
+        expect(screen.getByRole('heading', { level: 1, name: 'Players' })).toBeInTheDocument();
+
+        apiFetch.mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                matches: mockUsers,
+                recommended: mockRecommended,
+            }),
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+
+        await waitFor(() => {
+            expect(screen.getByText('Alice Johnson')).toBeInTheDocument();
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        });
+    });
+
+    it('fetches once per typed search and ignores stale search responses after clearing', async () => {
+        let resolveSlowAlice;
+        apiFetch.mockImplementation((url) => {
+            if (url.includes('search=Bob')) {
+                return Promise.resolve({
+                    ok: true,
+                    json: async () => ({ matches: [mockUsers[1]], recommended: [] }),
+                });
+            }
+            if (url.includes('search=Alice')) {
+                return new Promise((resolve) => {
+                    resolveSlowAlice = () => resolve({
+                        ok: true,
+                        json: async () => ({
+                            matches: [{ _id: 'stale-alice', name: 'Stale Alice', skillLevel: 'Beginner' }],
+                            recommended: [],
+                        }),
+                    });
+                });
+            }
+            return Promise.resolve({
+                ok: true,
+                json: async () => ({ matches: mockUsers, recommended: mockRecommended }),
+            });
+        });
+
+        renderCommunityDirectory();
+        await screen.findByText('Alice Johnson');
+
+        const searchInput = screen.getByPlaceholderText('Search by name or university...');
+        fireEvent.change(searchInput, { target: { value: 'Bob' } });
+
+        await waitFor(() => {
+            expect(screen.getByText('Search Results')).toBeInTheDocument();
+            expect(screen.getByText('Bob Smith')).toBeInTheDocument();
+        });
+        await new Promise((r) => setTimeout(r, 300));
+
+        const bobCalls = apiFetch.mock.calls.filter(([u]) => u.includes('search=Bob'));
+        expect(bobCalls).toHaveLength(1);
+
+        // Start a slow search, then clear before it resolves
+        fireEvent.change(searchInput, { target: { value: 'Alice' } });
+        await waitFor(() => {
+            expect(resolveSlowAlice).toBeDefined();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Clear search input' }));
+        await waitFor(() => {
+            expect(screen.getByText('All Players')).toBeInTheDocument();
+        });
+
+        // Stale response arrives after clear and must be ignored
+        act(() => {
+            resolveSlowAlice();
+        });
+        await new Promise((r) => setTimeout(r, 50));
+
+        expect(screen.queryByText('Stale Alice')).not.toBeInTheDocument();
+        expect(screen.getByText('All Players')).toBeInTheDocument();
+        expect(screen.getByText('Bob Smith')).toBeInTheDocument();
+    });
+
+    it('guards infinite scroll against concurrent fetches and deduplicates players by _id', async () => {
+        const firstPage = Array.from({ length: 50 }, (_, i) => ({
+            _id: `user-${i}`,
+            name: `Player ${i}`,
+            skillLevel: 'Intermediate',
+        }));
+
+        let observerCallback = null;
+        window.IntersectionObserver = vi.fn().mockImplementation(function (cb) {
+            observerCallback = cb;
+            return {
+                observe: vi.fn(),
+                unobserve: vi.fn(),
+                disconnect: vi.fn(),
+            };
+        });
+
+        let resolvePageTwo;
+        apiFetch.mockImplementation((url) => {
+            if (url.includes('cursor=user-49')) {
+                return new Promise((resolve) => {
+                    resolvePageTwo = () => resolve({
+                        ok: true,
+                        json: async () => ({
+                            matches: [
+                                { _id: 'user-49', name: 'Player 49', skillLevel: 'Intermediate' },
+                                { _id: 'user-50', name: 'Player 50', skillLevel: 'Advanced' },
+                            ],
+                        }),
+                    });
+                });
+            }
+            return Promise.resolve({
+                ok: true,
+                json: async () => ({ matches: firstPage, recommended: [] }),
+            });
+        });
+
+        renderCommunityDirectory();
+        await screen.findByText('Player 49');
+
+        // Trigger intersection twice while page 2 is still in flight
+        act(() => {
+            observerCallback([{ isIntersecting: true }]);
+            observerCallback([{ isIntersecting: true }]);
+        });
+
+        await waitFor(() => {
+            expect(resolvePageTwo).toBeDefined();
+        });
+
+        const cursorCalls = apiFetch.mock.calls.filter(([u]) => u.includes('cursor=user-49'));
+        expect(cursorCalls).toHaveLength(1);
+
+        act(() => {
+            resolvePageTwo();
+        });
+
+        await screen.findByText('Player 50');
+        expect(screen.getAllByText('Player 49')).toHaveLength(1);
+        expect(screen.getAllByText('Player 50')).toHaveLength(1);
+    });
 });

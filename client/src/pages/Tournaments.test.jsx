@@ -1019,4 +1019,174 @@ describe('Public Tournaments Page Component', () => {
             expect(within(dialog).getByRole('link', { name: /register/i })).toBeInTheDocument();
         });
     });
+
+    it('turns off "Upcoming Only" from both the quick-filter chip and Filters drawer switch', async () => {
+        render(
+            <MemoryRouter initialEntries={['/tournaments']}>
+                <Tournaments />
+            </MemoryRouter>
+        );
+
+        await waitFor(() => {
+            expect(apiFetch).toHaveBeenCalledWith('/api/tournaments?upcoming=true');
+        });
+
+        apiFetch.mockClear();
+        const upcomingChip = screen.getByRole('button', { name: 'Upcoming Only' });
+        fireEvent.click(upcomingChip);
+
+        await waitFor(() => {
+            expect(apiFetch).toHaveBeenCalledWith('/api/tournaments');
+        });
+
+        // Toggle back on via chip
+        apiFetch.mockClear();
+        fireEvent.click(upcomingChip);
+        await waitFor(() => {
+            expect(apiFetch).toHaveBeenCalledWith('/api/tournaments?upcoming=true');
+        });
+
+        // Toggle off via Filters drawer switch
+        fireEvent.click(screen.getByRole('button', { name: /^filters$/i }));
+        const upcomingSwitch = await screen.findByLabelText(/upcoming events only/i);
+        expect(upcomingSwitch).toBeChecked();
+
+        apiFetch.mockClear();
+        fireEvent.click(upcomingSwitch);
+
+        await waitFor(() => {
+            expect(upcomingSwitch).not.toBeChecked();
+            expect(apiFetch).toHaveBeenCalledWith('/api/tournaments');
+        });
+    });
+
+    it('shows Waitlisted instead of Going when RSVP on a full tournament places the user on the waitlist', async () => {
+        apiFetch.mockImplementation(async (url, opts) => {
+            if (url === '/api/tournaments/t-1/rsvp' && opts?.method === 'POST') {
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        message: 'Tournament is full. You have been added to the waitlist.',
+                        isRsvped: false,
+                        isWaitlisted: true,
+                        waitlistPosition: 2,
+                        rsvpCount: 2,
+                    }),
+                };
+            }
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({ tournaments: mockTournaments }),
+            };
+        });
+
+        render(
+            <MemoryRouter initialEntries={['/tournaments']}>
+                <Tournaments />
+            </MemoryRouter>
+        );
+
+        await waitFor(() => {
+            expect(screen.getByText('Mason Open Championships 2027')).toBeInTheDocument();
+        });
+
+        // Open detail modal and click RSVP
+        fireEvent.click(screen.getAllByRole('button', { name: /view details/i })[0]);
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: /^RSVP$/i }));
+
+        await waitFor(() => {
+            expect(within(dialog).getByText('Waitlisted #2')).toBeInTheDocument();
+            expect(within(dialog).getByRole('button', { name: /leave waitlist/i })).toBeInTheDocument();
+            expect(within(dialog).queryByRole('button', { name: /^Going$/i })).not.toBeInTheDocument();
+        });
+
+        // Close modal and verify the card also shows Waitlisted instead of Going
+        fireEvent.click(within(dialog).getByRole('button', { name: /close dialog/i }));
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+
+        const card = screen.getByTestId('tournament-card-t-1');
+        expect(within(card).getByText('Waitlisted #2')).toBeInTheDocument();
+        expect(within(card).getByRole('button', { name: /leave waitlist/i })).toBeInTheDocument();
+        expect(within(card).queryByRole('button', { name: /remove rsvp/i })).not.toBeInTheDocument();
+    });
+
+    it('opens the matching tournament from a ?t= share link and keeps it closed after dismissing', async () => {
+        render(
+            <MemoryRouter initialEntries={['/tournaments?t=t-2']}>
+                <Tournaments />
+            </MemoryRouter>
+        );
+
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByText('Capital Fall Invitational 2027')).toBeInTheDocument();
+
+        fireEvent.click(within(dialog).getByRole('button', { name: /close dialog/i }));
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+    });
+
+    it('fetches and opens a tournament from ?highlight= when it is not in the initial list', async () => {
+        apiFetch.mockImplementation(async (url) => {
+            if (url === '/api/tournaments/t-promoted') {
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        tournament: {
+                            _id: 't-promoted',
+                            tournamentName: 'Promoted Waitlist Open 2027',
+                            eventLocation: 'RAC Gym, Fairfax, VA',
+                            startDate: '2027-09-12T00:00:00.000Z',
+                            attendees: [],
+                        },
+                    }),
+                };
+            }
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({ tournaments: mockTournaments }),
+            };
+        });
+
+        render(
+            <MemoryRouter initialEntries={['/tournaments?highlight=t-promoted']}>
+                <Tournaments />
+            </MemoryRouter>
+        );
+
+        const dialog = await screen.findByRole('dialog');
+        expect(apiFetch).toHaveBeenCalledWith('/api/tournaments/t-promoted');
+        expect(within(dialog).getByText('Promoted Waitlist Open 2027')).toBeInTheDocument();
+    });
+
+    it('marks the local calendar date as today even when UTC has already rolled into tomorrow', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const isoSpy = vi.spyOn(Date.prototype, 'toISOString').mockReturnValue('2027-10-16T01:00:00.000Z');
+        try {
+            vi.setSystemTime(new Date(2027, 9, 15, 21, 0, 0));
+
+            render(
+                <MemoryRouter initialEntries={['/tournaments?view=calendar']}>
+                    <Tournaments />
+                </MemoryRouter>
+            );
+
+            await screen.findByRole('button', { name: /next month/i });
+
+            const todayCell = screen.getByTestId('calendar-day-2027-10-15');
+            const tomorrowCell = screen.getByTestId('calendar-day-2027-10-16');
+            expect(todayCell).toHaveAttribute('aria-current', 'date');
+            expect(tomorrowCell).not.toHaveAttribute('aria-current');
+        } finally {
+            isoSpy.mockRestore();
+            vi.useRealTimers();
+        }
+    });
 });

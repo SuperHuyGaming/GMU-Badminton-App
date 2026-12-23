@@ -44,6 +44,22 @@ vi.mock("./pages/Dashboard", () => ({
 	default: () => <div data-testid="dashboard-page">Dashboard View</div>,
 }));
 
+vi.mock("./pages/Profile", () => ({
+	default: () => <div data-testid="profile-page">Profile View: {window.location.pathname}</div>,
+}));
+
+vi.mock("./pages/Messages", () => ({
+	default: () => <div data-testid="messages-page">Messages View</div>,
+}));
+
+vi.mock("./pages/CommunityDirectory", () => ({
+	default: () => <div data-testid="directory-page">Directory View</div>,
+}));
+
+vi.mock("./pages/SearchResults", () => ({
+	default: () => <div data-testid="search-page">Search View: {window.location.search}</div>,
+}));
+
 function TestAuthWrapper({ children }) {
 	const [user, setUser] = useState(null);
 	const login = (u) => setUser(u);
@@ -87,5 +103,36 @@ describe("Bug #9 (client): Copied /post/:postId link preserves destination acros
 			expect(screen.getByTestId("forum-post-page")).toBeInTheDocument();
 		});
 		expect(window.location.pathname).toBe("/post/683000000000000000000101");
+	});
+
+	it.each([
+		["/profile/user-42", "profile-page", "/profile/user-42", ""],
+		["/messages", "messages-page", "/messages", ""],
+		["/matchmaking", "directory-page", "/matchmaking", ""],
+		["/search?q=Alice", "search-page", "/search", "?q=Alice"],
+	])("replaces history on redirect and returns to %s after login", async (targetUrl, testId, expectedPath, expectedSearch) => {
+		window.history.pushState({}, "Protected", targetUrl);
+		const historyLengthBefore = window.history.length;
+
+		render(
+			<TestAuthWrapper>
+				<App />
+			</TestAuthWrapper>
+		);
+
+		const emailInput = await screen.findByLabelText(/Email Address/i);
+		expect(window.location.pathname).toBe("/auth");
+		expect(window.history.length).toBe(historyLengthBefore);
+
+		const passwordInput = screen.getByLabelText(/Password/i);
+		fireEvent.change(emailInput, { target: { value: "alice@gmu.edu" } });
+		fireEvent.change(passwordInput, { target: { value: "secret123" } });
+		fireEvent.click(screen.getByRole("button", { name: /^Login$/i }));
+
+		await waitFor(() => {
+			expect(screen.getByTestId(testId)).toBeInTheDocument();
+		});
+		expect(window.location.pathname).toBe(expectedPath);
+		expect(window.location.search).toBe(expectedSearch);
 	});
 });
