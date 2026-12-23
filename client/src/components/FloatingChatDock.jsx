@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import apiFetch from '../utils/api';
 import socket from '../utils/socket';
 import useReconnect from '../hooks/useReconnect';
-import { CHAT_READ_EVENT, idOf, mergeMessage, notifyChatRead } from '../utils/chatState';
+import { CHAT_READ_EVENT, idOf, makeClientMessageId, mergeMessage, notifyChatRead } from '../utils/chatState';
 import FloatingChatPopup from './FloatingChatPopup';
 import FloatingChatBubble from './FloatingChatBubble';
 import FloatingGroupWindow from './chat/FloatingGroupWindow';
@@ -13,7 +13,9 @@ import { groupWindowId } from './chat/chatEvents';
 import { aboveBottomNav } from '../theme';
 import { dockReducer, initialDockState } from './chat/dockReducer';
 import { getPartner, previewText } from './chat/chatFormat';
-import { formatMessagePreview } from './messages/messageUtils';
+import { formatMessagePreview, mergeServerAndLiveMessages } from './messages/messageUtils';
+import { compressImage } from '../utils/imageUtils';
+import { PHOTO_MAX_BYTES, PHOTO_TOO_BIG, PHOTO_TYPES } from './messages/photoRules';
 
 // Small chat windows docked at the bottom right, opened from the top-bar Chats list (or any
 // 'openChatWithUser' event). Minimize keeps a round bubble; close removes the chat.
@@ -29,6 +31,7 @@ export default function FloatingChatDock() {
     const [dock, dispatch] = useReducer(dockReducer, initialDockState);
     const [messagesByChat, setMessagesByChat] = useState({});
     const [loadingByChat, setLoadingByChat] = useState({});
+    const [uploadingByChat, setUploadingByChat] = useState({});
     const [recentConversations, setRecentConversations] = useState([]);
     const [onlineUserIds, setOnlineUserIds] = useState(() => new Set());
     const [communityMembers, setCommunityMembers] = useState([]);
@@ -36,10 +39,12 @@ export default function FloatingChatDock() {
     // Live refs so socket listeners are bound once.
     const dockRef = useRef(dock);
     const isMobileRef = useRef(isMobile);
+    const recentConversationsRef = useRef(recentConversations);
     useEffect(() => {
         dockRef.current = dock;
         isMobileRef.current = isMobile;
-    }, [dock, isMobile]);
+        recentConversationsRef.current = recentConversations;
+    }, [dock, isMobile, recentConversations]);
 
     const fetchMessages = useCallback(async (recipientId) => {
         if (!selfId || !recipientId) return;
@@ -49,7 +54,10 @@ export default function FloatingChatDock() {
             if (res.ok) {
                 const data = await res.json();
                 const list = Array.isArray(data) ? data : (data.messages || []);
-                setMessagesByChat(prev => ({ ...prev, [recipientId]: list }));
+                setMessagesByChat(prev => ({
+                    ...prev,
+                    [recipientId]: mergeServerAndLiveMessages(list, [], prev[recipientId] || [], selfId)
+                }));
                 setRecentConversations(prev => prev.map(c =>
                     idOf(getPartner(c)) === String(recipientId) && c.unreadCount ? { ...c, unreadCount: 0 } : c
                 ));
@@ -110,9 +118,17 @@ export default function FloatingChatDock() {
             navigate(`/messages?userId=${encodeURIComponent(id)}`);
             return;
         }
+        const knownUnavailable = recentConversationsRef.current.some(
+            c => idOf(getPartner(c)) === id && getPartner(c)?.unavailable
+        );
         dispatch({
             type: 'open',
-            user: { _id: id, name: target.name || target.username || 'Badminton Player', avatarUrl: target.avatarUrl || target.profilePic || '' },
+            user: {
+                _id: id,
+                name: target.name || target.username || 'Badminton Player',
+                avatarUrl: target.avatarUrl || target.profilePic || '',
+                ...(target.unavailable || knownUnavailable ? { unavailable: true } : {}),
+            },
             now: Date.now(),
         });
     }, [selfId, navigate]);
@@ -281,35 +297,19 @@ export default function FloatingChatDock() {
         };
     }, [selfId, fetchRecentConversations]);
 
-    const handleSendMessage = useCallback(async (chatId, content) => {
-        const trimmed = content.trim();
-        if (!trimmed || !chatId || !selfId) return;
-
-        const optimisticId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const targetChat = dockRef.current.windows.find(w => String(w._id) === String(chatId));
-        const newMsg = {
-            _id: optimisticId,
-            content: trimmed,
-            sender: { _id: selfId, name: user?.name || 'You', avatarUrl: user?.avatarUrl || '' },
-            receiver: { _id: chatId, name: targetChat?.name || 'Player' },
-            createdAt: new Date().toISOString()
-        };
-
-        setMessagesByChat(prev => ({ ...prev, [chatId]: [...(prev[chatId] || []), newMsg] }));
-        dispatch({ type: 'touch', id: chatId, now: Date.now() });
-
-        const dropOptimistic = () => setMessagesByChat(prev => ({
+    const postMessage = useCallback(async (chatId, trimmed, optimisticId, clientMessageId) => {
+        const markFailed = () => setMessagesByChat(prev => ({
             ...prev,
-            [chatId]: (prev[chatId] || []).filter(m => m._id !== optimisticId)
+            [chatId]: (prev[chatId] || []).map(m => (m._id === optimisticId ? { ...m, status: 'failed' } : m))
         }));
 
         try {
             const res = await apiFetch('/api/messages', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ senderId: selfId, receiverId: chatId, content: trimmed })
+                body: JSON.stringify({ senderId: selfId, receiverId: chatId, content: trimmed, clientMessageId })
             });
-            if (res.ok) {
+            if (res && res.ok) {
                 const saved = await res.json();
                 if (saved && saved._id) {
                     setMessagesByChat(prev => ({
@@ -317,14 +317,106 @@ export default function FloatingChatDock() {
                         [chatId]: mergeMessage(prev[chatId] || [], saved, { selfId, tempId: optimisticId })
                     }));
                 }
-            } else {
-                dropOptimistic();
+                return true;
             }
+            if (res?.status === 404) {
+                const win = dockRef.current.windows.find(w => String(w._id) === String(chatId));
+                if (win) dispatch({ type: 'open', user: { ...win, unavailable: true }, now: Date.now() });
+            }
+            markFailed();
+            return false;
         } catch (err) {
             console.warn('[FloatingChatDock] Message send failed:', err.message);
-            dropOptimistic();
+            if (err?.status === 404) {
+                const win = dockRef.current.windows.find(w => String(w._id) === String(chatId));
+                if (win) dispatch({ type: 'open', user: { ...win, unavailable: true }, now: Date.now() });
+            }
+            markFailed();
+            return false;
         }
-    }, [selfId, user]);
+    }, [selfId]);
+
+    const handleSendMessage = useCallback(async (chatId, content, { isPhoto = false } = {}) => {
+        const trimmed = typeof content === 'string' ? content.trim() : '';
+        const targetChat = dockRef.current.windows.find(w => String(w._id) === String(chatId));
+        if (!trimmed || !chatId || !selfId || targetChat?.unavailable) return false;
+
+        const optimisticId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const clientMessageId = makeClientMessageId();
+        const now = new Date().toISOString();
+        const newMsg = {
+            _id: optimisticId,
+            clientMessageId,
+            content: trimmed,
+            isPhoto: Boolean(isPhoto),
+            sender: { _id: selfId, name: user?.name || 'You', avatarUrl: user?.avatarUrl || '' },
+            receiver: { _id: chatId, name: targetChat?.name || 'Player' },
+            timestamp: now,
+            createdAt: now,
+            status: 'sending'
+        };
+
+        setMessagesByChat(prev => ({ ...prev, [chatId]: [...(prev[chatId] || []), newMsg] }));
+        dispatch({ type: 'touch', id: chatId, now: Date.now() });
+
+        return postMessage(chatId, trimmed, optimisticId, clientMessageId);
+    }, [selfId, user, postMessage]);
+
+    const handleRetryMessage = useCallback(async (chatId, failedMsg) => {
+        if (!failedMsg || failedMsg.status !== 'failed' || !chatId || !selfId) return false;
+        const targetChat = dockRef.current.windows.find(w => String(w._id) === String(chatId));
+        if (targetChat?.unavailable) return false;
+
+        const clientMessageId = failedMsg.clientMessageId || makeClientMessageId();
+        const now = new Date().toISOString();
+        setMessagesByChat(prev => ({
+            ...prev,
+            [chatId]: (prev[chatId] || []).map(m =>
+                m._id === failedMsg._id ? { ...m, clientMessageId, status: 'sending', timestamp: now, createdAt: now } : m
+            )
+        }));
+
+        return postMessage(chatId, failedMsg.content, failedMsg._id, clientMessageId);
+    }, [selfId, postMessage]);
+
+    const handleUploadPhoto = useCallback(async (chatId, picked) => {
+        const targetChat = dockRef.current.windows.find(w => String(w._id) === String(chatId));
+        if (!picked || !chatId || !selfId || targetChat?.unavailable) return false;
+
+        if (!PHOTO_TYPES.includes(picked.type)) {
+            alert('Please select a valid image file (PNG, JPG, WebP, GIF).');
+            return false;
+        }
+
+        setUploadingByChat(prev => ({ ...prev, [chatId]: true }));
+        try {
+            const file = await compressImage(picked);
+            if (file.size > PHOTO_MAX_BYTES) {
+                alert(PHOTO_TOO_BIG);
+                return false;
+            }
+            const formData = new FormData();
+            formData.append('image', file);
+            formData.append('type', 'postAttachment');
+
+            const res = await apiFetch('/api/upload/image', {
+                method: 'POST',
+                body: formData,
+            });
+            const data = await res.json();
+            if (res.ok && data?.imageUrl) {
+                return await handleSendMessage(chatId, data.imageUrl, { isPhoto: true });
+            }
+            alert(data?.message || 'Failed to upload image.');
+            return false;
+        } catch (err) {
+            console.warn('[FloatingChatDock] Image upload failed:', err?.message);
+            alert(err?.status ? err.message : 'Network error occurred while uploading image.');
+            return false;
+        } finally {
+            setUploadingByChat(prev => ({ ...prev, [chatId]: false }));
+        }
+    }, [selfId, handleSendMessage]);
 
     // The last thing said in a chat: from the open window's messages, else the recent list.
     const recentById = useMemo(() => {
@@ -403,6 +495,9 @@ export default function FloatingChatDock() {
                     loadingMessages={Boolean(loadingByChat[chat._id])}
                     currentUserId={selfId}
                     onSendMessage={handleSendMessage}
+                    onRetryMessage={handleRetryMessage}
+                    onUploadPhoto={handleUploadPhoto}
+                    isUploadingPhoto={Boolean(uploadingByChat[chat._id])}
                     onMinimize={handleMinimizeChat}
                     onClose={handleCloseChat}
                     communityMembers={communityMembers}

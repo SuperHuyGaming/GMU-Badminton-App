@@ -4,6 +4,7 @@ const messageSchema = new mongoose.Schema({
 	sender: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 	receiver: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 	content: { type: String, required: true },
+	clientMessageId: { type: String, trim: true, maxlength: 64 },
 	read: { type: Boolean, default: false },
 	timestamp: { type: Date, default: Date.now },
 	isFlagged: { type: Boolean, default: false },
@@ -19,6 +20,10 @@ messageSchema.index({ sender: 1, timestamp: -1 });
 messageSchema.index({ receiver: 1, timestamp: -1 });
 messageSchema.index({ timestamp: -1 });
 messageSchema.index({ isFlagged: 1, timestamp: -1 });
+messageSchema.index(
+	{ sender: 1, clientMessageId: 1 },
+	{ unique: true, partialFilterExpression: { clientMessageId: { $type: "string" } } }
+);
 
 const { encrypt, decrypt } = require("../utils/encryption");
 

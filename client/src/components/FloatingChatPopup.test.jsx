@@ -377,4 +377,48 @@ describe('FloatingChatPopup Component', () => {
         expect(onSendMessage).toHaveBeenLastCalledWith('user-partner-1', 'tin nhắn');
         expect(input.value).toBe('');
     });
+
+    it('shows a failed message with a retry button that calls onRetryMessage', () => {
+        const onRetryMessage = vi.fn();
+        const failed = { _id: 'temp-1', content: 'Did not send', sender: { _id: 'user-self-1' }, status: 'failed' };
+        render(
+            <FloatingChatPopup
+                chat={mockPartner}
+                messages={[failed]}
+                currentUserId="user-self-1"
+                onMinimize={vi.fn()}
+                onClose={vi.fn()}
+                onSendMessage={vi.fn()}
+                onRetryMessage={onRetryMessage}
+            />
+        );
+
+        expect(screen.getByText('Did not send')).toBeInTheDocument();
+        const retryBtn = screen.getByRole('button', { name: 'Not sent. Tap to retry' });
+        fireEvent.click(retryBtn);
+        expect(onRetryMessage).toHaveBeenCalledWith('user-partner-1', failed);
+    });
+
+    it('passes a picked photo to onUploadPhoto instead of sending fake [Image: ...] text', () => {
+        const onSendMessage = vi.fn();
+        const onUploadPhoto = vi.fn();
+        const { container } = render(
+            <FloatingChatPopup
+                chat={mockPartner}
+                messages={[]}
+                currentUserId="user-self-1"
+                onMinimize={vi.fn()}
+                onClose={vi.fn()}
+                onSendMessage={onSendMessage}
+                onUploadPhoto={onUploadPhoto}
+            />
+        );
+
+        const fileInput = container.querySelector('input[type="file"]');
+        const photo = new File(['img'], 'court.jpg', { type: 'image/jpeg' });
+        fireEvent.change(fileInput, { target: { files: [photo] } });
+
+        expect(onUploadPhoto).toHaveBeenCalledWith('user-partner-1', photo);
+        expect(onSendMessage).not.toHaveBeenCalled();
+    });
 });

@@ -90,6 +90,9 @@ const slimMessage = (msg) => {
 		slim.isDeletedByAdmin = true;
 	}
 	if (msg.isPhoto) slim.isPhoto = true;
+	if (typeof msg.clientMessageId === "string" && msg.clientMessageId) {
+		slim.clientMessageId = msg.clientMessageId;
+	}
 	return slim;
 };
 

@@ -21,6 +21,7 @@ vi.mock("../../utils/socket", () => {
 
 import apiFetch from "../../utils/api";
 import socket from "../../utils/socket";
+import chatCache from "../../utils/chatCache";
 import GroupChat from "./GroupChat";
 
 // Every time a message bubble is drawn, its message id is noted here.
@@ -47,6 +48,7 @@ const msg = (id, sender, content, at, kind = "text") => ({ _id: id, group: "g1",
 let server;
 beforeEach(() => {
 	vi.clearAllMocks();
+	chatCache.clear();
 	server = {
 		group: { _id: "g1", name: "Tuesday doubles", admin: ME, members: [{ user: me }, { user: anna }, { user: ben }], muted: false },
 		messages: [msg("m1", anna, "Courts at 7?", "2026-12-10T10:00:00Z")],
@@ -111,7 +113,7 @@ describe("group chat screen", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 		expect(await screen.findByText("I'm in")).toBeInTheDocument();
 		const post = apiFetch.mock.calls.find(([u, o]) => u === "/api/groups/g1/messages" && o?.method === "POST");
-		expect(JSON.parse(post[1].body)).toEqual({ content: "I'm in" });
+		expect(JSON.parse(post[1].body)).toEqual({ content: "I'm in", clientMessageId: expect.any(String) });
 	});
 
 	it("shows new messages live, once each", async () => {
@@ -652,5 +654,159 @@ describe("group chat screen", () => {
 		renderChat({ onBack });
 		fireEvent.click(await screen.findByRole("button", { name: "Back to chats" }));
 		expect(onBack).toHaveBeenCalled();
+	});
+
+	describe("failed group messages across switching chats, sign-out, and reconnect", () => {
+		it("keeps a failed message when switching chats and coming back, and clears it on sign-out", async () => {
+			const base = apiFetch.getMockImplementation();
+			apiFetch.mockImplementation(async (url, opts = {}) =>
+				url === "/api/groups/g1/messages" && opts.method === "POST"
+					? { ok: false, status: 0, json: async () => ({}) }
+					: base(url, opts),
+			);
+
+			const first = renderChat();
+			await screen.findByText("Courts at 7?");
+			fireEvent.change(screen.getByRole("textbox", { name: "Type a message" }), { target: { value: "See you at 7" } });
+			fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+			expect(await screen.findByRole("button", { name: "Not sent. Tap to retry" })).toBeInTheDocument();
+			expect(screen.getByText("See you at 7")).toBeInTheDocument();
+
+			// Leave the chat (switch away) and come back
+			first.unmount();
+			const back = renderChat();
+			await screen.findByText("Courts at 7?");
+			expect(screen.getByText("See you at 7")).toBeInTheDocument();
+			expect(screen.getByRole("button", { name: "Not sent. Tap to retry" })).toBeInTheDocument();
+			back.unmount();
+
+			// Sign-out clears chatCache, which must clear the group outbox too
+			chatCache.clear();
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			expect(screen.queryByText("See you at 7")).toBeNull();
+			expect(screen.queryByRole("button", { name: "Not sent. Tap to retry" })).toBeNull();
+		});
+
+		it("keeps a message that fails after leaving the chat", async () => {
+			const base = apiFetch.getMockImplementation();
+			let failPost;
+			apiFetch.mockImplementation((url, opts = {}) =>
+				url === "/api/groups/g1/messages" && opts.method === "POST"
+					? new Promise((_, reject) => { failPost = () => reject(new Error("offline")); })
+					: base(url, opts),
+			);
+
+			const first = renderChat();
+			await screen.findByText("Courts at 7?");
+			fireEvent.change(screen.getByRole("textbox", { name: "Type a message" }), { target: { value: "On my way" } });
+			fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+			expect(await screen.findByText("On my way")).toBeInTheDocument();
+
+			// Switch away while still sending, then the request fails
+			first.unmount();
+			await act(async () => { failPost(); });
+
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			expect(screen.getByText("On my way")).toBeInTheDocument();
+			expect(screen.getByRole("button", { name: "Not sent. Tap to retry" })).toBeInTheDocument();
+		});
+
+		it("does not also show a message as failed once reconnect loads it from the server", async () => {
+			const base = apiFetch.getMockImplementation();
+			let sentBody = null;
+			apiFetch.mockImplementation(async (url, opts = {}) => {
+				if (url === "/api/groups/g1/messages" && opts.method === "POST") {
+					sentBody = JSON.parse(opts.body);
+					return { ok: false, status: 0, json: async () => ({}) };
+				}
+				return base(url, opts);
+			});
+
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			fireEvent.change(screen.getByRole("textbox", { name: "Type a message" }), { target: { value: "Court 3 open" } });
+			fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+			expect(await screen.findByRole("button", { name: "Not sent. Tap to retry" })).toBeInTheDocument();
+			expect(typeof sentBody?.clientMessageId).toBe("string");
+
+			// The message had actually reached the server before the connection dropped
+			server.messages = [
+				...server.messages,
+				{ ...msg("m10", me, "Court 3 open", "2026-12-10T10:05:00Z"), clientMessageId: sentBody.clientMessageId },
+			];
+			act(() => {
+				socket._fire("disconnect");
+				socket._fire("connect");
+			});
+
+			await waitFor(() => expect(screen.queryByRole("button", { name: "Not sent. Tap to retry" })).toBeNull());
+			expect(screen.getAllByText("Court 3 open")).toHaveLength(1);
+		});
+
+		it("clears a failed bubble when the live socket echo arrives with the same clientMessageId", async () => {
+			const base = apiFetch.getMockImplementation();
+			let sentBody = null;
+			apiFetch.mockImplementation(async (url, opts = {}) => {
+				if (url === "/api/groups/g1/messages" && opts.method === "POST") {
+					sentBody = JSON.parse(opts.body);
+					return { ok: false, status: 0, json: async () => ({}) };
+				}
+				return base(url, opts);
+			});
+
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			fireEvent.change(screen.getByRole("textbox", { name: "Type a message" }), { target: { value: "I <3 doubles" } });
+			fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+			expect(await screen.findByRole("button", { name: "Not sent. Tap to retry" })).toBeInTheDocument();
+			expect(typeof sentBody?.clientMessageId).toBe("string");
+
+			act(() => {
+				socket._fire("groupMessage", {
+					...msg("m11", me, "I &lt;3 doubles", "2026-12-10T10:06:00Z"),
+					clientMessageId: sentBody.clientMessageId,
+				});
+			});
+
+			await waitFor(() => expect(screen.queryByRole("button", { name: "Not sent. Tap to retry" })).toBeNull());
+			expect(screen.getAllByText("I <3 doubles")).toHaveLength(1);
+		});
+
+		it("reuses the same clientMessageId on retry and uses a new one for a separate message", async () => {
+			const base = apiFetch.getMockImplementation();
+			const posted = [];
+			let fail = true;
+			apiFetch.mockImplementation(async (url, opts = {}) => {
+				if (url === "/api/groups/g1/messages" && opts.method === "POST") {
+					const body = JSON.parse(opts.body);
+					posted.push(body);
+					if (fail) return { ok: false, status: 0, json: async () => ({}) };
+					return { ok: true, status: 201, json: async () => ({ ...msg(`m-${posted.length}`, me, body.content, "2026-12-10T10:10:00Z"), clientMessageId: body.clientMessageId }) };
+				}
+				return base(url, opts);
+			});
+
+			renderChat();
+			await screen.findByText("Courts at 7?");
+			const box = screen.getByRole("textbox", { name: "Type a message" });
+			fireEvent.change(box, { target: { value: "See you soon" } });
+			fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+			const retryBtn = await screen.findByRole("button", { name: "Not sent. Tap to retry" });
+
+			fail = false;
+			fireEvent.click(retryBtn);
+			await waitFor(() => expect(screen.queryByRole("button", { name: "Not sent. Tap to retry" })).toBeNull());
+
+			fireEvent.change(box, { target: { value: "See you soon" } });
+			fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+			await waitFor(() => expect(posted).toHaveLength(3));
+
+			expect(typeof posted[0].clientMessageId).toBe("string");
+			expect(posted[0].clientMessageId.length).toBeLessThanOrEqual(64);
+			expect(posted[1].clientMessageId).toBe(posted[0].clientMessageId);
+			expect(posted[2].clientMessageId).not.toBe(posted[0].clientMessageId);
+		});
 	});
 });

@@ -1,17 +1,11 @@
 // client/src/components/messages/messageUtils.js
-import { idOf, isTempMessage, mergeMessage } from "../../utils/chatState";
+import { chatText, COPY_WINDOW_MS, idOf, isCopyOf, isTempMessage, mergeMessage } from "../../utils/chatState";
 
 const ATTACHMENT_EXT_RE = /\.(mp4|mov|webm|m4v|avi|mkv|ogv|mp3|wav|m4a|ogg|aac|flac|pdf|doc|docx|xls|xlsx|ppt|pptx|csv|txt|zip|rar|7z|tar|gz|ics|rtf)$/i;
 const URL_IN_TEXT_RE = /https?:\/\/[^\s<>]+/gi;
 const TRAILING_PUNCT_RE = /[.,!?;:]+$/;
 
-/**
- * Chat text as it was typed: the server's filter stores < and > as &lt; and &gt;. Only for text React or the
- * clipboard shows as plain text, never for HTML. Look for links after this, not before, so that a link
- * goes to exactly the address shown.
- */
-export const chatText = (text) =>
-	typeof text === "string" ? text.replace(/&(lt|gt);/g, (_, name) => (name === "lt" ? "<" : ">")) : text;
+export { chatText };
 
 export const getSenderId = (msg) => idOf(msg?.sender) || "";
 
@@ -217,16 +211,8 @@ export const mergeServerAndLiveMessages = (serverMessages, liveMessages, existin
 		if (existing.status !== "sending" && existing.status !== "failed") continue;
 		const alreadyInList = merged.some((m) => m._id === existing._id);
 		if (alreadyInList) continue;
-		const matchedByContent =
-			existing.status === "sending" &&
-			merged.some(
-				(m) =>
-					!isTempMessage(m) &&
-					getSenderId(m) === String(selfId) &&
-					m.content === existing.content &&
-					Math.abs(new Date(m.timestamp || m.createdAt || 0) - new Date(existing.timestamp || 0)) < 60000
-			);
-		if (!matchedByContent) {
+		const matchedServer = merged.some((m) => !isTempMessage(m) && isCopyOf(existing, m, selfId, COPY_WINDOW_MS));
+		if (!matchedServer) {
 			merged = [...merged, existing];
 		}
 	}

@@ -89,6 +89,17 @@ const matchesCategory = (item, cat) => {
 	return itemCat === cat;
 };
 
+const normalizeTag = (tag) => String(tag || "").trim().replace(/^#/, "").toLowerCase();
+
+const matchesTag = (item, tag) => {
+	const target = normalizeTag(tag);
+	if (!target) return true;
+	const rawTags = Array.isArray(item?.tags)
+		? item.tags
+		: (typeof item?.tags === "string" ? item.tags.split(",") : []);
+	return rawTags.some((t) => normalizeTag(t) === target);
+};
+
 // True when POST /api/forum held the new post for review (spam filter) instead of publishing it.
 const PENDING_REVIEW_STATUSES = new Set(["quarantined", "pending", "flagged"]);
 const isPostPendingReview = (data) => {
@@ -194,6 +205,10 @@ export default function Forum() {
 	}, [currentUser]);
 
 	const [selectedTag, setSelectedTag] = useState("");
+	const selectedTagRef = useRef(selectedTag);
+	useEffect(() => {
+		selectedTagRef.current = selectedTag;
+	}, [selectedTag]);
 	const [selectedCategory, setSelectedCategory] = useState("all");
 	const currentUserRef = useRef(currentUser);
 	useEffect(() => { currentUserRef.current = currentUser; }, [currentUser]);
@@ -274,6 +289,24 @@ export default function Forum() {
 	// id -> fetched post (or null when the server said it is gone) so we never refetch on every feed change
 	const deepLinkCacheRef = useRef(new Map());
 
+	const cursorRef = useRef(null);
+	const loadedFeedIdsRef = useRef(new Set());
+	const syncCursorAfterRemoval = useCallback((nextList) => {
+		const currentCursor = cursorRef.current ? String(cursorRef.current) : null;
+		if (!currentCursor) return;
+		if (nextList.some((item) => item && String(item._id) === currentCursor)) return;
+		for (let i = nextList.length - 1; i >= 0; i -= 1) {
+			const item = nextList[i];
+			if (item?._id && loadedFeedIdsRef.current.has(String(item._id))) {
+				cursorRef.current = item._id;
+				return;
+			}
+		}
+		if (nextList.length > 0) {
+			cursorRef.current = null;
+		}
+	}, []);
+
 	// Removes a post everywhere this page keeps it: feed, new-post queue, tab caches,
 	// and strips originalPost from any reposts referencing the removed/privatized post.
 	const removePostFromFeed = useCallback((rawId) => {
@@ -289,7 +322,11 @@ export default function Forum() {
 				}
 				return item;
 			});
-		setFeed(applyRemoval);
+		setFeed((prev) => {
+			const next = applyRemoval(prev);
+			syncCursorAfterRemoval(next);
+			return next;
+		});
 		setNewPostsQueue(applyRemoval);
 		Object.keys(tabsCacheRef.current).forEach(key => {
 			const entry = tabsCacheRef.current[key];
@@ -299,7 +336,7 @@ export default function Forum() {
 		});
 		if (deepLinkCacheRef.current.has(id)) deepLinkCacheRef.current.set(id, null);
 		if (deepLinkTargetRef.current === id) setMissingPostId(id);
-	}, []);
+	}, [syncCursorAfterRemoval]);
 
 	// Deep-link scroll, fetch, and highlight handler
 	useEffect(() => {
@@ -572,12 +609,12 @@ export default function Forum() {
 		return () => window.removeEventListener('keydown', handleGlobalKeyDown);
 	}, [isModalOpen]);
 
-	const cursorRef = useRef(null);
 	const sessionTimeRef = useRef(null);
 	const [feedRefreshKey, setFeedRefreshKey] = useState(0);
 
 	const resetFeedAndPagination = useCallback(() => {
 		cursorRef.current = null;
+		loadedFeedIdsRef.current.clear();
 		tabsCacheRef.current = {};
 		setPage(1);
 		setFeed([]);
@@ -605,6 +642,7 @@ export default function Forum() {
 		if (newTab === tab) return;
 		setTab(newTab);
 		cursorRef.current = null;
+		loadedFeedIdsRef.current.clear();
 		tabsCacheRef.current = {};
 		setPage(1);
 		setFeed([]);
@@ -623,6 +661,7 @@ export default function Forum() {
 	// The Saved posts shortcut was followed while already on Community: open Saved.
 	const openSavedFromLink = useCallback(() => {
 		cursorRef.current = null;
+		loadedFeedIdsRef.current.clear();
 		tabsCacheRef.current = {};
 		setTab("saved");
 		setSelectedCategory("all");
@@ -671,6 +710,10 @@ export default function Forum() {
 				// Trust the server's hasMore when it sends one; a page with no items or no cursor is the end.
 				const moreAvailable = Boolean(nextCursor) && pageItems.length > 0 && (typeof data.hasMore === 'boolean' ? data.hasMore : true);
 				cursorRef.current = nextCursor;
+				if (isFirstPage) loadedFeedIdsRef.current.clear();
+				pageItems.forEach((item) => {
+					if (item?._id) loadedFeedIdsRef.current.add(String(item._id));
+				});
 				setHasMore(moreAvailable);
 				setFeedError(null);
 				if (Array.isArray(data.bookmarkedPosts) || Array.isArray(data.savedPosts)) {
@@ -683,6 +726,14 @@ export default function Forum() {
 					setBookmarkedPosts(new Set(mergedIds));
 				}
 
+				const loadedCanonicalIds = new Set(pageItems.map(getCanonicalPostId).filter(Boolean));
+				if (loadedCanonicalIds.size > 0) {
+					setNewPostsQueue((q) => {
+						const filtered = q.filter((item) => !loadedCanonicalIds.has(getCanonicalPostId(item)));
+						return filtered.length === q.length ? q : filtered;
+					});
+				}
+
 				if (isFirstPage) {
 					setFeed(pageItems);
 					tabsCacheRef.current[tab] = {
@@ -693,8 +744,13 @@ export default function Forum() {
 					};
 				} else {
 					setFeed(prev => {
-						const existingIds = new Set(prev.map(item => item._id));
-						const newItems = pageItems.filter(item => !existingIds.has(item._id));
+						const existingIds = new Set(prev.map(item => String(item._id || "")).filter(Boolean));
+						const existingCanonical = new Set(prev.map(getCanonicalPostId).filter(Boolean));
+						const newItems = pageItems.filter((item) => {
+							const rawId = item._id != null ? String(item._id) : "";
+							const canonical = getCanonicalPostId(item);
+							return !(rawId && existingIds.has(rawId)) && !(canonical && existingCanonical.has(canonical));
+						});
 						const updated = [...prev, ...newItems];
 						tabsCacheRef.current[tab] = {
 							feed: updated,
@@ -730,6 +786,7 @@ export default function Forum() {
 				if (!bookmarkedPosts.has(targetId)) return false;
 			}
 			if (!matchesCategory(item, selectedCategory)) return false;
+			if (!matchesTag(item, selectedTag)) return false;
 
 			if (!searchInput.trim()) return true;
 			const q = searchInput.trim().toLowerCase();
@@ -762,7 +819,7 @@ export default function Forum() {
 				tags.includes(q)
 			);
 		});
-	}, [feed, searchInput, selectedCategory, tab, bookmarkedPosts]);
+	}, [feed, searchInput, selectedCategory, selectedTag, tab, bookmarkedPosts]);
 
 	// When every loaded item on Saved Posts is unsaved while more pages exist on the server,
 	// immediately request the next page instead of stranding the user on an empty state.
@@ -781,15 +838,17 @@ export default function Forum() {
 			if (!post || !post._id) return;
 			if (tabRef.current === "saved") return;
 			if (!matchesCategory(post, selectedCategoryRef.current)) return;
-			const alreadyInFeed = feedRef.current.some(p => p._id === post._id || p.referenceId === post._id);
+			if (!matchesTag(post, selectedTagRef.current)) return;
+			const postKey = getCanonicalPostId(post);
+			const alreadyInFeed = feedRef.current.some((p) => getCanonicalPostId(p) === postKey);
 			if (alreadyInFeed) return;
 			const isAuthor = currentUserRef.current && String(post.authorId) === String(currentUserRef.current.id || currentUserRef.current._id);
 			if (isAuthor) {
-				setFeed(prev => [{ ...post, type: post.type || 'post' }, ...prev.filter(p => (p._id || p.referenceId) !== post._id)]);
+				setFeed(prev => [{ ...post, type: post.type || 'post' }, ...prev.filter(p => getCanonicalPostId(p) !== postKey)]);
 				return;
 			}
 			setNewPostsQueue(q => {
-				if (q.some(p => p._id === post._id || p.referenceId === post._id)) return q;
+				if (q.some(p => getCanonicalPostId(p) === postKey)) return q;
 				return [{ ...post, type: post.type || 'post' }, ...q];
 			});
 		};
@@ -875,7 +934,11 @@ export default function Forum() {
 				const vis = item.visibility || item.post?.visibility || "PUBLIC";
 				return !(vis === "FRIENDS_ONLY" && String(item.authorId || "") === fid);
 			});
-			setFeed(stripFriendsOnly);
+			setFeed((prev) => {
+				const next = stripFriendsOnly(prev);
+				syncCursorAfterRemoval(next);
+				return next;
+			});
 			setNewPostsQueue(stripFriendsOnly);
 			Object.keys(tabsCacheRef.current).forEach((key) => {
 				const entry = tabsCacheRef.current[key];
@@ -903,7 +966,7 @@ export default function Forum() {
 			socket.off("postDeleted", removePostFromFeed);
 			socket.off("friendRemoved", handleFriendRemoved);
 		};
-	}, [removePostFromFeed]);
+	}, [removePostFromFeed, syncCursorAfterRemoval]);
 
 
 
@@ -1351,23 +1414,33 @@ export default function Forum() {
 
 			<Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width: '100%', maxWidth: '100%', mx: 'auto' }}>
 				{/* NEW POSTS PILL */}
-				{newPostsQueue.length > 0 && (
+				{newPostsQueue.length > 0 && (() => {
+					const flushNewPosts = () => {
+						setFeed((prev) => {
+							const existingKeys = new Set(prev.map(getCanonicalPostId).filter(Boolean));
+							const fresh = [];
+							for (const item of newPostsQueue) {
+								const k = getCanonicalPostId(item);
+								if (k && existingKeys.has(k)) continue;
+								if (k) existingKeys.add(k);
+								fresh.push(item);
+							}
+							return fresh.length > 0 ? [...fresh, ...prev] : prev;
+						});
+						setNewPostsQueue([]);
+						window.scrollTo({ top: 0, behavior: 'smooth' });
+					};
+					return (
 					<Box 
 						role="button"
 						tabIndex={0}
 						aria-live="polite"
 						aria-label="Load new posts"
-						onClick={() => {
-							setFeed(prev => [...newPostsQueue, ...prev]);
-							setNewPostsQueue([]);
-							window.scrollTo({ top: 0, behavior: 'smooth' });
-						}}
+						onClick={flushNewPosts}
 						onKeyDown={(e) => {
 							if (e.key === 'Enter' || e.key === ' ') {
 								e.preventDefault();
-								setFeed(prev => [...newPostsQueue, ...prev]);
-								setNewPostsQueue([]);
-								window.scrollTo({ top: 0, behavior: 'smooth' });
+								flushNewPosts();
 							}
 						}}
 						sx={{
@@ -1392,7 +1465,8 @@ export default function Forum() {
 							↑ {newPostsQueue.length} New Post{newPostsQueue.length > 1 ? 's' : ''}
 						</Typography>
 					</Box>
-				)}
+					);
+				})()}
 
 				{/* FEED */}
 				{(isLoading || (tab === 'saved' && displayedFeed.length === 0 && (isFetchingMore || (hasMore && !feedError)))) ? (
@@ -1642,7 +1716,11 @@ export default function Forum() {
 										});
 										if (tab === 'saved' && !isBookmarked) {
 											const dropUnsaved = (list) => list.filter((it) => getCanonicalPostId(it) !== canonicalId);
-											setFeed(dropUnsaved);
+											setFeed((prev) => {
+												const next = dropUnsaved(prev);
+												syncCursorAfterRemoval(next);
+												return next;
+											});
 											if (tabsCacheRef.current.saved?.feed) {
 												tabsCacheRef.current.saved = {
 													...tabsCacheRef.current.saved,

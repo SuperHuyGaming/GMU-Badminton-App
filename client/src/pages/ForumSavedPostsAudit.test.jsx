@@ -307,4 +307,79 @@ describe("Forum.jsx Saved Posts Audit (Bugs #8, #9, #11, #13, #14)", () => {
 		});
 		expect(screen.queryByTestId("saved-posts-empty-state")).not.toBeInTheDocument();
 	});
+
+	it("continues scrolling from the last remaining saved post when the last loaded saved post is unsaved", async () => {
+		const origScrollHeight = Object.getOwnPropertyDescriptor(document.documentElement, "scrollHeight");
+		const origInnerHeight = Object.getOwnPropertyDescriptor(window, "innerHeight");
+		const origScrollY = Object.getOwnPropertyDescriptor(window, "scrollY");
+		let scrollY = 0;
+		Object.defineProperty(document.documentElement, "scrollHeight", { configurable: true, get: () => 2000 });
+		Object.defineProperty(window, "innerHeight", { configurable: true, get: () => 800 });
+		Object.defineProperty(window, "scrollY", { configurable: true, get: () => scrollY });
+
+		const savedCalls = [];
+		apiFetch.mockImplementation(async (url) => {
+			if (url.startsWith("/api/feed?tab=latest")) {
+				return { ok: true, json: async () => ({ feed: [], hasMore: false, bookmarkedPosts: ["p1", "p2", "p3"] }) };
+			}
+			if (url.startsWith("/api/feed?tab=saved")) {
+				savedCalls.push(url);
+				if (!url.includes("cursor=")) {
+					return {
+						ok: true,
+						json: async () => ({
+							feed: [
+								{ _id: "sf1", referenceId: "p1", type: "post", title: "Saved One", content: "Body 1", authorId: "a1" },
+								{ _id: "sf2", referenceId: "p2", type: "post", title: "Saved Two", content: "Body 2", authorId: "a1" },
+							],
+							hasMore: true,
+							nextCursor: "sf2",
+							bookmarkedPosts: ["p1", "p2", "p3"],
+							savedPosts: ["p1", "p2", "p3"],
+						}),
+					};
+				}
+				return {
+					ok: true,
+					json: async () => ({
+						feed: [
+							{ _id: "sf3", referenceId: "p3", type: "post", title: "Saved Three", content: "Body 3", authorId: "a1" },
+						],
+						hasMore: false,
+						nextCursor: "sf3",
+						bookmarkedPosts: ["p1", "p3"],
+						savedPosts: ["p1", "p3"],
+					}),
+				};
+			}
+			return { ok: true, json: async () => ({}) };
+		});
+
+		try {
+			renderForum();
+			await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining("/api/feed?tab=latest")));
+
+			fireEvent.click(screen.getByRole("button", { name: "Saved" }));
+			await screen.findByTestId("saved-audit-card-p2");
+
+			// Unsave the last loaded saved post (sf2 / p2), leaving sf1 / p1
+			fireEvent.click(screen.getByTestId("unsave-btn-p2"));
+			await waitFor(() => expect(screen.queryByTestId("saved-audit-card-p2")).not.toBeInTheDocument());
+
+			act(() => {
+				scrollY = 1200;
+				fireEvent.scroll(window);
+			});
+
+			await screen.findByTestId("saved-audit-card-p3");
+			const page2Url = savedCalls.find((u) => u.includes("cursor="));
+			expect(page2Url).toContain("cursor=sf1");
+			expect(page2Url).not.toContain("cursor=sf2");
+		} finally {
+			if (origScrollHeight) Object.defineProperty(document.documentElement, "scrollHeight", origScrollHeight);
+			else delete document.documentElement.scrollHeight;
+			if (origInnerHeight) Object.defineProperty(window, "innerHeight", origInnerHeight);
+			if (origScrollY) Object.defineProperty(window, "scrollY", origScrollY);
+		}
+	});
 });

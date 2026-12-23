@@ -8,6 +8,9 @@ import apiFetch from '../utils/api';
 vi.mock('../utils/api', () => ({
     default: vi.fn()
 }));
+vi.mock('../utils/imageUtils', () => ({
+    compressImage: vi.fn(async (file) => file)
+}));
 
 const mockSocketListeners = {};
 vi.mock('../utils/socket', () => ({
@@ -384,5 +387,117 @@ describe('FloatingChatDock: header menu', () => {
         fireEvent.click(await screen.findByRole('menuitem', { name: /view profile/i }));
 
         await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/profile/user-friend-1'));
+    });
+});
+
+describe('FloatingChatDock: photo upload, failed retry, and deleted accounts', () => {
+    it('uploads a photo via /api/upload/image and sends the Cloudinary URL instead of [Image: ...]', async () => {
+        const photoUrl = 'https://res.cloudinary.com/demo/image/upload/v1/court.jpg';
+        const base = apiFetch.getMockImplementation();
+        apiFetch.mockImplementation(async (url, opts) => {
+            if (url === '/api/upload/image' && opts?.method === 'POST') {
+                return { ok: true, json: async () => ({ imageUrl: photoUrl }) };
+            }
+            if (url === '/api/messages' && opts?.method === 'POST') {
+                const body = JSON.parse(opts.body);
+                return {
+                    ok: true,
+                    json: async () => ({
+                        _id: 'msg-photo-1',
+                        content: body.content,
+                        isPhoto: true,
+                        clientMessageId: body.clientMessageId,
+                        sender: { _id: 'user-self-1', name: 'Current Player' },
+                        receiver: { _id: 'user-friend-1' },
+                        createdAt: new Date().toISOString(),
+                    }),
+                };
+            }
+            return base(url, opts);
+        });
+
+        const { container } = renderDock();
+        openChat(friend);
+        await waitFor(() => expect(screen.getByPlaceholderText('Aa')).not.toBeDisabled());
+
+        const file = new File(['img'], 'court.jpg', { type: 'image/jpeg' });
+        fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [file] } });
+
+        await waitFor(() => {
+            const uploadCall = apiFetch.mock.calls.find(([u]) => u === '/api/upload/image');
+            expect(uploadCall).toBeDefined();
+            expect(uploadCall[1].body.get('type')).toBe('postAttachment');
+        });
+        await waitFor(() => {
+            const postCall = apiFetch.mock.calls.find(([u, o]) => u === '/api/messages' && o?.method === 'POST');
+            expect(postCall).toBeDefined();
+            expect(JSON.parse(postCall[1].body).content).toBe(photoUrl);
+        });
+        expect(screen.queryByText('[Image: court.jpg]')).not.toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: /view photo from you/i })).toBeInTheDocument();
+    });
+
+    it('keeps a failed message on screen with a retry button that resends with the same clientMessageId', async () => {
+        const posted = [];
+        let fail = true;
+        postResponse = () => {
+            const lastCall = apiFetch.mock.calls.filter(([u, o]) => u === '/api/messages' && o?.method === 'POST').at(-1);
+            const body = JSON.parse(lastCall[1].body);
+            posted.push(body);
+            if (fail) return Promise.reject(new Error('Network down'));
+            return Promise.resolve({
+                ok: true,
+                json: async () => ({
+                    _id: 'msg-retried-1',
+                    content: body.content,
+                    clientMessageId: body.clientMessageId,
+                    sender: { _id: 'user-self-1', name: 'Current Player' },
+                    receiver: { _id: 'user-friend-1' },
+                    createdAt: new Date().toISOString(),
+                }),
+            });
+        };
+
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            renderDock();
+            openChat(friend);
+            await waitFor(() => expect(screen.getByPlaceholderText('Aa')).not.toBeDisabled());
+
+            fireEvent.change(screen.getByPlaceholderText('Aa'), { target: { value: 'Try again later' } });
+            fireEvent.click(screen.getByRole('button', { name: /send message/i }));
+
+            const retryBtn = await screen.findByRole('button', { name: 'Not sent. Tap to retry' });
+            expect(screen.getByText('Try again later')).toBeInTheDocument();
+
+            fail = false;
+            fireEvent.click(retryBtn);
+
+            await waitFor(() => expect(screen.queryByRole('button', { name: 'Not sent. Tap to retry' })).not.toBeInTheDocument());
+            expect(screen.getAllByText('Try again later')).toHaveLength(1);
+            expect(posted).toHaveLength(2);
+            expect(typeof posted[0].clientMessageId).toBe('string');
+            expect(posted[1].clientMessageId).toBe(posted[0].clientMessageId);
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+
+    it('prevents writing to a deleted account even after minimizing and reopening', async () => {
+        const deleted = { _id: 'gone-user', name: 'Unavailable user', avatarUrl: '', unavailable: true };
+        renderDock();
+        openChat(deleted);
+
+        await waitFor(() => expect(screen.getByTestId('floating-chat-popup-gone-user')).toBeInTheDocument());
+        expect(screen.getByText("This account is no longer available. You can't reply.")).toBeInTheDocument();
+        expect(screen.queryByPlaceholderText('Aa')).not.toBeInTheDocument();
+
+        // Minimize into a bubble and reopen: still unavailable
+        fireEvent.click(screen.getByRole('button', { name: /minimize chat window/i }));
+        fireEvent.click(await screen.findByTestId('floating-chat-bubble-gone-user'));
+
+        await waitFor(() => expect(screen.getByTestId('floating-chat-popup-gone-user')).toBeInTheDocument());
+        expect(screen.getByText("This account is no longer available. You can't reply.")).toBeInTheDocument();
+        expect(screen.queryByPlaceholderText('Aa')).not.toBeInTheDocument();
     });
 });

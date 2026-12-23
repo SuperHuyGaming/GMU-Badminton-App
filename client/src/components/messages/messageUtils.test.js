@@ -9,6 +9,7 @@ import {
 	formatMessagePreview,
 	formatInboxPreview,
 	splitTextWithLinks,
+	mergeServerAndLiveMessages,
 } from "./messageUtils";
 
 describe("URL classification in messageUtils", () => {
@@ -150,5 +151,21 @@ describe("splitTextWithLinks", () => {
 			},
 			{ type: "text", value: ")" },
 		]);
+	});
+});
+
+describe("mergeServerAndLiveMessages", () => {
+	it("deduplicates 'I <3 badminton' when the server returns HTML-escaped entities", () => {
+		const now = "2026-12-10T10:00:00Z";
+		const serverMessages = [
+			{ _id: "msg-heart", sender: { _id: "me" }, receiver: { _id: "alice" }, content: "I &lt;3 badminton", timestamp: now },
+		];
+		const existingMessages = [
+			{ _id: "temp-heart", sender: { _id: "me" }, receiver: { _id: "alice" }, content: "I <3 badminton", status: "sending", timestamp: now },
+		];
+
+		const merged = mergeServerAndLiveMessages(serverMessages, [], existingMessages, "me");
+		expect(merged).toHaveLength(1);
+		expect(merged[0]._id).toBe("msg-heart");
 	});
 });
