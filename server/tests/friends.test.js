@@ -258,7 +258,7 @@ describe('Friends Backend Routes', () => {
             expect(User.updateOne).toHaveBeenCalledTimes(2);
             // The recipient write is a claim: it only applies if they have not become friends meanwhile.
             expect(User.updateOne).toHaveBeenCalledWith({ _id: userId2, friends: { $ne: userId1 }, friendRequests: { $ne: userId1 }, sentFriendRequests: { $ne: userId1 } }, { $addToSet: { friendRequests: userId1 } });
-            expect(User.updateOne).toHaveBeenCalledWith({ _id: userId1, friends: { $ne: userId2 } }, { $addToSet: { sentFriendRequests: userId2 } });
+            expect(User.updateOne).toHaveBeenCalledWith({ _id: userId1, friends: { $ne: userId2 }, friendRequests: { $ne: userId2 } }, { $addToSet: { sentFriendRequests: userId2 } });
             expect(requester.save).not.toHaveBeenCalled();
             expect(recipient.save).not.toHaveBeenCalled();
         });

@@ -72,6 +72,9 @@ const matchSchema = new mongoose.Schema({
 });
 
 // At most one Match per community challenge post (guards against double-accept races)
+// A member's matches, newest first (routes/matches.js).
+matchSchema.index({ team1: 1, date: -1 });
+matchSchema.index({ team2: 1, date: -1 });
 matchSchema.index(
 	{ communityPostId: 1 },
 	{ unique: true, partialFilterExpression: { communityPostId: { $type: "objectId" } } }

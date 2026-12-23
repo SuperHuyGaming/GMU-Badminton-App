@@ -121,14 +121,14 @@ router.get("/discover", authMiddleware, discoverLimiter, async (req, res) => {
             }).filter(Boolean)
             : [];
 
-        // Helper to determine friendship status ("none", "pending", "friends")
+        // Friendship status: "none", "pending" (you asked), "request_received" (they asked) or "friends"
         const getFriendshipStatus = (targetId) => {
             if (!currentUser || !targetId) return "none";
             const targetStr = toIdString(targetId);
             if (!targetStr) return "none";
             if (currentUser.friends?.some(id => toIdString(id) === targetStr)) return "friends";
             if (currentUser.sentFriendRequests?.some(id => toIdString(id) === targetStr)) return "pending";
-            if (currentUser.friendRequests?.some(id => toIdString(id) === targetStr)) return "pending";
+            if (currentUser.friendRequests?.some(id => toIdString(id) === targetStr)) return "request_received";
             return "none";
         };
 
@@ -158,9 +158,6 @@ router.get("/discover", authMiddleware, discoverLimiter, async (req, res) => {
         // Add advanced filters
         if (campus && campus !== 'All') {
             query.checkInLocation = campus;
-        }
-        if (time && time !== 'All') {
-            query.preferredTimeOfDay = time;
         }
         if (playStyle && playStyle !== 'All') {
             query.preferredPlay = playStyle;

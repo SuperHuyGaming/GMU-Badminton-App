@@ -193,6 +193,17 @@ describe("friend alert", () => {
 		expect(notifications).toHaveLength(1);
 	});
 
+	it("tells nobody when the member hides from search, since friends couldn't find them on the list", async () => {
+		users[ME].hideFromSearch = true;
+		try {
+			await setMe(ME, { status: "going" }).expect(200);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			expect(notifications).toHaveLength(0);
+		} finally {
+			delete users[ME].hideFromSearch;
+		}
+	});
+
 	it("says 'is at the gym' for Here now, and sends nothing to non-friends", async () => {
 		await setMe(STRANGER, { status: "here" });
 		expect(notifications).toHaveLength(0);

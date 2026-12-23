@@ -6,6 +6,15 @@ const Notification = require("../models/Notification");
 const ActivityFeed = require("../models/ActivityFeed");
 const Match = require("../models/Match");
 const { sendPushToUser } = require("../utils/pushNotifications");
+const { sendNotification } = require("../utils/sendNotification");
+const {
+	confirmedRsvpCountExpr,
+	getRallyCapacity,
+	loadPostLean,
+	notifyPromotedRsvps,
+	promoteWaitlistedRsvps,
+	syncRallyFilledFlag,
+} = require("../services/rallySpots");
 const { authMiddleware, adminMiddleware } = require("../middleware/auth");
 const rateLimit = require("express-rate-limit");
 const { perUserKey } = require("../utils/perUserKey");
@@ -733,13 +742,6 @@ router.put("/notifications/single/:notifId/read", authMiddleware, async (req, re
 	}
 });
 
-const sendNotification = async (io, targetUserId, message, link) => {
-	if (!targetUserId || targetUserId === "000000000000000000000000") return;
-	const notif = new Notification({ targetUserId, message, link });
-	await notif.save();
-	if (io) io.to(targetUserId.toString()).emit("newNotification", notif);
-};
-
 const escapeRegexStr = (str) => String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const sendReactionNotification = async (io, targetUserId, actorName, message, link) => {
@@ -921,27 +923,8 @@ const emitPostHiddenFromOthers = async (io, post, involvedUserIds = []) => {
 };
 
 // ==========================================
-// RALLY RSVP ATOMIC HELPERS
+// SHARE COUNT AND FEED ROW HELPERS
 // ==========================================
-const getRallyCapacity = (post) => post?.playerMatchmaking?.slotsNeeded || post?.rsvp?.capacity || 1;
-
-// Aggregation expression: number of confirmed entries in playerMatchmaking.rsvpList
-const confirmedRsvpCountExpr = {
-	$size: {
-		$filter: {
-			input: { $ifNull: ["$playerMatchmaking.rsvpList", []] },
-			as: "r",
-			cond: { $eq: ["$$r.status", "confirmed"] }
-		}
-	}
-};
-
-const loadPostLean = async (postId) => {
-	let query = Post.findById(postId);
-	if (query && typeof query.lean === "function") query = query.lean();
-	return query;
-};
-
 const decrementOriginalShareCount = async (io, originalPostId) => {
 	if (!originalPostId || !mongoose.isValidObjectId(originalPostId)) return;
 	try {
@@ -977,52 +960,6 @@ const decrementOriginalShareCount = async (io, originalPostId) => {
 		console.error("Error decrementing shareCount:", err?.message || err);
 	}
 };
-
-// Promotes waitlisted RSVPs in FIFO order while confirmed slots are free.
-// Each promotion is a conditional positional update guarded by the confirmed count,
-// so concurrent cancellations/joins can never push the rally over capacity.
-const promoteWaitlistedRsvps = async (postId, capacity) => {
-	const promoted = [];
-	let current = await loadPostLean(postId);
-	for (let attempt = 0; attempt < 50 && current; attempt++) {
-		const list = Array.isArray(current.playerMatchmaking?.rsvpList) ? current.playerMatchmaking.rsvpList : [];
-		const confirmedCount = list.filter(r => r.status === "confirmed").length;
-		if (confirmedCount >= capacity) break;
-		const next = list.find(r => r.status === "waitlist");
-		if (!next) break;
-		const nextUserId = String(next.userId);
-
-		const updated = await Post.findOneAndUpdate(
-			{
-				_id: postId,
-				"playerMatchmaking.rsvpList": { $elemMatch: { userId: nextUserId, status: "waitlist" } },
-				$expr: { $lt: [confirmedRsvpCountExpr, capacity] }
-			},
-			{
-				$set: { "playerMatchmaking.rsvpList.$.status": "confirmed" },
-				$pull: { "rsvp.waitlist": nextUserId },
-				$addToSet: { "rsvp.attendees": nextUserId }
-			},
-			{ returnDocument: "after", lean: true }
-		);
-
-		if (updated) {
-			promoted.push({ ...next, userId: nextUserId, status: "confirmed" });
-			current = updated;
-		} else {
-			// Lost a race (entry changed or slot taken): re-read and re-evaluate
-			current = await loadPostLean(postId);
-		}
-	}
-	return promoted;
-};
-
-// Recomputes isFilled from the stored list in a single pipeline update and returns the fresh post.
-const syncRallyFilledFlag = (postId, capacity) => Post.findOneAndUpdate(
-	{ _id: postId },
-	[{ $set: { "playerMatchmaking.isFilled": { $gte: [confirmedRsvpCountExpr, capacity] } } }],
-	{ returnDocument: "after", lean: true, updatePipeline: true }
-);
 
 // Atomic Post updates (findOneAndUpdate) bypass the Post save hook, so the denormalized ActivityFeed
 // row would keep stale RSVP / challenge state and every cached feed would keep serving it. Mirror the
@@ -1063,33 +1000,6 @@ const buildPostMatchIds = (post, feedEntry) => {
 		referenceId: postId,
 		feedId: feedEntry && feedEntry._id ? String(feedEntry._id) : null
 	};
-};
-
-const notifyPromotedRsvps = (req, post, promoted) => {
-	for (const entry of promoted || []) {
-		const promotedId = String(entry.userId);
-		// Fire-and-forget: never block the response on push delivery
-		Promise.resolve().then(() => sendPushToUser(promotedId, {
-			title: "🏸 You're in! Rally Spot Confirmed",
-			body: "A spot opened up and you've been promoted from the waitlist!",
-			url: `/community?postId=${post._id}`
-		})).catch(err => console.error("[Push] Error sending waitlist promotion push:", err?.message || err));
-
-		Promise.resolve().then(() => sendNotification(
-			req.io,
-			promotedId,
-			"You've been promoted from the waitlist to confirmed for a badminton rally!",
-			`/community?postId=${post._id}`
-		)).catch(err => console.error("[Notify] Error sending waitlist promotion notification:", err?.message || err));
-
-		if (req.io) {
-			req.io.to(promotedId).emit("waitlistPromoted", {
-				postId: post._id,
-				userId: promotedId,
-				status: "confirmed"
-			});
-		}
-	}
 };
 
 // ==========================================
@@ -1561,11 +1471,8 @@ router.post("/", authMiddleware, postLimiter, async (req, res) => {
 					referenceId: newPost._id,
 					authorId: newPost.authorId,
 					authorName: newPost.authorName,
-					authorProfilePic: req.user.profilePic || "",
-					authorSkillLevel: req.user.skillLevel || "Beginner",
-					authorBadges: req.user.badges || [],
+					// The author's picture, level, badges and streak are filled in by saving the post (models/Post.js).
 					authorRole: req.user.role || "user",
-					authorStreak: req.user.stats?.winStreak || 0,
 					title: newPost.title,
 					content: newPost.content,
 					image: newPost.imageUrl,
@@ -1910,7 +1817,16 @@ router.put("/:postId", authMiddleware, async (req, res) => {
 		const wasInteractableBeforeEdit = isPostInteractable(post);
 		const aiAnalysis = await analyzeContent(cleanTitle + " " + cleanContent);
 		const spamReasons = classifyText(`${cleanTitle}\n${cleanContent}`);
-		if (aiAnalysis.isFlagged || await checkSpam(cleanTitle) || await checkSpam(cleanContent) || spamReasons.length > 0) {
+		const needsReview = aiAnalysis.isFlagged || await checkSpam(cleanTitle) || await checkSpam(cleanContent) || spamReasons.length > 0;
+		// The new text is saved either way: a reviewer has to see what was held.
+		post.title = cleanTitle;
+		post.content = cleanContent;
+		if (post.originalPostId) {
+			post.sharedThought = cleanContent;
+		}
+		post.isEdited = true;
+		post.editedAt = new Date();
+		if (needsReview) {
 			post.isFlagged = true;
 			post.status = "quarantined";
 			if (spamReasons.length > 0) {
@@ -1931,13 +1847,6 @@ router.put("/:postId", authMiddleware, async (req, res) => {
 				});
 		}
 
-		post.title = cleanTitle;
-		post.content = cleanContent;
-		if (post.originalPostId) {
-			post.sharedThought = cleanContent;
-		}
-		post.isEdited = true;
-		post.editedAt = new Date();
 		post.lastActivityAt = new Date();
 		await post.save();
 
@@ -1949,13 +1858,13 @@ router.put("/:postId", authMiddleware, async (req, res) => {
 			const refreshed = await syncRallyFilledFlag(post._id, newCapacity);
 			if (refreshed) responsePost = refreshed.toObject ? refreshed.toObject() : refreshed;
 			await syncFeedEntryFromPost(refreshed || post);
-			notifyPromotedRsvps(req, post, promoted);
+			notifyPromotedRsvps(req.io, post, promoted);
 		}
 
 			try {
 			if (ActivityFeed && typeof ActivityFeed.updateOne === 'function') {
 				const p = ActivityFeed.updateOne(
-					{ referenceId: post._id },
+					{ type: "post", referenceId: post._id },
 					{ $set: { title: post.title, content: post.content, ...(post.originalPostId ? { sharedThought: post.sharedThought } : {}), category: post.category, visibility: post.visibility, isEdited: true, editedAt: post.editedAt, reactions: post.reactions, likes: post.likedBy?.length || 0, videoUrl: post.videoUrl || "", audioUrl: post.audioUrl || "", linkPreviews: post.linkPreviews || [] } }
 				);
 				if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -3036,7 +2945,7 @@ router.put("/:postId/like", authMiddleware, async (req, res) => {
 		try {
 			if (ActivityFeed && typeof ActivityFeed.updateOne === "function") {
 				await ActivityFeed.updateOne(
-					{ referenceId: postObjectId },
+					{ type: "post", referenceId: postObjectId },
 					{ $set: { reactions: plainPost.reactions || [], likes: plainPost.likedBy?.length || 0, score: nextScore } }
 				);
 			}
@@ -3425,7 +3334,7 @@ const handleReactionRoute = async (req, res) => {
 		try {
 			if (ActivityFeed && typeof ActivityFeed.updateOne === "function") {
 				await ActivityFeed.updateOne(
-					{ referenceId: postObjectId },
+					{ type: "post", referenceId: postObjectId },
 					{ $set: { reactions: plainPost.reactions || [], likes: plainPost.likedBy?.length || 0, score: nextScore } }
 				);
 			}
@@ -3595,7 +3504,7 @@ router.post("/:postId/rsvp", authMiddleware, async (req, res) => {
 		const feedEntry = await syncFeedEntryFromPost(finalPost);
 		const matchIds = buildPostMatchIds(finalPost, feedEntry);
 
-		notifyPromotedRsvps(req, finalPost, promoted);
+		notifyPromotedRsvps(req.io, finalPost, promoted);
 
 		const hydratedPost = Object.assign(
 			await hydrateWithPictures(finalPost.toObject ? finalPost.toObject() : finalPost),

@@ -1,6 +1,5 @@
 const express = require("express");
 const router = express.Router();
-const webpush = require("web-push");
 const User = require("../models/User");
 const { authMiddleware } = require("../middleware/auth");
 const { isPushService } = require("../utils/pushNotifications");
@@ -8,23 +7,10 @@ const { isPushService } = require("../utils/pushNotifications");
 // Per person; the oldest make room for new ones.
 const MAX_DEVICES = 10;
 
-// Setup web-push keys
-const publicVapidKey = process.env.VAPID_PUBLIC_KEY;
-const privateVapidKey = process.env.VAPID_PRIVATE_KEY;
-
-// Only configure web-push if keys are available
-if (publicVapidKey && privateVapidKey) {
-    webpush.setVapidDetails(
-        "mailto:test@test.com",
-        publicVapidKey,
-        privateVapidKey
-    );
-}
-
 // GET: Retrieve public VAPID key
 router.get("/vapid-public-key", (req, res) => {
     res.json({
-        publicKey: process.env.VAPID_PUBLIC_KEY || publicVapidKey || null
+        publicKey: process.env.VAPID_PUBLIC_KEY || null
     });
 });
 

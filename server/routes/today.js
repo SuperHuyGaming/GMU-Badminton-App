@@ -38,7 +38,8 @@ const latestCrowd = (rows, now) => {
 // Never fails the save; a missed alert is better than a lost plan.
 async function alertFriends(io, meId, status, eta) {
 	try {
-		const me = await User.findById(meId, "name friends");
+		const me = await User.findById(meId, "name friends hideFromSearch");
+		if (me?.hideFromSearch) return; // not on the list, so there is nothing to show friends
 		const friends = (me?.friends || []).map(String);
 		if (friends.length === 0) return;
 		const message =
@@ -48,7 +49,7 @@ async function alertFriends(io, meId, status, eta) {
 		for (const n of saved) io?.to(String(n.targetUserId)).emit("newNotification", n);
 		// Phone pushes in the background: never hold up the reply.
 		for (const id of friends) {
-			sendPushToUser(id, { title: "GMU Badminton", body: message, url: "/" }).catch((err) =>
+			sendPushToUser(id, { title: "GMU Badminton", body: message, url: "/", tag: `today-${meId}` }).catch((err) =>
 				console.error("Friend alert push failed:", err?.message || err)
 			);
 		}

@@ -281,25 +281,9 @@ PostSchema.pre('save', function (next) {
 	}
 });
 
-PostSchema.post('save', async function(doc) {
-	try {
-		const feedCache = require('../utils/feedCache');
-		feedCache.invalidateFeed();
-	} catch (err) {}
-
-	try {
-		// Fire-and-forget: never block the save (and the request behind it) on Kafka
-		const kafkaProducer = require('../utils/kafkaProducer');
-		const message = { type: "post.updated", payload: doc };
-		if (typeof kafkaProducer.publishEventInBackground === 'function') {
-			kafkaProducer.publishEventInBackground("post-events", message);
-		} else if (typeof kafkaProducer.publishEvent === 'function') {
-			Promise.resolve(kafkaProducer.publishEvent("post-events", message)).catch(() => {});
-		}
-	} catch (err) {
-		console.error("Kafka publish error (Post):", err?.message || err);
-	}
-
+// Writes a post's row in the community feed. Saving a post does this by itself; call it after
+// changing one with updateOne or updateMany, which skip the save hook.
+const syncFeedRow = async (doc) => {
 	try {
 		const ActivityFeed = require('./ActivityFeed');
         
@@ -375,6 +359,30 @@ PostSchema.post('save', async function(doc) {
 	} catch (e) {
 		console.error("ActivityFeed sync error (Post):", e);
 	}
+};
+
+PostSchema.statics.syncFeedRow = syncFeedRow;
+
+PostSchema.post('save', async function(doc) {
+	try {
+		const feedCache = require('../utils/feedCache');
+		feedCache.invalidateFeed();
+	} catch (err) {}
+
+	try {
+		// Fire-and-forget: never block the save (and the request behind it) on Kafka
+		const kafkaProducer = require('../utils/kafkaProducer');
+		const message = { type: "post.updated", payload: doc };
+		if (typeof kafkaProducer.publishEventInBackground === 'function') {
+			kafkaProducer.publishEventInBackground("post-events", message);
+		} else if (typeof kafkaProducer.publishEvent === 'function') {
+			Promise.resolve(kafkaProducer.publishEvent("post-events", message)).catch(() => {});
+		}
+	} catch (err) {
+		console.error("Kafka publish error (Post):", err?.message || err);
+	}
+
+	await syncFeedRow(doc);
 });
 
 PostSchema.post('findOneAndDelete', async function(doc) {
