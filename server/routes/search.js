@@ -91,6 +91,10 @@ const filterAndSanitizeResults = async (data, req) => {
                     continue;
                 }
             }
+        } else if (!currentUser) {
+            // Only members can look up members.
+            removedCount += 1;
+            continue;
         }
 
         const sanitized = { ...item };
@@ -124,6 +128,10 @@ const searchLimiter = rateLimit({
 
 router.get('/', searchLimiter, async (req, res) => {
     mongoSanitize.sanitize(req.query, { replaceWith: '_' });
+    // A session that ran out: the app renews it and asks again.
+    if (req.header('Authorization') && !getOptionalUser(req)) {
+        return res.status(401).json({ message: 'Token is not valid' });
+    }
     try {
         const searchServiceUrl = process.env.SEARCH_SERVICE_URL || 'http://localhost:5001/search';
         // Proxy to search-service with 5s timeout to prevent thread starvation
@@ -140,11 +148,6 @@ router.get('/', searchLimiter, async (req, res) => {
 
 // The search service can't be reached: look in the database. The box at the top sends no type and shows players.
 const searchDatabase = async (req, res) => {
-    const signedIn = getOptionalUser(req);
-    // A session that ran out: the app renews it and asks again.
-    if (!signedIn && req.header('Authorization')) {
-        return res.status(401).json({ message: 'Token is not valid' });
-    }
     try {
         const { q, type } = req.query;
         if (type === 'post' || type === 'posts') {
@@ -152,7 +155,7 @@ const searchDatabase = async (req, res) => {
             return res.json({ results: await findPosts(q, visible) });
         }
         // Only members can look up members.
-        res.json({ results: signedIn ? await findPlayers(q) : [] });
+        res.json({ results: getOptionalUser(req) ? await findPlayers(q) : [] });
     } catch (err) {
         console.error('Database search error:', err.message);
         res.status(500).json({ message: 'Search is not available right now.' });

@@ -804,6 +804,16 @@ describe("Admin Tournaments API & Proposed Tournament System", () => {
             }));
         });
 
+        it("adds https:// to a registration link typed without it", async () => {
+            const res = await request(app)
+                .post("/api/admin/tournaments/manual")
+                .set("Authorization", `Bearer ${adminToken}`)
+                .send({ tournamentName: "Bare Link Open", registrationUrl: " forms.gle/abc " });
+
+            expect(res.status).toBe(201);
+            expect(res.body.tournament.registrationUrl).toBe("https://forms.gle/abc");
+        });
+
         it("handles default fallbacks for optional fields when creating manual tournament", async () => {
             const res = await request(app)
                 .post("/api/admin/tournaments/manual")

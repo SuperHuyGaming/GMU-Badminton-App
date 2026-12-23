@@ -1,13 +1,16 @@
 const request = require('supertest');
 const express = require('express');
 const axios = require('axios');
+const jwt = require('jsonwebtoken');
 const searchRoutes = require('../routes/search');
+const { JWT_SECRET } = require('../config/jwtSecret');
 
 jest.mock('axios');
 
 const app = express();
 app.use(express.json());
 app.use('/api/search', searchRoutes);
+const member = `Bearer ${jwt.sign({ id: '64b000000000000000000001' }, JWT_SECRET)}`;
 
 describe('Search Proxy Routes', () => {
     beforeEach(() => {
@@ -24,7 +27,8 @@ describe('Search Proxy Routes', () => {
         });
 
         const res = await request(app)
-            .get('/api/search?q=Alice&type=user');
+            .get('/api/search?q=Alice&type=user')
+            .set('Authorization', member);
 
         expect(res.statusCode).toBe(200);
         expect(res.body).toEqual({ results: mockResults });
@@ -84,7 +88,8 @@ describe('Search Proxy Routes', () => {
         });
 
         const res = await request(app)
-            .get('/api/search?q=Charlie');
+            .get('/api/search?q=Charlie')
+            .set('Authorization', member);
 
         expect(res.statusCode).toBe(200);
         expect(res.body.results[0]).toEqual({
@@ -98,6 +103,27 @@ describe('Search Proxy Routes', () => {
         expect(res.body.results[0].token).toBeUndefined();
         expect(res.body.results[0].secret).toBeUndefined();
         expect(res.body.results[0].jwt).toBeUndefined();
+    });
+
+    it('leaves players out for someone who is not signed in, but keeps public posts', async () => {
+        axios.get.mockResolvedValue({
+            data: { results: [{ _id: 'u1', name: 'Alice Smith' }, { _id: 'p1', title: 'Doubles', authorId: 'u1', visibility: 'PUBLIC' }], total: 2 }
+        });
+
+        const res = await request(app).get('/api/search?q=a');
+
+        expect(res.statusCode).toBe(200);
+        expect(res.body.results.map((r) => r._id)).toEqual(['p1']);
+        expect(res.body.total).toBe(1);
+    });
+
+    it('asks for a new sign-in when the session has run out, without asking search-service', async () => {
+        const res = await request(app)
+            .get('/api/search?q=Alice&type=post')
+            .set('Authorization', 'Bearer old');
+
+        expect(res.statusCode).toBe(401);
+        expect(axios.get).not.toHaveBeenCalled();
     });
 
     it('should respect custom SEARCH_SERVICE_URL env variable', async () => {

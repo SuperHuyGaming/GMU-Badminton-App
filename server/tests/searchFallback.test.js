@@ -70,6 +70,17 @@ describe("players", () => {
 		expect(await names(people.me, ".*")).toEqual([]);
 	});
 
+	it("reads the first six different words of a long search", async () => {
+		expect(await names(people.me, "dat tran dat tran a d t n unknown")).toEqual(["Dat Tran"]);
+	});
+
+	it("finds the best match for one letter however many members match", async () => {
+		await User.insertMany(Array.from({ length: 320 }, (_, i) => ({ name: `Sam Zed ${i}`, email: `zed${i}@gmu.edu`, password: "x" })));
+		await User.create({ name: "Zoe Last", email: "zoe@gmu.edu", password: "Password1!" });
+		expect((await names(people.me, "z"))[0]).toBe("Zoe Last");
+		await User.deleteMany({ name: /^(Sam Zed|Zoe)/ });
+	});
+
 	it("sends only what a result shows", async () => {
 		const { body } = await search(people.me, { q: "truong", type: "user" }).expect(200);
 		expect(body.results).toEqual([{

@@ -13,6 +13,7 @@ const rateLimit = require('express-rate-limit');
 const { runFullAutonomousHunt, processDiscoveryQueue, wipeAndRestartTournamentSystem } = require("../utils/autonomousHunter");
 const { deduplicateTournament } = require("../utils/deduplication");
 const { runTournamentLinkHealthcheck } = require("../utils/linkHealthChecker");
+const { withHttps } = require("../utils/webAddress");
 
 const adminActionLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -282,7 +283,7 @@ router.put("/:id", async (req, res) => {
         }
 
         if (sourceData.registrationLink !== undefined && typeof sourceData.registrationLink === "string") {
-            proposed.registrationLink = xss(sourceData.registrationLink.trim());
+            proposed.registrationLink = xss(withHttps(sourceData.registrationLink.trim()));
         }
 
         if (sourceData.skillLevels !== undefined && Array.isArray(sourceData.skillLevels)) {
@@ -422,7 +423,7 @@ router.post("/manual", async (req, res) => {
             : startDate;
 
         const regUrl = body.registrationUrl || body.registrationLink || "";
-        const sanitizedRegUrl = typeof regUrl === "string" ? xss(regUrl.trim()) : "";
+        const sanitizedRegUrl = typeof regUrl === "string" ? xss(withHttps(regUrl.trim())) : "";
 
         const flyerUrl = body.flyerImageUrl || "";
         const sanitizedFlyerUrl = typeof flyerUrl === "string" ? xss(flyerUrl.trim()) : "";
@@ -442,7 +443,7 @@ router.post("/manual", async (req, res) => {
             endDate,
             registrationDeadline,
             registrationUrl: sanitizedRegUrl,
-            sourceUrl: body.sourceUrl ? xss(body.sourceUrl.trim()) : "",
+            sourceUrl: typeof body.sourceUrl === "string" ? xss(withHttps(body.sourceUrl.trim())) : "",
             flyerImageUrl: sanitizedFlyerUrl,
             skillLevels,
             originalCaption: sanitizedCaption,
