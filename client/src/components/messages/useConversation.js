@@ -5,6 +5,7 @@ import socket from "../../utils/socket";
 import chatCache from "../../utils/chatCache";
 import { idOf, markChatVisible, mergeMessage, notifyChatRead } from "../../utils/chatState";
 import { mergeServerAndLiveMessages, prependOlderMessages } from "./messageUtils";
+import { compressImage } from "../../utils/imageUtils";
 import { PHOTO_MAX_BYTES, PHOTO_TOO_BIG, PHOTO_TYPES } from "./photoRules";
 import useReconnect from "../../hooks/useReconnect";
 
@@ -408,23 +409,23 @@ export function useConversation({ user, activeChat, onOptimisticRead, onMessageC
 		return postMessage(failedMsg.content, tempId, targetPartnerId, targetKey);
 	}, [selfId, postMessage]);
 
-	const uploadAndSendImage = useCallback(async (file) => {
+	const uploadAndSendImage = useCallback(async (picked) => {
 		// The photo goes to this person even if another chat is open when the upload ends.
 		const target = activeChatRef.current;
-		if (!file || !target || target.unavailable) return false;
+		if (!picked || !target || target.unavailable) return false;
 
-		if (!PHOTO_TYPES.includes(file.type)) {
+		if (!PHOTO_TYPES.includes(picked.type)) {
 			alert("Please select a valid image file (PNG, JPG, WebP, GIF).");
-			return false;
-		}
-
-		if (file.size > PHOTO_MAX_BYTES) {
-			alert(PHOTO_TOO_BIG);
 			return false;
 		}
 
 		setIsUploadingImage(true);
 		try {
+			const file = await compressImage(picked);
+			if (file.size > PHOTO_MAX_BYTES) {
+				alert(PHOTO_TOO_BIG);
+				return false;
+			}
 			const formData = new FormData();
 			formData.append("image", file);
 			formData.append("type", "postAttachment");

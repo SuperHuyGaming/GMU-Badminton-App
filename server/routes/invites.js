@@ -7,7 +7,8 @@ const { inviteCodeFor, resetInviteCode, findInviter } = require("../services/inv
 const router = express.Router();
 
 // Public lookups are cheap to guess at; keep guessing slow.
-const lookupLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
+// Per address, and a whole club can open the same link on one campus network.
+const lookupLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false });
 
 router.get("/mine", authMiddleware, async (req, res, next) => {
 	try {

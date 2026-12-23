@@ -7,6 +7,7 @@ import socket from "../../utils/socket";
 import useReconnect from "../../hooks/useReconnect";
 import { markChatVisible } from "../../utils/chatState";
 import { chatText } from "./messageUtils";
+import { compressImage } from "../../utils/imageUtils";
 import { PHOTO_MAX_BYTES, PHOTO_TOO_BIG, PHOTO_TYPES } from "./photoRules";
 
 const refused = async (res, fallback) => {
@@ -243,16 +244,17 @@ export default function useGroupChat(groupId, selfId) {
 
 	// Same rules and upload route as photos in one-to-one chats (useConversation.js).
 	const sendPhoto = useCallback(
-		async (file) => {
-			if (!file) return false;
+		async (picked) => {
+			if (!picked) return false;
 			const fail = (message) => {
 				showError(message);
 				return false;
 			};
-			if (!PHOTO_TYPES.includes(file.type)) return fail("Please pick an image file (PNG, JPG, WebP or GIF).");
-			if (file.size > PHOTO_MAX_BYTES) return fail(PHOTO_TOO_BIG);
+			if (!PHOTO_TYPES.includes(picked.type)) return fail("Please pick an image file (PNG, JPG, WebP or GIF).");
 			setUploadingPhoto(true);
 			try {
+				const file = await compressImage(picked);
+				if (file.size > PHOTO_MAX_BYTES) return fail(PHOTO_TOO_BIG);
 				const form = new FormData();
 				form.append("image", file);
 				form.append("type", "postAttachment");

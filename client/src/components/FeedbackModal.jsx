@@ -37,6 +37,7 @@ import { useFeedback } from "../context/FeedbackContext";
 import apiFetch from "../utils/api";
 import { isComposingKey } from "../utils/ime";
 import { toSafeHttpUrl } from "../utils/safeUrl";
+import { compressImage } from "../utils/imageUtils";
 import PageHeader from "./layout/PageHeader";
 import { aboveBottomNav } from '../theme';
 
@@ -170,13 +171,14 @@ export default function FeedbackModal({ asPage = false, fromPage = "" }) {
 		setUploadingImage(true);
 		setErrorMessage("");
 
-		for (const file of filesToUpload) {
-			if (!file.type.startsWith("image/")) {
+		for (const picked of filesToUpload) {
+			if (!picked.type.startsWith("image/")) {
 				setErrorMessage("Only image files (PNG, JPG, WEBP, GIF) are allowed.");
 				continue;
 			}
+			const file = await compressImage(picked, { maxSizeMB: 0.5 });
 			if (file.size > 5 * 1024 * 1024) {
-				setErrorMessage(`Image "${file.name}" exceeds the 5MB size limit.`);
+				setErrorMessage(`Image "${picked.name}" exceeds the 5MB size limit.`);
 				continue;
 			}
 

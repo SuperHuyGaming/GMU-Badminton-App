@@ -51,7 +51,7 @@ const { JWT_SECRET } = require("../config/jwtSecret");
 // Rate limiter for feedback submissions to prevent spam attacks
 const feedbackSubmitLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
-	max: process.env.NODE_ENV === "test" ? 1000 : 25,
+	max: process.env.NODE_ENV === "test" ? 1000 : 100, // per address, which a whole club can share; each picture counts too
 	skip: (req) => req.method === "OPTIONS",
 	message: { message: "Too many feedback submissions from this IP. Please try again after 15 minutes." },
 });

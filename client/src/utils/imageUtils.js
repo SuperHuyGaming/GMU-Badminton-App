@@ -1,5 +1,8 @@
 // client/src/utils/imageUtils.js
 
+// The largest picture the upload routes take (server/routes/upload.js).
+const SERVER_MAX_BYTES = 5 * 1024 * 1024;
+
 /**
  * Compresses an image file client-side to ensure it is under the target size (default < 1MB)
  * and within maximum dimensions (default 1600px) using HTML5 Canvas.
@@ -38,8 +41,8 @@ export const compressImage = (file, options = {}, positionalQuality = 0.8) => {
 
 		const maxSizeBytes = maxSizeMB * 1024 * 1024;
 
-		// Preserve animated GIFs if within ceiling
-		if (file.type === "image/gif" && typeof file.size === "number" && file.size <= maxSizeBytes) {
+		// A GIF would stop moving, so it stays as it is whenever the server takes it.
+		if (file.type === "image/gif" && typeof file.size === "number" && file.size <= SERVER_MAX_BYTES) {
 			return resolve(file);
 		}
 
@@ -99,6 +102,10 @@ export const compressImage = (file, options = {}, positionalQuality = 0.8) => {
 				if (!ctx) {
 					return resolve(file);
 				}
+
+				// A JPEG has no see-through parts: without this they turn black.
+				ctx.fillStyle = "#fff";
+				ctx.fillRect(0, 0, width, height);
 
 				// High quality rendering
 				ctx.imageSmoothingEnabled = true;
