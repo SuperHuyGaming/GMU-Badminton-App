@@ -79,7 +79,6 @@ const {
     crawlTournamentSoftware
 } = require('../utils/tournamentSoftwareCrawler');
 
-const { getRacStatus } = require('../services/scraper');
 
 const DiscoveryQueue = require('../models/DiscoveryQueue');
 
@@ -233,17 +232,6 @@ describe('Challenger 1: Adversarial Memory & Heap Stress Test Suite', () => {
             const results = await crawlTournamentSoftware('Maryland');
             expect(Array.isArray(results)).toBe(true);
             expect(results).toHaveLength(0);
-        });
-
-        test('getRacStatus handles >500KB response error cleanly and falls back without leaking', async () => {
-            jest.spyOn(axios, 'get').mockRejectedValueOnce(
-                new Error('maxContentLength size of 512000 exceeded')
-            );
-
-            const status = await getRacStatus();
-            expect(typeof status).toBe('string');
-            expect(status.length).toBeGreaterThan(0);
-            expect(status).toMatch(/Live status unavailable|Linn Gym|Court/);
         });
     });
 

@@ -21,6 +21,7 @@ vi.mock("../utils/pushUtils", () => ({
 
 import { AuthProvider, useAuth } from "./AuthContext";
 import socket from "../utils/socket";
+import { SESSION_ENDED_EVENT } from "../utils/sessionEvents";
 import { postCommentsMemoryCache } from "../components/postCommentsCache";
 
 const ANNA = { id: "anna", name: "Anna" };
@@ -136,6 +137,25 @@ describe("clearing user state on sign-out and account switch", () => {
 
 		expect(screen.getByText("Signed out")).toBeInTheDocument();
 		expectUserDataCleared(queryClient, deleteCacheSpy);
+	});
+
+	it("forgets the account when its session ends on a page that stays open", async () => {
+		render(
+			<QueryClientProvider client={queryClient}>
+				<AuthProvider>
+					<Controls />
+				</AuthProvider>
+			</QueryClientProvider>
+		);
+
+		await act(async () => {
+			window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
+		});
+
+		expect(screen.getByText("Signed out")).toBeInTheDocument();
+		expectUserDataCleared(queryClient, deleteCacheSpy);
+		expect(socket.disconnect).toHaveBeenCalledTimes(1);
+		expect(socket.connect).toHaveBeenCalledTimes(1);
 	});
 
 	it("clears the previous person's storage and cached queries when switching accounts directly", async () => {
