@@ -62,7 +62,7 @@ it("sends the reset link to the account's own address", async () => {
 it("doesn't make a second account for the same email", async () => {
 	stored(MAYA);
 	const res = await signUp({ email: "maya@gmu.edu" });
-	expect([res.status, res.body.message]).toEqual([400, "An account with this email already exists."]);
+	expect(res.body).toEqual({ code: "EMAIL_TAKEN", message: "An account with this email already exists." });
 	expect(saved).toEqual([]);
 });
 
@@ -70,6 +70,13 @@ it("saves a new email in small letters, without spaces", async () => {
 	stored();
 	expect((await signUp({ email: " New.Player@GMU.edu " })).status).toBe(201);
 	expect(saved[0].email).toBe("new.player@gmu.edu");
+});
+
+it("saves names without the spaces around them, and refuses very long ones", async () => {
+	stored();
+	expect((await signUp({ firstName: " Maya ", lastName: "Chen " })).status).toBe(201);
+	expect(saved[0]).toMatchObject({ name: "Maya Chen", firstName: "Maya", lastName: "Chen" });
+	expect((await signUp({ firstName: "M".repeat(51) })).status).toBe(400);
 });
 
 it("tries another member number when the first is taken", async () => {

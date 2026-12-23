@@ -4,7 +4,7 @@ const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
 const { validateRegistration, validateLogin } = require("../middleware/validator");
 const { authMiddleware } = require("../middleware/auth");
-const { issueToken, consumeToken, countRecentTokens } = require("../services/authTokens");
+const { issueToken, consumeToken, countRecentTokens, ownerOf } = require("../services/authTokens");
 const { sendEmail } = require("../services/mailer");
 const { resetPasswordEmail, verifyEmailEmail } = require("../services/authEmails");
 const {
@@ -36,6 +36,8 @@ const RESET_TTL_MS = 30 * 60 * 1000;
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 const EMAILS_PER_HOUR = 3;
 const HOUR_MS = 60 * 60 * 1000;
+const MAX_NAME = 50;
+const LONG_NAME = `Names must be ${MAX_NAME} characters or fewer.`;
 const MIN_PASSWORD = 6;
 // bcrypt reads only the first 72 bytes; anything longer would be silently ignored.
 const MAX_PASSWORD_BYTES = 72;
@@ -57,7 +59,8 @@ const passwordProblem = (value) => {
 };
 const hashPassword = async (password) => bcrypt.hash(password, await bcrypt.genSalt(10));
 
-const EMAIL_TAKEN = "An account with this email already exists.";
+const EMAIL_TAKEN = { code: "EMAIL_TAKEN", message: "An account with this email already exists." };
+const ALREADY_CONFIRMED = "Your email is already confirmed.";
 
 // The body's email without the spaces a phone keyboard adds.
 const trimEmail = (req, _res, next) => {
@@ -88,13 +91,14 @@ async function sendVerificationEmail(userId, email) {
 // POST: Register a new user
 router.post("/register", registerLimiter, trimEmail, validateRegistration, async (req, res, next) => {
 	try {
-		const { firstName, lastName, email, password, skillLevel } = req.body;
+		const { email, password, skillLevel } = req.body;
+		const [firstName, lastName] = [req.body.firstName, req.body.lastName].map((part) => (typeof part === "string" ? part.trim() : undefined));
 
-		const problem = passwordProblem(password);
+		const problem = [firstName, lastName].some((part) => part?.length > MAX_NAME) ? LONG_NAME : passwordProblem(password);
 		if (problem) return res.status(400).json({ message: problem });
 
 		const taken = (await User.findOne({ email })) || (await User.find({ email: anyCase(email) })).length > 0;
-		if (taken) return res.status(400).json({ message: EMAIL_TAKEN });
+		if (taken) return res.status(400).json(EMAIL_TAKEN);
 
 		const hashedPassword = await hashPassword(password);
 
@@ -116,7 +120,7 @@ router.post("/register", registerLimiter, trimEmail, validateRegistration, async
 			await saveNewMember(user);
 		} catch (err) {
 			// The same form sent twice at once.
-			if (err?.code === 11000 && err.keyPattern?.email) return res.status(400).json({ message: EMAIL_TAKEN });
+			if (err?.code === 11000 && err.keyPattern?.email) return res.status(400).json(EMAIL_TAKEN);
 			throw err;
 		}
 
@@ -190,14 +194,12 @@ router.get("/config", (req, res) => {
 });
 
 const SKILL_LEVELS = ["D Level", "C Level", "B Level"];
-const MAX_NAME = 50;
-
 // The names and skill level from the "sign up with Google" form, or an error message.
 const googleSignupDetails = (body) => {
 	const firstName = typeof body.firstName === "string" ? body.firstName.trim() : "";
 	const lastName = typeof body.lastName === "string" ? body.lastName.trim() : "";
 	if (!firstName || !lastName) return { problem: "First and last name are required." };
-	if (firstName.length > MAX_NAME || lastName.length > MAX_NAME) return { problem: "Names must be 50 characters or fewer." };
+	if (firstName.length > MAX_NAME || lastName.length > MAX_NAME) return { problem: LONG_NAME };
 	if (!SKILL_LEVELS.includes(body.skillLevel)) return { problem: "Choose a skill level." };
 	return { signup: { firstName, lastName, skillLevel: body.skillLevel } };
 };
@@ -323,6 +325,11 @@ router.post("/verify-email", linkLimiter, async (req, res, next) => {
 		const userId = await consumeToken({ token: req.body?.token, type: "verify" });
 		const user = userId ? await User.findById(userId) : null;
 		if (!user) {
+			// Mail services open links to scan them, which uses the link up before the member taps it.
+			const owner = await ownerOf({ token: req.body?.token, type: "verify" });
+			if (owner && (await User.findById(owner))?.emailVerified) {
+				return res.json({ message: ALREADY_CONFIRMED, emailVerified: true });
+			}
 			return res.status(400).json({ message: BAD_LINK });
 		}
 
@@ -344,7 +351,7 @@ router.post("/verify-email/send", authMiddleware, verifySendLimiter, async (req,
 		if (!user) return res.status(404).json({ message: "Account not found." });
 
 		if (user.emailVerified) {
-			return res.json({ message: "Your email is already confirmed.", emailVerified: true });
+			return res.json({ message: ALREADY_CONFIRMED, emailVerified: true });
 		}
 
 		const recent = await countRecentTokens({ userId: user._id, type: "verify", windowMs: HOUR_MS });
