@@ -261,7 +261,18 @@ describe('scanForSpam service', () => {
 		const Reply = { find: jest.fn().mockReturnValue(makeArrayQuery([])) };
 
 		const result = await scanForSpam({ User, Post, Reply });
-		expect(result).toEqual({ items: [], accounts: [], skippedDeleted: 0 });
+		expect(result).toEqual({ items: [], total: 0, accounts: [], skippedDeleted: 0 });
+	});
+
+	it('returns the newest 300 and says how many there are', async () => {
+		const posts = Array.from({ length: 320 }, (_, i) => ({ _id: `p${i}`, title: 'Hi', content: 'check my OnlyFans for nudes', authorName: 'x', createdAt: new Date(2026, 0, 1, 0, i) }));
+		const User = { find: jest.fn().mockReturnValue(makeArrayQuery([])) };
+		const Post = { find: jest.fn().mockReturnValue(makeArrayQuery(posts)) };
+		const Reply = { find: jest.fn().mockReturnValue(makeArrayQuery([])) };
+		const result = await scanForSpam({ User, Post, Reply });
+		expect(result.total).toBe(320);
+		expect(result.items).toHaveLength(300);
+		expect(result.items[0].id).toBe('p319');
 	});
 });
 

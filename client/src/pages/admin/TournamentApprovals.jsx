@@ -194,12 +194,17 @@ export default function TournamentApprovals() {
 				body: JSON.stringify({ batchSize: 25 }),
 			});
 			const data = await parseApiResponse(res, "Could not check the next batch.");
-			const processed = data?.result?.processedCount ?? 0;
-			const proposalsCreated = data?.result?.proposalsCreated ?? 0;
-			const msg = data?.result
-				? `Checked ${processed} web pages (${proposalsCreated} ready for review).`
-				: data?.message || "Finished checking batch.";
-			toast.success(msg);
+			const result = data?.result;
+			if (result?.pausedDueToHeapPressure) {
+				toast.error("The server is busy right now. Please try again in a few minutes.");
+			} else {
+				const checked = result?.processed ?? 0;
+				toast.success(
+					result
+						? `Checked ${checked} web ${checked === 1 ? "page" : "pages"} (${result.approved ?? 0} ready for review).`
+						: data?.message || "Finished checking batch."
+				);
+			}
 			await fetchDiscoveryQueue();
 			await fetchProposals();
 		} catch (err) {
@@ -352,6 +357,12 @@ export default function TournamentApprovals() {
 		} catch (err) {
 			const message = getErrorMessage(err, "Could not approve this tournament.");
 			toast.error(message);
+			// Another admin decided first: show what is still waiting.
+			if (err?.status === 409) {
+				setSelectedProposal(null);
+				fetchProposals();
+				if (throwOnError) return;
+			}
 			if (throwOnError) throw new Error(message, { cause: err });
 		} finally {
 			setSubmitting(false);
@@ -406,18 +417,19 @@ export default function TournamentApprovals() {
 			run: async () => {
 				try {
 					setSubmitting(true);
-					const results = await Promise.allSettled(
-						selectedIds.map(async (id) => {
-							const res = await apiFetch(`/api/admin/tournaments/approve/${id}`, {
-								method: "POST",
-							});
-							return parseApiResponse(res, "Could not approve all selected tournaments.");
-						})
-					);
-					const failed = results.filter((r) => r.status === "rejected");
+					// One after the other, so two entries for the same tournament end up as one.
+					const failed = [];
+					for (const id of selectedIds) {
+						try {
+							const res = await apiFetch(`/api/admin/tournaments/approve/${id}`, { method: "POST" });
+							await parseApiResponse(res, "Could not approve all selected tournaments.");
+						} catch (err) {
+							failed.push(err);
+						}
+					}
 					if (failed.length > 0) {
 						// The dialog closes: what failed is still in the list, to select again.
-						toast.error(`${failed.length} of ${results.length} didn't work: ${getErrorMessage(failed[0].reason, "please try again.")}`);
+						toast.error(`${failed.length} of ${selectedIds.length} didn't work: ${getErrorMessage(failed[0], "please try again.")}`);
 						return;
 					}
 					toast.success(

@@ -81,6 +81,10 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 	const listUrl = `/api/feedback/admin?${params.toString()}`;
 
 	const refreshList = () => setRefreshVersion((v) => v + 1);
+	const refreshAll = () => {
+		refreshList();
+		setDetailVersion((v) => v + 1);
+	};
 
 	const selectStatus = (next) => {
 		if (next === statusFilter) return;
@@ -467,7 +471,7 @@ export default function FeedbackManager({ kind = "feedback", reloadKey = 0, prom
 				<Tooltip title="Refresh">
 					<span>
 						<IconButton
-							onClick={refreshList}
+							onClick={refreshAll}
 							disabled={listLoading}
 							aria-label="Refresh reports"
 							sx={{ minWidth: 44, minHeight: 44 }}

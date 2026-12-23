@@ -106,6 +106,15 @@ describe("admin lists", () => {
 		expect(reported.replies[0]).toMatchObject({ isFlagged: false, reports: [], reportCount: 0 });
 		expect(reported.reportCount).toBe(1);
 	});
+
+	it("approving a post another admin hid leaves it hidden", async () => {
+		const post = { _id: "660000000000000000000010", status: "deleted", hiddenReason: "Harassment", comments: [], save: jest.fn() };
+		Post.findById.mockResolvedValue(post);
+		const res = await request(app).put("/api/admin/flagged/660000000000000000000010/approve").set("Authorization", `Bearer ${adminToken}`);
+		expect(res.status).toBe(409);
+		expect(post).toMatchObject({ status: "deleted", hiddenReason: "Harassment" });
+		expect(post.save).not.toHaveBeenCalled();
+	});
 });
 
 describe("notifyAdmins", () => {

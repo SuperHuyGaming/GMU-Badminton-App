@@ -256,6 +256,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
             };
 
             jest.spyOn(ProposedTournament, "findById").mockResolvedValue(mockProposal);
+            jest.spyOn(ProposedTournament, "updateOne").mockResolvedValue({ modifiedCount: 1 });
             jest.spyOn(Tournament, "find").mockReturnValue({ lean: jest.fn().mockResolvedValue([]) });
             
             const savedTournament = {
@@ -287,6 +288,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
             };
 
             jest.spyOn(ProposedTournament, "findById").mockResolvedValue(mockProposal);
+            jest.spyOn(ProposedTournament, "updateOne").mockResolvedValue({ modifiedCount: 1 });
             const tournamentSaveSpy = jest.spyOn(Tournament.prototype, "save");
 
             const res = await request(app)
@@ -479,7 +481,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
             };
 
             jest.spyOn(ProposedTournament, "find").mockReturnValue({
-                sort: jest.fn().mockResolvedValue([datelessProposal])
+                sort: () => ({ limit: jest.fn().mockResolvedValue([datelessProposal]) })
             });
 
             const res = await request(app)
@@ -507,6 +509,7 @@ describe("Milestone 6: Tournament Hunter & Ingestion Audit Suite", () => {
             };
 
             jest.spyOn(ProposedTournament, "findById").mockResolvedValue(mockProposal);
+            jest.spyOn(ProposedTournament, "updateOne").mockResolvedValue({ modifiedCount: 1 });
 
             // Step 1: Admin edits the proposal with confirmed date
             const editRes = await request(app)

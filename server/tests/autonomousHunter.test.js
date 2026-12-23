@@ -520,6 +520,14 @@ describe("Autonomous Tournament Hunter Suite", () => {
     });
 
     describe("8. Admin Wipe & Restart API Endpoint", () => {
+        test("POST /api/admin/tournaments/wipe-and-restart says when nothing was cleared", async () => {
+            // No database here, so the reset fails.
+            const adminToken = jwt.sign({ id: "650000000000000000000099", role: "admin" }, process.env.JWT_SECRET || "gmu_badminton_super_secret_key_2026");
+            const res = await request(app).post("/api/admin/tournaments/wipe-and-restart").set("Authorization", `Bearer ${adminToken}`);
+            expect(res.status).toBe(500);
+            expect(res.body.message).toMatch(/could not be reset/i);
+        });
+
         test("POST /api/admin/tournaments/wipe-and-restart rejects unauthenticated users", async () => {
             const res = await request(app).post("/api/admin/tournaments/wipe-and-restart");
             expect(res.status).toBe(401);

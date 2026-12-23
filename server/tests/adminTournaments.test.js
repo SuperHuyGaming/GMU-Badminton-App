@@ -63,6 +63,7 @@ describe("Admin Tournaments API & Proposed Tournament System", () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        jest.spyOn(ProposedTournament, "updateOne").mockResolvedValue({ modifiedCount: 1 });
         mockSaveTournament = jest.spyOn(Tournament.prototype, "save").mockImplementation(function () {
             if (!this._id) {
                 this._id = new mongoose.Types.ObjectId();
@@ -170,7 +171,8 @@ describe("Admin Tournaments API & Proposed Tournament System", () => {
                 }
             ];
 
-            const sortMock = jest.fn().mockResolvedValue(mockProposals);
+            const limitMock = jest.fn().mockResolvedValue(mockProposals);
+            const sortMock = jest.fn(() => ({ limit: limitMock }));
             jest.spyOn(ProposedTournament, "find").mockReturnValue({ sort: sortMock });
 
             const res = await request(app)
@@ -187,7 +189,7 @@ describe("Admin Tournaments API & Proposed Tournament System", () => {
 
         it("returns 500 when database error occurs during fetch", async () => {
             jest.spyOn(ProposedTournament, "find").mockReturnValue({
-                sort: jest.fn().mockRejectedValue(new Error("Database disconnected"))
+                sort: () => ({ limit: jest.fn().mockRejectedValue(new Error("Database disconnected")) })
             });
 
             const res = await request(app)
@@ -220,7 +222,7 @@ describe("Admin Tournaments API & Proposed Tournament System", () => {
             expect(res.body.message).toMatch(/not found/i);
         });
 
-        it("returns 400 when proposal is already approved", async () => {
+        it("returns 409 when proposal is already approved", async () => {
             const existingApproved = new ProposedTournament({
                 tournamentName: "Already Approved Open",
                 sourceUrl: "https://example.com/tournament",
@@ -232,8 +234,52 @@ describe("Admin Tournaments API & Proposed Tournament System", () => {
                 .post(`/api/admin/tournaments/approve/${sampleProposalId}`)
                 .set("Authorization", `Bearer ${adminToken}`);
 
-            expect(res.status).toBe(400);
+            expect(res.status).toBe(409);
             expect(res.body.message).toMatch(/already approved/i);
+        });
+
+        it("does not publish a proposal another admin rejected", async () => {
+            jest.spyOn(ProposedTournament, "findById").mockResolvedValue(new ProposedTournament({
+                tournamentName: "Rejected Open", sourceUrl: "https://example.com/t", status: "rejected"
+            }));
+            const res = await request(app)
+                .post(`/api/admin/tournaments/approve/${sampleProposalId}`)
+                .set("Authorization", `Bearer ${adminToken}`);
+            expect(res.status).toBe(409);
+            expect(res.body.message).toMatch(/already rejected/i);
+            expect(mockSaveTournament).not.toHaveBeenCalled();
+        });
+
+        it("publishes once when two admins approve at the same moment", async () => {
+            const waiting = () => {
+                const doc = new ProposedTournament({ tournamentName: "Twice Open", sourceUrl: "https://example.com/t", status: "pending" });
+                doc.save = jest.fn().mockResolvedValue(doc);
+                return doc;
+            };
+            jest.spyOn(ProposedTournament, "findById").mockImplementation(() => Promise.resolve(waiting()));
+            ProposedTournament.updateOne.mockResolvedValueOnce({ modifiedCount: 1 }).mockResolvedValue({ modifiedCount: 0 });
+            const approve = () => request(app)
+                .post(`/api/admin/tournaments/approve/${sampleProposalId}`)
+                .set("Authorization", `Bearer ${adminToken}`);
+            const answers = await Promise.all([approve(), approve()]);
+            expect(answers.map((r) => r.status).sort()).toEqual([200, 409]);
+            expect(mockSaveTournament).toHaveBeenCalledTimes(1);
+            expect(ProposedTournament.updateOne.mock.calls[0][0]).toEqual({ _id: sampleProposalId, status: "pending" });
+        });
+
+        it("puts the proposal back when publishing fails", async () => {
+            jest.spyOn(ProposedTournament, "findById").mockResolvedValue(new ProposedTournament({
+                tournamentName: "Broken Open", sourceUrl: "https://example.com/t", status: "pending"
+            }));
+            mockSaveTournament.mockRejectedValueOnce(new Error("disk full"));
+            const res = await request(app)
+                .post(`/api/admin/tournaments/approve/${sampleProposalId}`)
+                .set("Authorization", `Bearer ${adminToken}`);
+            expect(res.status).toBe(500);
+            expect(ProposedTournament.updateOne).toHaveBeenLastCalledWith(
+                { _id: sampleProposalId, status: "approved" },
+                expect.objectContaining({ $set: { status: "pending" } })
+            );
         });
 
         it("successfully approves proposal, creates Tournament with isOpenTournament: true, and emits event", async () => {
@@ -376,6 +422,17 @@ describe("Admin Tournaments API & Proposed Tournament System", () => {
     });
 
     describe("4. POST /api/admin/tournaments/reject/:id", () => {
+        it("does not reject a tournament another admin already published", async () => {
+            jest.spyOn(ProposedTournament, "findById").mockResolvedValue(new ProposedTournament({
+                tournamentName: "Live Open", sourceUrl: "https://example.com/t", status: "approved"
+            }));
+            const res = await request(app)
+                .post(`/api/admin/tournaments/reject/${sampleProposalId}`)
+                .set("Authorization", `Bearer ${adminToken}`);
+            expect(res.status).toBe(409);
+            expect(ProposedTournament.updateOne).not.toHaveBeenCalled();
+        });
+
         it("returns 400 when proposal ID has an invalid format", async () => {
             const res = await request(app)
                 .post("/api/admin/tournaments/reject/invalid-id")
@@ -416,7 +473,10 @@ describe("Admin Tournaments API & Proposed Tournament System", () => {
             expect(proposalDoc.status).toBe("rejected");
             expect(proposalDoc.rejectedAt).toBeDefined();
             expect(proposalDoc.rejectionReason).toBe("Duplicate posting from previous week");
-            expect(proposalDoc.save).toHaveBeenCalled();
+            expect(ProposedTournament.updateOne).toHaveBeenCalledWith(
+                { _id: sampleProposalId, status: "pending" },
+                { $set: expect.objectContaining({ status: "rejected", rejectionReason: "Duplicate posting from previous week" }) }
+            );
         });
 
         it("defaults rejection reason to 'Rejected by admin' when body reason is omitted", async () => {
