@@ -198,10 +198,17 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
                         const scoreB = b.confidenceScore ?? 0;
                         return sortObj?.confidenceScore === -1 ? scoreB - scoreA : scoreA - scoreB;
                     });
-                    return Promise.resolve(sorted);
+                    return { limit: async (n) => sorted.slice(0, n) };
                 }),
                 lean: jest.fn().mockResolvedValue(matches)
             };
+        });
+
+        jest.spyOn(ProposedTournament, "updateOne").mockImplementation(async (filter, update) => {
+            const doc = proposedDb.get(filter._id.toString());
+            if (!doc || doc.status !== filter.status) return { modifiedCount: 0 };
+            proposedDb.set(filter._id.toString(), { ...doc, ...update.$set });
+            return { modifiedCount: 1 };
         });
 
         jest.spyOn(ProposedTournament, "findById").mockImplementation(async (id) => {
@@ -562,8 +569,8 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             ]);
 
             // Both requests complete with valid HTTP status codes (200 or 400)
-            expect([200, 400]).toContain(approveRes.status);
-            expect([200, 400]).toContain(rejectRes.status);
+            expect([200, 409]).toContain(approveRes.status);
+            expect([200, 409]).toContain(rejectRes.status);
 
             // Proposal status is deterministic ('approved' or 'rejected')
             const finalProposal = proposedDb.get(proposalId);
@@ -890,7 +897,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
             expect(publicRes.body.tournaments).toHaveLength(0);
         });
 
-        test("3.6 Repeated Approval Guard: Attempting to approve an already-approved proposal returns 400", async () => {
+        test("3.6 Repeated Approval Guard: Attempting to approve an already-approved proposal returns 409", async () => {
             const proposalId = new mongoose.Types.ObjectId().toString();
             proposedDb.set(proposalId, {
                 _id: proposalId,
@@ -905,7 +912,7 @@ describe("Milestone 6 Empirical Challenger Stress Suite: Feed Isolation & Datele
                 .post(`/api/admin/tournaments/approve/${proposalId}`)
                 .set("Authorization", `Bearer ${adminToken}`);
 
-            expect(res.status).toBe(400);
+            expect(res.status).toBe(409);
             expect(res.body.message).toMatch(/already approved/i);
         });
 
