@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter, Routes, Route, useParams } from 'react-router-dom';
 import SearchResults from './SearchResults';
@@ -519,5 +519,135 @@ describe('SearchResults Page Component', () => {
         fireEvent.keyDown(third.card, { key: ' ' });
         expect(await screen.findByTestId('post-route')).toHaveTextContent('/post/post-42');
         third.unmount();
+    });
+
+    it('matches Home University filters against full homeUniversity names and avoids mislabeling players as GMU', async () => {
+        const mockPlayers = [
+            { _id: 'p1', name: 'Mason Player', skillLevel: 'Intermediate', homeUniversity: 'George Mason University' },
+            { _id: 'p2', name: 'Hokie Player', skillLevel: 'Advanced', homeUniversity: 'Virginia Tech' },
+            { _id: 'p3', name: 'Independent Player', skillLevel: 'Beginner' },
+        ];
+
+        apiFetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({ results: mockPlayers, total: 3, limit: 20 }),
+        });
+
+        renderSearchResults('Player');
+
+        await waitFor(() => {
+            expect(screen.getByText('Mason Player')).toBeInTheDocument();
+            expect(screen.getByText('Hokie Player')).toBeInTheDocument();
+            expect(screen.getByText('Independent Player')).toBeInTheDocument();
+        });
+
+        expect(screen.getByText('Advanced • Virginia Tech')).toBeInTheDocument();
+        expect(screen.getByRole('article', { name: 'Player: Hokie Player, Advanced, Virginia Tech' })).toBeInTheDocument();
+        expect(screen.getByRole('article', { name: 'Player: Independent Player, Beginner' })).toBeInTheDocument();
+        expect(screen.queryByText(/Beginner • GMU/)).not.toBeInTheDocument();
+
+        const vtCheckbox = screen.getByLabelText('VT');
+        fireEvent.click(vtCheckbox);
+
+        await waitFor(() => {
+            expect(screen.getByText('Hokie Player')).toBeInTheDocument();
+            expect(screen.queryByText('Mason Player')).not.toBeInTheDocument();
+            expect(screen.queryByText('Independent Player')).not.toBeInTheDocument();
+        });
+
+        fireEvent.click(vtCheckbox);
+        fireEvent.click(screen.getByLabelText('GMU'));
+
+        await waitFor(() => {
+            expect(screen.getByText('Mason Player')).toBeInTheDocument();
+            expect(screen.queryByText('Hokie Player')).not.toBeInTheDocument();
+        });
+    });
+
+    it('passes page=2 when more results exist and stops once all results are loaded', async () => {
+        let observerCallback = null;
+        window.IntersectionObserver = vi.fn().mockImplementation(function (cb) {
+            observerCallback = cb;
+            return {
+                observe: vi.fn(),
+                unobserve: vi.fn(),
+                disconnect: vi.fn(),
+            };
+        });
+
+        apiFetch.mockImplementation(async (url) => {
+            if (url.includes('page=2')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        results: [{ _id: 'p2', name: 'Page Two Player', skillLevel: 'Advanced', homeUniversity: 'Virginia Tech' }],
+                        total: 40,
+                        limit: 20,
+                    }),
+                };
+            }
+            return {
+                ok: true,
+                json: async () => ({
+                    results: [{ _id: 'p1', name: 'Page One Player', skillLevel: 'Beginner', homeUniversity: 'George Mason University' }],
+                    total: 40,
+                    limit: 20,
+                }),
+            };
+        });
+
+        renderSearchResults('Player');
+
+        await waitFor(() => {
+            expect(screen.getByText('Page One Player')).toBeInTheDocument();
+        });
+
+        expect(apiFetch).toHaveBeenCalledTimes(1);
+        act(() => {
+            observerCallback([{ isIntersecting: true }]);
+        });
+
+        await waitFor(() => {
+            expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('&page=2'));
+            expect(screen.getByText('Page Two Player')).toBeInTheDocument();
+        });
+
+        expect(apiFetch).toHaveBeenCalledTimes(2);
+        act(() => {
+            observerCallback([{ isIntersecting: true }]);
+        });
+        await new Promise((r) => setTimeout(r, 50));
+        expect(apiFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows an error alert with retry instead of an empty state when search fails', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            apiFetch.mockRejectedValueOnce(new Error('Search is not available right now.'));
+
+            renderSearchResults('Alice');
+
+            const alert = await screen.findByRole('alert');
+            expect(alert).toHaveTextContent('Search is not available right now.');
+            expect(screen.queryByText(/No results found/i)).not.toBeInTheDocument();
+
+            apiFetch.mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    results: [{ _id: 'p1', name: 'Alice Retry', skillLevel: 'Intermediate', homeUniversity: 'George Mason University' }],
+                    total: 1,
+                    limit: 20,
+                }),
+            });
+
+            fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+
+            await waitFor(() => {
+                expect(screen.getByText('Alice Retry')).toBeInTheDocument();
+                expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+            });
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
     });
 });

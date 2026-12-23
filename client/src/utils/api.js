@@ -65,77 +65,111 @@ const apiFetch = async (endpoint, options = {}) => {
 		const refreshToken = localStorage.getItem("refreshToken");
 		if (refreshToken) {
 			if (isRefreshing) {
-				return new Promise(function(resolve, reject) {
-					refreshQueue.push({ resolve, reject });
-				})
-				.then(newToken => {
-					headers["Authorization"] = `Bearer ${newToken}`;
-					return fetch(`${API_URL}${endpoint}`, {
+				let newToken;
+				try {
+					newToken = await new Promise((resolve, reject) => {
+						refreshQueue.push({ resolve, reject });
+					});
+				} catch {
+					return response;
+				}
+				headers["Authorization"] = `Bearer ${newToken}`;
+				try {
+					response = await fetch(`${API_URL}${endpoint}`, {
 						...options,
 						headers,
 					});
-				})
-				.catch(() => {
-					return response;
-				});
-			}
-
-			isRefreshing = true;
-
-			let refreshResponse;
-			try {
-				refreshResponse = await fetch(`${API_URL}/api/auth/refreshtoken`, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ refreshToken }),
-					// Not the caller's signal: cancelling one request must not lose the new refresh token.
-					...(typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(60000) } : {}),
-				});
-			} catch (error) {
-				// Without this reset, one dropped connection left every later request waiting forever.
-				console.warn("Network error during token refresh:", error);
-				isRefreshing = false;
-				processQueue(error);
-				return { ok: false, status: 0, json: async () => ({ message: "Network offline" }) };
-			}
-
-			const data = refreshResponse.ok ? await refreshResponse.json() : null;
-			if (currentSession() !== session) {
-				isRefreshing = false;
-				processQueue(new Error("Session changed"));
-				return response;
-			}
-
-			if (data) {
-				localStorage.setItem("accessToken", data.accessToken);
-				localStorage.setItem("refreshToken", data.refreshToken);
-
-				headers["Authorization"] = `Bearer ${data.accessToken}`;
-				
-				isRefreshing = false;
-				processQueue(null, data.accessToken);
-				
-				response = await fetch(`${API_URL}${endpoint}`, {
-					...options,
-					headers,
-				});
-			} else if (refreshResponse.status === 401 || refreshResponse.status === 403) {
-				clearChatCache();
-				localStorage.removeItem("accessToken");
-				localStorage.removeItem("refreshToken");
-				localStorage.removeItem("user");
-				localStorage.removeItem("token");
-				
-				isRefreshing = false;
-				processQueue(new Error("Failed to refresh token"));
-				
-				await toSignIn();
-				throw new Error("Session expired, please log in again.");
+				} catch (error) {
+					console.warn("Network error during apiFetch retry:", error);
+					return { ok: false, status: 0, json: async () => ({ message: "Network offline" }) };
+				}
 			} else {
-				// Transient 5xx (e.g. server waking up): keep the session intact.
-				isRefreshing = false;
-				processQueue(new Error(`Refresh failed with status ${refreshResponse.status}`));
-				response = refreshResponse;
+				isRefreshing = true;
+				let queueSettled = false;
+				const finishRefresh = (err, newToken = null) => {
+					if (queueSettled) return;
+					queueSettled = true;
+					isRefreshing = false;
+					processQueue(err, newToken);
+				};
+
+				let refreshedToken = null;
+				try {
+					let refreshResponse;
+					try {
+						refreshResponse = await fetch(`${API_URL}/api/auth/refreshtoken`, {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({ refreshToken }),
+							// Not the caller's signal: cancelling one request must not lose the new refresh token.
+							...(typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(60000) } : {}),
+						});
+					} catch (error) {
+						// Without this reset, one dropped connection left every later request waiting forever.
+						console.warn("Network error during token refresh:", error);
+						finishRefresh(error);
+						return { ok: false, status: 0, json: async () => ({ message: "Network offline" }) };
+					}
+
+					let data = null;
+					if (refreshResponse.ok) {
+						try {
+							data = await refreshResponse.json();
+						} catch (error) {
+							console.warn("Invalid JSON during token refresh:", error);
+							finishRefresh(error);
+							throw error;
+						}
+					}
+
+					if (currentSession() !== session) {
+						finishRefresh(new Error("Session changed"));
+						return response;
+					}
+
+					if (data && typeof data.accessToken === "string" && data.accessToken) {
+						localStorage.setItem("accessToken", data.accessToken);
+						if (typeof data.refreshToken === "string" && data.refreshToken) {
+							localStorage.setItem("refreshToken", data.refreshToken);
+						}
+						refreshedToken = data.accessToken;
+						finishRefresh(null, data.accessToken);
+					} else if (refreshResponse.ok) {
+						const err = new Error("Invalid refresh response");
+						finishRefresh(err);
+						throw err;
+					} else if (refreshResponse.status === 401 || refreshResponse.status === 403) {
+						clearChatCache();
+						localStorage.removeItem("accessToken");
+						localStorage.removeItem("refreshToken");
+						localStorage.removeItem("user");
+						localStorage.removeItem("token");
+
+						finishRefresh(new Error("Failed to refresh token"));
+
+						await toSignIn();
+						throw new Error("Session expired, please log in again.");
+					} else {
+						// Transient 5xx (e.g. server waking up): keep the session intact.
+						finishRefresh(new Error(`Refresh failed with status ${refreshResponse.status}`));
+						response = refreshResponse;
+					}
+				} finally {
+					finishRefresh(new Error("Token refresh failed"));
+				}
+
+				if (refreshedToken) {
+					headers["Authorization"] = `Bearer ${refreshedToken}`;
+					try {
+						response = await fetch(`${API_URL}${endpoint}`, {
+							...options,
+							headers,
+						});
+					} catch (error) {
+						console.warn("Network error during apiFetch retry:", error);
+						return { ok: false, status: 0, json: async () => ({ message: "Network offline" }) };
+					}
+				}
 			}
 		} else {
 			// If we got 401 and there's no refreshToken at all (e.g., legacy token user), log them out immediately

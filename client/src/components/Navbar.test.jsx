@@ -134,7 +134,7 @@ describe('Navbar Component & Global Search UI', () => {
         fireEvent.change(searchInput, { target: { value: 'Alice' } });
 
         await waitFor(() => {
-            expect(apiFetch).toHaveBeenCalledWith('/api/search?q=Alice');
+            expect(apiFetch).toHaveBeenCalledWith('/api/search?q=Alice&type=user');
         }, { timeout: 1500 });
 
         await waitFor(() => {
@@ -156,8 +156,33 @@ describe('Navbar Component & Global Search UI', () => {
         fireEvent.change(searchInput, { target: { value: 'Alice' } });
 
         await waitFor(() => {
-            expect(apiFetch).toHaveBeenCalledWith('/api/search?q=Alice&searcherHomeUniversity=GMU');
+            expect(apiFetch).toHaveBeenCalledWith('/api/search?q=Alice&type=user&searcherHomeUniversity=GMU');
         }, { timeout: 1500 });
+    });
+
+    it('requests player-only results and ignores post records in the search dropdown', async () => {
+        apiFetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                results: [
+                    { _id: 'post-1', _index: 'posts', title: 'String tension guide' },
+                    { _id: 'player-1', _index: 'users', name: 'Alice Smith', profilePic: '' },
+                ],
+            }),
+        });
+
+        renderNavbar();
+        const searchInput = screen.getByPlaceholderText('Search GMU Badminton...');
+        fireEvent.change(searchInput, { target: { value: 'String' } });
+
+        await waitFor(() => {
+            expect(apiFetch).toHaveBeenCalledWith('/api/search?q=String&type=user');
+        }, { timeout: 1500 });
+
+        await waitFor(() => {
+            expect(screen.getByText('Alice Smith')).toBeInTheDocument();
+        });
+        expect(screen.getAllByText('Player')).toHaveLength(1);
     });
 
     it('does not trigger API call when input is empty or whitespace', async () => {

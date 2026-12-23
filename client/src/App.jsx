@@ -290,7 +290,7 @@ const AnimatedRoutes = () => {
 									<Profile />
 								</motion.div>
 							) : (
-								<Navigate to="/auth" />
+								<Navigate to="/auth" state={{ from: location }} replace />
 							)
 						}
 					/>
@@ -302,7 +302,7 @@ const AnimatedRoutes = () => {
 									<Messages />
 								</motion.div>
 							) : (
-								<Navigate to="/auth" />
+								<Navigate to="/auth" state={{ from: location }} replace />
 							)
 						}
 					/>
@@ -345,7 +345,7 @@ const AnimatedRoutes = () => {
 									<CommunityDirectory />
 								</motion.div>
 							) : (
-								<Navigate to="/auth" />
+								<Navigate to="/auth" state={{ from: location }} replace />
 							)
 						}
 					/>
@@ -365,7 +365,7 @@ const AnimatedRoutes = () => {
 									<SearchResults />
 								</motion.div>
 							) : (
-								<Navigate to="/auth" />
+								<Navigate to="/auth" state={{ from: location }} replace />
 							)
 						}
 					/>

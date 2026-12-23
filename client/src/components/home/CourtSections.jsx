@@ -15,12 +15,12 @@ export function CourtNow({ schedule, now }) {
 			<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
 				<Box component="span" aria-hidden="true" sx={{ width: 10, height: 10, flexShrink: 0, borderRadius: "50%", bgcolor: color }} />
 				<Typography variant="h5" component="p">
-					{active ? `${sessionName(active)} until ${clock(active.endTime)}` : "Nothing on right now"}
+					{active ? `${sessionName(active)} until ${clock(active.endTime)} ET` : "Nothing on right now"}
 				</Typography>
 			</Box>
 			<Typography sx={{ mt: 0.5 }}>
 				{next
-					? `Next: ${sessionName(next)}, ${dayName(next.startTime, now).replace(/^To/, "to")} at ${clock(next.startTime)}`
+					? `Next: ${sessionName(next)}, ${dayName(next.startTime, now).replace(/^To/, "to")} at ${clock(next.startTime)} ET`
 					: active
 					? "No badminton session in the next 7 days"
 					: "Nothing scheduled in the next 7 days"}
@@ -79,7 +79,7 @@ export function CourtHours({ schedule, now }) {
 				</Button>
 			)}
 			<Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-				{schedule.outdated ? "The new schedule isn't here yet. " : "Times can change. "}
+				{schedule.outdated ? "The new schedule isn't here yet. " : "Times are ET and can change. "}
 				<Link href={SCHEDULE_URL} target="_blank" rel="noopener noreferrer">
 					Check Mason Recreation
 				</Link>
