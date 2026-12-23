@@ -153,7 +153,7 @@ describe('Friends tab', () => {
     });
 
     it('keeps All / Mutual / Recently Added sub-tabs and requests each tab from the server', async () => {
-        renderTab();
+        renderTab({ isOwnProfile: false, profileId: 'other1' });
         await screen.findByTestId('friend-row-f1');
 
         expect(screen.getByRole('tab', { name: 'All Friends' })).toBeInTheDocument();
@@ -161,10 +161,10 @@ describe('Friends tab', () => {
         const recentTab = screen.getByRole('tab', { name: 'Recently Added' });
 
         fireEvent.click(mutualTab);
-        await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('/api/friends/me1/list?tab=mutual')));
+        await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('/api/friends/other1/list?tab=mutual')));
 
         fireEvent.click(recentTab);
-        await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('/api/friends/me1/list?tab=recent')));
+        await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(expect.stringContaining('/api/friends/other1/list?tab=recent')));
     });
 
     it('links photo and name to the profile on People You May Know cards when friends list is empty', async () => {
@@ -255,6 +255,31 @@ describe('Friends tab', () => {
         expect(qc.getQueryData(['profile', 'f1'])?.friendshipStatus).toBe('none');
         expect(qc.getQueryState(['profile', 'f1'])?.isInvalidated).toBe(true);
         expect(qc.getQueryData(['profile', 'me1'])?.friends).toEqual(['f2']);
+    });
+
+    it('has a Mutual Friends list on other profiles only, and says when it is empty', async () => {
+        const { unmount } = renderTab();
+        await screen.findByTestId('friend-row-f1');
+        expect(screen.queryByRole('tab', { name: 'Mutual Friends' })).not.toBeInTheDocument();
+        unmount();
+
+        apiFetch.mockImplementation(() => ok({ friends: [], nextCursor: null }));
+        renderTab({ isOwnProfile: false, profileId: 'other1' });
+        fireEvent.click(screen.getByRole('tab', { name: 'Mutual Friends' }));
+        expect(await screen.findByText('No friends in common yet')).toBeInTheDocument();
+    });
+
+    it('says when the list could not be loaded, and tries again', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const working = apiFetch.getMockImplementation();
+        apiFetch.mockImplementation((url) => (url.includes('/list') ? Promise.resolve({ ok: false, status: 500 }) : working(url)));
+        renderTab();
+        expect(await screen.findByText("Couldn't load friends.")).toBeInTheDocument();
+        expect(screen.queryByText('No friends yet')).not.toBeInTheDocument();
+
+        apiFetch.mockImplementation(working);
+        fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByTestId('friend-row-f1')).toBeInTheDocument();
     });
 
     it('does not flash "No friends yet" while clearing a search that returned no matches', async () => {
