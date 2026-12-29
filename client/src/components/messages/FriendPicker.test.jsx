@@ -43,6 +43,19 @@ describe("FriendPicker", () => {
 		expect(anna).not.toBeChecked();
 	});
 
+	it("keeps the row of picked people the same height, so the list doesn't move under the next tap", () => {
+		render(<StatefulPicker />);
+		const row = screen.getByText("People you pick show here.").parentElement;
+		const height = getComputedStyle(row).height;
+		expect(height).toBe("48px");
+
+		fireEvent.click(screen.getByRole("checkbox", { name: "Anna Lee" }));
+		fireEvent.click(screen.getByRole("checkbox", { name: "Ben Cho" }));
+		expect(row).toContainElement(screen.getByRole("button", { name: "Remove Ben Cho" }));
+		expect(getComputedStyle(row)).toMatchObject({ height, flexWrap: "" });
+		expect(screen.queryByText("People you pick show here.")).not.toBeInTheDocument();
+	});
+
 	it("filters friends case-insensitively and shows an empty search message", () => {
 		render(<StatefulPicker />);
 

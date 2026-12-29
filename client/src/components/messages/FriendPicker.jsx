@@ -1,6 +1,6 @@
 // client/src/components/messages/FriendPicker.jsx
 // Reusable friend picker with search, removable chips for picked friends, and a group-size limit.
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
 	Avatar,
 	Box,
@@ -26,6 +26,7 @@ export default function FriendPicker({ friends = [], selected = [], onChange, ma
 	const [query, setQuery] = useState("");
 	const idPrefix = useId();
 	const searchInputRef = useRef(null);
+	const pickedRowRef = useRef(null);
 
 	const excludedSet = new Set(excludeIds.map(String));
 	const selectedIds = selected.map(String);
@@ -35,6 +36,12 @@ export default function FriendPicker({ friends = [], selected = [], onChange, ma
 	const available = friends.filter((f) => !excludedSet.has(idOf(f)));
 	const byId = new Map(friends.map((f) => [idOf(f), f]));
 	const pickedFriends = selectedIds.map((id) => byId.get(id)).filter(Boolean);
+
+	// Keep the newest pick in view when the row is wider than the screen.
+	useEffect(() => {
+		const row = pickedRowRef.current;
+		if (row) row.scrollLeft = row.scrollWidth;
+	}, [pickedFriends.length]);
 
 	const trimmedQuery = query.trim();
 	const needle = trimmedQuery.toLowerCase();
@@ -80,50 +87,55 @@ export default function FriendPicker({ friends = [], selected = [], onChange, ma
 				sx={{ mb: 1.5 }}
 			/>
 
-			{pickedFriends.length > 0 && (
-				<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mb: 1.5 }}>
-					{pickedFriends.map((f) => {
-						const id = idOf(f);
-						const name = f.name || "Unknown";
-						return (
-							<Chip
-								key={id}
-								label={name}
-								avatar={
-									<Avatar alt="" src={getOptimizedAvatar(f.profilePic || "", 64) || undefined}>
-										{name[0]}
-									</Avatar>
-								}
-								onDelete={disabled ? undefined : (e) => removeChip(id, e)}
-								deleteIcon={
-									<IconButton
-										component="button"
-										type="button"
-										size="small"
-										aria-label={`Remove ${name}`}
-										sx={{
-											p: 0.25,
-											mr: 0.25,
-											position: "relative",
-											"&::after": {
-												content: '""',
-												position: "absolute",
-												top: "50%",
-												left: "50%",
-												transform: "translate(-50%, -50%)",
-												width: 44,
-												height: 44,
-											},
-										}}
-									>
-										<CloseIcon fontSize="small" />
-									</IconButton>
-								}
-							/>
-						);
-					})}
-				</Box>
-			)}
+			{/* Always one row high, empty or full: if it grew, the list below would move under a second quick tap. */}
+			<Box ref={pickedRowRef} sx={{ display: "flex", alignItems: "center", gap: 1, height: 48, mb: 0.5, overflowX: "auto", overflowY: "hidden", scrollbarWidth: "thin" }}>
+				{pickedFriends.length === 0 && (
+					<Typography variant="body2" color="text.secondary">
+						People you pick show here.
+					</Typography>
+				)}
+				{pickedFriends.map((f) => {
+					const id = idOf(f);
+					const name = f.name || "Unknown";
+					return (
+						<Chip
+							key={id}
+							sx={{ flexShrink: 0 }}
+							label={name}
+							avatar={
+								<Avatar alt="" src={getOptimizedAvatar(f.profilePic || "", 64) || undefined}>
+									{name[0]}
+								</Avatar>
+							}
+							onDelete={disabled ? undefined : (e) => removeChip(id, e)}
+							deleteIcon={
+								<IconButton
+									component="button"
+									type="button"
+									size="small"
+									aria-label={`Remove ${name}`}
+									sx={{
+										p: 0.25,
+										mr: 0.25,
+										position: "relative",
+										"&::after": {
+											content: '""',
+											position: "absolute",
+											top: "50%",
+											left: "50%",
+											transform: "translate(-50%, -50%)",
+											width: 44,
+											height: 44,
+										},
+									}}
+								>
+									<CloseIcon fontSize="small" />
+								</IconButton>
+							}
+						/>
+					);
+				})}
+			</Box>
 
 			{limitReached && (
 				<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
